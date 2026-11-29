@@ -8,6 +8,13 @@ contextBridge.exposeInMainWorld('hak', {
     create: credentials => ipcRenderer.invoke('account:create', credentials),
     disable: credentials => ipcRenderer.invoke('account:disable', credentials)
   },
+  license: {   // màn kích hoạt (renderer/kichhoat.html); các kênh khác bị chặn cho đến khi có giấy phép hợp lệ
+    status: () => ipcRenderer.invoke('license:status'),
+    request: () => ipcRenderer.invoke('license:request'),
+    copy: () => ipcRenderer.invoke('license:copy'),
+    submit: (reply, file) => ipcRenderer.invoke('license:submit', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
+    quit: () => ipcRenderer.invoke('license:quit')
+  },
   testLegacyImport: process.argv.includes('--hakqn-test-legacy-import'),
   testHooks: process.argv.includes('--hakqn-test-hooks'),   // chỉ khi chạy từ mã nguồn (xem src/main.js)
   loadSync: () => ipcRenderer.sendSync('db:load'),

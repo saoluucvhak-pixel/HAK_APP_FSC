@@ -1,0 +1,68 @@
+'use strict';
+/* Tương thích giao thức v4: app thật (Electron) xin kích hoạt, CHÍNH HTML quản trị của HAK (tests/fixtures/hak-capphep/HAK-CapPhep.html, mở trong Chromium/Chrome)
+ * cấp mã HAKA4. + file .haksetup bằng khóa THỬ tạo ngay trong trình duyệt, app nhận và mở khóa; mở lại sau khi tắt vẫn hợp lệ.
+ * KHÔNG giả lập mã máy: dùng đúng mã máy của hệ điều hành đang chạy (Windows: MachineGuid + sê-ri qua PowerShell) nên trên CI Windows đây cũng là
+ * kiểm tra mã máy thật. Không có trình duyệt khởi động được thì in "BỎ QUA" (không tính lỗi).
+ * Chạy: xvfb-run -a node scripts/e2e-capphep-html.js */
+const {_electron: electron} = require('playwright-core');
+const path = require('path'), fs = require('fs'), os = require('os');
+const {HtmlQuanTri} = require('../tests/helpers/hak-html-issuer');
+const CP = require('../src/capphep');
+const {maMay} = require('../src/mamay');
+const root = path.join(__dirname, '..');
+const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-cph-'));
+let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
+
+(async () => {
+  let html;
+  try { html = await HtmlQuanTri.khoiTao(); }
+  catch (e) { console.log('BỎ QUA  không khởi động được trình duyệt có WebCrypto Ed25519/X25519 để chạy HTML quản trị HAK: ' + String(e.message).split('\n')[0]); process.exit(0); }
+  const launch = () => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'],
+    env: {...process.env, HAKQN_USERDATA: ud, HAKQN_CLOSE: 'discard', HAKQN_LICENSE_ENFORCE: '1', HAKQN_LICENSE_ISSUER: html.publicKey, HAKQN_LICENSE_PLAIN: '1', HAKQN_LICENSE_MACHINE: ''}});
+  const errs = [];
+  let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  await w.waitForSelector('#requestCode');
+  const wire = await w.inputValue('#requestCode'), req = CP.docMaYeuCau(wire);
+  ok('HTML quản trị khởi tạo khóa thử trong trình duyệt (Ed25519 WebCrypto)', /^[A-Za-z0-9_-]{43}$/.test(html.publicKey) && html.loi.length === 0, html.loi.join('|'));
+  ok('app dùng mã máy thật của hệ điều hành (cùng giá trị src/mamay.js) và mã app com.hakgroup.hakqn', req.machine === await maMay() && req.product === 'com.hakgroup.hakqn', JSON.stringify(req));
+
+  const cap = await html.capPhep(wire);
+  ok('HTML quản trị nhận mã HAK4. của app, nêu đúng mã app và mã máy', !!cap.summary && cap.summary.includes('com.hakgroup.hakqn') && cap.summary.includes(req.machine), String(cap.summary));
+  ok('HTML quản trị cấp mã HAKA4. và file HAK-CaiDat.haksetup', /^HAKA4\./.test(cap.reply || '') && cap.file && cap.file.length > 100 && cap.filename === 'HAK-CaiDat.haksetup', cap.status);
+
+  // chỉ có một trong hai thì chưa mở được
+  await w.fill('#replyCode', cap.reply);
+  await w.click('#activateBtn'); await w.waitForTimeout(500);
+  ok('chỉ có mã HAKA4. (thiếu file .haksetup): chưa mở khóa', (await w.$('#side')) === null && /Cần dán mã phản hồi/.test(await w.innerText('#feedback')));
+  await w.fill('#replyCode', '');
+  await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: cap.file});
+  await w.click('#activateBtn'); await w.waitForTimeout(500);
+  ok('chỉ có file .haksetup (thiếu mã HAKA4.): chưa mở khóa', (await w.$('#side')) === null);
+
+  await w.fill('#replyCode', cap.reply);
+  await w.click('#activateBtn');
+  await w.waitForSelector('#side', {timeout: 30000});
+  ok('mã HAKA4. + file .haksetup do HTML quản trị cấp: app mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
+  const st = await w.evaluate(() => window.hak.license.status());
+  ok('giấy phép hợp lệ, hạn dùng khoảng 90 ngày như mặc định của HTML', st.valid === true && (Date.parse(st.expiresAt) - Date.now()) / 86400000 > 85 && (Date.parse(st.expiresAt) - Date.now()) / 86400000 < 95, JSON.stringify(st));
+  await app.close();
+
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  ok('mở lại sau khi tắt: kiểm tra lại giấy phép đã lưu và vào thẳng giao diện làm việc', (await w.$('#requestCode')) === null);
+  await app.close();
+
+  // phản hồi do HTML cấp cho yêu cầu CŨ không dùng được cho phiên mới
+  fs.rmSync(path.join(ud, 'license.haklic'));
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  const wire2 = await w.inputValue('#requestCode');
+  ok('cài lại cần phê duyệt: yêu cầu mới có nonce và khóa mới', wire2 !== wire && CP.docMaYeuCau(wire2).nonce !== req.nonce);
+  await w.fill('#replyCode', cap.reply);
+  await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: cap.file});
+  await w.click('#activateBtn'); await w.waitForTimeout(700);
+  ok('phản hồi cũ do HTML cấp cho yêu cầu cũ bị từ chối ở phiên mới', (await w.$('#side')) === null && /chữ ký|mã yêu cầu khác/.test(await w.innerText('#feedback')));
+  await app.close();
+  await html.dong();
+  ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
+  fs.rmSync(ud, {recursive: true, force: true});
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -141,8 +141,13 @@ jobs:
         if: always()
         shell: pwsh
         run: if (Test-Path reports/e2e/summary.md) { Get-Content reports/e2e/summary.md -Raw | Add-Content $env:GITHUB_STEP_SUMMARY }
-      - name: Đóng gói bộ cài
-        run: npm run dist
+      - name: Đóng gói bản QA để kiểm thử cài đặt (bỏ qua cấp phép; KHÔNG BAO GIỜ phát hành)
+        # Các bước kiểm thử cài đặt bên dưới chạy không người dùng (cài ngầm, mở bằng biến kiểm thử, nâng cấp từ bản cũ) nên không thể nhập mã cấp phép HAK.
+        # Bản QA mang khóa thử và qa=true nên bỏ qua kiểm tra; bản PHÁT HÀNH (khóa HAK chính thức, bắt buộc cấp phép) được đóng lại ở cuối job và kiểm tra bằng
+        # scripts/license-policy.js asar trước khi tải lên.
+        run: |
+          node scripts/license-policy.js qa
+          npm run dist
       - name: Kiểm tra có file .exe và ghi thông tin bản dựng
         shell: pwsh
         run: |
@@ -429,6 +434,20 @@ jobs:
           name: install-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}-run${{ github.run_id }}
           path: diag/
           if-no-files-found: warn
+      - name: Đóng gói lại bản PHÁT HÀNH (khóa HAK chính thức, bắt buộc cấp phép)
+        shell: pwsh
+        run: |
+          node scripts/license-policy.js official
+          node scripts/license-policy.js check
+          npm run dist
+          node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
+          $exe = Get-ChildItem dist -Filter '*Setup*.exe'
+          if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }
+          if ($exe.Length -lt 50MB) { throw "Bộ cài nhỏ bất thường: $($exe.Length) byte" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "commit=$env:TESTED_SHA`nversion=$ver`nfile=$($exe.Name)`nsize=$($exe.Length)`nsha256=$hash`ncapphep=HAK v4, khoa cong khai chinh thuc d30874bf..., qa=false" | Set-Content dist/BUILD_INFO.txt
+          Get-Content dist/BUILD_INFO.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: HAKQN-Setup-${{ github.event.pull_request.head.sha || github.sha }}

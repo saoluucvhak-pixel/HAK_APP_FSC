@@ -1,0 +1,63 @@
+'use strict';
+/* Cấp phép bằng CHÍNH HTML quản trị của HAK (tests/fixtures/hak-capphep/HAK-CapPhep.html) chạy trong Chromium: tạo khóa THỬ trong trình duyệt
+ * (mật khẩu thử, localStorage riêng của lần chạy), dán mã HAK4., bấm "Tạo mã và file HAK", lấy mã HAKA4. và file .haksetup tải về.
+ * Dùng cho kiểm thử tương thích giao thức v4 giữa app và HTML quản trị (không dùng khóa thật của HAK). */
+const path = require('node:path');
+const fs = require('node:fs');
+
+const HTML = path.join(__dirname, '..', 'fixtures', 'hak-capphep', 'HAK-CapPhep.html');
+const PASSWORD = 'mat-khau-thu-nghiem-123456';
+
+async function moTrinhDuyet() {
+  const {chromium} = require('playwright-core');
+  /* Thử lần lượt: đường dẫn do môi trường chỉ định, Chromium cài sẵn của Playwright, Chromium mặc định, rồi Chrome / Edge cài trong máy (runner Windows của CI). */
+  const candidates = [process.env.PW_CHROMIUM && {executablePath: process.env.PW_CHROMIUM}, {executablePath: '/opt/pw-browsers/chromium'}, {}, {channel: 'chrome'}, {channel: 'msedge'}].filter(Boolean);
+  let lastError;
+  for (const c of candidates) {
+    try { return await chromium.launch({...c, args: ['--no-sandbox'], headless: true}); } catch (e) { lastError = e; }
+  }
+  throw lastError;
+}
+
+class HtmlQuanTri {
+  static async khoiTao() {
+    const h = new HtmlQuanTri();
+    h.browser = await moTrinhDuyet();
+    const context = await h.browser.newContext({acceptDownloads: true});
+    h.page = await context.newPage();
+    h.loi = [];
+    h.page.on('pageerror', e => h.loi.push(e.message));
+    await h.page.goto(require('node:url').pathToFileURL(HTML).href);
+    await h.page.evaluate(() => crypto.subtle.generateKey('Ed25519', false, ['sign']).then(() => true));   // Chromium phải có WebCrypto Ed25519
+    await h.page.click('#issuerDetails > summary');
+    await h.page.fill('#newIssuerPassword', PASSWORD);
+    await h.page.fill('#repeatIssuerPassword', PASSWORD);
+    await h.page.click('#initializeIssuer button[type=submit]');
+    await h.page.waitForFunction(() => !!localStorage.getItem('hak-ed25519-issuer-v1'), null, {timeout: 20000});
+    h.publicKey = await h.page.evaluate(() => JSON.parse(localStorage.getItem('hak-ed25519-issuer-v1')).publicKey.x);
+    return h;
+  }
+
+  /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}. */
+  async capPhep(wire, {expiry} = {}) {
+    const p = this.page;
+    await p.fill('#requestCode', wire);
+    const summary = await p.evaluate(() => { const s = document.getElementById('requestSummary'); return s.hidden ? null : s.textContent; });
+    if (expiry) await p.fill('#expiry', expiry);
+    await p.evaluate(() => { document.getElementById('replyCode').value = ''; document.getElementById('issueStatus').textContent = ''; });
+    const download = p.waitForEvent('download', {timeout: 20000}).catch(() => null);
+    await p.click('#issueForm button[type=submit]');
+    const d = await download;
+    const status = await p.evaluate(() => document.getElementById('issueStatus').textContent);
+    if (!d) return {summary, status, reply: null, file: null};
+    const tmp = path.join(require('node:os').tmpdir(), 'hak-dl-' + process.pid + '-' + Date.now() + '.haksetup');
+    await d.saveAs(tmp);
+    const file = fs.readFileSync(tmp); fs.rmSync(tmp, {force: true});
+    const reply = await p.inputValue('#replyCode');
+    return {summary, status, reply, file, filename: d.suggestedFilename()};
+  }
+
+  async dong() { try { await this.browser.close(); } catch (e) { /* đã đóng */ } }
+}
+
+module.exports = {HtmlQuanTri};
