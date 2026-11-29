@@ -73,6 +73,17 @@ class GiayPhep {
     }
   }
 
+  /* Giấy phép đúng chữ ký nhưng KHÔNG dùng được vì lý do khác (ví dụ công ty trong giấy phép không khớp dữ liệu trên máy): đánh dấu không hợp lệ kèm lý do
+   * để màn kích hoạt hiển thị và người dùng xin cấp lại. Lần chạy sau kiểm tra lại từ đầu. */
+  tuChoi(code, reason) {
+    if (this.bypass) return this.trangThai;
+    this.trangThai = {valid: false, code, reason};
+    return this.trangThai;
+  }
+
+  /* Phần cấu hình (thông tin công ty) của giấy phép đang hợp lệ, hoặc null. */
+  get config() { return this.valid ? (this.trangThai.config || null) : null; }
+
   /* Tạo phiên yêu cầu MỚI (thay phiên đang chờ). Trả mã HAK4. để người cài gửi HAK. */
   async taoYeuCau() {
     const machine = await this.layMaMay();
@@ -110,15 +121,18 @@ class GiayPhep {
     return {wire: this.pendingReset.wire, product: this.product, tenApp: this.tenHienThi};
   }
 
-  async xacMinhDatLai(reply, fileBytes) {
+  /* kiemTraThem(config) (tùy chọn): kiểm tra thêm phần cấu hình của file hợp lệ, ví dụ công ty phải khớp dữ liệu trên máy. Trả {ok: false, error, code} thì từ chối
+   * và KHÔNG dùng hết yêu cầu đang chờ (người dùng còn thử lại được với file đúng công ty). */
+  async xacMinhDatLai(reply, fileBytes, kiemTraThem) {
     const session = this.pendingReset;
     if (!session) return {ok: false, error: 'Chưa có mã yêu cầu đặt lại mật khẩu. Hãy bấm Quên mật khẩu quản trị để tạo mã rồi gửi HAK.'};
     try {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
       const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      if (typeof kiemTraThem === 'function') { const x = kiemTraThem(r.config); if (x && x.ok === false) return {ok: false, error: x.error, code: x.code}; }
       this.pendingReset = null;   // dùng một lần
-      return {ok: true, expiresAt: r.expiresAt};
+      return {ok: true, expiresAt: r.expiresAt, config: r.config};
     } catch (e) {
       if (e instanceof CP.LoiCapPhep) return {ok: false, error: e.message, code: e.code};
       return {ok: false, error: 'Không xác minh được phản hồi: ' + e.message};

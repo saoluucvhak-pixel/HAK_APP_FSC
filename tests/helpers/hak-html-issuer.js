@@ -6,6 +6,18 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const HTML = path.join(__dirname, '..', 'fixtures', 'hak-capphep', 'HAK-CapPhep.html');
+/* Cấu hình công ty mẫu (đúng tên trường của HTML HAK). Link Google Sheets bắt buộc của HTML hiện tại; app HAKQN chỉ dùng TenCty, DiaChi, MST, SDT. */
+const CONG_TY_MAU = {TenCty: 'CÔNG TY TNHH HOÀNG ANH KHÔI QUẢNG NAM', DiaChi: 'Thôn 1, xã Quế Sơn, tỉnh Quảng Nam', MST: '4001234567', SDT: '0901234567',
+  PhieuCan: 'https://docs.google.com/spreadsheets/d/e/mau/pub?output=csv', DNTT: 'https://docs.google.com/spreadsheets/d/e/mau/pub?output=csv'};
+/* HTML thật của HAK hiện chỉ nhúng thông tin công ty cho app Báo cáo ngày. Để thử đúng mô hình "giấy phép HAKQN mang thông tin công ty" mà HAK sẽ bật,
+ * bản sao dùng khi kiểm thử được vá trong bộ nhớ: coi com.hakgroup.hakqn như app có hồ sơ công ty. File gốc trong fixtures KHÔNG bị sửa. */
+function taoBanVa() {
+  const goc = fs.readFileSync(HTML, 'utf8');
+  const va = goc.split('request.product === reportingProduct').join("(request.product === reportingProduct || request.product === 'com.hakgroup.hakqn')");
+  if (va === goc) throw new Error('HTML cấp phép không còn dòng reportingProduct như dự kiến: cập nhật bản vá kiểm thử.');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'hak-html-va-')); const f = path.join(dir, 'HAK-CapPhep.html');
+  fs.writeFileSync(f, va); return f;
+}
 const PASSWORD = 'mat-khau-thu-nghiem-123456';
 
 async function moTrinhDuyet() {
@@ -20,14 +32,16 @@ async function moTrinhDuyet() {
 }
 
 class HtmlQuanTri {
-  static async khoiTao() {
+  /* opts.hakqnCoCongTy (mặc định true): dùng bản vá để HTML nhúng thông tin công ty cho HAKQN; false = đúng HTML gốc (HAKQN nhận cấu hình rỗng). */
+  static async khoiTao(opts = {}) {
     const h = new HtmlQuanTri();
+    const trang = opts.hakqnCoCongTy === false ? HTML : taoBanVa();
     h.browser = await moTrinhDuyet();
     const context = await h.browser.newContext({acceptDownloads: true});
     h.page = await context.newPage();
     h.loi = [];
     h.page.on('pageerror', e => h.loi.push(e.message));
-    await h.page.goto(require('node:url').pathToFileURL(HTML).href);
+    await h.page.goto(require('node:url').pathToFileURL(trang).href);
     await h.page.evaluate(() => crypto.subtle.generateKey('Ed25519', false, ['sign']).then(() => true));   // Chromium phải có WebCrypto Ed25519
     await h.page.click('#issuerDetails > summary');
     await h.page.fill('#newIssuerPassword', PASSWORD);
@@ -39,9 +53,13 @@ class HtmlQuanTri {
   }
 
   /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}. */
-  async capPhep(wire, {expiry} = {}) {
+  async capPhep(wire, {expiry, congTy} = {}) {
     const p = this.page;
     await p.fill('#requestCode', wire);
+    if (congTy !== null) {   // mặc định điền công ty mẫu; congTy: null = để trống
+      await p.evaluate(() => { const d = document.getElementById('companyDetails'); if (d) d.open = true; });
+      for (const [k, v] of Object.entries(congTy || CONG_TY_MAU)) await p.fill('#' + k, v);
+    }
     const summary = await p.evaluate(() => { const s = document.getElementById('requestSummary'); return s.hidden ? null : s.textContent; });
     if (expiry) await p.fill('#expiry', expiry);
     await p.evaluate(() => { document.getElementById('replyCode').value = ''; document.getElementById('issueStatus').textContent = ''; });
@@ -60,4 +78,4 @@ class HtmlQuanTri {
   async dong() { try { await this.browser.close(); } catch (e) { /* đã đóng */ } }
 }
 
-module.exports = {HtmlQuanTri};
+module.exports = {HtmlQuanTri, CONG_TY_MAU};

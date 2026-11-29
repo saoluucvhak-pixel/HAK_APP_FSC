@@ -65,6 +65,27 @@ Màn đăng nhập tài khoản (khi đã bật tài khoản) có nút **Quên m
 
 Kiểm thử: `tests/datlai-mat-khau.test.js` (7 kiểm tra), `scripts/e2e-datlai-mat-khau.js` (app Electron thật; vòng 2 dùng chính HTML quản trị của HAK).
 
+## 2c. Công ty trong giấy phép và đối chiếu mã số thuế
+
+Giấy phép HAKQN mang **thông tin công ty mua hàng**. Mỗi lần thay đổi công ty, HAK cấp lại mã HAKA4. và file `.haksetup`. Phần mềm không còn mở được cho công ty nào cũng được.
+
+**HAK cần làm (HTML quản trị dùng chung):** hiện HTML chỉ nhúng hồ sơ công ty cho app `com.hakgroup.baocaongay`; với `com.hakgroup.hakqn` nó nhúng cấu hình rỗng `{}`. Cần cho HAKQN cũng nhúng hồ sơ công ty (các dòng `request.product === reportingProduct`, ba chỗ, đổi thành `(request.product === reportingProduct || request.product === 'com.hakgroup.hakqn')`). Với HAKQN các ô link Google Sheets (PhieuCan, DNTT) không dùng; HTML có thể bỏ bắt buộc cho app này. **Trước khi HTML được sửa, giấy phép cấp cho HAKQN bị app từ chối** với lý do "chưa có thông tin công ty", nên cần sửa HTML trước khi phát hành bản này.
+
+**Trường app đọc** (đúng tên trường của HTML): `TenCty`, `DiaChi`, `MST` (bắt buộc; MST đúng 10 hoặc 13 chữ số), `SDT` (tùy chọn). Các trường khác (`DiaChiThuMua`, `MaHS`, `NhaMay`, link Google Sheets…) được bỏ qua.
+
+**Quy tắc mỗi lần mở app** (`src/congtygp.js`): dữ liệu trên máy ghi MST gốc ở khóa `lk:congTyGp` của bảng meta (không đi vào bản sao lưu).
+- Đã ghi MST: phải **trùng** MST giấy phép; lệch thì chặn, nêu cả hai MST và đề nghị HAK cấp lại.
+- Chưa ghi (dữ liệu cũ hoặc mới): có công ty cùng MST trong danh mục thì nhận; danh mục chưa có công ty thì nhận; có công ty nhưng không công ty nào cùng MST thì chặn.
+- Khi nhận: ghi MST gốc, cập nhật (hoặc thêm) công ty cùng MST từ giấy phép (tên, địa chỉ, SĐT; các trường khác như người đại diện giữ nguyên); công ty khác trong danh mục giữ nguyên.
+- Quên mật khẩu quản trị: file cấp phép dùng để đặt lại phải **cùng công ty** với dữ liệu trên máy (cùng quy tắc). File sai công ty bị từ chối nhưng không làm mất yêu cầu đang chờ.
+
+**Bộ cài (Setup):** thêm trang **Cài mới / Cập nhật thay đổi** (mặc định Cập nhật nếu máy đã có HAKQN). Setup truyền `--hakqn-install-mode=moi|capnhat` cho `--hakqn-license-check` và `--hakqn-activate-install`.
+- **Cài mới:** không đối chiếu; MST gốc và công ty lấy đúng theo giấy phép. Dữ liệu cũ không bị xóa.
+- **Cập nhật:** giữ dữ liệu, đối chiếu MST. `--hakqn-license-check` thoát mã 0 (hợp lệ và khớp), 1 (giấy phép không dùng được), **2 (công ty không khớp dữ liệu)**; mã khác 0 thì Setup mở màn kích hoạt nêu lý do để nhận giấy phép mới.
+- Cài ngầm (`/S`) vẫn bỏ qua kích hoạt; app đối chiếu ở lần mở đầu tiên.
+
+**Giới hạn đã biết:** đổi thư mục dữ liệu sang bộ dữ liệu của công ty khác chỉ bị phát hiện ở lần mở app kế tiếp (không chặn ngay lúc đổi). Bản QA và chạy từ mã nguồn (bypass) không đối chiếu.
+
 ## 3. Kiểm thử đã chạy (Linux, 29/11/2026)
 
 | Bước | Kết quả |

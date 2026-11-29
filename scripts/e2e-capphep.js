@@ -5,7 +5,9 @@
  * Chạy: xvfb-run -a node scripts/e2e-capphep.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
-const {taoKhoaThu, maPhanHoi, taoFile, b64} = require('../tests/helpers/hak-issuer');
+const {taoKhoaThu, maPhanHoi, taoFile: taoFileGoc, b64} = require('../tests/helpers/hak-issuer');
+const CONG_TY = {TenCty: 'CÔNG TY TNHH HOÀNG ANH KHÔI QUẢNG NAM', DiaChi: 'Quảng Nam', MST: '4001234567', SDT: '0901234567'};
+const taoFile = (wire, khoa, opts = {}) => taoFileGoc(wire, khoa, {config: CONG_TY, ...opts});   // giấy phép HAKQN mang thông tin công ty
 const CP = require('../src/capphep');
 const root = path.join(__dirname, '..');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-cp-')), ud = path.join(base, 'ud');

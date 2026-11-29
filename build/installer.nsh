@@ -2,6 +2,7 @@
 
 !ifndef BUILD_UNINSTALLER
 !macro customPageAfterChangeDir
+  Page custom HakqnModePage HakqnModeLeave
   Page custom HakqnAccountPage HakqnAccountLeave
 !macroend
 
@@ -15,6 +16,57 @@
 Var HakqnLicenseOk
 Var HakqnAccountMode
 Var HakqnAccountRadio
+Var HakqnInstallMode
+Var HakqnModeNewRadio
+
+; Cài mới / Cập nhật. Cài mới: công ty mua hàng lấy theo giấy phép HAK, không đối chiếu dữ liệu cũ. Cập nhật: giữ dữ liệu, đối chiếu mã số thuế của giấy phép
+; với dữ liệu trên máy; không khớp thì đề nghị cấp phép lại. Mặc định: Cập nhật nếu máy đã có HAKQN, ngược lại Cài mới.
+Function HakqnModePage
+  ${If} ${Silent}
+    Abort
+  ${EndIf}
+  ${If} $HakqnInstallMode == ""
+    ${If} ${isUpdated}
+    ${OrIf} $hasPerUserInstallation == "1"
+    ${OrIf} $hasPerMachineInstallation == "1"
+      StrCpy $HakqnInstallMode "capnhat"
+    ${Else}
+      StrCpy $HakqnInstallMode "moi"
+    ${EndIf}
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "Kiểu cài đặt HAKQN" "Chọn cài mới hoặc cập nhật."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateRadioButton} 0 6u 100% 14u "Cài mới"
+  Pop $HakqnModeNewRadio
+  ${NSD_CreateLabel} 12u 23u 88% 34u "Thông tin công ty mua hàng lấy đúng theo giấy phép HAK. Dùng khi cài lần đầu hoặc đổi sang công ty khác."
+  Pop $0
+
+  ${NSD_CreateRadioButton} 0 64u 100% 14u "Cập nhật thay đổi"
+  Pop $1
+  ${NSD_CreateLabel} 12u 81u 88% 40u "Giữ dữ liệu hiện có. Phần mềm đối chiếu mã số thuế trong giấy phép với dữ liệu trên máy; nếu không giống sẽ đề nghị cấp phép lại và nêu rõ lý do."
+  Pop $0
+
+  ${If} $HakqnInstallMode == "moi"
+    ${NSD_Check} $HakqnModeNewRadio
+  ${Else}
+    ${NSD_Check} $1
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function HakqnModeLeave
+  ${NSD_GetState} $HakqnModeNewRadio $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $HakqnInstallMode "moi"
+  ${Else}
+    StrCpy $HakqnInstallMode "capnhat"
+  ${EndIf}
+FunctionEnd
 
 Function HakqnAccountPage
   ${If} ${isUpdated}
@@ -68,17 +120,17 @@ FunctionEnd
 
 !macro customInstall
   ; Kích hoạt giấy phép offline HAK v4 ngay trong Setup. Ứng dụng tự hiện màn kích hoạt (--hakqn-activate-install), thoát mã 0 khi xong, mã 1 khi hủy.
-  ; Cập nhật trên máy đã kích hoạt: --hakqn-license-check thoát 0 nên không hỏi lại. Cài ngầm (/S): bỏ qua, ứng dụng yêu cầu kích hoạt ở lần mở đầu tiên
+  ; Cập nhật trên máy đã kích hoạt: --hakqn-license-check thoát 0 (giấy phép hợp lệ và công ty khớp dữ liệu) nên không hỏi lại; thoát 2 khi công ty không khớp dữ liệu → màn kích hoạt nêu lý do và nhận giấy phép mới. Cài ngầm (/S): bỏ qua, ứng dụng yêu cầu kích hoạt ở lần mở đầu tiên
   ; (cổng cấp phép nằm trong chính ứng dụng nên mọi lối mở đều bị kiểm tra).
   ${IfNot} ${Silent}
     StrCpy $HakqnLicenseOk "0"
     ${Do}
-      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-license-check' $0
+      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-license-check --hakqn-install-mode=$HakqnInstallMode' $0
       ${If} $0 == 0
         StrCpy $HakqnLicenseOk "1"
         ${Break}
       ${EndIf}
-      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-activate-install' $0
+      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-activate-install --hakqn-install-mode=$HakqnInstallMode' $0
       ${If} $0 == 0
         StrCpy $HakqnLicenseOk "1"
         ${Break}

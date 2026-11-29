@@ -6,7 +6,9 @@
  * Chạy: xvfb-run -a node scripts/e2e-datlai-mat-khau.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
-const {taoKhoaThu, maPhanHoi, taoFile, b64} = require('../tests/helpers/hak-issuer');
+const {taoKhoaThu, maPhanHoi, taoFile: taoFileGoc, b64} = require('../tests/helpers/hak-issuer');
+const CONG_TY = {TenCty: 'CÔNG TY TNHH HOÀNG ANH KHÔI QUẢNG NAM', DiaChi: 'Quảng Nam', MST: '4001234567', SDT: '0901234567'};
+const taoFile = (wire, khoa, opts = {}) => taoFileGoc(wire, khoa, {config: CONG_TY, ...opts});   // giấy phép HAKQN mang thông tin công ty
 const {HtmlQuanTri} = require('../tests/helpers/hak-html-issuer');
 const {Store} = require('../src/store');
 const CP = require('../src/capphep');
@@ -36,6 +38,7 @@ const log = () => { try { return fs.readFileSync(path.join(ud, 'logs', 'app.log'
   fs.mkdirSync(ud, {recursive: true});
   const s = new Store(path.join(ud, 'hakqn.sqlite'));
   s.save({v: 2, rs: {own1: {id: 'own1', info: {ma: 'CR-1', ten: 'CHỦ RỪNG MẪU', cccd: '049000000001'}, forests: {f1: {id: 'f1', info: {maRung: 'R-1', tenRung: 'Rừng 1'}, nc: [], dx: [], pc: [], exp: {}}}}}});
+  { const CTG = require('../src/congtygp'); CTG.ganVaoStore(s, CTG.docCauHinh(CONG_TY)); }   // dữ liệu đã gắn công ty theo giấy phép như máy đã dùng thật (MST gốc 4001234567)
   s.close();
 
   // ---- tạo tài khoản quản trị (lần đầu) ----
@@ -82,6 +85,12 @@ const log = () => { try { return fs.readFileSync(path.join(ud, 'logs', 'app.log'
   const wire2 = await w.inputValue('#resetRequest');
   ok('quay lại rồi bấm lại: mã yêu cầu mới (nonce và khóa mới)', CP.docMaYeuCau(wire2).nonce !== req1.nonce && CP.docMaYeuCau(wire2).key !== req1.key);
   ok('phản hồi của yêu cầu CŨ bị từ chối', /mã yêu cầu khác|chữ ký/.test(await guiXacMinh(w, reply1, file1)));
+
+  // file của công ty khác (MST khác dữ liệu trên máy): từ chối, KHÔNG dùng hết yêu cầu
+  const khacCt = await guiXacMinh(w, maPhanHoi(wire2, KHOA), taoFileGoc(wire2, KHOA, {config: {TenCty: 'CÔNG TY KHÁC', DiaChi: 'Đà Nẵng', MST: '0309999999'}}));
+  ok('file cấp phép của công ty khác (MST khác dữ liệu) → từ chối đặt lại mật khẩu, nêu cả hai MST', /0309999999/.test(khacCt) && /4001234567/.test(khacCt) && !(await w.isVisible('#resetNewForm')), khacCt.slice(0, 250));
+  const thieuCt = await guiXacMinh(w, maPhanHoi(wire2, KHOA), taoFileGoc(wire2, KHOA, {config: {}}));
+  ok('file cấp phép không có thông tin công ty → từ chối đặt lại mật khẩu', /chưa có thông tin công ty/.test(thieuCt) && !(await w.isVisible('#resetNewForm')), thieuCt.slice(0, 250));
 
   // đúng cả hai → đặt mật khẩu mới
   await w.fill('#resetReply', maPhanHoi(wire2, KHOA));
