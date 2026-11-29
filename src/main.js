@@ -86,6 +86,7 @@ const ARG_INSTALL_MODE = ((process.argv.find(a => a.startsWith('--hakqn-install-
 let resetAuthAt = 0;   // thời điểm HAK phê duyệt đặt lại mật khẩu (xác minh giấy phép đạt); 0 = chưa có / đã dùng
 const licenseOk = () => !!license && license.valid;
 const CongTyGp = require('./congtygp');
+const HUY_CAI_MOI = 'Đã hủy cài mới vì mã số thuế của giấy phép khác dữ liệu công ty cũ trên máy. Cần giấy phép đúng công ty của dữ liệu, hoặc chọn Cài mới và đồng ý tiếp tục.';
 const dbFileHienTai = () => Settings.resolve(app.getPath('userData'), process.env).dbFile;
 /* Công ty trong giấy phép phải KHỚP dữ liệu trên máy theo mã số thuế (src/congtygp.js). Không khớp: giấy phép bị đánh dấu không dùng được kèm lý do rõ ràng
  * và app đề nghị cấp phép lại. Bản QA / chạy từ mã nguồn (bypass) không đối chiếu. mode 'moi' = Setup cài mới: không đối chiếu. */
@@ -100,6 +101,18 @@ function kiemTraCongTy(mode) {
   }
   if (!r.ok) { license.tuChoi(r.code, r.error); log('WARN', 'Giấy phép không khớp công ty (' + r.code + ')'); return r; }
   return r;
+}
+/* Cài mới (Setup) với giấy phép KHÁC công ty của dữ liệu đang có trên máy: hỏi xác nhận có cảnh báo rõ trước khi lấy công ty theo giấy phép. true = tiếp tục. */
+async function xacNhanCaiMoi() {
+  const gp = CongTyGp.docCauHinh(license && license.config);
+  if (!gp.ok) return true;
+  let r; try { r = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); } catch (e) { return true; }
+  if (r.ok) return true;
+  if (process.env.HAKQN_CONFIRM_DEFAULT) return process.env.HAKQN_CONFIRM_DEFAULT === '1';   // chỉ kiểm thử
+  const m = await dialog.showMessageBox({type: 'warning', title: TITLE, buttons: ['Tiếp tục cài mới', 'Hủy'], defaultId: 1, cancelId: 1, noLink: true,
+    message: 'Mã số thuế của giấy phép khác dữ liệu công ty cũ trên máy',
+    detail: r.error + '\n\nNếu tiếp tục cài mới, HAKQN dùng công ty của giấy phép này cho dữ liệu hiện có. Dữ liệu cũ không bị xóa.'});
+  return m.response === 0;
 }
 /* Ghi công ty từ giấy phép vào dữ liệu (MST gốc + công ty cùng MST). Gọi sau khi đối chiếu đạt. */
 function ganCongTyVaoDuLieu(st) {
@@ -231,7 +244,10 @@ function registerIpc() {
     if (r.ok) {
       const ct = kiemTraCongTy(ARG_INSTALL_MODE);   // giấy phép đúng chữ ký nhưng sai công ty so với dữ liệu: không mở app, nêu lý do
       if (!ct.ok) return {ok: false, code: ct.code, error: ct.error};
-      if (ARG_ACTIVATE_INSTALL && ARG_INSTALL_MODE === 'moi') { try { ganCongTyVaoDuLieu(); } catch (err) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + err.message); } }
+      if (ARG_ACTIVATE_INSTALL && ARG_INSTALL_MODE === 'moi') {
+        if (!(await xacNhanCaiMoi())) { const t = license.tuChoi('GP_HUY_CAI_MOI', HUY_CAI_MOI); return {ok: false, code: t.code, error: t.reason}; }
+        try { ganCongTyVaoDuLieu(); } catch (err) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + err.message); }
+      }
       log('INFO', 'Đã kích hoạt giấy phép HAK (hết hạn ' + r.expiresAt + ')');
       if (ARG_ACTIVATE_INSTALL) setTimeout(() => app.exit(0), 1500);   // Setup chờ mã thoát 0; chờ chút để người dùng thấy thông báo
       else setImmediate(afterLicense);
@@ -1025,8 +1041,11 @@ else {
     localAccount = new LocalAccount(app.getPath('userData'), {requireSetup});
     license = makeLicense();
     await license.kiemTra();   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
-    const congTy = kiemTraCongTy(ARG_INSTALL_MODE);   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế)
-    if ((ARG_LICENSE_CHECK || ARG_ACTIVATE_INSTALL) && ARG_INSTALL_MODE === 'moi' && license.valid) { try { ganCongTyVaoDuLieu(); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); } }
+    let congTy = kiemTraCongTy(ARG_INSTALL_MODE);   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế)
+    if ((ARG_LICENSE_CHECK || ARG_ACTIVATE_INSTALL) && ARG_INSTALL_MODE === 'moi' && license.valid) {
+      if (!(await xacNhanCaiMoi())) { license.tuChoi('GP_HUY_CAI_MOI', HUY_CAI_MOI); congTy = {ok: false}; }
+      else { try { ganCongTyVaoDuLieu(); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); } }
+    }
     if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : (congTy && congTy.ok === false ? 2 : 1)); return; }
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([

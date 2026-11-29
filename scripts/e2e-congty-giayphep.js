@@ -17,9 +17,9 @@ const taoFile = (wire, cfg) => taoFileGoc(wire, KHOA, {config: cfg});
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const env = (e = {}) => ({...process.env, HAKQN_USERDATA: ud, HAKQN_CLOSE: 'discard', HAKQN_LICENSE_ENFORCE: '1', HAKQN_LICENSE_ISSUER: KHOA.publicKey, HAKQN_LICENSE_PLAIN: '1', HAKQN_LICENSE_MACHINE: MAY, ...e});
-const launch = (extraArgs = []) => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox', ...extraArgs], env: env()});
-const chay = extraArgs => new Promise(res => {
-  const p = require('child_process').spawn(require('electron'), [root, '--no-sandbox', ...extraArgs], {stdio: 'ignore', env: env()});
+const launch = (extraArgs = [], e = {}) => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox', ...extraArgs], env: env(e)});
+const chay = (extraArgs, e = {}) => new Promise(res => {
+  const p = require('child_process').spawn(require('electron'), [root, '--no-sandbox', ...extraArgs], {stdio: 'ignore', env: env(e)});
   const t = setTimeout(() => { p.kill('SIGKILL'); res('quá giờ'); }, 60000);
   p.on('exit', c => { clearTimeout(t); res(c); });
 });
@@ -111,8 +111,10 @@ const lic = path.join(ud, 'license.haklic');
   fs.writeFileSync(lic, luuCt2);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('trước khi cài mới: cập nhật vẫn bị chặn (mã 2)', c === 2, String(c));
-  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi']);
-  ok('--hakqn-license-check cài mới: không đối chiếu, thoát mã 0', c === 0, String(c));
+  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
+  ok('cài mới, giấy phép khác công ty cũ: cảnh báo, người dùng chọn Hủy → không tiếp tục (thoát mã 2), dữ liệu không đổi', c === 2 && duLieu().marker === '4001234567', String(c) + ' ' + duLieu().marker);
+  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'});
+  ok('--hakqn-license-check cài mới: cảnh báo, người dùng đồng ý → tiếp tục, thoát mã 0', c === 0, String(c));
   du = duLieu();
   ok('cài mới: MST gốc theo giấy phép mới, thêm công ty của giấy phép, công ty cũ vẫn còn', du.marker === '0309999999' && du.companies.length === 2 && du.companies.some(x => x.mst === '0309999999' && x.ten === CT2.TenCty), JSON.stringify(du));
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
@@ -120,7 +122,7 @@ const lic = path.join(ud, 'license.haklic');
 
   // ---- 7. Setup chọn cài mới ngay trong màn kích hoạt của bộ cài ----
   fs.rmSync(lic);
-  app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi']); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   const done = exitCode(app);
   await guiGiayPhep(w, CT1_MOI);
   c = await Promise.race([done, sleep(25000).then(() => 'quá giờ')]);

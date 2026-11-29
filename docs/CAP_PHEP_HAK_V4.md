@@ -93,7 +93,7 @@ Giấy phép HAKQN mang **thông tin công ty mua hàng**. Mỗi lần thay đ�
 Muốn đổi các trường khóa thì HAK sửa trong HTML quản trị và cấp lại mã HAKA4. + file `.haksetup` (MST đổi thì chỉ làm được qua đúng quy tắc đối chiếu ở trên). Giao diện chỉ đọc các trường khóa; nếu ai sửa thẳng trong dữ liệu, lần mở app kế tiếp tự khôi phục lại theo giấy phép. Các trường sửa tay không bị giấy phép ghi đè.
 
 **Bộ cài (Setup):** thêm trang **Cài mới / Cập nhật thay đổi** (mặc định Cập nhật nếu máy đã có HAKQN). Setup truyền `--hakqn-install-mode=moi|capnhat` cho `--hakqn-license-check` và `--hakqn-activate-install`.
-- **Cài mới:** không đối chiếu; MST gốc và công ty lấy đúng theo giấy phép. Dữ liệu cũ không bị xóa.
+- **Cài mới:** MST gốc và công ty lấy đúng theo giấy phép, dữ liệu cũ không bị xóa. Nếu MST giấy phép **khác** dữ liệu công ty cũ trên máy, app hiện hộp cảnh báo nêu cả hai MST và hỏi "Tiếp tục cài mới" hay "Hủy" (Hủy thì không áp dụng, mã thoát 2, giấy phép bị coi là chưa dùng được).
 - **Cập nhật:** giữ dữ liệu, đối chiếu MST. `--hakqn-license-check` thoát mã 0 (hợp lệ và khớp), 1 (giấy phép không dùng được), **2 (công ty không khớp dữ liệu)**; mã khác 0 thì Setup mở màn kích hoạt nêu lý do để nhận giấy phép mới.
 - Cài ngầm (`/S`) vẫn bỏ qua kích hoạt; app đối chiếu ở lần mở đầu tiên.
 
