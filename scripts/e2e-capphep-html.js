@@ -22,7 +22,9 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   const errs = [];
   let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
-  const wire = await w.inputValue('#requestCode'), req = CP.docMaYeuCau(wire);
+  const wire = await w.inputValue('#requestCode');
+  if (!/^HAK4\./.test(wire)) { ok('app tạo được mã yêu cầu HAK4. bằng mã máy thật của hệ điều hành', false, 'màn kích hoạt báo: ' + (await w.innerText('#feedback')).trim()); await app.close(); await html.dong(); process.exit(1); }
+  const req = CP.docMaYeuCau(wire);
   ok('HTML quản trị khởi tạo khóa thử trong trình duyệt (Ed25519 WebCrypto)', /^[A-Za-z0-9_-]{43}$/.test(html.publicKey) && html.loi.length === 0, html.loi.join('|'));
   ok('app dùng mã máy thật của hệ điều hành (cùng giá trị src/mamay.js) và mã app com.hakgroup.hakqn', req.machine === await maMay() && req.product === 'com.hakgroup.hakqn', JSON.stringify(req));
 

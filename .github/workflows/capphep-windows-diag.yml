@@ -1,0 +1,33 @@
+name: Chẩn đoán cấp phép trên Windows (TẠM THỜI, xóa trước khi gộp)
+on:
+  pull_request:
+    paths: ['.github/workflows/capphep-windows-diag.yml']
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v7.1.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Mã máy trên Windows (đọc từng nguồn rồi gọi src/mamay.js)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Write-Host "SystemRoot=$env:SystemRoot"
+          Write-Host '--- reg.exe'
+          & "$env:SystemRoot\System32\reg.exe" query 'HKLM\SOFTWARE\Microsoft\Cryptography' /v MachineGuid /reg:64
+          Write-Host "reg exit=$LASTEXITCODE"
+          Write-Host '--- PowerShell CIM'
+          Measure-Command { Get-CimInstance -ClassName Win32_BaseBoard -OperationTimeoutSec 2 | Select-Object SerialNumber | Out-String | Write-Host } | Select-Object TotalSeconds | Out-String | Write-Host
+          Get-CimInstance -ClassName Win32_ComputerSystemProduct -OperationTimeoutSec 2 | Select-Object UUID | Out-String | Write-Host
+          Get-CimInstance -ClassName Win32_DiskDrive -Filter 'Index = 0' -OperationTimeoutSec 2 | Select-Object SerialNumber | Out-String | Write-Host
+          Write-Host '--- src/mamay.js (Node)'
+          node -e "require('./src/mamay').maMay().then(v => console.log('MA MAY =', v)).catch(e => { console.error('LOI mamay:', e.message); process.exit(1); })"
+      - name: e2e-capphep-html (app thật + HTML quản trị, mã máy thật)
+        run: node scripts/e2e-capphep-html.js
