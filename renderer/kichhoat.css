@@ -1,14 +1,21 @@
-main{width:min(100%,560px)}
-textarea{width:100%;border:1px solid #889fb2;border-radius:8px;background:white;padding:10px 12px;font:13px/1.4 Consolas,"Cascadia Mono",monospace;color:inherit;resize:vertical;word-break:break-all}
+/* Màn kích hoạt: gọn để vừa một màn hình (cửa sổ 1366×768 trở lên) — thông báo lỗi nằm ngay trên nút Kích hoạt nên không bị che */
+body{padding:12px}
+main{width:min(100%,560px);padding:18px 26px 14px;border-radius:14px}
+.brand{font-size:12px}
+h1{margin:4px 0 8px;font-size:18px;line-height:1.25}
+label{margin:8px 0 3px;font-size:14px}
+textarea{width:100%;border:1px solid #889fb2;border-radius:8px;background:white;padding:7px 10px;font:12px/1.35 Consolas,"Cascadia Mono",monospace;color:inherit;resize:vertical;word-break:break-all}
 #requestCode{background:#eef5fb}
-.steps{margin:0 0 14px;padding-left:20px;color:#2c4a60;font-size:14px;line-height:1.5}
+.steps{margin:0 0 6px;padding-left:20px;color:#2c4a60;font-size:13px;line-height:1.4}
+.hint{margin:4px 0 0;font-size:12px}
 .row{display:flex;gap:10px}
-.row button{margin-top:8px}
+.row button{margin-top:8px;padding:8px}
+button{margin-top:10px;padding:9px;font-size:14px}
 button.second{background:#fff;color:#175c9c;border:1px solid #175c9c}
-button.link{background:none;color:#445c70;border:0;margin-top:14px;font-weight:500;text-decoration:underline;width:auto;padding:4px 0}
-input[type=file]{padding:8px}
-.warn{margin:0 0 14px;padding:10px 12px;border-radius:8px;background:#fff3e0;color:#7a4a00;font-size:14px}
-#feedback{margin-bottom:0;color:#9f271c}
+button.link{background:none;color:#445c70;border:0;margin-top:6px;font-weight:500;text-decoration:underline;width:auto;padding:2px 0;font-size:13px}
+input[type=file]{padding:6px 8px;font-size:13px}
+.warn{margin:0 0 8px;padding:7px 10px;border-radius:8px;background:#fff3e0;color:#7a4a00;font-size:13px}
+#feedback{margin:8px 0 0;font-size:13.5px;color:#9f271c}
 #feedback.ok{color:#17623a;font-weight:600}
 #feedback:empty{display:none}
 code{background:#eef5fb;padding:1px 5px;border-radius:4px}

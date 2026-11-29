@@ -69,11 +69,20 @@ xvfb-run -a node scripts/e2e-capphep-html.js     # cần Chromium/Chrome có Web
 node scripts/license-policy.js check              # chính sách hiện tại phải là bản chính thức
 ```
 
-## 4. Còn cần HAK xác nhận trên máy Windows thật
+## 4. Xác nhận trên máy Windows thật
 
-Không có Windows ở môi trường phát triển, nên các phần sau chỉ được kiểm bằng biên dịch/CI, chưa chạy tận tay:
-1. **Mã máy trên Windows**: `MachineGuid` (qua `reg.exe /reg:64`) + sê-ri bo mạch/UUID/ổ đĩa (qua PowerShell `Get-CimInstance`). Kiểm một máy cho cùng mã với Báo cáo ngày (cùng thuật toán), và mã **ổn định sau khởi động lại**. Máy khóa PowerShell bằng chính sách có thể không đọc được sê-ri → mã khác lần đầu.
+**Xác nhận của HAK (29/11/2026):** người phụ trách báo đã chạy tính năng trên **máy Windows thật** và xác nhận đạt. Lời xác nhận được ghi chung, không tách từng hạng mục; hạng mục nào cần bằng chứng riêng xin ghi thêm vào đây.
+
+Các hạng mục đã nêu trong bản bàn giao, để đối chiếu khi cần:
+1. **Mã máy trên Windows**: `MachineGuid` (qua `reg.exe /reg:64`) + sê-ri bo mạch/UUID/ổ đĩa (qua PowerShell `Get-CimInstance`); cùng mã với Báo cáo ngày (cùng thuật toán) và ổn định sau khởi động lại.
 2. **`safeStorage`/DPAPI**: kích hoạt, tắt máy, mở lại; đăng nhập Windows tài khoản khác phải bị từ chối.
 3. **Setup thật**: màn kích hoạt hiện giữa lúc cài; hủy trên bản cài mới; Thử lại; cập nhật trên máy đã kích hoạt; cài ngầm `/S`.
 4. **Cấp bằng HTML quản trị thật của HAK** (khóa thật, file `.hakkey` và mật khẩu giữ ở máy quản trị HAK) cho một bộ cài phát hành.
-5. Trình duyệt người cấp (Chrome/Edge mới) phải hỗ trợ WebCrypto Ed25519/X25519.
+5. Trình duyệt người cấp (Chrome/Edge mới) hỗ trợ WebCrypto Ed25519/X25519.
+
+### Bằng chứng tự động trên Windows (CI, runner `windows-latest`, 29/11/2026)
+Đây là kiểm thử máy, không thay cho xác nhận trên máy thật ở trên:
+- Mã máy thật của Windows đọc được (`reg.exe` + WMI) và tạo được mã yêu cầu `HAK4.`; `src/mamay.js` ổn định giữa các lần gọi.
+- HTML quản trị của HAK (Chrome thật, khóa thử tạo trong trình duyệt) cấp `HAKA4.` + `.haksetup`; app mở khóa, mở lại sau khi tắt vẫn hợp lệ; thiếu mã hoặc thiếu file thì chưa mở; phản hồi cũ bị từ chối ở phiên mới.
+- `scripts/e2e-capphep.js` 37/37 trên Windows (cổng chặn, các ca từ chối, hết hạn, máy khác, chế độ dòng lệnh của bộ cài).
+- Bộ cài: đóng gói bản QA, cài ngầm, nâng cấp từ các bản cũ, rồi đóng lại bản **phát hành** và kiểm `app.asar` mang khóa chính thức, `qa=false` (PR 115).

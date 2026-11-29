@@ -28,12 +28,12 @@
     </div>
     <form id="activateForm">
       <label for="replyCode">Mã phản hồi (HAKA4.…)</label>
-      <textarea id="replyCode" rows="3" spellcheck="false" autocomplete="off" placeholder="HAKA4.…"></textarea>
+      <textarea id="replyCode" rows="2" spellcheck="false" autocomplete="off" placeholder="HAKA4.…"></textarea>
       <label for="setupFile">File phản hồi (.haksetup)</label>
       <input id="setupFile" type="file" accept=".haksetup,application/json">
+      <p id="feedback" role="alert"></p>
       <button id="activateBtn" type="submit">Kích hoạt</button>
     </form>
-    <p id="feedback" role="alert"></p>
     <button id="quitBtn" type="button" class="link">Thoát</button>
   </main>
 </body>
