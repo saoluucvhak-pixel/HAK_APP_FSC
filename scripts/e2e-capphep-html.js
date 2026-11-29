@@ -22,6 +22,8 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   const errs = [];
   let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
+  // Windows: mã máy thật mất vài giây (reg.exe + khởi động PowerShell), ô mã yêu cầu trống cho đến khi tính xong
+  await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value) || document.getElementById('feedback').textContent.trim() !== '', null, {timeout: 60000}).catch(() => {});
   const wire = await w.inputValue('#requestCode');
   if (!/^HAK4\./.test(wire)) { ok('app tạo được mã yêu cầu HAK4. bằng mã máy thật của hệ điều hành', false, 'màn kích hoạt báo: ' + (await w.innerText('#feedback')).trim()); await app.close(); await html.dong(); process.exit(1); }
   const req = CP.docMaYeuCau(wire);

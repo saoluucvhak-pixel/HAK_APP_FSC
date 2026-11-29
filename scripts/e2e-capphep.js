@@ -41,6 +41,7 @@ const submit = async (w, reply, file) => {
   // ---- 1. lần đầu: màn kích hoạt, mọi kênh khác bị chặn ----
   let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
+  await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000});
   const wire = await w.inputValue('#requestCode');
   ok('chưa kích hoạt: hiện màn kích hoạt với tên app và mã yêu cầu HAK4.', /^HAK4\./.test(wire) && /HAKQN/.test(await w.innerText('#appName')), wire.slice(0, 20));
   const req = CP.docMaYeuCau(wire);
