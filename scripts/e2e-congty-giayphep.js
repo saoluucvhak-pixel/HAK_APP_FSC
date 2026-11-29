@@ -103,7 +103,12 @@ const lic = path.join(ud, 'license.haklic');
   // ---- 5. cùng MST, thông tin mới: cập nhật tên công ty ----
   fs.rmSync(lic);
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, CT1_MOI); await w.waitForSelector('#side', {timeout: 30000}); await app.close();
+  await guiGiayPhep(w, CT1_MOI); await w.waitForSelector('#side', {timeout: 30000});
+  await w.waitForSelector('#dlgBox.on', {timeout: 15000}); const tb = await w.innerText('#dlgBody');
+  ok('cùng MST, giấy phép đổi tên: hiện thông báo cho người dùng nêu tên cũ → tên mới (không chỉ ghi nhật ký)', /đã đổi thông tin công ty/.test(tb) && tb.includes(CT1.TenCty) && tb.includes(CT1_MOI.TenCty), tb.slice(0, 300));
+  await w.click('#gpDong'); await w.waitForTimeout(300);
+  ok('bấm Đã hiểu: hộp thông báo đóng', !(await w.$('#dlgBox.on')));
+  await app.close();
   du = duLieu();
   ok('giấy phép cấp lại cùng MST, đổi tên: nhận, cập nhật tên công ty, không thêm công ty trùng', du.companies.length === 1 && du.companies[0].ten === CT1_MOI.TenCty && du.marker === '4001234567', JSON.stringify(du.companies));
 
@@ -128,6 +133,20 @@ const lic = path.join(ud, 'license.haklic');
   c = await Promise.race([done, sleep(25000).then(() => 'quá giờ')]);
   du = duLieu();
   ok('Setup cài mới: kích hoạt xong thoát mã 0 và đặt MST gốc theo giấy phép vừa nhập', c === 0 && du.marker === '4001234567', String(c) + ' ' + du.marker);
+  // ---- 8. dữ liệu có sẵn công ty cùng MST nhưng chưa ghi MST gốc: nhận và báo cho người dùng ----
+  fs.rmSync(ud, {recursive: true, force: true}); fs.mkdirSync(ud, {recursive: true});
+  { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load();
+    d.congTy = {k1: {id: 'k1', ten: 'CTY GHI TAY', mst: '4001234567', diaChi: 'cũ', diaChiGiao: [], lat: null, lng: null}}; st.save(d); st.close(); }
+  ok('dữ liệu cũ chưa có MST gốc (có công ty cùng MST)', duLieu().marker === null && duLieu().companies.length === 1);
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  await guiGiayPhep(w, CT1); await w.waitForSelector('#side', {timeout: 30000});
+  await w.waitForSelector('#dlgBox.on', {timeout: 15000}); const tb2 = await w.innerText('#dlgBody');
+  ok('lần đầu gắn MST vào dữ liệu có sẵn: hiện thông báo cho người dùng (nêu MST và công ty)', /chưa ghi mã số thuế/.test(tb2) && tb2.includes('4001234567') && /đã đổi thông tin công ty/.test(tb2), tb2.slice(0, 400));
+  await app.close();
+  ok('sau đó đã ghi MST gốc', duLieu().marker === '4001234567');
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000}); await w.waitForTimeout(800);
+  ok('mở lại: thông báo chỉ hiện một lần (không lặp lại)', !(await w.$('#dlgBox.on'))); await app.close();
+
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   fs.rmSync(base, {recursive: true, force: true});
   process.exit(fail ? 1 : 0);

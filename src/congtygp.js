@@ -78,18 +78,28 @@ function docDuLieu(dbFile) {
 const truongKhoa = ct => ['ten', 'diaChi', 'mst'].concat(ct.sdt ? ['sdt'] : []);
 
 /* Ghi vào Store đang mở: MST gốc + công ty từ giấy phép (cùng MST thì cập nhật tên/địa chỉ/SĐT, giữ các trường khác; chưa có thì thêm). Trả công ty đã ghi. */
-function ganVaoStore(store, gp, now) {
+function ganVaoStore(store, gp, now, ketQua) {
   if (!gp || !gp.ok) throw new Error('Giấy phép không có thông tin công ty.');
   const db = store.db, t = new Date(now || Date.now()).toISOString(), ct = gp.congTy;
   let ghi;
+  const thongBao = [];
   db.transaction(() => {
     const rows = db.prepare('SELECT id, mst, data FROM companies').all();
+    const daCoGoc = !!db.prepare('SELECT 1 FROM meta WHERE key=?').get(KEY);
+    const coDuLieu = rows.length > 0 || !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
     const cu = rows.find(r => chuanMst(r.mst) === gp.mst);
     let o;
     if (cu) { try { o = JSON.parse(cu.data); } catch (e) { o = {}; } o.id = cu.id; }
     else o = {id: 'gp' + gp.mst, diaChiGiao: [], lat: null, lng: null, nguoiDaiDien: '', chucVu: '', fax: '', noiLap: '', nguoiLap: '', email: '', ghiChu: ''};
+    const truoc = {ten: o.ten, diaChi: o.diaChi, sdt: o.sdt};
     o.ten = ct.ten; o.diaChi = ct.diaChi; o.mst = ct.mst; if (ct.sdt) o.sdt = ct.sdt; else if (o.sdt == null) o.sdt = '';
     o.giayPhep = truongKhoa(ct);
+    // thông báo cho người dùng (không chỉ ghi nhật ký): lần đầu gắn dữ liệu với MST của giấy phép, và thông tin công ty đổi theo giấy phép mới
+    if (!daCoGoc && coDuLieu) thongBao.push('Dữ liệu trên máy chưa ghi mã số thuế công ty. HAKQN đã gắn dữ liệu này với công ty “' + ct.ten + '” (MST ' + ct.mst + ') theo giấy phép HAK. Nếu đây không phải công ty của dữ liệu này, hãy liên hệ HAK để cấp lại giấy phép.');
+    if (cu) {
+      const ds = [['Tên công ty', truoc.ten, o.ten], ['Địa chỉ', truoc.diaChi, o.diaChi]].concat(ct.sdt ? [['Số điện thoại', truoc.sdt, o.sdt]] : []).filter(([, a, b]) => String(a || '') !== String(b || ''));
+      if (ds.length) thongBao.push('Giấy phép mới đã đổi thông tin công ty (MST ' + ct.mst + ') và HAKQN đã cập nhật theo: ' + ds.map(([t, a, b]) => t + ': “' + (a || '(trống)') + '” → “' + b + '”').join('; ') + '.');
+    }
     // công ty khác từng là công ty của giấy phép cũ (cài mới sang công ty khác): bỏ dấu khóa, trở lại sửa tay được
     rows.filter(r => r.id !== o.id).forEach(r => {
       let d; try { d = JSON.parse(r.data); } catch (e) { return; }
@@ -103,6 +113,7 @@ function ganVaoStore(store, gp, now) {
     db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY, JSON.stringify({mst: gp.mst, ten: ct.ten, at: t}));
     ghi = o;
   })();
+  if (ketQua && Array.isArray(ketQua.thongBao)) ketQua.thongBao.push(...thongBao);
   return ghi;
 }
 

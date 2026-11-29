@@ -97,6 +97,8 @@ Muốn đổi các trường khóa thì HAK sửa trong HTML quản trị và c�
 - **Cập nhật:** giữ dữ liệu, đối chiếu MST. `--hakqn-license-check` thoát mã 0 (hợp lệ và khớp), 1 (giấy phép không dùng được), **2 (công ty không khớp dữ liệu)**; mã khác 0 thì Setup mở màn kích hoạt nêu lý do để nhận giấy phép mới.
 - Cài ngầm (`/S`) vẫn bỏ qua kích hoạt; app đối chiếu ở lần mở đầu tiên.
 
+**Thông báo cho người dùng (không chỉ ghi nhật ký):** sau khi mở dữ liệu, app hiện một hộp "Công ty theo giấy phép HAK" (hiện một lần) khi (1) dữ liệu có sẵn chưa ghi mã số thuế và vừa được gắn với MST của giấy phép, hoặc (2) giấy phép mới cùng MST đã đổi tên, địa chỉ hoặc số điện thoại và app đã cập nhật theo (nêu giá trị cũ → mới). Dữ liệu hoàn toàn trống thì không báo.
+
 **Giới hạn đã biết:** đổi thư mục dữ liệu sang bộ dữ liệu của công ty khác chỉ bị phát hiện ở lần mở app kế tiếp (không chặn ngay lúc đổi). Bản QA và chạy từ mã nguồn (bypass) không đối chiếu.
 
 ## 3. Kiểm thử đã chạy (Linux, 29/11/2026)

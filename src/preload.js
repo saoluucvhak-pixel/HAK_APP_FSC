@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('hak', {
     resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
     resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials)
   },
+  congTy: {thongBao: () => ipcRenderer.invoke('congty:thongBao')},   // thông báo công ty theo giấy phép (lấy một lần sau khi mở dữ liệu)
   license: {   // màn kích hoạt (renderer/kichhoat.html); các kênh khác bị chặn cho đến khi có giấy phép hợp lệ
     status: () => ipcRenderer.invoke('license:status'),
     request: () => ipcRenderer.invoke('license:request'),

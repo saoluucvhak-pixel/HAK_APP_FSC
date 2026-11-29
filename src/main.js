@@ -109,17 +109,19 @@ async function xacNhanCaiMoi() {
   let r; try { r = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); } catch (e) { return true; }
   if (r.ok) return true;
   if (process.env.HAKQN_CONFIRM_DEFAULT) return process.env.HAKQN_CONFIRM_DEFAULT === '1';   // chỉ kiểm thử
+  const cu = (() => { const d = CongTyGp.docDuLieu(dbFileHienTai()); const c = d.marker ? {ten: d.markerTen, mst: d.marker} : (d.companies[0] || {}); return (c.ten ? '“' + c.ten + '” ' : '') + '(MST ' + (CongTyGp.hienMst(c.mst) || 'chưa có') + ')'; })();
   const m = await dialog.showMessageBox({type: 'warning', title: TITLE, buttons: ['Tiếp tục cài mới', 'Hủy'], defaultId: 1, cancelId: 1, noLink: true,
-    message: 'Mã số thuế của giấy phép khác dữ liệu công ty cũ trên máy',
-    detail: r.error + '\n\nNếu tiếp tục cài mới, HAKQN dùng công ty của giấy phép này cho dữ liệu hiện có. Dữ liệu cũ không bị xóa.'});
+    message: 'Dữ liệu hiện tại thuộc công ty khác với giấy phép',
+    detail: 'Dữ liệu hiện tại thuộc công ty ' + cu + '.\nGiấy phép này là của công ty “' + gp.congTy.ten + '” (MST ' + gp.congTy.mst + ').\n\nCài mới sẽ dùng công ty của giấy phép cho dữ liệu hiện có. Dữ liệu cũ không bị xóa. Tiếp tục?'});
   return m.response === 0;
 }
 /* Ghi công ty từ giấy phép vào dữ liệu (MST gốc + công ty cùng MST). Gọi sau khi đối chiếu đạt. */
+let thongBaoCongTy = [];   // thông báo cho người dùng sau khi mở dữ liệu (lấy một lần qua congty:thongBao)
 function ganCongTyVaoDuLieu(st) {
   if (!license || !license.valid || license.trangThai.bypass) return;
   const gp = CongTyGp.docCauHinh(license.config);
   if (!gp.ok) return;
-  if (st) { CongTyGp.ganVaoStore(st, gp); return; }
+  if (st) { const kq = {thongBao: []}; CongTyGp.ganVaoStore(st, gp, undefined, kq); kq.thongBao.forEach(t => log('INFO', 'CONG_TY_GIAY_PHEP ' + t)); thongBaoCongTy.push(...kq.thongBao); return; }
   const l = Settings.resolve(app.getPath('userData'), process.env);
   fs.mkdirSync(path.dirname(l.dbFile), {recursive: true});
   const s = new Store(l.dbFile, {log, backupDir: l.backupDir});
@@ -255,6 +257,7 @@ function registerIpc() {
     return r;
   });
   handle('license:quit', () => { setImmediate(() => app.exit(ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
+  handle('congty:thongBao', () => { const m = thongBaoCongTy; thongBaoCongTy = []; return {ok: true, thongBao: m}; });
   handle('account:status', () => localAccount.status());
   /* Quên mật khẩu quản trị: HAK cấp phản hồi bằng giấy phép (cùng HTML quản trị, không đổi gì ở HTML). Yêu cầu mới → HAK cấp mã HAKA4 + file .haksetup → app xác minh
    * (chữ ký HAK, yêu cầu còn chờ, đúng máy, còn hạn) → cho đặt mật khẩu mới trong 15 phút → ghi nhật ký AUTH_RESET_BY_LICENSE. Tài khoản và dữ liệu giữ nguyên. */

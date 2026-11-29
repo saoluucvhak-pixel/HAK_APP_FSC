@@ -97,3 +97,27 @@ test('ganVaoStore: đánh dấu trường khóa theo giấy phép (SĐT chỉ kh
     assert.equal(db.congTy[a.id].ten, CAUHINH.TenCty, 'dữ liệu công ty cũ giữ nguyên');
   } finally { s.close(); }
 });
+
+test('ganVaoStore: thông báo cho người dùng khi lần đầu gắn MST vào dữ liệu có sẵn và khi giấy phép mới đổi tên/địa chỉ/SĐT cùng MST; dữ liệu trống không thông báo', t => {
+  const f = path.join(tmp(t), 'hakqn.sqlite'), s = new Store(f);
+  try {
+    const kq0 = {thongBao: []};
+    CT.ganVaoStore(s, CT.docCauHinh(CAUHINH), undefined, kq0);
+    assert.deepEqual(kq0.thongBao, [], 'dữ liệu hoàn toàn trống: không có gì để báo');
+    // dữ liệu cũ có công ty cùng MST nhưng chưa ghi MST gốc: xóa khóa gốc để giả lập
+    s.db.prepare('DELETE FROM meta WHERE key=?').run(CT.KEY);
+    const kq1 = {thongBao: []};
+    CT.ganVaoStore(s, CT.docCauHinh(CAUHINH), undefined, kq1);
+    assert.equal(kq1.thongBao.length, 1);
+    assert.match(kq1.thongBao[0], /chưa ghi mã số thuế/); assert.match(kq1.thongBao[0], /4001234567/); assert.match(kq1.thongBao[0], /HOÀNG ANH KHÔI QUẢNG NAM/);
+    const kq2 = {thongBao: []};
+    CT.ganVaoStore(s, CT.docCauHinh({...CAUHINH, TenCty: 'TÊN MỚI', DiaChi: 'Địa chỉ mới', SDT: '0988000111'}), undefined, kq2);
+    assert.equal(kq2.thongBao.length, 1);
+    const m = kq2.thongBao[0];
+    assert.match(m, /đã đổi thông tin công ty/); assert.match(m, /Tên công ty: “CÔNG TY TNHH HOÀNG ANH KHÔI QUẢNG NAM” → “TÊN MỚI”/);
+    assert.match(m, /Địa chỉ: “Quảng Nam” → “Địa chỉ mới”/); assert.match(m, /Số điện thoại: “0901234567” → “0988000111”/);
+    const kq3 = {thongBao: []};
+    CT.ganVaoStore(s, CT.docCauHinh({...CAUHINH, TenCty: 'TÊN MỚI', DiaChi: 'Địa chỉ mới', SDT: '0988000111'}), undefined, kq3);
+    assert.deepEqual(kq3.thongBao, [], 'không đổi gì: không thông báo');
+  } finally { s.close(); }
+});

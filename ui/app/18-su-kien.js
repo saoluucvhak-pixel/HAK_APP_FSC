@@ -572,6 +572,7 @@ document.getElementById('sideQ').addEventListener('input', e => { sideQ = e.targ
 document.getElementById('sideSf').addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.sbsf) { sideSfSet(t.dataset.sbsf, t.value); renderSide(); } });
 document.getElementById('sideSfXoa').addEventListener('click', () => { sideQ = ''; document.getElementById('sideQ').value = ''; sideSfState().reset(); renderSide(); });
 if (pendingNotice) { NAV.view = 'settings'; setg.msg = [pendingNotice, 'ok']; pendingNotice = null; }
+if (HB && HB.congTy) HB.congTy.thongBao().then(r => { if (r && r.ok && r.thongBao && r.thongBao.length) dlgMo('<h3 style="margin-top:0">Công ty theo giấy phép HAK</h3>' + r.thongBao.map(t => '<p>' + esc(t) + '</p>').join('') + '<div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn" data-act="dlgDong" id="gpDong">Đã hiểu</button></div>'); }).catch(() => {});
 if (HB) HB.settings.get().then(r => { const m = r.ok && r.settings.remind;
 if (m && m.due && Object.keys(db.rs || {}).length) note((m.days == null ? 'Chưa sao lưu toàn bộ dữ liệu lần nào' : 'Đã ' + m.days + ' ngày chưa sao lưu toàn bộ dữ liệu') + '. Nên sao lưu: Cài đặt → Sao lưu và khôi phục → Sao lưu toàn bộ dữ liệu (đổi mức nhắc ở Cài đặt hệ thống).', 'warn'); }).catch(() => {});
 render();
