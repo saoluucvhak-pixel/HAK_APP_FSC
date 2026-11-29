@@ -26,6 +26,7 @@ const chay = (extraArgs, env = {}, userData = ud) => new Promise(res => {
 });
 const exitCode = app => new Promise(res => { const p = app.process(); if (p.exitCode !== null) res(p.exitCode); else p.on('exit', c => res(c)); });
 const body = w => w.innerText('body');
+const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000}); return w.inputValue('#requestCode'); };   // chờ mã xuất hiện (Windows: vài giây)
 const kichHoat = async (w, reply, file) => {   // cặp đúng: trang chuyển sang luồng làm việc nên không đọc #feedback
   await w.fill('#replyCode', reply); await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: file}); await w.click('#activateBtn');
 };
@@ -41,8 +42,7 @@ const submit = async (w, reply, file) => {
   // ---- 1. lần đầu: màn kích hoạt, mọi kênh khác bị chặn ----
   let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
-  await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000});
-  const wire = await w.inputValue('#requestCode');
+  const wire = await layMa(w);
   ok('chưa kích hoạt: hiện màn kích hoạt với tên app và mã yêu cầu HAK4.', /^HAK4\./.test(wire) && /HAKQN/.test(await w.innerText('#appName')), wire.slice(0, 20));
   const req = CP.docMaYeuCau(wire);
   ok('mã yêu cầu: đúng mã app com.hakgroup.hakqn và mã máy của máy này', req.product === 'com.hakgroup.hakqn' && req.machine === MAY, JSON.stringify(req));
@@ -74,7 +74,7 @@ const submit = async (w, reply, file) => {
 
   // ---- 3. yêu cầu mới thay yêu cầu cũ ----
   await w.click('#newBtn'); await sleep(500);
-  const wire2 = await w.inputValue('#requestCode');
+  const wire2 = await layMa(w);
   ok('"Tạo mã yêu cầu mới": mã mới khác mã cũ (nonce và khóa mới)', /^HAK4\./.test(wire2) && wire2 !== wire && CP.docMaYeuCau(wire2).nonce !== req.nonce && CP.docMaYeuCau(wire2).key !== req.key);
   ok('phản hồi của yêu cầu CŨ bị từ chối', /mã yêu cầu khác|chữ ký/.test(await submit(w, reply, file)));
 
@@ -98,7 +98,7 @@ const submit = async (w, reply, file) => {
 
   app = await launch([], {HAKQN_LICENSE_MACHINE: b64(crypto.randomBytes(16))}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   ok('mở trên máy khác (mã máy khác): bị khóa, hiện lý do, tạo yêu cầu mới', /không thuộc máy/.test(await body(w)) && (await w.$('#side')) === null);
-  ok('máy khác: mã yêu cầu mới mang mã máy mới', /^HAK4\./.test(await w.inputValue('#requestCode')));
+  ok('máy khác: mã yêu cầu mới mang mã máy mới', /^HAK4\./.test(await layMa(w)));
   await app.close();
 
   await sleep(Math.max(0, (HET + 1) * 1000 - Date.now()));   // chờ qua hạn của giấy phép thử (30 giây kể từ lúc cấp)
@@ -108,7 +108,7 @@ const submit = async (w, reply, file) => {
 
   // ---- 6. kích hoạt lại với hạn dài rồi sửa file giấy phép ----
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  const w3 = await w.inputValue('#requestCode');
+  const w3 = await layMa(w);
   await kichHoat(w, maPhanHoi(w3, KHOA), taoFile(w3, KHOA)); await w.waitForSelector('#side', {timeout: 30000}); await app.close();
   const lic = path.join(ud, 'license.haklic'), saved = fs.readFileSync(lic);
   const hong = Buffer.from(saved); hong[hong.length - 20] ^= 0xff; fs.writeFileSync(lic, hong);
@@ -131,7 +131,7 @@ const submit = async (w, reply, file) => {
   ok('--hakqn-license-check khi chưa kích hoạt: thoát mã 1, không hiện cửa sổ', c === 1, String(c));
   app = await launch(['--hakqn-activate-install'], {}, ud2); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   ok('--hakqn-activate-install: hiện màn kích hoạt (không mở hồ sơ)', (await w.$('#side')) === null && /kích hoạt/i.test(await w.innerText('#appName')));
-  const w4 = await w.inputValue('#requestCode');
+  const w4 = await layMa(w);
   const done = exitCode(app);
   await kichHoat(w, maPhanHoi(w4, KHOA), taoFile(w4, KHOA));
   c = await Promise.race([done, sleep(20000).then(() => 'quá giờ')]);

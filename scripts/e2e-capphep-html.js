@@ -13,6 +13,7 @@ const root = path.join(__dirname, '..');
 const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-cph-'));
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 
+const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000}); return w.inputValue('#requestCode'); };   // chờ mã xuất hiện (Windows: vài giây)
 (async () => {
   let html;
   try { html = await HtmlQuanTri.khoiTao(); }
@@ -23,8 +24,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
   // Windows: mã máy thật mất vài giây (reg.exe + khởi động PowerShell), ô mã yêu cầu trống cho đến khi tính xong
-  await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value) || document.getElementById('feedback').textContent.trim() !== '', null, {timeout: 60000}).catch(() => {});
-  const wire = await w.inputValue('#requestCode');
+  const wire = await layMa(w);
   if (!/^HAK4\./.test(wire)) { ok('app tạo được mã yêu cầu HAK4. bằng mã máy thật của hệ điều hành', false, 'màn kích hoạt báo: ' + (await w.innerText('#feedback')).trim()); await app.close(); await html.dong(); process.exit(1); }
   const req = CP.docMaYeuCau(wire);
   ok('HTML quản trị khởi tạo khóa thử trong trình duyệt (Ed25519 WebCrypto)', /^[A-Za-z0-9_-]{43}$/.test(html.publicKey) && html.loi.length === 0, html.loi.join('|'));
@@ -58,7 +58,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   // phản hồi do HTML cấp cho yêu cầu CŨ không dùng được cho phiên mới
   fs.rmSync(path.join(ud, 'license.haklic'));
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  const wire2 = await w.inputValue('#requestCode');
+  const wire2 = await layMa(w);
   ok('cài lại cần phê duyệt: yêu cầu mới có nonce và khóa mới', wire2 !== wire && CP.docMaYeuCau(wire2).nonce !== req.nonce);
   await w.fill('#replyCode', cap.reply);
   await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: cap.file});
