@@ -1,0 +1,115 @@
+'use strict';
+/* Giấy phép HAK v4 của app: tạo yêu cầu cho phiên kích hoạt, nhận mã phản hồi + file .haksetup, lưu vào vùng lưu trữ được bảo vệ và
+ * KIỂM TRA LẠI trước mỗi lần chạy (chữ ký, mã app, mã máy hiện tại, hạn dùng). Giao thức nằm ở src/capphep.js, mã máy ở src/mamay.js.
+ *
+ *   - protect/unprotect: hàm bảo vệ dữ liệu do nơi gọi đưa vào (Electron safeStorage = DPAPI trên Windows, gắn với tài khoản Windows đang dùng);
+ *     kiểm thử đưa hàm giả. Không có hàm bảo vệ → KHÔNG lưu (không ghi giấy phép dạng thường).
+ *   - Phiên yêu cầu (mã HAK4. + khóa riêng X25519) chỉ nằm trong bộ nhớ của tiến trình kích hoạt; đóng cửa sổ là mất, lần sau phải tạo yêu cầu mới
+ *     (phản hồi của HAK cho yêu cầu cũ bị từ chối). */
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const CP = require('./capphep');
+const {maMay} = require('./mamay');
+
+const FILE_NAME = 'license.haklic';
+const MAX_STORE = CP.MAX_FILE * 2 + 4096;
+
+class GiayPhep {
+  /* opts: {dir, product, tenHienThi, issuer, protect, unprotect, now, layMaMay, bypass}
+   *   issuer: khóa công khai Ed25519 của HAK (Base64URL, trường x của JWK). now: () => ms. bypass: bỏ qua kiểm tra (chỉ bản QA / chạy từ mã nguồn). */
+  constructor(opts) {
+    this.dir = opts.dir;
+    this.file = path.join(opts.dir, FILE_NAME);
+    this.product = opts.product;
+    this.tenHienThi = opts.tenHienThi;
+    this.issuer = opts.issuer;
+    this.protect = opts.protect;
+    this.unprotect = opts.unprotect;
+    this.now = opts.now || Date.now;
+    this.layMaMay = opts.layMaMay || (() => maMay());
+    this.bypass = !!opts.bypass;
+    this.pending = null;
+    this.trangThai = this.bypass ? {valid: true, bypass: true} : {valid: false, code: 'MISSING', reason: 'Chưa kích hoạt.'};
+  }
+
+  get valid() { return this.trangThai.valid === true; }
+  status() {
+    const s = this.trangThai;
+    return {valid: s.valid, bypass: !!s.bypass, code: s.code || null, reason: s.reason || null, product: this.product, tenApp: this.tenHienThi,
+      expiresAt: s.expiresAt ? new Date(s.expiresAt * 1000).toISOString() : null};
+  }
+
+  /* Đọc và xác minh lại giấy phép đã lưu. Gọi lúc khởi động (mỗi lần chạy) và sau khi kích hoạt. */
+  async kiemTra() {
+    if (this.bypass) return this.trangThai;
+    const lamLoi = (code, reason) => { this.trangThai = {valid: false, code, reason}; return this.trangThai; };
+    let raw;
+    try {
+      const st = fs.statSync(this.file);
+      if (!st.isFile() || st.size <= 0 || st.size > MAX_STORE) return lamLoi('UNREADABLE', 'Dữ liệu giấy phép trên máy không hợp lệ. Cần kích hoạt lại.');
+      raw = fs.readFileSync(this.file);
+    } catch (e) {
+      return e.code === 'ENOENT' ? lamLoi('MISSING', 'Chưa kích hoạt.') : lamLoi('UNREADABLE', 'Không đọc được giấy phép trên máy. Cần kích hoạt lại.');
+    }
+    let stored;
+    try {
+      stored = JSON.parse(this.unprotect(raw));
+      if (!stored || stored.v !== 1 || !stored.session || typeof stored.session.wire !== 'string' || typeof stored.session.secret !== 'string' ||
+          typeof stored.authorization !== 'string') throw new Error('bad');
+    } catch (e) { return lamLoi('UNREADABLE', 'Dữ liệu giấy phép trên máy không đọc được (khác tài khoản Windows hoặc bị hỏng). Cần kích hoạt lại.'); }
+    let machine;
+    try { machine = await this.layMaMay(); } catch (e) { return lamLoi('MACHINE', 'Không đọc được định danh của máy: ' + e.message); }
+    try {
+      const r = CP.moFile(Buffer.from(stored.authorization, 'base64'), {issuer: this.issuer, session: stored.session, machine, product: this.product,
+        now: Math.floor(this.now() / 1000)});
+      this.trangThai = {valid: true, expiresAt: r.expiresAt, config: r.config};
+      return this.trangThai;
+    } catch (e) {
+      return lamLoi(e.code || 'INVALID', e.code === 'EXPIRED' ? 'Giấy phép đã hết hạn. Cần HAK cấp lại.' :
+        e.code === 'OTHER_MACHINE' || e.code === 'OTHER_PRODUCT' ? 'Giấy phép không thuộc máy hoặc ứng dụng này. Cần kích hoạt lại.' :
+        'Giấy phép không hợp lệ: ' + e.message);
+    }
+  }
+
+  /* Tạo phiên yêu cầu MỚI (thay phiên đang chờ). Trả mã HAK4. để người cài gửi HAK. */
+  async taoYeuCau() {
+    const machine = await this.layMaMay();
+    this.pending = CP.phienMoi(this.product, machine);
+    return {wire: this.pending.wire, product: this.product, tenApp: this.tenHienThi};
+  }
+
+  /* Nhận mã phản hồi HAKA4. + nội dung file .haksetup cho phiên đang chờ; đúng cả hai mới lưu và mở khóa. */
+  async nhan(reply, fileBytes) {
+    const session = this.pending;
+    if (!session) return {ok: false, error: 'Chưa có mã yêu cầu của phiên này. Hãy tạo mã yêu cầu rồi gửi HAK.'};
+    if (typeof this.protect !== 'function' || typeof this.unprotect !== 'function')
+      return {ok: false, error: 'Máy này không có vùng lưu trữ được bảo vệ để lưu giấy phép.'};
+    try {
+      CP.kiemTraPhanHoi(reply, this.issuer, session);
+      const machine = await this.layMaMay();
+      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      this.luu({v: 1, session: {wire: session.wire, secret: session.secret}, authorization: Buffer.from(fileBytes).toString('base64')});
+      this.pending = null;
+      this.trangThai = {valid: true, expiresAt: r.expiresAt, config: r.config};
+      return {ok: true, ...this.status()};
+    } catch (e) {
+      if (e instanceof CP.LoiCapPhep) return {ok: false, error: e.message, code: e.code};
+      return {ok: false, error: 'Không lưu được giấy phép: ' + e.message};
+    }
+  }
+
+  luu(record) {
+    const data = this.protect(JSON.stringify(record));
+    fs.mkdirSync(this.dir, {recursive: true});
+    const temp = this.file + '.' + crypto.randomBytes(8).toString('hex') + '.tmp';
+    try {
+      fs.writeFileSync(temp, data, {mode: 0o600, flag: 'wx'});
+      fs.renameSync(temp, this.file);
+    } finally {
+      try { fs.rmSync(temp, {force: true}); } catch (_) { /* không ghi đè giấy phép đang dùng */ }
+    }
+  }
+}
+
+module.exports = {GiayPhep, FILE_NAME};

@@ -12,11 +12,13 @@ const AutoBackup = require('./autobackup');
 const KhoSaoLuu = require('./khosaoluu');
 const {GoogleAuth, fileIdOf} = require('./google-auth');
 const {LocalAccount} = require('./local-account');
+const {GiayPhep} = require('./giayphep');
+const LICENSE_POLICY = require('./license-policy.json');
 
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_SAVEAS_FILE'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* Đường dẫn file do giao diện gửi lên (thay hộp thoại chọn file) chỉ nhận khi chạy từ mã nguồn (kiểm thử); bản cài luôn hỏi qua hộp thoại của hệ điều hành */
 const rendererPath = p => (!app.isPackaged && typeof p === 'string' && p) ? p : null;
@@ -74,6 +76,13 @@ async function syncSheets() {
 const TITLE = 'HAKQN – Hồ sơ khai thác và vận chuyển gỗ keo';
 let store = null, win = null, loc = null;
 let localAccount = null;
+/* Cấp phép offline HAK v4 (xem src/capphep.js, src/giayphep.js). Mã app cố định, ổn định giữa các phiên bản: KHÔNG đổi (đổi là mọi giấy phép đã cấp mất hiệu lực).
+ * Tên hiển thị lấy từ package.json (productName). Cổng cấp phép đứng TRƯỚC cổng tài khoản: chưa kích hoạt thì không mở được hồ sơ, không gọi được kênh IPC nào khác. */
+const LICENSE_PRODUCT = 'com.hakgroup.hakqn';
+const ARG_ACTIVATE_INSTALL = process.argv.includes('--hakqn-activate-install');   // bộ cài (Setup) gọi: chỉ hiện màn kích hoạt, thoát 0 khi xong, 1 khi hủy
+const ARG_LICENSE_CHECK = process.argv.includes('--hakqn-license-check');         // bộ cài gọi khi cập nhật: không hiện cửa sổ, thoát 0 nếu giấy phép đã lưu còn hợp lệ
+let license = null;
+const licenseOk = () => !!license && license.valid;
 let dataIssue = null;        // khác null khi vị trí dữ liệu đã cấu hình không mở được: KHÔNG tự dùng bản mặc định, chờ người dùng chọn
 let relocating = null;       // Promise khi đang đổi thư mục dữ liệu: mọi thao tác ghi chờ xong rồi mới chạy trên cơ sở dữ liệu mới
 let notice = null;           // thông báo hiện sau khi cửa sổ tải lại từ cơ sở dữ liệu mới (không phụ thuộc vào renderer kịp lưu trước khi tải lại)
@@ -157,17 +166,46 @@ function registerIpc() {
     e.senderFrame != null && e.senderFrame === win.webContents.mainFrame;
   const denied = () => ({ok: false, error: 'Nguồn IPC không hợp lệ'});
   const locked = () => ({ok: false, code: 'ACCOUNT_LOCKED', error: 'Hãy đăng nhập để sử dụng hồ sơ.'});
+  const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
   const accountChannels = new Set(['account:status', 'account:login', 'account:create']);
+  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
+    if (licenseChannels.has(channel)) return fn(e, ...args);
+    if (!licenseOk()) return unlicensed();   // chưa có giấy phép hợp lệ: không kênh nào khác chạy (kể cả đăng nhập tài khoản)
     if (!localAccount.unlocked && !accountChannels.has(channel)) return locked();
     return fn(e, ...args);
   });
   const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => {
     if (!fromMainFrame(e)) e.returnValue = denied();
+    else if (!licenseOk()) e.returnValue = unlicensed();
     else if (!localAccount.unlocked) e.returnValue = locked();
     else fn(e, ...args);
   });
+  handle('license:status', () => ({ok: true, ...license.status(), install: ARG_ACTIVATE_INSTALL}));
+  handle('license:request', async () => {
+    if (licenseOk()) return {ok: false, error: 'Máy này đã được kích hoạt.'};
+    try { return {ok: true, ...(await license.taoYeuCau())}; }
+    catch (err) { log('ERROR', 'Không tạo được mã yêu cầu: ' + err.message); return {ok: false, error: 'Không tạo được mã yêu cầu trên máy này. ' + err.message}; }
+  });
+  handle('license:copy', () => {   // chỉ sao chép đúng mã yêu cầu của phiên đang chờ (không nhận văn bản tùy ý từ giao diện)
+    if (!license.pending) return {ok: false, error: 'Chưa có mã yêu cầu.'};
+    require('electron').clipboard.writeText(license.pending.wire);
+    return {ok: true};
+  });
+  handle('license:submit', async (e, reply, file) => {
+    if (licenseOk()) return {ok: false, error: 'Máy này đã được kích hoạt.'};
+    if (typeof reply !== 'string' || reply.length > 2048 || !(file instanceof Uint8Array) || file.length === 0 || file.length > 32768)
+      return {ok: false, error: 'Cần dán mã phản hồi HAKA4 và chọn file .haksetup (tối đa 32 KB).'};
+    const r = await license.nhan(reply, Buffer.from(file));
+    if (r.ok) {
+      log('INFO', 'Đã kích hoạt giấy phép HAK (hết hạn ' + r.expiresAt + ')');
+      if (ARG_ACTIVATE_INSTALL) setTimeout(() => app.exit(0), 1500);   // Setup chờ mã thoát 0; chờ chút để người dùng thấy thông báo
+      else setImmediate(afterLicense);
+    }
+    return r;
+  });
+  handle('license:quit', () => { setImmediate(() => app.exit(ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
   handle('account:status', () => localAccount.status());
   for (const action of ['login', 'create', 'disable']) {
     handle('account:' + action, async (e, credentials) => {
@@ -830,6 +868,24 @@ function openWorkspace() {
   if (process.env.HAKQN_SMOKE) setTimeout(() => smoke().catch(() => app.exit(4)), 1500);
 }
 
+/* Giấy phép: khóa công khai Ed25519 của HAK từ src/license-policy.json (bản phát hành = khóa chính thức, qa=false). Khóa thử (HAKQN_LICENSE_ISSUER) và việc
+ * chạy không cần giấy phép CHỈ có khi chạy từ mã nguồn (kiểm thử) — bản cài đặt luôn dùng khóa chính thức. Bản QA trên CI (qa=true) bỏ qua kiểm tra và
+ * không bao giờ được phát hành (scripts/license-policy.js check chặn ở CI). Lưu trữ được bảo vệ bằng safeStorage (DPAPI trên Windows, gắn với tài khoản Windows). */
+function makeLicense() {
+  const dev = !app.isPackaged;
+  const protect = s => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Máy này không có vùng lưu trữ được bảo vệ (safeStorage).'); return safeStorage.encryptString(s); };
+  const unprotect = b => safeStorage.decryptString(b);
+  const baseDir = app.getPath('userData');
+  return new GiayPhep({
+    dir: baseDir, product: LICENSE_PRODUCT, tenHienThi: require('../package.json').productName || TITLE,
+    issuer: (dev && process.env.HAKQN_LICENSE_ISSUER) || LICENSE_POLICY.publicKey,
+    protect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (s => Buffer.from(s, 'utf8')) : protect,
+    unprotect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (b => Buffer.from(b).toString('utf8')) : unprotect,
+    layMaMay: (dev && process.env.HAKQN_LICENSE_MACHINE) ? (async () => process.env.HAKQN_LICENSE_MACHINE) : undefined,   // chỉ kiểm thử: giả lập máy khác
+    bypass: LICENSE_POLICY.qa === true || (dev && process.env.HAKQN_LICENSE_ENFORCE !== '1')
+  });
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1366, height: 820, minWidth: 1024, minHeight: 640, title: TITLE, backgroundColor: '#f4f6f8',
@@ -876,20 +932,32 @@ function createWindow() {
     if (autoBackupStale()) { try { await Promise.race([runAutoBackup(true), new Promise(r => setTimeout(r, 30000))]); } catch (err) { /* lỗi đã ghi nhật ký */ } }
     closing = true; win.close();
   });
+  win.on('closed', () => { if (ARG_ACTIVATE_INSTALL && !licenseOk()) app.exit(1); });   // Setup: đóng cửa sổ khi chưa kích hoạt = hủy (mã thoát 1)
+  if (!licenseOk()) win.loadFile(path.join(__dirname, '..', 'renderer', 'kichhoat.html'));
+  else afterLicense();
+}
+/* Sau khi giấy phép hợp lệ: tiếp tục luồng cũ (mở hồ sơ, hoặc màn đăng nhập tài khoản nếu có). */
+function afterLicense() {
+  if (!win || win.isDestroyed()) return;
   if (localAccount.unlocked) openWorkspace();
   else win.loadFile(path.join(__dirname, '..', 'renderer', 'account.html'));
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+/* Hai chế độ dòng lệnh của bộ cài không giữ khóa một-cửa-sổ (nếu trùng với bản đang mở, mã thoát vẫn phải phản ánh đúng kết quả kích hoạt). */
+if (!ARG_ACTIVATE_INSTALL && !ARG_LICENSE_CHECK && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     const requireSetup = app.isPackaged
       ? fs.existsSync(path.join(process.resourcesPath, 'hakqn-account-setup'))
       : process.argv.includes('--hakqn-account-setup-test');
     localAccount = new LocalAccount(app.getPath('userData'), {requireSetup});
+    license = makeLicense();
+    await license.kiemTra();   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
+    if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : 1); return; }
+    if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {label: 'Tệp', submenu: [{label: 'Mở thư mục dữ liệu', click: () => { if (localAccount.unlocked && loc) shell.showItemInFolder(loc.dbFile); }}, {type: 'separator'}, {role: 'quit', label: 'Thoát'}]},
+      {label: 'Tệp', submenu: [{label: 'Mở thư mục dữ liệu', click: () => { if (licenseOk() && localAccount.unlocked && loc) shell.showItemInFolder(loc.dbFile); }}, {type: 'separator'}, {role: 'quit', label: 'Thoát'}]},
       {label: 'Xem', submenu: [{role: 'zoomIn', label: 'Phóng to'}, {role: 'zoomOut', label: 'Thu nhỏ'}, {role: 'resetZoom', label: 'Cỡ chữ mặc định'}, {role: 'togglefullscreen', label: 'Toàn màn hình'}]}
     ]));
     try { installFileCsp(); } catch (e) { log('ERROR', 'Không đặt được CSP cho cửa sổ in phiếu cân: ' + e.message); }
