@@ -92,6 +92,7 @@ const dbFileHienTai = () => Settings.resolve(app.getPath('userData'), process.en
 function kiemTraCongTy(mode) {
   if (!license || !license.valid || license.trangThai.bypass) return {ok: true};
   const gp = CongTyGp.docCauHinh(license.config);
+  if (!gp.ok && gp.code === 'GP_THIEU_CONG_TY') { log('INFO', 'Giấy phép chưa có thông tin công ty: chạy như trước, chưa đối chiếu mã số thuế.'); return {ok: true, hanhDong: 'chua-co-cong-ty'}; }   // HTML cấp phép chưa nhúng công ty cho app này
   let r = gp;
   if (gp.ok) {
     try { r = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai()), mode); }
@@ -261,6 +262,7 @@ function registerIpc() {
       return {ok: false, error: 'Cần dán mã phản hồi HAKA4 và chọn file .haksetup (tối đa 32 KB).'};
     const r = await license.xacMinhDatLai(reply, Buffer.from(file), config => {   // file cấp phép dùng để đặt lại mật khẩu phải cùng công ty (MST) với dữ liệu trên máy
       const gp = CongTyGp.docCauHinh(config); let ct = gp;
+      if (!gp.ok && gp.code === 'GP_THIEU_CONG_TY') return {ok: true};   // giấy phép chưa có công ty: chưa đối chiếu
       if (gp.ok) { try { ct = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); } catch (err) { ct = {ok: false, code: 'GP_LECH_MST', error: 'Không đọc được dữ liệu trên máy để đối chiếu công ty: ' + err.message}; } }
       if (!ct.ok) log('WARN', 'AUTH_RESET_REJECTED ' + ct.code);
       return ct;

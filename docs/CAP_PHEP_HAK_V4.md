@@ -69,7 +69,7 @@ Kiểm thử: `tests/datlai-mat-khau.test.js` (7 kiểm tra), `scripts/e2e-datla
 
 Giấy phép HAKQN mang **thông tin công ty mua hàng**. Mỗi lần thay đổi công ty, HAK cấp lại mã HAKA4. và file `.haksetup`. Phần mềm không còn mở được cho công ty nào cũng được.
 
-**HAK cần làm (HTML quản trị dùng chung):** hiện HTML chỉ nhúng hồ sơ công ty cho app `com.hakgroup.baocaongay`; với `com.hakgroup.hakqn` nó nhúng cấu hình rỗng `{}`. Cần cho HAKQN cũng nhúng hồ sơ công ty (các dòng `request.product === reportingProduct`, ba chỗ, đổi thành `(request.product === reportingProduct || request.product === 'com.hakgroup.hakqn')`). Với HAKQN các ô link Google Sheets (PhieuCan, DNTT) không dùng; HTML có thể bỏ bắt buộc cho app này. **Trước khi HTML được sửa, giấy phép cấp cho HAKQN bị app từ chối** với lý do "chưa có thông tin công ty", nên cần sửa HTML trước khi phát hành bản này.
+**HAK cần làm (HTML quản trị dùng chung):** hiện HTML chỉ nhúng hồ sơ công ty cho app `com.hakgroup.baocaongay`; với `com.hakgroup.hakqn` nó nhúng cấu hình rỗng `{}`. Cần cho HAKQN cũng nhúng hồ sơ công ty (các dòng `request.product === reportingProduct`, ba chỗ, đổi thành `(request.product === reportingProduct || request.product === 'com.hakgroup.hakqn')`). Với HAKQN các ô link Google Sheets (PhieuCan, DNTT) không dùng; HTML có thể bỏ bắt buộc cho app này. **Trước khi HTML được sửa, giấy phép cấp cho HAKQN không có công ty: app vẫn chạy như trước và CHƯA đối chiếu mã số thuế** (không chặn). Giấy phép có công ty nhưng thiếu/sai (ví dụ MST sai dạng) thì bị từ chối.
 
 **Trường app đọc** (đúng tên trường của HTML): `TenCty`, `DiaChi`, `MST` (bắt buộc; MST đúng 10 hoặc 13 chữ số), `SDT` (tùy chọn). Các trường khác (`DiaChiThuMua`, `MaHS`, `NhaMay`, link Google Sheets…) được bỏ qua.
 

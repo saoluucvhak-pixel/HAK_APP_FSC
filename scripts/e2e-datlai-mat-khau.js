@@ -89,8 +89,8 @@ const log = () => { try { return fs.readFileSync(path.join(ud, 'logs', 'app.log'
   // file của công ty khác (MST khác dữ liệu trên máy): từ chối, KHÔNG dùng hết yêu cầu
   const khacCt = await guiXacMinh(w, maPhanHoi(wire2, KHOA), taoFileGoc(wire2, KHOA, {config: {TenCty: 'CÔNG TY KHÁC', DiaChi: 'Đà Nẵng', MST: '0309999999'}}));
   ok('file cấp phép của công ty khác (MST khác dữ liệu) → từ chối đặt lại mật khẩu, nêu cả hai MST', /0309999999/.test(khacCt) && /4001234567/.test(khacCt) && !(await w.isVisible('#resetNewForm')), khacCt.slice(0, 250));
-  const thieuCt = await guiXacMinh(w, maPhanHoi(wire2, KHOA), taoFileGoc(wire2, KHOA, {config: {}}));
-  ok('file cấp phép không có thông tin công ty → từ chối đặt lại mật khẩu', /chưa có thông tin công ty/.test(thieuCt) && !(await w.isVisible('#resetNewForm')), thieuCt.slice(0, 250));
+  const thieuCt = await guiXacMinh(w, maPhanHoi(wire2, KHOA), taoFileGoc(wire2, KHOA, {config: {TenCty: 'A', DiaChi: 'B', MST: '123'}}));
+  ok('file cấp phép có thông tin công ty sai dạng (MST) → từ chối đặt lại mật khẩu', /mã số thuế/i.test(thieuCt) && !(await w.isVisible('#resetNewForm')), thieuCt.slice(0, 250));
 
   // đúng cả hai → đặt mật khẩu mới
   await w.fill('#resetReply', maPhanHoi(wire2, KHOA));

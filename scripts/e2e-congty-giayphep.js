@@ -36,15 +36,14 @@ const lic = path.join(ud, 'license.haklic');
 
 (async () => {
   const errs = [];
-  // ---- 1. giấy phép không có thông tin công ty ----
+  // ---- 1. giấy phép chưa có thông tin công ty (HTML chưa nhúng công ty cho app này): chạy như trước, chưa đối chiếu ----
   let app = await launch(), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, {}); await sleep(900);
-  ok('giấy phép không có thông tin công ty: từ chối, nêu lý do và đề nghị HAK cấp lại', (await w.$('#side')) === null && /chưa có thông tin công ty/.test(await w.innerText('#feedback')) && /cấp lại/.test(await w.innerText('#feedback')), (await w.innerText('#feedback')).slice(0, 200));
+  await guiGiayPhep(w, {}); await w.waitForSelector('#side', {timeout: 30000});
+  ok('giấy phép chưa có thông tin công ty: vẫn vào app như trước (chưa đối chiếu mã số thuế)', true);
   await app.close();
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  ok('mở lại: vẫn ở màn kích hoạt và hiện lý do (giấy phép chưa có thông tin công ty)', (await w.$('#side')) === null && /chưa có thông tin công ty/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
-  await app.close(); fs.rmSync(lic, {force: true});
+  ok('giấy phép chưa có công ty: dữ liệu chưa ghi mã số thuế gốc', duLieu().marker === null);
+  fs.rmSync(lic, {force: true});
 
   // ---- 2. công ty mới ----
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
