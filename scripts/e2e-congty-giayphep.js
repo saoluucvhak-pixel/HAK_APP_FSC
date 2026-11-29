@@ -147,6 +147,22 @@ const lic = path.join(ud, 'license.haklic');
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000}); await w.waitForTimeout(800);
   ok('mở lại: thông báo chỉ hiện một lần (không lặp lại)', !(await w.$('#dlgBox.on'))); await app.close();
 
+  // ---- 9. giữa phiên chọn thư mục dữ liệu của công ty KHÁC: bị từ chối, không ghi đè mã số thuế gốc của dữ liệu kia, cấu hình cũ giữ nguyên ----
+  const Store9 = require('../src/store').Store, lamDuLieu = (dir, cfg) => { fs.mkdirSync(dir, {recursive: true}); const st = new Store9(path.join(dir, 'hakqn.sqlite')); st.save({v: 2, rs: {}}); CT.ganVaoStore(st, CT.docCauHinh(cfg)); st.close(); };
+  const khac = path.join(base, 'du-lieu-cong-ty-khac'), cung = path.join(base, 'du-lieu-cung-cong-ty');
+  lamDuLieu(khac, CT2); lamDuLieu(cung, CT1);
+  app = await launch([], {HAKQN_PICK_DIR: khac}); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  const r9 = await w.evaluate(() => window.hak.data.pickOther());
+  ok('chọn thư mục dữ liệu của công ty khác (MST khác giấy phép): từ chối, nêu lý do mã số thuế', r9.ok === false && /mã số thuế/.test(r9.error || ''), JSON.stringify(r9).slice(0, 300));
+  await app.close();
+  ok('dữ liệu của công ty kia không bị ghi đè mã số thuế gốc', CT.docDuLieu(path.join(khac, 'hakqn.sqlite')).marker === '0309999999');
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  const st9 = await w.evaluate(() => window.hak.settings.get());
+  ok('sau khi bị từ chối: cấu hình về như cũ (vẫn dùng thư mục dữ liệu mặc định), app mở bình thường', st9.ok && !st9.settings.customData, JSON.stringify(st9).slice(0, 200)); await app.close();
+  app = await launch([], {HAKQN_PICK_DIR: cung}); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  const r9b = await w.evaluate(() => window.hak.data.pickOther());
+  ok('chọn thư mục dữ liệu CÙNG công ty (cùng MST): được phép', r9b.ok === true, JSON.stringify(r9b).slice(0, 300)); await app.close();
+
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   fs.rmSync(base, {recursive: true, force: true});
   process.exit(fail ? 1 : 0);

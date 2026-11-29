@@ -102,6 +102,15 @@ function kiemTraCongTy(mode) {
   if (!r.ok) { license.tuChoi(r.code, r.error); log('WARN', 'Giấy phép không khớp công ty (' + r.code + ')'); return r; }
   return r;
 }
+/* Cơ sở dữ liệu `st` (đang mở) có cùng công ty với giấy phép không? Trả thông báo lỗi, hoặc null nếu khớp / không cần đối chiếu. Dùng khi MỞ hoặc ĐỔI cơ sở dữ liệu
+ * giữa phiên (đổi thư mục dữ liệu, chọn dữ liệu khác): không để dữ liệu của công ty khác lặng lẽ được gắn với giấy phép này. */
+function lechCongTyCuaStore(st) {
+  if (!license || !license.valid || license.trangThai.bypass) return null;
+  const gp = CongTyGp.docCauHinh(license.config);
+  if (!gp.ok) return null;
+  const r = CongTyGp.doiChieu(gp, CongTyGp.docTuDb(st.db));
+  return r.ok ? null : r.error;
+}
 /* Cài mới (Setup) với giấy phép KHÁC công ty của dữ liệu đang có trên máy: hỏi xác nhận có cảnh báo rõ trước khi lấy công ty theo giấy phép. true = tiếp tục. */
 async function xacNhanCaiMoi() {
   const gp = CongTyGp.docCauHinh(license && license.config);
@@ -153,6 +162,13 @@ function openStore() {
   try {
     fs.mkdirSync(path.dirname(loc.dbFile), {recursive: true});
     store = new Store(loc.dbFile, {log, backupDir: loc.backupDir});
+    const lech = lechCongTyCuaStore(store);
+    if (lech) {   // dữ liệu của công ty khác (vd chọn thư mục dữ liệu khác): không mở, không ghi đè mã số thuế gốc
+      try { store.db.close(); } catch (e) { /* đã đóng */ }
+      store = null; lookup = null;
+      dataIssue = {state: 'unavailable', path: loc.dbFile, dir: path.dirname(loc.dbFile), code: 'COMPANY_MISMATCH', reason: lech};
+      log('WARN', 'Dữ liệu không cùng công ty với giấy phép: ' + lech); return false;
+    }
     try { ganCongTyVaoDuLieu(store); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); }
     lookup = new Lookup(store); dataIssue = null;
   } catch (e) {
@@ -595,13 +611,14 @@ function registerIpc() {
       const prev = Settings.load(userDir), want = reset ? '' : dir;
       const backupDirFor = d => loc.customBackup ? loc.backupDir : path.join(d, 'backups');
       const res = await DM.relocate({srcDb: store.db, srcFile: store.file, destDir: dir, choice, backupDir: loc.customBackup ? loc.backupDir : path.join(loc.dataDir, 'backups'), supportedVersion: SCHEMA_VERSION,
-        openNew: f => new Store(f, {log, backupDir: backupDirFor(dir)}),
+        openNew: f => { const st = new Store(f, {log, backupDir: backupDirFor(dir)}); const lech = lechCongTyCuaStore(st); if (lech) { try { st.db.close(); } catch (e) { /* đã đóng */ } throw new Error(lech); } return st; },
         commitConfig: () => { Settings.save(userDir, {...Settings.load(userDir), dataDir: want}); if ((Settings.load(userDir).dataDir || '') !== want) throw new Error('cấu hình không được ghi'); },
         hooks, log});
       // chuyển phiên làm việc sang cơ sở dữ liệu mới; lỗi ở đây thì trả cấu hình về như cũ
       const old = store, from = loc.dbFile;
       try {
         store = res.newStore; autoBkRev = null; loc = Settings.resolve(userDir, process.env); store.backupDir = loc.backupDir; lookup = new Lookup(store); dataIssue = null;
+        try { ganCongTyVaoDuLieu(store); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); }
       } catch (er) {
         try { Settings.save(userDir, prev); } catch (e2) { log('ERROR', 'Không trả được cấu hình: ' + e2.message); }
         try { res.newStore.db.close(); } catch (e3) { /* bỏ qua */ }

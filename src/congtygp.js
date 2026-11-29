@@ -36,8 +36,6 @@ function docCauHinh(config) {
   return {ok: true, mst, congTy: {ten: g('TenCty'), diaChi: g('DiaChi'), mst: hienMst(mst), sdt: g('SDT'), diaChiThuMua: g('DiaChiThuMua'), maHS: g('MaHS'), nhaMay: g('NhaMay')}};
 }
 
-const tenCt = c => (c && c.ten ? ' (' + c.ten + ')' : '');
-
 /* du = {marker: MST đã ghi | null, markerTen, companies: [{id, ten, mst}], coDuLieu: có hồ sơ chủ rừng/lô hay không}. mode: 'moi' | 'capnhat' (mặc định). */
 function doiChieu(gp, du, mode) {
   if (!gp || !gp.ok) return gp || loi('GP_THIEU_CONG_TY', 'Giấy phép không có thông tin công ty.');
@@ -56,20 +54,23 @@ function doiChieu(gp, du, mode) {
     cts.slice(0, 3).map(c => hienMst(c.mst) || 'chưa có MST').join(', ') + (cts.length > 3 ? ', …' : '') + '). Cần HAK cấp lại giấy phép đúng công ty của dữ liệu này.');
 }
 
+/* Đọc từ một kết nối SQLite đang mở (chỉ đọc, không đổi gì). */
+function docTuDb(db) {
+  const out = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: true};
+  const has = n => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
+  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = String(v.mst || ''); out.markerTen = String(v.ten || ''); } catch (e) { /* khóa hỏng: coi như chưa ghi */ } } }
+  if (has('companies')) out.companies = db.prepare('SELECT id, ten, mst FROM companies').all();
+  if (has('owners')) out.coDuLieu = !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
+  return out;
+}
+
 /* Đọc chỉ-đọc từ file dữ liệu (không chạy nâng cấp cấu trúc, không tạo file). Không có file → dữ liệu mới. */
 function docDuLieu(dbFile) {
   const rong = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: false};
   let st; try { st = fs.statSync(dbFile); } catch (e) { return rong; }
   if (!st.isFile() || st.size === 0) return rong;
   const db = new Database(dbFile, {readonly: true, fileMustExist: true});
-  try {
-    const has = n => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
-    const out = {...rong, coFile: true};
-    if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = String(v.mst || ''); out.markerTen = String(v.ten || ''); } catch (e) { /* khóa hỏng: coi như chưa ghi */ } } }
-    if (has('companies')) out.companies = db.prepare('SELECT id, ten, mst FROM companies').all();
-    if (has('owners')) out.coDuLieu = !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
-    return out;
-  } finally { db.close(); }
+  try { return docTuDb(db); } finally { db.close(); }
 }
 
 /* Các trường của app TRÙNG với trường của HTML cấp phép HAK (TenCty→ten, DiaChi→diaChi, MST→mst, SDT→sdt) lấy theo giấy phép và KHÓA trong màn hình
@@ -117,4 +118,4 @@ function ganVaoStore(store, gp, now, ketQua) {
   return ghi;
 }
 
-module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, ganVaoStore};
+module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, docTuDb, ganVaoStore};
