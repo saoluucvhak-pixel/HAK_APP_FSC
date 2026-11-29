@@ -60,6 +60,26 @@ const lic = path.join(ud, 'license.haklic');
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
   ok('mở lại: giấy phép khớp dữ liệu, vào thẳng giao diện làm việc', (await w.$('#requestCode')) === null); await app.close();
 
+  // ---- 2b. màn Công ty mua hàng: trường trùng với HTML cấp phép lấy theo giấy phép (khóa), các trường còn lại sửa và lưu tay ----
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  await w.click('#navDm'); await w.waitForSelector('#setTab_cty'); await w.click('#setTab_cty'); await w.waitForSelector('#ctyForm');
+  const ro = k => w.$eval('#ctyForm [name=' + k + ']', e => e.readOnly);
+  ok('màn công ty: tên, địa chỉ, MST, SĐT lấy từ giấy phép và bị khóa (chỉ đọc)', (await ro('ten')) && (await ro('diaChi')) && (await ro('mst')) && (await ro('sdt')));
+  ok('màn công ty: giá trị đúng như giấy phép', (await w.inputValue('#ctyForm [name=ten]')) === CT1.TenCty && (await w.inputValue('#ctyForm [name=mst]')) === '4001234567' && (await w.inputValue('#ctyForm [name=sdt]')) === '0901234567');
+  ok('màn công ty: người đại diện, chức vụ, fax, email, nơi lập, tọa độ sửa tay được', !(await ro('nguoiDaiDien')) && !(await ro('chucVu')) && !(await ro('fax')) && !(await ro('email')) && !(await ro('noiLap')) && !(await ro('nguoiLap')));
+  ok('màn công ty: có thông báo giải thích trường lấy từ giấy phép', /giấy phép HAK/.test(await w.innerText('#ctyCard')));
+  await w.fill('#ctyForm [name=nguoiDaiDien]', 'Nguyễn Văn A'); await w.fill('#ctyForm [name=chucVu]', 'Giám đốc'); await w.fill('#ctyForm [name=email]', 'a@example.com');
+  await w.click('#ctyForm button[type=submit]'); await w.waitForTimeout(900);
+  await app.close();
+  du = duLieu();
+  const ct0 = JSON.parse(require('better-sqlite3')(path.join(ud, 'hakqn.sqlite'), {readonly: true}).prepare('SELECT data FROM companies').get().data);
+  ok('lưu tay các trường còn lại: có trong dữ liệu; các trường theo giấy phép giữ nguyên', ct0.nguoiDaiDien === 'Nguyễn Văn A' && ct0.chucVu === 'Giám đốc' && ct0.email === 'a@example.com' && ct0.ten === CT1.TenCty && ct0.mst === '4001234567' && Array.isArray(ct0.giayPhep), JSON.stringify(ct0));
+  // sửa trái phép trực tiếp trong dữ liệu (ngoài giao diện): lần mở sau khôi phục theo giấy phép, trường sửa tay vẫn giữ
+  { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load(); const id = Object.keys(d.congTy)[0]; d.congTy[id].ten = 'TÊN SỬA TRÁI PHÉP'; d.congTy[id].diaChi = 'Địa chỉ sai'; st.save(d); st.close(); }
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000}); await app.close();
+  const ct1 = JSON.parse(require('better-sqlite3')(path.join(ud, 'hakqn.sqlite'), {readonly: true}).prepare('SELECT data FROM companies').get().data);
+  ok('sửa trái phép tên/địa chỉ trong dữ liệu: mở lại được khôi phục theo giấy phép, người đại diện sửa tay giữ nguyên', ct1.ten === CT1.TenCty && ct1.diaChi === CT1.DiaChi && ct1.nguoiDaiDien === 'Nguyễn Văn A', JSON.stringify(ct1));
+
   // ---- 3. giấy phép của công ty khác (MST khác) với dữ liệu hiện có ----
   const luuCt1 = fs.readFileSync(lic); fs.rmSync(lic);
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');

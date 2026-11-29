@@ -79,6 +79,19 @@ Giấy phép HAKQN mang **thông tin công ty mua hàng**. Mỗi lần thay đ�
 - Khi nhận: ghi MST gốc, cập nhật (hoặc thêm) công ty cùng MST từ giấy phép (tên, địa chỉ, SĐT; các trường khác như người đại diện giữ nguyên); công ty khác trong danh mục giữ nguyên.
 - Quên mật khẩu quản trị: file cấp phép dùng để đặt lại phải **cùng công ty** với dữ liệu trên máy (cùng quy tắc). File sai công ty bị từ chối nhưng không làm mất yêu cầu đang chờ.
 
+**Đối chiếu trường HTML ↔ app:**
+
+| HTML cấp phép (HAK) | App (Công ty mua hàng) | Cách xử lý |
+|---|---|---|
+| `TenCty` | Tên pháp lý | Lấy theo giấy phép, **khóa** trong màn hình |
+| `DiaChi` | Địa chỉ công ty | Lấy theo giấy phép, **khóa** |
+| `MST` | Mã số thuế | Lấy theo giấy phép, **khóa**; dùng để đối chiếu |
+| `SDT` | Số điện thoại | Lấy theo giấy phép, **khóa** khi giấy phép có SĐT; trống thì sửa tay |
+| `DiaChiThuMua`, `MaHS`, `NhaMay`, link Google Sheets | (app không có trường tương ứng) | Bỏ qua |
+| (không có trong HTML) | Người đại diện, người lập biểu, chức vụ, fax, email, nơi lập, tọa độ, địa chỉ giao | **Sửa tay, lưu tay** |
+
+Muốn đổi các trường khóa thì HAK sửa trong HTML quản trị và cấp lại mã HAKA4. + file `.haksetup` (MST đổi thì chỉ làm được qua đúng quy tắc đối chiếu ở trên). Giao diện chỉ đọc các trường khóa; nếu ai sửa thẳng trong dữ liệu, lần mở app kế tiếp tự khôi phục lại theo giấy phép. Các trường sửa tay không bị giấy phép ghi đè.
+
 **Bộ cài (Setup):** thêm trang **Cài mới / Cập nhật thay đổi** (mặc định Cập nhật nếu máy đã có HAKQN). Setup truyền `--hakqn-install-mode=moi|capnhat` cho `--hakqn-license-check` và `--hakqn-activate-install`.
 - **Cài mới:** không đối chiếu; MST gốc và công ty lấy đúng theo giấy phép. Dữ liệu cũ không bị xóa.
 - **Cập nhật:** giữ dữ liệu, đối chiếu MST. `--hakqn-license-check` thoát mã 0 (hợp lệ và khớp), 1 (giấy phép không dùng được), **2 (công ty không khớp dữ liệu)**; mã khác 0 thì Setup mở màn kích hoạt nêu lý do để nhận giấy phép mới.

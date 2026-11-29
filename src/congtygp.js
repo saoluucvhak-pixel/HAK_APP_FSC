@@ -72,6 +72,11 @@ function docDuLieu(dbFile) {
   } finally { db.close(); }
 }
 
+/* Các trường của app TRÙNG với trường của HTML cấp phép HAK (TenCty→ten, DiaChi→diaChi, MST→mst, SDT→sdt) lấy theo giấy phép và KHÓA trong màn hình
+ * (muốn đổi phải HAK cấp lại giấy phép). SĐT chỉ khóa khi giấy phép có SĐT. Các trường còn lại (người đại diện, chức vụ, fax, email, nơi lập, tọa độ, địa chỉ giao…)
+ * sửa và lưu tay. Danh sách khóa nằm trong chính hồ sơ công ty (trường giayPhep) để giao diện biết. */
+const truongKhoa = ct => ['ten', 'diaChi', 'mst'].concat(ct.sdt ? ['sdt'] : []);
+
 /* Ghi vào Store đang mở: MST gốc + công ty từ giấy phép (cùng MST thì cập nhật tên/địa chỉ/SĐT, giữ các trường khác; chưa có thì thêm). Trả công ty đã ghi. */
 function ganVaoStore(store, gp, now) {
   if (!gp || !gp.ok) throw new Error('Giấy phép không có thông tin công ty.');
@@ -84,6 +89,14 @@ function ganVaoStore(store, gp, now) {
     if (cu) { try { o = JSON.parse(cu.data); } catch (e) { o = {}; } o.id = cu.id; }
     else o = {id: 'gp' + gp.mst, diaChiGiao: [], lat: null, lng: null, nguoiDaiDien: '', chucVu: '', fax: '', noiLap: '', nguoiLap: '', email: '', ghiChu: ''};
     o.ten = ct.ten; o.diaChi = ct.diaChi; o.mst = ct.mst; if (ct.sdt) o.sdt = ct.sdt; else if (o.sdt == null) o.sdt = '';
+    o.giayPhep = truongKhoa(ct);
+    // công ty khác từng là công ty của giấy phép cũ (cài mới sang công ty khác): bỏ dấu khóa, trở lại sửa tay được
+    rows.filter(r => r.id !== o.id).forEach(r => {
+      let d; try { d = JSON.parse(r.data); } catch (e) { return; }
+      if (!d || !d.giayPhep) return;
+      delete d.giayPhep; const dj = JSON.stringify(d);
+      db.prepare('UPDATE companies SET data=?, hash=?, updated_at=? WHERE id=?').run(dj, sha(dj), t, r.id);
+    });
     const data = JSON.stringify(o);
     db.prepare(`INSERT INTO companies(id,ten,mst,data,hash,updated_at) VALUES(?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET ten=excluded.ten,mst=excluded.mst,data=excluded.data,hash=excluded.hash,updated_at=excluded.updated_at`).run(o.id, o.ten, o.mst, data, sha(data), t);
@@ -93,4 +106,4 @@ function ganVaoStore(store, gp, now) {
   return ghi;
 }
 
-module.exports = {KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, ganVaoStore};
+module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, ganVaoStore};
