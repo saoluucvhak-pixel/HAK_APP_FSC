@@ -35,7 +35,7 @@ class LocalAccount {
       ...(this.mode === 'account' && this.unlocked && {user: this.record.user})};
   }
 
-  persist(record) {
+  persist(record, {unlock = true} = {}) {
     const temp = this.file + '.' + randomBytes(8).toString('hex') + '.tmp';
     try {
       fs.mkdirSync(path.dirname(this.file), {recursive: true});
@@ -46,7 +46,30 @@ class LocalAccount {
     }
     this.record = record;
     this.mode = record.mode;
-    this.unlocked = true;
+    if (unlock) this.unlocked = true;
+  }
+
+  /* Đặt lại mật khẩu quản trị khi quên (CHỈ gọi sau khi HAK đã cấp phép bằng giấy phép: src/main.js, kênh account:resetSet).
+   * Giữ nguyên tên đăng nhập và dữ liệu; chỉ đổi muối và bản băm. KHÔNG tự đăng nhập: người dùng đăng nhập lại bằng mật khẩu mới. */
+  async resetPassword(credentials) {
+    if (this.mode !== 'account' || this.unlocked || !this.record) return bad('Không đặt lại được mật khẩu ở chế độ hiện tại.');
+    if (this.busy) return bad('Đang xử lý tài khoản. Vui lòng đợi.');
+    const password = credentials?.password;
+    if (!validPassword(password)) return bad('Mật khẩu phải có ít nhất 8 ký tự và tối đa 256 byte.');
+    if (password !== credentials.confirm) return bad('Mật khẩu nhập lại chưa khớp.');
+    this.busy = true;
+    try {
+      const salt = randomBytes(32).toString('hex');
+      const hash = (await derive(password, Buffer.from(salt, 'hex'), 32, COST)).toString('hex');
+      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash}, {unlock: false});
+      this.failures = 0;
+      this.retryAt = 0;
+      return {ok: true, user: this.record.user};
+    } catch (_) {
+      return bad('Không lưu được mật khẩu mới. Kiểm tra quyền ghi và dung lượng rồi thử lại.');
+    } finally {
+      this.busy = false;
+    }
   }
 
   async request(action, credentials) {

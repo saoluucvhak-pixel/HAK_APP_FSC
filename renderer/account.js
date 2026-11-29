@@ -20,6 +20,7 @@ async function displayAccount() {
   if (setup) password.minLength = 8;
   form.hidden = false;
   form.elements.user.focus();
+  if (!setup) forgotFlow(status);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -40,3 +41,58 @@ async function displayAccount() {
   });
 }
 displayAccount().catch(() => { feedback.textContent = 'Không mở được cấu hình tài khoản.'; });
+
+/* Quên mật khẩu quản trị: khôi phục bằng giấy phép HAK (yêu cầu HAK4. → HAKA4 + .haksetup → đặt mật khẩu mới). */
+const $ = id => document.getElementById(id);
+const say = (text, ok) => { feedback.textContent = text || ''; feedback.className = ok ? 'ok' : ''; };
+function forgotFlow(status) {
+  const loginTitle = title.textContent, forgot = $('forgotBtn');
+  forgot.hidden = false;
+  async function newRequest() {
+    $('resetRequestBox').hidden = false; $('resetVerifyBox').hidden = false; $('resetNewForm').hidden = true; $('resetReply').value = ''; $('resetFile').value = '';
+    const r = await window.hak.account.resetRequest();
+    $('resetRequest').value = r?.ok ? r.wire : '';
+    $('resetVerifyBtn').disabled = !r?.ok;
+    say(r?.ok ? '' : (r?.error || 'Không tạo được mã yêu cầu.'));
+  }
+  function showLogin(message, ok) {
+    document.querySelector('main').classList.remove('wide');
+    $('resetPanel').hidden = true; form.hidden = false; forgot.hidden = false; title.textContent = loginTitle;
+    say(message, ok); form.elements.user.focus();
+  }
+  forgot.addEventListener('click', async () => {
+    document.querySelector('main').classList.add('wide');
+    form.hidden = true; forgot.hidden = true; title.textContent = 'Quên mật khẩu quản trị'; $('resetPanel').hidden = false; say('');
+    await newRequest();
+  });
+  $('resetBack').addEventListener('click', () => showLogin(''));
+  $('resetCopy').addEventListener('click', async () => {
+    const r = await window.hak.account.resetCopy();
+    say(r?.ok ? 'Đã sao chép mã yêu cầu. Gửi mã này cho HAK.' : (r?.error || 'Không sao chép được.'), !!r?.ok);
+  });
+  $('resetVerifyBtn').addEventListener('click', async () => {
+    const file = $('resetFile').files[0], reply = $('resetReply').value;
+    if (!reply.trim() || !file) { say('Cần dán mã phản hồi HAKA4 và chọn file .haksetup do HAK cấp.'); return; }
+    if (file.size === 0 || file.size > 32768) { say('File .haksetup không hợp lệ (rỗng hoặc quá 32 KB).'); return; }
+    $('resetVerifyBtn').disabled = true; say('Đang kiểm tra…', true);
+    try {
+      const r = await window.hak.account.resetVerify(reply, new Uint8Array(await file.arrayBuffer()));
+      if (r?.ok) { $('resetRequestBox').hidden = true; $('resetVerifyBox').hidden = true; $('resetNewForm').hidden = false; say('HAK đã phê duyệt. Đặt mật khẩu quản trị mới.', true); $('resetNew').focus(); return; }
+      say(r?.error || 'Chưa xác minh được. Kiểm tra lại mã phản hồi và file.');
+    } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+    $('resetVerifyBtn').disabled = false;
+  });
+  $('resetNewForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const btn = $('resetSaveBtn'); if (btn.disabled) return;
+    btn.disabled = true; say('');
+    try {
+      const credentials = {password: $('resetNew').value, confirm: $('resetConfirm').value};
+      const r = await window.hak.account.resetSet(credentials);
+      $('resetNew').value = ''; $('resetConfirm').value = '';
+      if (r?.ok) { showLogin('Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.', true); btn.disabled = false; return; }
+      say(r?.error || 'Chưa đặt được mật khẩu mới.');
+    } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+    btn.disabled = false;
+  });
+}
