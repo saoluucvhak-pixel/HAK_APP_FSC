@@ -30,6 +30,7 @@ class GiayPhep {
     this.layMaMay = opts.layMaMay || (() => maMay());
     this.bypass = !!opts.bypass;
     this.pending = null;
+    this.pendingReset = null;
     this.trangThai = this.bypass ? {valid: true, bypass: true} : {valid: false, code: 'MISSING', reason: 'Chưa kích hoạt.'};
   }
 
@@ -96,6 +97,31 @@ class GiayPhep {
     } catch (e) {
       if (e instanceof CP.LoiCapPhep) return {ok: false, error: e.message, code: e.code};
       return {ok: false, error: 'Không lưu được giấy phép: ' + e.message};
+    }
+  }
+
+  /* ---- Đặt lại mật khẩu quản trị bằng giấy phép HAK ----
+   * Dùng đúng bộ xác minh của kích hoạt (chữ ký HAK, yêu cầu còn chờ, đúng máy, đúng mã app, còn hạn) nhưng với phiên yêu cầu RIÊNG, không lưu gì và không
+   * đụng tới giấy phép đang dùng. Mỗi lần xác minh đạt dùng hết phiên (một lần): phản hồi cũ, phản hồi của phiên kích hoạt hay giấy phép đã lưu đều không dùng lại được
+   * vì mã yêu cầu (nonce + khóa X25519) của phiên đặt lại luôn mới. */
+  async taoYeuCauDatLai() {
+    const machine = await this.layMaMay();
+    this.pendingReset = CP.phienMoi(this.product, machine);
+    return {wire: this.pendingReset.wire, product: this.product, tenApp: this.tenHienThi};
+  }
+
+  async xacMinhDatLai(reply, fileBytes) {
+    const session = this.pendingReset;
+    if (!session) return {ok: false, error: 'Chưa có mã yêu cầu đặt lại mật khẩu. Hãy bấm Quên mật khẩu quản trị để tạo mã rồi gửi HAK.'};
+    try {
+      CP.kiemTraPhanHoi(reply, this.issuer, session);
+      const machine = await this.layMaMay();
+      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      this.pendingReset = null;   // dùng một lần
+      return {ok: true, expiresAt: r.expiresAt};
+    } catch (e) {
+      if (e instanceof CP.LoiCapPhep) return {ok: false, error: e.message, code: e.code};
+      return {ok: false, error: 'Không xác minh được phản hồi: ' + e.message};
     }
   }
 

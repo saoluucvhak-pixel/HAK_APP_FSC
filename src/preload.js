@@ -6,7 +6,11 @@ contextBridge.exposeInMainWorld('hak', {
     status: () => ipcRenderer.invoke('account:status'),
     login: credentials => ipcRenderer.invoke('account:login', credentials),
     create: credentials => ipcRenderer.invoke('account:create', credentials),
-    disable: credentials => ipcRenderer.invoke('account:disable', credentials)
+    disable: credentials => ipcRenderer.invoke('account:disable', credentials),
+    resetRequest: () => ipcRenderer.invoke('account:resetRequest'),
+    resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
+    resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
+    resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials)
   },
   license: {   // màn kích hoạt (renderer/kichhoat.html); các kênh khác bị chặn cho đến khi có giấy phép hợp lệ
     status: () => ipcRenderer.invoke('license:status'),

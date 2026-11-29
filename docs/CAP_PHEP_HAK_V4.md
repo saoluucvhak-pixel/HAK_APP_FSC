@@ -49,6 +49,22 @@ Repo là ứng dụng **Electron 45 (Node, JavaScript) cho Windows**, bộ cài 
 - **Kiểm thử khói** (`HAKQN_SMOKE`) chỉ chạy sau khi mở khóa, nên không phải đường vòng cổng. CI Windows dùng **bản QA** (khóa thử, `qa=true`, bỏ qua cổng) cho các bước cài đặt không người dùng; bản **phát hành** được đóng lại ở cuối job, kiểm `app.asar` có đúng khóa chính thức và `qa=false` rồi mới tải lên. Bản QA không bao giờ được phát hành.
 - Chạy **từ mã nguồn** (`npm start`, e2e) mặc định không bắt cấp phép để các bộ e2e hiện có chạy được. Các biến thử (`HAKQN_LICENSE_ISSUER`, `_ENFORCE`, `_PLAIN`, `_MACHINE`) bị xóa trong bản đóng gói và chỉ có tác dụng khi chạy từ mã nguồn.
 
+## 2b. Quên mật khẩu quản trị: khôi phục bằng giấy phép HAK
+
+Màn đăng nhập tài khoản (khi đã bật tài khoản) có nút **Quên mật khẩu quản trị**. HTML quản trị dùng chung **không cần sửa**.
+1. Bấm nút: app tạo phiên yêu cầu `HAK4.` **mới** (nonce và khóa X25519 mới, dành riêng cho việc đặt lại, không đụng phiên kích hoạt) và hiện mã để gửi HAK.
+2. HAK cấp mã `HAKA4.` + file `.haksetup` trên HTML quản trị như khi kích hoạt (cùng mã app `com.hakgroup.hakqn`).
+3. App kiểm bằng đúng bộ xác minh hiện có (`GiayPhep.xacMinhDatLai`): chữ ký HAK trên cả mã phản hồi lẫn file, **đúng mã yêu cầu còn chờ của phiên này**, đúng mã app, đúng máy, còn hạn. Đạt thì cho **đặt mật khẩu mới trong 15 phút**; phê duyệt chỉ dùng **một lần**.
+4. Đặt xong, app ghi nhật ký `AUTH_RESET_BY_LICENSE user=<tên đăng nhập>` (`logs/app.log` trong thư mục dữ liệu, không ghi mật khẩu) và quay về màn đăng nhập. **Không tự đăng nhập.** Tên đăng nhập, chế độ tài khoản và toàn bộ dữ liệu giữ nguyên; chỉ muối và bản băm mật khẩu đổi. Bộ đếm khóa 30 giây do sai mật khẩu được xóa.
+
+Điểm an toàn:
+- Phản hồi cũ, phản hồi của phiên kích hoạt hay giấy phép đã lưu **không dùng lại được** để đặt lại mật khẩu, vì mã yêu cầu của phiên đặt lại luôn mới (đúng yêu cầu "yêu cầu còn chờ").
+- Các kênh đặt lại chỉ chạy khi giấy phép kích hoạt hợp lệ, tài khoản đang ở chế độ đăng nhập và **chưa** mở khóa. Gọi thẳng kênh đặt mật khẩu khi chưa có phê duyệt bị từ chối.
+- Phiên đặt lại chỉ nằm trong bộ nhớ; đóng ứng dụng là mất, lần sau phải xin phản hồi mới.
+- Lưu ý có sẵn từ cơ chế tài khoản: file `local-account.json` nằm trong thư mục dữ liệu của người dùng, ai có quyền ghi vào đó vẫn có thể xóa file để bỏ đăng nhập. Tính năng này làm cho việc khôi phục **có kiểm soát và có nhật ký**, không biến đăng nhập thành khóa chống chủ máy.
+
+Kiểm thử: `tests/datlai-mat-khau.test.js` (7 kiểm tra), `scripts/e2e-datlai-mat-khau.js` (app Electron thật; vòng 2 dùng chính HTML quản trị của HAK).
+
 ## 3. Kiểm thử đã chạy (Linux, 29/11/2026)
 
 | Bước | Kết quả |

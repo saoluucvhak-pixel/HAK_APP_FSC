@@ -82,6 +82,7 @@ const LICENSE_PRODUCT = 'com.hakgroup.hakqn';
 const ARG_ACTIVATE_INSTALL = process.argv.includes('--hakqn-activate-install');   // bộ cài (Setup) gọi: chỉ hiện màn kích hoạt, thoát 0 khi xong, 1 khi hủy
 const ARG_LICENSE_CHECK = process.argv.includes('--hakqn-license-check');         // bộ cài gọi khi cập nhật: không hiện cửa sổ, thoát 0 nếu giấy phép đã lưu còn hợp lệ
 let license = null;
+let resetAuthAt = 0;   // thời điểm HAK phê duyệt đặt lại mật khẩu (xác minh giấy phép đạt); 0 = chưa có / đã dùng
 const licenseOk = () => !!license && license.valid;
 let dataIssue = null;        // khác null khi vị trí dữ liệu đã cấu hình không mở được: KHÔNG tự dùng bản mặc định, chờ người dùng chọn
 let relocating = null;       // Promise khi đang đổi thư mục dữ liệu: mọi thao tác ghi chờ xong rồi mới chạy trên cơ sở dữ liệu mới
@@ -167,7 +168,7 @@ function registerIpc() {
   const denied = () => ({ok: false, error: 'Nguồn IPC không hợp lệ'});
   const locked = () => ({ok: false, code: 'ACCOUNT_LOCKED', error: 'Hãy đăng nhập để sử dụng hồ sơ.'});
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
-  const accountChannels = new Set(['account:status', 'account:login', 'account:create']);
+  const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
@@ -207,6 +208,38 @@ function registerIpc() {
   });
   handle('license:quit', () => { setImmediate(() => app.exit(ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
   handle('account:status', () => localAccount.status());
+  /* Quên mật khẩu quản trị: HAK cấp phản hồi bằng giấy phép (cùng HTML quản trị, không đổi gì ở HTML). Yêu cầu mới → HAK cấp mã HAKA4 + file .haksetup → app xác minh
+   * (chữ ký HAK, yêu cầu còn chờ, đúng máy, còn hạn) → cho đặt mật khẩu mới trong 15 phút → ghi nhật ký AUTH_RESET_BY_LICENSE. Tài khoản và dữ liệu giữ nguyên. */
+  const resetOk = () => localAccount.mode === 'account' && !localAccount.unlocked;
+  const resetDenied = () => ({ok: false, error: 'Chỉ đặt lại được mật khẩu ở màn đăng nhập khi đã bật tài khoản.'});
+  handle('account:resetRequest', async () => {
+    if (!resetOk()) return resetDenied();
+    resetAuthAt = 0;
+    try { return {ok: true, ...(await license.taoYeuCauDatLai())}; }
+    catch (err) { log('ERROR', 'Không tạo được mã yêu cầu đặt lại mật khẩu: ' + err.message); return {ok: false, error: 'Không tạo được mã yêu cầu trên máy này. ' + err.message}; }
+  });
+  handle('account:resetCopy', () => {   // chỉ sao chép đúng mã yêu cầu của phiên đang chờ
+    if (!resetOk()) return resetDenied();
+    if (!license.pendingReset) return {ok: false, error: 'Chưa có mã yêu cầu.'};
+    require('electron').clipboard.writeText(license.pendingReset.wire);
+    return {ok: true};
+  });
+  handle('account:resetVerify', async (e, reply, file) => {
+    if (!resetOk()) return resetDenied();
+    if (typeof reply !== 'string' || reply.length > 2048 || !(file instanceof Uint8Array) || file.length === 0 || file.length > 32768)
+      return {ok: false, error: 'Cần dán mã phản hồi HAKA4 và chọn file .haksetup (tối đa 32 KB).'};
+    const r = await license.xacMinhDatLai(reply, Buffer.from(file));
+    if (r.ok) resetAuthAt = Date.now();
+    else log('WARN', 'AUTH_RESET_REJECTED ' + (r.code || 'ERROR'));
+    return r.ok ? {ok: true} : r;
+  });
+  handle('account:resetSet', async (e, credentials) => {
+    if (!resetOk()) return resetDenied();
+    if (!resetAuthAt || Date.now() - resetAuthAt > 15 * 60 * 1000) { resetAuthAt = 0; return {ok: false, error: 'Chưa có phê duyệt của HAK hoặc đã quá 15 phút. Hãy tạo mã yêu cầu và xác minh lại.'}; }
+    const r = await localAccount.resetPassword(credentials);
+    if (r.ok) { resetAuthAt = 0; log('INFO', 'AUTH_RESET_BY_LICENSE user=' + String(r.user).slice(0, 64)); return {ok: true}; }
+    return r;
+  });
   for (const action of ['login', 'create', 'disable']) {
     handle('account:' + action, async (e, credentials) => {
       const wasUnlocked = localAccount.unlocked;
