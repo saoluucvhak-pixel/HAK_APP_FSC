@@ -1,11 +1,5 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành — Cấp phép offline HAK v4
-
-- Thêm khóa cấp phép offline HAK v4: màn kích hoạt ở Setup và ở ứng dụng; chưa kích hoạt thì không mở được hồ sơ và mọi kênh dữ liệu bị chặn.
-- Mã app `com.hakgroup.hakqn`. Cần cả mã phản hồi `HAKA4.` và file `.haksetup` do HAK cấp; giấy phép gắn với máy, hết hạn theo ngày HAK đặt, được kiểm tra lại mỗi lần mở.
-- Bản đóng gói dùng khóa công khai chính thức của HAK. Chi tiết, cách kiểm thử và phần cần xác nhận trên máy Windows thật: `docs/CAP_PHEP_HAK_V4.md`.
-
 ## 3.7.5 — Sao lưu riêng từng lô và ổn định đối soát sản lượng
 
 - Khôi phục từ gói lô chỉ thay lô đã chọn, giữ bản nháp các lô khác và dữ liệu dùng chung đang có.
