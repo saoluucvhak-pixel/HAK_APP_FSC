@@ -271,3 +271,26 @@ test('renewal: signed candidate must pass company and expiry checks before repla
   assert.equal(reopened.trangThai.expiresAt,end);
   assert.deepEqual(reopened.config,{mst});
 });
+
+
+test('recovery verification is single-use even with concurrent submissions and does not replace license', async t=>{
+  const a=gp(t), initial=await a.taoYeuCau();
+  assert.equal((await a.nhan(maPhanHoi(initial.wire,KHOA),taoFile(initial.wire,KHOA))).ok,true);
+  const before=fs.readFileSync(a.file);
+  const req=await a.taoYeuCauDatLai();
+  const reply=maPhanHoi(req.wire,KHOA),file=taoFile(req.wire,KHOA);
+  const results=await Promise.all([a.xacMinhDatLai(reply,file),a.xacMinhDatLai(reply,file)]);
+  assert.equal(results.filter(x=>x.ok).length,1);
+  assert.equal((await a.xacMinhDatLai(reply,file)).ok,false);
+  assert.deepEqual(fs.readFileSync(a.file),before);
+});
+test('recovery request replaced during verification cannot grant approval',async t=>{
+  const a=gp(t), req=await a.taoYeuCauDatLai();
+  let finish;
+  a.layMaMay=()=>new Promise(resolve=>{finish=resolve;});
+  const result=a.xacMinhDatLai(maPhanHoi(req.wire,KHOA),taoFile(req.wire,KHOA));
+  a.pendingReset=null;
+  finish(MAY);
+  assert.equal((await result).code,'SESSION_CHANGED');
+  assert.equal(fs.existsSync(a.file),false);
+});
