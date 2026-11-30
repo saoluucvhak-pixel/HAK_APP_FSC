@@ -22,6 +22,18 @@ const gpCu = (ud, cfg) => {
   fs.mkdirSync(ud, {recursive: true});
   fs.writeFileSync(path.join(ud, 'license.haklic'), JSON.stringify({v: 1, session: {wire: s.wire, secret: s.secret}, authorization: taoFile(s.wire, KHOA, {config: cfg}).toString('base64')}));
 };
+const openMigrated = async (w, setup) => {
+  await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]',{timeout:30000});
+  ok('Launcher: hồ sơ chưa được cấp quyền', !(await w.evaluate(()=>window.hak.owners.list())).ok);
+  await w.click('#dsCongTy .muc[data-mst="4001234567"]');
+  await w.click('#moBtn');
+  await w.waitForSelector('#accountForm:visible',{timeout:30000});
+  await w.fill('#accountUser','migration-admin');
+  await w.fill('#accountPassword','Migration-Test-2026!');
+  if(setup) await w.fill('#accountConfirm','Migration-Test-2026!');
+  await w.click('#accountForm button[type=submit]');
+  await w.waitForSelector('#side',{timeout:30000});
+};
 const dongThongBao = w => w.evaluate(() => { const d = document.getElementById('dlgBox'); if (d && d.classList.contains('on') && document.getElementById('gpDong')) document.getElementById('gpDong').click(); });
 
 (async () => {
@@ -33,8 +45,8 @@ const dongThongBao = w => w.evaluate(() => { const d = document.getElementById('
   gpCu(ud, CT1);
   fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({dataDir: D, backupDirSql: B, backupDirJson: B, remindDays: 14}));
   let app = await launch(ud), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
-  await w.waitForSelector('#side', {timeout: 30000});
-  ok('máy cũ: mở lần đầu vào thẳng giao diện làm việc (không hỏi kích hoạt lại)', (await w.$('#requestCode')) === null);
+  await openMigrated(w,true);
+  ok('máy cũ: qua Launcher và thiết lập tài khoản, không hỏi kích hoạt lại', (await w.$('#requestCode')) === null);
   const st1 = await w.evaluate(() => window.hak.settings.get());
   ok('máy cũ: vẫn dùng thư mục dữ liệu riêng đã cấu hình', st1.ok && st1.settings.customData === true, JSON.stringify(st1).slice(0, 200));
   await dongThongBao(w); await app.close();
@@ -42,7 +54,7 @@ const dongThongBao = w => w.evaluate(() => { const d = document.getElementById('
   const it = ds && ds.items && ds.items[0];
   ok('đã tạo companies.json với đúng một công ty, đang dùng = MST của giấy phép', !!ds && ds.items.length === 1 && ds.active === '4001234567' && it.mst === '4001234567' && it.ten === CT1.TenCty, JSON.stringify(ds));
   ok('mục công ty giữ thư mục dữ liệu và thư mục sao lưu của settings.json', !!it && it.dataDir === D && it.caiDat.backupDirSql === B && it.caiDat.backupDirJson === B, JSON.stringify(it));
-  ok('file giấy phép đổi tên theo MST, giữ bản gốc license.haklic.bak', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && !fs.existsSync(path.join(ud, 'license.haklic')) && fs.existsSync(path.join(ud, 'license.haklic.bak')),
+  ok('giấy phép theo MST giống từng byte và giữ nguồn license.haklic', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && fs.existsSync(path.join(ud, 'license.haklic')) && fs.readFileSync(path.join(ud,'license.haklic')).equals(fs.readFileSync(path.join(ud,'license-4001234567.haklic'))),
     fs.readdirSync(ud).join(','));
   const s1 = JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'));
   ok('settings.json không đổi (thư mục dữ liệu, nhắc sao lưu)', s1.dataDir === D && s1.remindDays === 14, JSON.stringify(s1));
@@ -51,8 +63,8 @@ const dongThongBao = w => w.evaluate(() => { const d = document.getElementById('
   // ---- 2. mở lại: dùng danh sách và giấy phép đã đổi tên ----
   const truoc = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8');
   app = await launch(ud); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
-  await w.waitForSelector('#side', {timeout: 30000});
-  ok('mở lại: vào thẳng giao diện làm việc bằng giấy phép license-4001234567.haklic', (await w.$('#requestCode')) === null);
+  await openMigrated(w,false);
+  ok('mở lại: qua Launcher và đăng nhập bằng giấy phép theo MST', (await w.$('#requestCode')) === null);
   await dongThongBao(w); await app.close();
   const sau = JSON.parse(fs.readFileSync(path.join(ud, 'companies.json'), 'utf8'));
   ok('mở lại: không tạo thêm mục công ty', sau.items.length === 1 && JSON.stringify(sau.items.map(x => ({...x, lastUsed: ''}))) === JSON.stringify(JSON.parse(truoc).items.map(x => ({...x, lastUsed: ''}))));
