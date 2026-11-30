@@ -597,8 +597,13 @@ function registerIpc() {
   handle('account:resetSet', async (e, credentials) => {
     if (!resetOk()) return resetDenied();
     if (!resetAuthAt || performance.now() - resetAuthAt > 15 * 60 * 1000) { resetAuthAt = 0; return {ok: false, error: 'Chưa có phê duyệt của HAK hoặc đã quá 15 phút. Hãy tạo mã yêu cầu và xác minh lại.'}; }
+    // Invalid input has no authorization side effects. Consume only before an actual write attempt.
+    const password = credentials?.password;
+    if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 256)
+      return {ok:false,error:'Mật khẩu phải có ít nhất 8 ký tự và tối đa 256 byte.'};
+    if (password !== credentials.confirm) return {ok:false,error:'Mật khẩu nhập lại chưa khớp.'};
     const account = localAccount, scope = accountScope;
-    resetAuthAt = 0; // consume approval before async password write; retry requires new HAK approval
+    resetAuthAt = 0; // consume before async write; a failed write requires fresh approval
     const r = await account.resetPassword(credentials);
     if (localAccount !== account || accountScope !== scope) return resetDenied();
     if (r.ok) { resetAuthAt = 0; log('INFO', 'AUTH_RESET_BY_LICENSE user=' + String(r.user).slice(0, 64)); return {ok: true}; }
