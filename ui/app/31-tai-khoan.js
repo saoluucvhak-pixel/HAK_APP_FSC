@@ -19,7 +19,7 @@ function panelSetAccount() {
     '<div style="grid-column:1/-1"><button class="btn" type="submit"' + (setAccount.pending ? ' disabled' : '') + '>' +
     (create ? 'Tạo tài khoản và bật đăng nhập' : 'Xác nhận chuyển về một người sử dụng') + '</button></div></form>' +
     '<p id="setAccountFeedback" role="status"' + (setAccount.message ? ' class="msg ' + (setAccount.failed ? 'err' : 'ok') + '"' : ' hidden') + '>' +
-    esc(setAccount.message) + '</p></div>' + panelCompanyUsers();
+    esc(setAccount.message) + '</p></div>' + panelCompanyUsers() + panelInstallAdmin();
 }
 
 document.addEventListener('submit', async event => {
@@ -99,4 +99,38 @@ document.addEventListener('submit',async event=>{
   companyUserUi.failed=!r?.ok;
   companyUserUi.message=r?.ok?'Đã lưu thay đổi.':(r?.error||'Không thực hiện được thao tác.');
   await loadCompanyUsers();
+});
+
+const installAdminUi={status:null,busy:false,message:'',failed:false};
+async function loadInstallAdmin() {
+  installAdminUi.status=HB?.installAdmin ? await HB.installAdmin.status().catch(()=>({mode:'unavailable'})) : null;
+  if(NAV.view==='setaccount') render();
+}
+function panelInstallAdmin() {
+  const s=installAdminUi.status;
+  if(!s) return '';
+  if(s.mode==='account') return '<div class="card"><h3>Quản trị bản cài</h3><p>Đã thiết lập tài khoản quản trị bản cài. Đăng nhập tại màn hình chọn công ty để quản lý danh sách.</p></div>';
+  if(s.mode!=='setup') return '<div class="card msg err">Không đọc được tài khoản quản trị bản cài.</div>';
+  if(setAccount.status?.mode!=='account') return '<div class="card"><h3>Quản trị bản cài</h3><p>Hãy bật tài khoản quản trị công ty trước khi thiết lập quản trị bản cài.</p></div>';
+  return '<div class="card"><h3>Thiết lập quản trị bản cài</h3><p class="mut">Tài khoản này quản lý danh sách công ty, không cấp quyền vào dữ liệu nghiệp vụ.</p>'+
+    '<form id="installAdminCreate" class="grid2"><label><span>Tên đăng nhập</span><input name="user" maxlength="64" autocomplete="off" required></label>'+
+    '<label><span>Mật khẩu</span><input name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
+    '<label><span>Nhập lại mật khẩu</span><input name="confirm" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
+    '<div><button class="btn" type="submit">Tạo quản trị bản cài</button></div></form>'+
+    '<p role="status" class="msg '+(installAdminUi.failed?'err':'ok')+'">'+esc(installAdminUi.message)+'</p></div>';
+}
+document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if(form.id!=='installAdminCreate') return;
+  event.preventDefault();
+  if(installAdminUi.busy)return;
+  installAdminUi.busy=true;
+  form.querySelector('button').disabled=true;
+  let r;
+  try {r=await HB.installAdmin.create(Object.fromEntries(new FormData(form)));}
+  catch(_) {r={ok:false,error:'Không kết nối được với ứng dụng.'};}
+  finally {form.reset();installAdminUi.busy=false;}
+  installAdminUi.failed=!r?.ok;
+  installAdminUi.message=r?.ok?'Đã thiết lập quản trị bản cài.':(r?.error||'Không thiết lập được tài khoản.');
+  await loadInstallAdmin();
 });
