@@ -85,12 +85,16 @@ const submit = async (w, reply, file) => {
   await w.fill('#replyCode', ' ' + r2.replace(/(.{30})/g, '$1\n') + ' ');   // dán có xuống dòng
   await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: f2});
   await w.click('#activateBtn');
+  // máy trống, giấy phép có công ty: khung "Tạo dữ liệu cho công ty này" (thư mục đề xuất = thư mục mặc định), bấm Tạo dữ liệu
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 30000});
+  ok('máy trống: hiện khung tạo dữ liệu, thư mục đề xuất là thư mục mặc định', (await w.innerText('#taoThuMuc')).trim() === path.resolve(ud), await w.innerText('#taoThuMuc'));
+  await w.click('#taoBtn');
   await w.waitForSelector('#side', {timeout: 30000});
   ok('đúng mã phản hồi + file: mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
   const st = await w.evaluate(async () => ({s: await window.hak.license.status(), a: await window.hak.account.status(), l: window.hak.loadSync()}));
   ok('sau kích hoạt: trạng thái giấy phép hợp lệ, có hạn dùng; kênh dữ liệu hoạt động', st.s.valid === true && !!st.s.expiresAt && st.l.ok === true, JSON.stringify(st).slice(0, 200));
   ok('sau kích hoạt: không tạo mã yêu cầu mới được nữa', (await w.evaluate(() => window.hak.license.request())).ok === false);
-  ok('đã lưu file giấy phép (license.haklic) trong thư mục dữ liệu', fs.existsSync(path.join(ud, 'license.haklic')));
+  ok('đã lưu file giấy phép (license-<MST>.haklic) và danh sách công ty trong thư mục dữ liệu', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && fs.existsSync(path.join(ud, 'companies.json')), fs.readdirSync(ud).join(','));
   await app.close();
 
   // ---- 5. mở lại (kiểm tra lại giấy phép đã lưu): vào thẳng; máy khác; hết hạn; bị sửa ----
@@ -112,7 +116,7 @@ const submit = async (w, reply, file) => {
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   const w3 = await layMa(w);
   await kichHoat(w, maPhanHoi(w3, KHOA), taoFile(w3, KHOA)); await w.waitForSelector('#side', {timeout: 30000}); await app.close();
-  // giấy phép có công ty: lần mở lại ở bước 5 đã chuyển máy sang danh sách công ty, giấy phép lưu ở license-<MST>.haklic
+  // giấy phép có công ty: máy dùng danh sách công ty, giấy phép lưu ở license-<MST>.haklic (kích hoạt lại cùng MST thay file đó)
   ok('giấy phép có công ty: máy dùng danh sách công ty và file giấy phép theo MST', fs.existsSync(path.join(ud, 'companies.json')) && fs.existsSync(path.join(ud, 'license-4001234567.haklic')), fs.readdirSync(ud).join(','));
   const lic = path.join(ud, 'license-4001234567.haklic'), saved = fs.readFileSync(lic);
   const hong = Buffer.from(saved); hong[hong.length - 20] ^= 0xff; fs.writeFileSync(lic, hong);
@@ -138,8 +142,9 @@ const submit = async (w, reply, file) => {
   const w4 = await layMa(w);
   const done = exitCode(app);
   await kichHoat(w, maPhanHoi(w4, KHOA), taoFile(w4, KHOA));
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 30000}); await w.click('#taoBtn');
   c = await Promise.race([done, sleep(20000).then(() => 'quá giờ')]);
-  ok('--hakqn-activate-install: kích hoạt xong thì thoát mã 0 và đã lưu giấy phép', c === 0 && fs.existsSync(path.join(ud2, 'license.haklic')), String(c));
+  ok('--hakqn-activate-install: kích hoạt, tạo dữ liệu xong thì thoát mã 0 và đã lưu giấy phép', c === 0 && fs.existsSync(path.join(ud2, 'license-4001234567.haklic')), String(c));
   c = await chay(['--hakqn-license-check'], {}, ud2);
   ok('--hakqn-license-check sau kích hoạt: thoát mã 0', c === 0, String(c));
   c = await chay(['--hakqn-license-check'], {HAKQN_LICENSE_MACHINE: b64(crypto.randomBytes(16))}, ud2);

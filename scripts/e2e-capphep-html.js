@@ -45,6 +45,8 @@ const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document
 
   await w.fill('#replyCode', cap.reply);
   await w.click('#activateBtn');
+  // máy trống, giấy phép có công ty: khung "Tạo dữ liệu cho công ty này", dùng thư mục đề xuất (mặc định)
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 30000}); await w.click('#taoBtn');
   await w.waitForSelector('#side', {timeout: 30000});
   ok('mã HAKA4. + file .haksetup do HTML quản trị cấp: app mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
   { // giấy phép do HTML cấp mang công ty đã chọn: app ghi MST gốc và công ty mua hàng vào dữ liệu

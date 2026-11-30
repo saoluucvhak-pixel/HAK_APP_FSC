@@ -7,6 +7,7 @@ const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
 const {taoKhoaThu, maPhanHoi, taoFile: taoFileGoc, b64} = require('../tests/helpers/hak-issuer');
 const CT = require('../src/congtygp');
+const CP = require('../src/capphep');
 const root = path.join(__dirname, '..');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-ct-')), ud = path.join(base, 'ud');
 const KHOA = taoKhoaThu(), MAY = b64(crypto.randomBytes(16));
@@ -39,6 +40,8 @@ const dsFile = path.join(ud, 'companies.json');
 const gpDangDung = () => { try { const ds = JSON.parse(fs.readFileSync(dsFile, 'utf8')); const it = ds.items.find(x => x.mst === ds.active); if (it) return path.join(ud, it.licenseFile); } catch (e) { /* chưa có danh sách */ } return lic; };
 const xoaGiayPhep = () => { fs.rmSync(dsFile, {force: true}); if (fs.existsSync(ud)) fs.readdirSync(ud).filter(n => /^license.*\.haklic(\.bak)?$/.test(n)).forEach(n => fs.rmSync(path.join(ud, n), {force: true})); };
 const datGiayPhep = buf => { xoaGiayPhep(); fs.writeFileSync(lic, buf); };
+/* Nội dung license.haklic (dạng thường vì HAKQN_LICENSE_PLAIN=1) của giấy phép công ty cfg cho máy này */
+const gpCu = cfg => { const s = CP.phienMoi('com.hakgroup.hakqn', MAY); return Buffer.from(JSON.stringify({v: 1, session: {wire: s.wire, secret: s.secret}, authorization: taoFile(s.wire, cfg).toString('base64')})); };
 
 (async () => {
   const errs = [];
@@ -91,16 +94,25 @@ const datGiayPhep = buf => { xoaGiayPhep(); fs.writeFileSync(lic, buf); };
   // ---- 3. giấy phép của công ty khác (MST khác) với dữ liệu hiện có ----
   const luuCt1 = fs.readFileSync(gpDangDung()); xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, CT2); await sleep(900);
-  const fb = await w.innerText('#feedback');
-  ok('giấy phép MST khác dữ liệu trên máy: không mở app, nêu rõ cả hai MST và đề nghị cấp lại', (await w.$('#side')) === null && /0309999999/.test(fb) && /4001234567/.test(fb) && /cấp lại/.test(fb), fb.slice(0, 300));
+  await guiGiayPhep(w, CT2);
+  // máy chưa có danh sách công ty, dữ liệu trên máy của công ty khác: đề nghị tạo dữ liệu mới cho công ty của giấy phép (hoặc Hủy, nhờ HAK cấp lại)
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000});
+  const fb = await w.innerText('#taoLyDo');
+  ok('giấy phép MST khác dữ liệu trên máy: không mở app, nêu rõ cả hai MST, đề nghị tạo dữ liệu mới hoặc cấp lại', (await w.$('#side')) === null && /0309999999/.test(await w.innerText('#taoPanel')) && /4001234567/.test(fb) && /cấp giấy phép/.test(fb) && /Tạo dữ liệu mới/.test(fb), fb.slice(0, 300));
+  await w.click('#huyTaoBtn'); await w.waitForSelector('#activateForm:visible', {timeout: 10000});
   await app.close();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  ok('mở lại sau đó: vẫn bị chặn và hiện lý do lệch mã số thuế', (await w.$('#side')) === null && /khác mã số thuế/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
+  ok('mở lại sau khi Hủy: vẫn ở màn kích hoạt, không lưu giấy phép của công ty khác', (await w.$('#side')) === null && !fs.readdirSync(ud).some(n => /\.haklic$/.test(n)) && !fs.existsSync(dsFile), fs.readdirSync(ud).join(','));
   await app.close();
   du = duLieu();
   ok('dữ liệu không bị đổi khi giấy phép sai công ty (MST gốc và danh mục công ty giữ nguyên)', du.marker === '4001234567' && du.companies.length === 1);
-  const luuCt2 = fs.readFileSync(gpDangDung());
+  const luuCt2 = gpCu(CT2);   // giấy phép CT2 đã lưu kiểu máy một công ty (license.haklic) cho các bước dòng lệnh dưới
+
+  // máy một công ty đã lưu giấy phép của công ty khác (license.haklic, bản cũ): mở app vẫn bị chặn kèm lý do
+  datGiayPhep(luuCt2);
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  ok('giấy phép đã lưu của công ty khác: mở app vẫn bị chặn và hiện lý do lệch mã số thuế', (await w.$('#side')) === null && /khác mã số thuế/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
+  await app.close();
 
   // ---- 4. --hakqn-license-check ----
   let c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);

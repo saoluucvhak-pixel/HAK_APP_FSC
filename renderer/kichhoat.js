@@ -42,11 +42,58 @@ $('activateForm').addEventListener('submit', async event => {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const r = await window.hak.license.submit(reply, bytes);
+    if (r?.ok && r.moi) { say(''); moKhungTao(r.moi); return; }
     if (r?.ok) { say('Đã kích hoạt. Đang mở ứng dụng…', true); return; }
     say(r?.error || 'Chưa kích hoạt được. Kiểm tra lại mã phản hồi và file.');
   } catch (_) {
     say('Chưa kết nối được với ứng dụng. Hãy thử lại.');
   }
   activateBtn.disabled = false;
+});
+/* Khung "Tạo dữ liệu cho công ty này": giấy phép hợp lệ của công ty chưa có trong danh sách công ty trên máy */
+const taoFb = $('taoFeedback'), taoBtn = $('taoBtn');
+const sayTao = (text, ok) => { taoFb.textContent = text || ''; taoFb.className = ok ? 'ok' : ''; };
+let thuMucChon = '';   // '' = thư mục đề xuất
+function moKhungTao(moi) {
+  thuMucChon = '';
+  $('taoTen').textContent = moi.ten || '';
+  $('taoMst').textContent = moi.mstHien || moi.mst || '';
+  $('taoThuMuc').textContent = moi.thuMucMacDinh || '';
+  $('taoLyDo').textContent = moi.lyDo || ''; $('taoLyDo').hidden = !moi.lyDo;
+  $('chonThuMucBtn').hidden = !!moi.coDinh;
+  sayTao('');
+  taoBtn.disabled = false;
+  $('kichHoatPhan').hidden = true; $('reason').hidden = true;
+  $('taoPanel').hidden = false;
+  taoBtn.focus();
+}
+async function dongKhungTao() {
+  $('taoPanel').hidden = true; $('kichHoatPhan').hidden = false;
+  $('replyCode').value = ''; $('setupFile').value = '';
+  await newRequest();
+  if (requestCode.value) say('Đã hủy, chưa lưu giấy phép nào. Mã yêu cầu cũ đã dùng; gửi mã yêu cầu mới này cho HAK nếu cần kích hoạt lại.', true);
+}
+$('chonThuMucBtn').addEventListener('click', async () => {
+  try {
+    const r = await window.hak.congTy.thuMucMoi();
+    if (r?.canceled) return;
+    if (!r?.ok) { sayTao(r?.error || 'Không chọn được thư mục.'); return; }
+    thuMucChon = r.dir; $('taoThuMuc').textContent = r.dich; sayTao('');
+  } catch (_) { sayTao('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+});
+taoBtn.addEventListener('click', async () => {
+  if (taoBtn.disabled) return;
+  taoBtn.disabled = true; sayTao('Đang tạo dữ liệu…', true);
+  try {
+    const r = await window.hak.congTy.taoMoi(thuMucChon);
+    if (r?.ok) { sayTao((r.coSan ? 'Dùng dữ liệu có sẵn của công ty này ở ' : 'Đã tạo dữ liệu ở ') + r.dich + '. Đang mở ứng dụng…', true); return; }
+    sayTao(r?.error || 'Chưa tạo được dữ liệu.');
+  } catch (_) { sayTao('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+  taoBtn.disabled = false;
+});
+$('huyTaoBtn').addEventListener('click', async () => {
+  const r = await window.hak.congTy.huyMoi();
+  if (!r?.ok) { sayTao(r?.error || 'Chưa hủy được.'); return; }
+  await dongKhungTao();
 });
 init().catch(() => say('Không mở được màn kích hoạt.'));
