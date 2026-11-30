@@ -1609,12 +1609,12 @@ async function dsChoManChon() {
   for (const it of ds.items) {
     if (it.removed && !installAuthorized()) continue;
     const tt = DsCongTy.trangThai(it, ud);
-    let giayPhep = tt.giayPhep, lyDoGp = '';
+    let giayPhep = tt.giayPhep, lyDoGp = '', expiresAt = null, daysRemaining = null, warningDays = null;
     if (giayPhep === 'ok') {
-      try { const g = makeLicense(it.licenseFile); await g.kiemTra(); if (!g.valid) { const s = g.status(); giayPhep = s.code === 'EXPIRED' ? 'HET_HAN' : 'KHONG_HOP_LE'; lyDoGp = s.reason || ''; } }
+      try { const g = makeLicense(it.licenseFile); await g.kiemTra(); const s = g.status(); if (!g.valid) { giayPhep = s.code === 'EXPIRED' ? 'HET_HAN' : 'KHONG_HOP_LE'; lyDoGp = s.reason || ''; } else if (!s.bypass) { const cfg = CongTyGp.docCauHinh(g.config); if (!cfg.ok || cfg.mst !== it.mst) { giayPhep = 'KHONG_HOP_LE'; lyDoGp = 'Giấy phép không đúng MST của công ty.'; } else { expiresAt = s.expiresAt; daysRemaining = s.daysRemaining; warningDays = s.warningDays; } } }
       catch (e) { giayPhep = 'KHONG_HOP_LE'; lyDoGp = e.message; }
     }
-    items.push({mst: it.mst, mstHien: CongTyGp.hienMst(it.mst), ten: it.ten, dataDir: it.chuaRoThuMuc ? '' : it.dataDir || ud, macDinh: !it.dataDir && !it.chuaRoThuMuc, chuaRo: !!it.chuaRoThuMuc, lastUsed: it.lastUsed, thuMuc: tt.thuMuc, giayPhep, lyDoGp, removed: !!it.removed});
+    items.push({mst: it.mst, mstHien: CongTyGp.hienMst(it.mst), ten: it.ten, dataDir: it.chuaRoThuMuc ? '' : it.dataDir || ud, macDinh: !it.dataDir && !it.chuaRoThuMuc, chuaRo: !!it.chuaRoThuMuc, lastUsed: it.lastUsed, thuMuc: tt.thuMuc, giayPhep, lyDoGp, expiresAt, daysRemaining, warningDays, removed: !!it.removed});
   }
   return {active: ds.active, items, hong: ds.hong, loi: ds.loi ? DsCongTy.moTaLoiDoc(ud, ds) : '', dsFile: path.join(ud, DsCongTy.FILE)};
 }
