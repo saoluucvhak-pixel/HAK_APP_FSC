@@ -467,7 +467,7 @@ function registerIpc() {
   handle('users:changePassword', (e, user, credentials) => ownerOnly() ? companyUsers.changePassword('admin', user, credentials) : forbidden());
   /* Quên mật khẩu quản trị: HAK cấp phản hồi bằng giấy phép (cùng HTML quản trị, không đổi gì ở HTML). Yêu cầu mới → HAK cấp mã HAKA4 + file .haksetup → app xác minh
    * (chữ ký HAK, yêu cầu còn chờ, đúng máy, còn hạn) → cho đặt mật khẩu mới trong 15 phút → ghi nhật ký AUTH_RESET_BY_LICENSE. Tài khoản và dữ liệu giữ nguyên. */
-  const resetOk = () => localAccount.mode === 'account' && !sessionUnlocked() && !(companyUsers && companyUsers.busy);
+  const resetOk = () => localAccount?.mode === 'account' && !localAccount.busy && !sessionUnlocked() && !(companyUsers && companyUsers.busy) && !manChon && !themCongTy && !dangDoi && accountScope === congTyDangDung;
   const resetDenied = () => ({ok: false, error: 'Chỉ đặt lại được mật khẩu ở màn đăng nhập khi đã bật tài khoản.'});
   handle('account:resetRequest', async () => {
     if (!resetOk()) return resetDenied();
@@ -494,15 +494,16 @@ function registerIpc() {
       if (!ct.ok) log('WARN', 'AUTH_RESET_REJECTED ' + ct.code);
       return ct;
     });
-    if (localAccount !== account || accountScope !== scope || license !== gpSession || manChon || themCongTy) return resetDenied();
-    if (r.ok) resetAuthAt = Date.now();
+    if (localAccount !== account || accountScope !== scope || license !== gpSession || !resetOk()) return resetDenied();
+    if (r.ok) resetAuthAt = performance.now();
     else log('WARN', 'AUTH_RESET_REJECTED ' + (r.code || 'ERROR'));
     return r.ok ? {ok: true} : r;
   });
   handle('account:resetSet', async (e, credentials) => {
     if (!resetOk()) return resetDenied();
-    if (!resetAuthAt || Date.now() - resetAuthAt > 15 * 60 * 1000) { resetAuthAt = 0; return {ok: false, error: 'Chưa có phê duyệt của HAK hoặc đã quá 15 phút. Hãy tạo mã yêu cầu và xác minh lại.'}; }
+    if (!resetAuthAt || performance.now() - resetAuthAt > 15 * 60 * 1000) { resetAuthAt = 0; return {ok: false, error: 'Chưa có phê duyệt của HAK hoặc đã quá 15 phút. Hãy tạo mã yêu cầu và xác minh lại.'}; }
     const account = localAccount, scope = accountScope;
+    resetAuthAt = 0; // consume approval before async password write; retry requires new HAK approval
     const r = await account.resetPassword(credentials);
     if (localAccount !== account || accountScope !== scope) return resetDenied();
     if (r.ok) { resetAuthAt = 0; log('INFO', 'AUTH_RESET_BY_LICENSE user=' + String(r.user).slice(0, 64)); return {ok: true}; }
