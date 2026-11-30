@@ -294,7 +294,7 @@ function runAutoBackup(lamMoi, chepLai = false) {
   let st; try { st = Settings.load(app.getPath('userData')); } catch (e) { return Promise.resolve(); }
   if (!st.autoKeep || st.autoChuKy === 'tat') { autoBk = {ok: true, skipped: true, reason: 'off'}; return Promise.resolve(); }
   const s = store, dir = loc.backupDir;
-  autoBkP = (autoBkP || Promise.resolve()).then(() => {
+  const task = (autoBkP || Promise.resolve()).then(() => {
     if (!s || store !== s) return;   // cơ sở dữ liệu đã đổi (đổi thư mục dữ liệu) trong lúc chờ
     const rev = s.rev, refresh = !!lamMoi && rev !== autoBkRev;
     const thuChepLai = chepLai || autoBk?.copy2?.ok === false;
@@ -306,7 +306,11 @@ function runAutoBackup(lamMoi, chepLai = false) {
       else if (!r.skipped) log('INFO', 'Tự sao lưu hằng ngày: ' + path.basename(r.file) + (r.refreshed ? ' (làm mới)' : '') + (r.removed.length ? ' (xóa ' + r.removed.length + ' bản cũ)' : ''));
     });
   }).catch(e => { autoBk = {ok: false, error: e.message}; });
-  return autoBkP;
+  autoBkP = task;
+  // Only the current queue tail may clear the pending marker.
+  const clear = () => { if (autoBkP === task) autoBkP = null; };
+  task.then(clear, clear);
+  return task;
 }
 const autoBackupStale = () => !!store && autoBkRev !== null && store.rev !== autoBkRev;
 
