@@ -33,7 +33,7 @@ class GoogleAuth {
     const env = this.o.env || process.env;
     let id = env.HAKQN_GOOGLE_CLIENT_ID, secret = env.HAKQN_GOOGLE_CLIENT_SECRET;
     if (!id) {
-      try { const c = JSON.parse(fs.readFileSync(path.join(this.o.dir, 'google-oauth.json'), 'utf8')); id = c.clientId; secret = c.clientSecret; } catch (e) { /* chưa cấu hình */ }
+      try { const c = JSON.parse(fs.readFileSync(path.join(this.o.configDir || this.o.dir, 'google-oauth.json'), 'utf8')); id = c.clientId; secret = c.clientSecret; } catch (e) { /* chưa cấu hình */ }
     }
     return id ? {clientId: id, clientSecret: secret || ''} : null;
   }
