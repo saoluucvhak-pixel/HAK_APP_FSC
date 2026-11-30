@@ -83,19 +83,20 @@ test('ganVaoStore: cập nhật công ty cùng MST (giữ trường khác), gi�
   } finally { s.close(); }
 });
 
-test('ganVaoStore: đánh dấu trường khóa theo giấy phép (SĐT chỉ khóa khi giấy phép có SĐT); đổi sang công ty khác thì công ty cũ hết bị khóa', t => {
+test('ganVaoStore: khóa trường theo giấy phép và từ chối đổi MST gốc ngay tại tầng lưu trữ', t => {
   const f = path.join(tmp(t), 'hakqn.sqlite'), s = new Store(f);
   try {
     assert.deepEqual(CT.truongKhoa(CT.docCauHinh(CAUHINH).congTy), ['ten', 'diaChi', 'mst', 'sdt']);
     assert.deepEqual(CT.truongKhoa(CT.docCauHinh({...CAUHINH, SDT: ''}).congTy), ['ten', 'diaChi', 'mst']);
     const a = CT.ganVaoStore(s, CT.docCauHinh(CAUHINH));
     assert.deepEqual(a.giayPhep, ['ten', 'diaChi', 'mst', 'sdt']);
-    const b = CT.ganVaoStore(s, CT.docCauHinh({...CAUHINH, MST: '0309999999', TenCty: 'CÔNG TY KHÁC', SDT: ''}));
-    assert.deepEqual(b.giayPhep, ['ten', 'diaChi', 'mst']);
-    const db = s.load();
-    assert.equal(db.congTy[a.id].giayPhep, undefined, 'công ty của giấy phép cũ không còn bị khóa');
-    assert.deepEqual(db.congTy[b.id].giayPhep, ['ten', 'diaChi', 'mst']);
-    assert.equal(db.congTy[a.id].ten, CAUHINH.TenCty, 'dữ liệu công ty cũ giữ nguyên');
+    const before = s.load();
+    assert.throws(() => CT.ganVaoStore(s, CT.docCauHinh({...CAUHINH, MST: '0309999999', TenCty: 'CÔNG TY KHÁC'})), /MST gốc/);
+    assert.deepEqual(s.load(), before);
+    assert.equal(CT.docDuLieu(f).marker, '4001234567');
+    s.db.prepare('UPDATE meta SET value=? WHERE key=?').run('bad-json', CT.KEY);
+    assert.throws(() => CT.docDuLieu(f), /MST gốc/);
+    assert.throws(() => CT.ganVaoStore(s, CT.docCauHinh(CAUHINH)), /MST gốc/);
   } finally { s.close(); }
 });
 
