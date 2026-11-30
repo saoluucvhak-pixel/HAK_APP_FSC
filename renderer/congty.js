@@ -13,6 +13,7 @@ function paintInstall() {
   themBtn.disabled = dangMo || installBusy || renewOpen || !canManage();
   moBtn.disabled = dangMo || installBusy || renewOpen || !chon;
   $('installLock').disabled = renewOpen || renewBusy || dangMo;
+  for(const b of dsEl.querySelectorAll('.recoverAccount')) b.disabled = dangMo || installBusy || renewOpen;
   for(const b of dsEl.querySelectorAll('.doiThuMuc,.companyLifecycle,.renewLicense')) b.disabled = dangMo || installBusy || renewOpen || !installState?.unlocked;
 }
 async function refreshInstall() { installState = await window.hak.installAdmin.status(); paintInstall(); }
@@ -49,6 +50,11 @@ function ve(r) {
     doiBtn.title = 'Thư mục dữ liệu của công ty đã dời chỗ (ổ khác, đổi tên): chọn thư mục mới chứa file hakqn.sqlite của công ty này';
     doiBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doiThuMuc(it.mst); });
     m.append(doiBtn);
+    if(!it.removed && it.giayPhep === 'HET_HAN') {
+      const b=el('button','link recoverAccount','Quên mật khẩu quản trị…');b.type='button';
+      b.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();startRecovery(it.mst);});
+      m.append(b);
+    }
     if(it.expiresAt) {
       const expiry = new Date(it.expiresAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
       m.append(el('span','phu '+(it.warningDays?'loi':''),'Hết hạn: '+expiry+' · Còn '+it.daysRemaining+' ngày'));
@@ -105,6 +111,16 @@ async function doiThuMuc(mst) {
     await taiDs();
   } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
   dangMo = false; paintInstall(); moBtn.disabled = !chon;
+}
+async function startRecovery(mst) {
+  if(dangMo||installBusy||renewOpen)return;
+  dangMo=true;paintInstall();
+  try {
+    const r=await window.hak.congTy.recovery(mst);
+    if(r?.ok)return;
+    say(r?.error||'Không mở được chế độ khôi phục.');
+  }catch(_){say('Không kết nối được với ứng dụng.');}
+  finally{dangMo=false;paintInstall();}
 }
 async function companyLifecycle(mst, removed) {
   if(dangMo || installBusy || renewOpen || !installState?.unlocked) return;
