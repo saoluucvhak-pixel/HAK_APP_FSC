@@ -165,6 +165,19 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('(b) chọn A: hồ sơ mở với thư mục dữ liệu D1/4001234567', sA.ok && sA.settings.dataDir === A_DIR && docDs(ud).active === '4001234567', sA.settings && sA.settings.dataDir);
   ok('(c) lô chưa lưu của A đã được lưu vào D1 khi đổi công ty', (await tenNc(w)).includes('NGUYỄN ĐỔI CÔNG TY'), JSON.stringify(await tenNc(w)));
   ok('(e) mở lại A: thư mục sao lưu riêng của A được dùng lại', caiDat(ud).backupDirSql === BKA, JSON.stringify(caiDat(ud)));
+  // kênh congty:doi (nút "Đổi công ty…" ở Cài đặt gọi kênh này, cùng luồng với menu): Quay lại chỉnh sửa → ở lại công ty A với lô chưa lưu
+  await draft(w, 'LÊ QUAY LẠI', '049090000042');
+  await app.evaluate(() => { process.env.HAKQN_CLOSE = 'back'; });
+  const rBack = await w.evaluate(() => window.hak.congTy.doi());
+  ok('Đổi công ty + Quay lại chỉnh sửa: vẫn ở công ty A, lô chưa lưu còn', rBack.ok === false && rBack.canceled === true && await w.evaluate(() => !!document.getElementById('side') && !document.getElementById('dsCongTy') && (window.__stDirty ? window.__stDirty().length : 0) > 0) && docDs(ud).active === '4001234567', JSON.stringify(rBack));
+  await app.evaluate(() => { process.env.HAKQN_CLOSE = 'discard'; });
+  await doiCongTyMenu(app); await manChon(w);
+  await w.click('#dsCongTy .muc[data-mst="4001234567"] .ten'); await w.click('#moBtn'); await w.waitForSelector('#side', {timeout: 30000});
+  ok('Bỏ thay đổi khi đổi công ty: lô chưa lưu không được ghi', !(await tenNc(w)).includes('LÊ QUAY LẠI'));
+  await w.click('#navSet'); await w.waitForSelector('#doiCongTyBtn', {timeout: 20000});
+  ok('Cài đặt hệ thống có nút "Đổi công ty…"', /Đổi công ty/.test(await w.innerText('#doiCongTyBtn')));
+  await w.click('#doiCongTyBtn'); await manChon(w);
+  ok('nút Đổi công ty ở Cài đặt: mở màn chọn công ty (2 dòng), active vẫn A', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc').length) === 2 && docDs(ud).active === '4001234567');
   await app.close();
   // (d)/(f) thư mục D2 bị đổi tên: màn chọn báo thiếu thư mục; chọn B báo lỗi, active vẫn A, không tạo gì
   fs.renameSync(D2, D2 + '-doiten');
@@ -186,7 +199,29 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('(d) sau lỗi vẫn mở được công ty A', (await w.evaluate(() => window.hak.settings.get())).settings.dataDir === A_DIR);
   ok('congty:chon khi đang ở hồ sơ (không qua Đổi công ty) bị từ chối', (await w.evaluate(() => window.hak.congTy.chon('4001234567'))).ok === false && await w.evaluate(() => !!document.getElementById('side')));
   await app.close();
-  fs.renameSync(D2 + '-doiten', D2);
+  // Đổi thư mục: thư mục dữ liệu của B đã dời sang chỗ mới → màn chọn "Đổi thư mục…" tới chỗ mới → mở được B; thư mục của công ty khác bị từ chối
+  const D2M = path.join(base, 'o-moi', 'D2'), B_MOI = path.join(D2M, '0309999999');
+  fs.mkdirSync(path.dirname(D2M), {recursive: true}); fs.renameSync(D2 + '-doiten', D2M);
+  app = await launch(ud, [], {HAKQN_PICK_DIR: A_DIR}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message));
+  await manChon(w);
+  ok('màn chọn công ty: mỗi dòng có nút "Đổi thư mục…"', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc button.doiThuMuc').length) === 2);
+  const dsTruocDoi = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8');
+  await w.click('#dsCongTy .muc[data-mst="0309999999"] button.doiThuMuc');
+  await w.waitForFunction(() => (document.getElementById('ctFeedback').textContent || '').trim() && !document.getElementById('moBtn').disabled, null, {timeout: 20000});
+  const fbSai = await w.innerText('#ctFeedback');
+  ok('Đổi thư mục sang thư mục dữ liệu của công ty khác: từ chối, nêu đường dẫn và công ty có trong đó; danh sách không đổi', fbSai.includes(A_DIR) && fbSai.includes(CT1.TenCty) && fs.readFileSync(path.join(ud, 'companies.json'), 'utf8') === dsTruocDoi, fbSai);
+  await app.evaluate((x, d) => { process.env.HAKQN_PICK_DIR = d; }, path.join(base, 'o-moi'));
+  const rThieu = await w.evaluate(() => window.hak.congTy.doiThuMuc('0309999999'));
+  ok('Đổi thư mục sang thư mục không có hakqn.sqlite: từ chối, danh sách không đổi', rThieu.ok === false && rThieu.error.includes(path.join(base, 'o-moi')) && fs.readFileSync(path.join(ud, 'companies.json'), 'utf8') === dsTruocDoi, JSON.stringify(rThieu));
+  await app.evaluate((x, d) => { process.env.HAKQN_PICK_DIR = d; }, B_MOI);
+  await w.click('#dsCongTy .muc[data-mst="0309999999"] button.doiThuMuc');
+  await w.waitForFunction(d => document.getElementById('dsCongTy').innerText.includes(d) && !document.getElementById('moBtn').disabled, B_MOI, {timeout: 20000});
+  ok('Đổi thư mục sang chỗ mới của B: danh sách cập nhật đường dẫn, active vẫn A, dòng B ổn', docDs(ud).items.find(x => x.mst === '0309999999').dataDir === B_MOI && docDs(ud).active === '4001234567' && /ổn/i.test(await w.innerText('#dsCongTy .muc[data-mst="0309999999"]')), JSON.stringify(docDs(ud)));
+  await w.click('#dsCongTy .muc[data-mst="0309999999"] .ten'); await w.click('#moBtn');
+  await w.waitForSelector('#side', {timeout: 30000});
+  ok('mở B sau khi đổi thư mục: dữ liệu ở chỗ mới', (await w.evaluate(() => window.hak.settings.get())).settings.dataDir === B_MOI && docDs(ud).active === '0309999999');
+  ok('congty:doiThuMuc từ trong hồ sơ bị từ chối', (await w.evaluate(() => window.hak.congTy.doiThuMuc('0309999999'))).ok === false);
+  await app.close();
 
   // ---- 5. Setup truyền --hakqn-data-dir: dùng thư mục đó, không có nút chọn thư mục ----
   const ud3 = path.join(base, 'ud3'), D3 = path.join(base, 'D3');

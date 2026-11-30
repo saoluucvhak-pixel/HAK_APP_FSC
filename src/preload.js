@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('hak', {
     chon: mst => ipcRenderer.invoke('congty:chon', typeof mst === 'string' ? mst : ''),
     them: () => ipcRenderer.invoke('congty:them'),
     veDs: () => ipcRenderer.invoke('congty:veDs'),
+    doiThuMuc: mst => ipcRenderer.invoke('congty:doiThuMuc', typeof mst === 'string' ? mst : ''),
     doi: () => ipcRenderer.invoke('congty:doi')
   },
   license: {   // màn kích hoạt (renderer/kichhoat.html); các kênh khác bị chặn cho đến khi có giấy phép hợp lệ

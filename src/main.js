@@ -263,7 +263,7 @@ function registerIpc() {
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
-  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi']);
+  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (licenseChannels.has(channel)) return fn(e, ...args);
@@ -621,6 +621,38 @@ function registerIpc() {
     return {ok: true};
   });
   handle('congty:doi', () => doiCongTy());
+  /* Đổi thư mục (màn chọn công ty): thư mục dữ liệu của công ty đã dời (ổ khác, đổi tên) → chỉ cập nhật đường dẫn trong danh sách, không sao chép, không tạo gì.
+   * Thư mục mới phải có hakqn.sqlite của CHÍNH công ty này (MST) và chưa thuộc công ty khác trong danh sách. */
+  handle('congty:doiThuMuc', async (e, mst) => {
+    if (!manChon) return {ok: false, error: 'Chỉ đổi thư mục của công ty ở màn chọn công ty.'};
+    if (dangDoi || dangTao) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
+    if (typeof mst !== 'string' || mst.length > 32) return {ok: false, error: 'Mã số thuế không hợp lệ.'};
+    const ud = app.getPath('userData'), ds = DsCongTy.docDs(ud);
+    if (ds.hong) return {ok: false, code: 'DS_HONG', error: 'Danh sách công ty (' + path.join(ud, DsCongTy.FILE) + ') bị hỏng. Đã giữ bản .bad; hãy thêm lại công ty.'};
+    const item = DsCongTy.tim(ds, mst);
+    if (!item) return {ok: false, code: 'KHONG_CO', error: 'Không có công ty có mã số thuế ' + mst + ' trong danh sách.'};
+    const ten = '“' + item.ten + '” (MST ' + CongTyGp.hienMst(item.mst) + ')';
+    dangDoi = true;
+    try {
+      const chon = await pickFolder('Chọn thư mục dữ liệu mới của công ty ' + item.ten + ' (thư mục có file ' + Settings.DB_NAME + ')');
+      if (!chon) return {ok: true, canceled: true};
+      const dir = path.resolve(chon), file = path.join(dir, Settings.DB_NAME);
+      if (!fs.existsSync(file)) return {ok: false, code: 'THIEU_FILE', error: 'Thư mục “' + dir + '” không có file dữ liệu ' + Settings.DB_NAME + '. Chọn đúng thư mục chứa dữ liệu của công ty ' + ten + '.'};
+      let du; try { du = CongTyGp.docDuLieu(file); } catch (err) { return {ok: false, code: 'DOC_LOI', error: 'Không đọc được dữ liệu ở “' + file + '”: ' + err.message}; }
+      const cungMst = du.marker ? CongTyGp.chuanMst(du.marker) === item.mst : du.companies.some(c => CongTyGp.chuanMst(c && c.mst) === item.mst);
+      if (!cungMst) {
+        const c = du.marker ? {ten: du.markerTen, mst: du.marker} : (du.companies[0] || {});
+        return {ok: false, code: 'KHAC_CONG_TY', error: 'Thư mục “' + dir + '” chứa dữ liệu của công ty ' + (c.ten ? '“' + c.ten + '” ' : '') + '(MST ' + (CongTyGp.hienMst(c.mst) || 'chưa có') + '), không phải công ty ' + ten + '. Danh sách không đổi.'};
+      }
+      let ds2;
+      try { ds2 = DsCongTy.capNhat(ds, item.mst, {dataDir: CongTyChuyen.chuanThuMuc(ud, dir)}); }
+      catch (err) { return {ok: false, code: err.code || 'LOI', error: err.message + (err.code === 'TRUNG_THU_MUC' ? ' Mỗi công ty cần một thư mục dữ liệu riêng; chọn thư mục khác.' : '')}; }
+      DsCongTy.ghiDs(ud, ds2);
+      log('INFO', 'Đổi thư mục dữ liệu của một công ty trong danh sách');
+      return {ok: true, dataDir: dir};
+    } catch (err) { log('ERROR', 'Đổi thư mục công ty: ' + err.message); return {ok: false, error: 'Không đổi được thư mục: ' + err.message}; }
+    finally { dangDoi = false; }
+  });
   handle('settings:get', () => wrap(() => ({settings: setView()}), true)());
   handle('settings:setRemind', (e, days) => wrap(() => { const ud = app.getPath('userData'); const d = Math.max(0, Math.min(365, parseInt(days, 10) || 0)); Settings.save(ud, {...Settings.load(ud), remindDays: d}); return {settings: setView()}; })());
   handle('settings:setAutoKeep', (e, n) => wrap(() => { const ud = app.getPath('userData'); const k = Math.max(0, Math.min(60, parseInt(n, 10) || 0)); Settings.save(ud, {...Settings.load(ud), autoKeep: k}); if (k) runAutoBackup(); return {settings: setView()}; })());
@@ -1401,7 +1433,7 @@ async function doiCongTy() {
     if (CHAN_DOI()) return {ok: false, code: 'DANG_BAN', error: CHAN_DOI()};
     if (pcWin && !pcWin.isDestroyed()) { try { pcWin.close(); } catch (e) { /* bỏ qua */ } }   // cửa sổ in phiếu cân đang chứa dữ liệu công ty cũ
     if (store) { try { store.close(); } catch (e) { log('WARN', 'Đổi công ty: đóng dữ liệu: ' + e.message); } }
-    store = null; lookup = null; dataIssue = null; thongBaoCongTy = []; notice = null; moTuManChon = false;
+    store = null; lookup = null; dataIssue = null; thongBaoCongTy = []; notice = null; moTuManChon = false; pendingTabs = null; autoBk = null; autoBkRev = null;
     log('INFO', 'Đổi công ty: đã đóng dữ liệu, mở màn chọn công ty');
     moManChon();
     return {ok: true};

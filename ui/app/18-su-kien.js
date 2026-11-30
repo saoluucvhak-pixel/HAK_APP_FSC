@@ -56,6 +56,7 @@ document.addEventListener('click', async e => {
   if (act === 'setOpenBackupJson') return HB.settings.openBackupJson();
   if (act === 'restorePick') return kslRestorePick();
   if (act === 'setOpenData') return HB.openDataFolder();
+  if (act === 'doiCongTy') return settingsDoiCongTy();
   if (act === 'napHoanTac') return nhatKyNapHoanTac(el.dataset.kind);
   if (act === 'tkOpen') return tkMo();
   if (act === 'svbDien') return svbDien();

@@ -32,6 +32,10 @@ function ve(r) {
     m.append(radio, el('span', 'ten', it.ten || '(chưa có tên)'),
       el('span', 'phu', 'MST ' + (it.mstHien || it.mst) + ' · Dùng lần cuối: ' + ngay(it.lastUsed)),
       el('span', 'path', it.dataDir + (it.macDinh ? ' (mặc định)' : '')), ttEl);
+    const doiBtn = el('button', 'link doiThuMuc', 'Đổi thư mục…'); doiBtn.type = 'button'; doiBtn.dataset.mst = it.mst;
+    doiBtn.title = 'Thư mục dữ liệu của công ty đã dời chỗ (ổ khác, đổi tên): chọn thư mục mới chứa file hakqn.sqlite của công ty này';
+    doiBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doiThuMuc(it.mst); });
+    m.append(doiBtn);
     m.addEventListener('click', () => chonMuc(it.mst));
     m.addEventListener('dblclick', () => { chonMuc(it.mst); mo(); });
     dsEl.append(m);
@@ -55,6 +59,18 @@ async function mo() {
     const r = await window.hak.congTy.chon(chon);
     if (r?.ok) return;   // cửa sổ chuyển sang hồ sơ
     say(r?.error || 'Chưa mở được công ty.');
+    await taiDs();
+  } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+  dangMo = false; themBtn.disabled = false; moBtn.disabled = !chon;
+}
+async function doiThuMuc(mst) {
+  if (dangMo) return;
+  dangMo = true; moBtn.disabled = true; themBtn.disabled = true;
+  try {
+    const r = await window.hak.congTy.doiThuMuc(mst);
+    if (r?.canceled) say('');
+    else if (r?.ok) { chon = mst; say('Đã đổi thư mục dữ liệu sang ' + r.dataDir + '. Bấm Mở công ty để mở.', true); }
+    else say(r?.error || 'Chưa đổi được thư mục.');
     await taiDs();
   } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
   dangMo = false; themBtn.disabled = false; moBtn.disabled = !chon;
