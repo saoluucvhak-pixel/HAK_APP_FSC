@@ -91,3 +91,30 @@ test('committed registration retains new license',t=>{
   assert.equal(J.rollback(f.dir),false);
   assert.equal(f.read(name),'candidate');
 });
+
+test('legacy migration interrupted after license copy restores pre-migration registry',t=>{
+  const f=fixture(t), target='license-4001234567.haklic';
+  fs.unlinkSync(path.join(f.dir,'companies.json'));
+  const source=Buffer.from([0,255,42,128]);
+  fs.writeFileSync(path.join(f.dir,'license.haklic'),source);
+  f.write('local-account.json','legacy-account');
+  f.write('hakqn.sqlite','legacy-db');
+  J.begin(f.dir,'4001234567',{includeLicense:true});
+  fs.copyFileSync(path.join(f.dir,'license.haklic'),path.join(f.dir,target),fs.constants.COPYFILE_EXCL);
+  f.write('companies.json','{"active":"4001234567"}');
+  assert.equal(J.rollback(f.dir),true);
+  assert.equal(fs.existsSync(path.join(f.dir,target)),false);
+  assert.equal(fs.existsSync(path.join(f.dir,'companies.json')),false);
+  assert.deepEqual(fs.readFileSync(path.join(f.dir,'license.haklic')),source);
+  assert.equal(f.read('local-account.json'),'legacy-account');
+  assert.equal(f.read('hakqn.sqlite'),'legacy-db');
+});
+test('successful legacy migration retains both source and target licenses',t=>{
+  const f=fixture(t), target='license-4001234567.haklic';
+  f.write('license.haklic','legacy-license');
+  J.begin(f.dir,'4001234567',{includeLicense:true});
+  fs.copyFileSync(path.join(f.dir,'license.haklic'),path.join(f.dir,target),fs.constants.COPYFILE_EXCL);
+  J.commit(f.dir);
+  assert.equal(J.rollback(f.dir),false);
+  assert.equal(f.read(target),f.read('license.haklic'));
+});
