@@ -11,12 +11,14 @@ const FILE = path.join(__dirname, '..', 'src', 'license-policy.json');
 const OFFICIAL_X = 'aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E';
 const OFFICIAL_SHA256 = 'd30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a';
 const QA_X = 'nEKtcCLwOJ-I-ULxSyZy4pdExY3ckt9RVIal6MQOY48';   // khóa thử (khóa riêng không còn ý nghĩa: bản QA bỏ qua kiểm tra)
+// batBuocCongTy: giấy phép không có thông tin công ty bị chặn (mặc định false). Giữ giá trị đang có khi đóng gói lại.
+const cuBatBuoc = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')).batBuocCongTy === true; } catch (e) { return false; } };
 const sha = x => crypto.createHash('sha256').update(Buffer.from(x, 'base64url')).digest('hex');
 
 const mode = process.argv[2];
 if (sha(OFFICIAL_X) !== OFFICIAL_SHA256) { console.error('Khóa chính thức trong script không khớp SHA-256 đã công bố'); process.exit(1); }
-if (mode === 'official') fs.writeFileSync(FILE, JSON.stringify({publicKey: OFFICIAL_X, publicKeySha256: OFFICIAL_SHA256, qa: false}, null, 2) + '\n');
-else if (mode === 'qa') fs.writeFileSync(FILE, JSON.stringify({publicKey: QA_X, publicKeySha256: sha(QA_X), qa: true}, null, 2) + '\n');
+if (mode === 'official') fs.writeFileSync(FILE, JSON.stringify({publicKey: OFFICIAL_X, publicKeySha256: OFFICIAL_SHA256, qa: false, batBuocCongTy: cuBatBuoc()}, null, 2) + '\n');
+else if (mode === 'qa') fs.writeFileSync(FILE, JSON.stringify({publicKey: QA_X, publicKeySha256: sha(QA_X), qa: true, batBuocCongTy: cuBatBuoc()}, null, 2) + '\n');
 else if (mode === 'check') {
   const p = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   if (p.qa !== false || p.publicKey !== OFFICIAL_X || sha(p.publicKey) !== OFFICIAL_SHA256) { console.error('Chính sách cấp phép KHÔNG phải bản chính thức: ' + JSON.stringify(p)); process.exit(1); }

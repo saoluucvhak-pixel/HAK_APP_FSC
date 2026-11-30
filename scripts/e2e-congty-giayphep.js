@@ -41,6 +41,9 @@ const lic = path.join(ud, 'license.haklic');
   await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, {}); await w.waitForSelector('#side', {timeout: 30000});
   ok('giấy phép chưa có thông tin công ty: vẫn vào app như trước (chưa đối chiếu mã số thuế)', true);
+  await w.waitForSelector('#dlgBox.on', {timeout: 15000}); const tbThieu = await w.innerText('#dlgBody');
+  ok('giấy phép chưa có thông tin công ty: thông báo cho người dùng nhờ HAK cấp lại', /chưa có thông tin công ty/.test(tbThieu) && /cấp lại/.test(tbThieu), tbThieu.slice(0, 200));
+  await w.click('#gpDong');
   await app.close();
   ok('giấy phép chưa có công ty: dữ liệu chưa ghi mã số thuế gốc', duLieu().marker === null);
   fs.rmSync(lic, {force: true});
@@ -163,6 +166,25 @@ const lic = path.join(ud, 'license.haklic');
   const r9b = await w.evaluate(() => window.hak.data.pickOther());
   ok('chọn thư mục dữ liệu CÙNG công ty (cùng MST): được phép', r9b.ok === true, JSON.stringify(r9b).slice(0, 300)); await app.close();
 
+  // ---- 10. nhập dữ liệu (gói lô / .json) của công ty KHÁC: bị chặn; cùng công ty: được nhận ----
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  await w.evaluate(() => { const d = document.getElementById('dlgBox'); if (d && d.classList.contains('on')) document.getElementById('gpDong') && document.getElementById('gpDong').click(); });
+  const nhapKhac = await w.evaluate(() => window.hak.importApply({congTy: {x1: {id: 'x1', ten: 'CÔNG TY KHÁC', mst: '0309999999'}}}, 'giu', {}));
+  ok('nhập dữ liệu có công ty khác (MST khác giấy phép): bị chặn, nêu lý do', nhapKhac.ok === false && /công ty khác/.test(nhapKhac.error || ''), JSON.stringify(nhapKhac).slice(0, 250));
+  const nhapCung = await w.evaluate(() => window.hak.importApply({v: 2, rs: {}, congTy: {x2: {id: 'x2', ten: 'CÔNG TY A', mst: '4001234567'}}}, 'skip', {}));
+  ok('nhập dữ liệu cùng công ty (cùng MST): được nhận', nhapCung.ok === true, JSON.stringify(nhapCung).slice(0, 250));
+  await app.close();
+  // ---- 11. chính sách bắt buộc công ty: giấy phép không có công ty bị chặn kèm lý do; trả lại chính sách sau kiểm thử ----
+  const chinhSach = path.join(root, 'src', 'license-policy.json'), goc = fs.readFileSync(chinhSach, 'utf8');
+  try {
+    fs.writeFileSync(chinhSach, JSON.stringify({...JSON.parse(goc), batBuocCongTy: true}, null, 2) + '\n');
+    fs.rmSync(lic, {force: true});
+    app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+    await guiGiayPhep(w, {}); await sleep(900);
+    ok('chính sách bắt buộc công ty: giấy phép thiếu công ty bị chặn, nêu lý do và đề nghị HAK cấp lại', (await w.$('#side')) === null && /chưa có thông tin công ty/.test(await w.innerText('#feedback')), (await w.innerText('#feedback')).slice(0, 200));
+    await app.close();
+  } finally { fs.writeFileSync(chinhSach, goc); }
+  ok('sau kiểm thử: chính sách trả lại đúng như cũ (batBuocCongTy = false)', JSON.parse(fs.readFileSync(chinhSach, 'utf8')).batBuocCongTy === false);
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   fs.rmSync(base, {recursive: true, force: true});
   process.exit(fail ? 1 : 0);

@@ -121,3 +121,14 @@ test('ganVaoStore: thông báo cho người dùng khi lần đầu gắn MST và
     assert.deepEqual(kq3.thongBao, [], 'không đổi gì: không thông báo');
   } finally { s.close(); }
 });
+
+test('lechDuLieuNgoai: bản sao lưu/gói nhập cùng công ty hoặc không có công ty → được; công ty khác → từ chối nêu rõ; có MST gốc trong file', () => {
+  const gp = CT.docCauHinh(CAUHINH);
+  assert.equal(CT.lechDuLieuNgoai(gp, {}, null), null, 'không có công ty: không đối chiếu');
+  assert.equal(CT.lechDuLieuNgoai(gp, {a: {id: 'a', ten: 'X', mst: '4001234567'}}, null), null, 'cùng MST');
+  assert.match(CT.lechDuLieuNgoai(gp, {a: {id: 'a', ten: 'X', mst: '4001234567-001'}}, null), /công ty khác/, 'chi nhánh khác trụ sở');
+  const x = CT.lechDuLieuNgoai(gp, {a: {id: 'a', ten: 'CÔNG TY KHÁC', mst: '0309999999'}}, null);
+  assert.match(x, /công ty khác/); assert.match(x, /0309999999/); assert.match(x, /Dữ liệu hiện tại không bị thay đổi/);
+  assert.match(CT.lechDuLieuNgoai(gp, [], '0309999999'), /0309999999/, 'MST gốc ghi trong file');
+  assert.equal(CT.lechDuLieuNgoai(gp, [], '4001234567'), null, 'MST gốc trùng');
+});

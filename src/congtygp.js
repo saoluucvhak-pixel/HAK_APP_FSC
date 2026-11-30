@@ -118,4 +118,15 @@ function ganVaoStore(store, gp, now, ketQua) {
   return ghi;
 }
 
-module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, docTuDb, ganVaoStore};
+/* Dữ liệu NGOÀI (bản sao lưu, gói lô, file .json) có thuộc cùng công ty với giấy phép không? companies: mảng hoặc map {id, ten, mst};
+ * marker: MST gốc ghi trong file (chỉ có ở bản .sqlite). Trả thông báo lỗi, hoặc null nếu khớp / không có gì để đối chiếu. */
+function lechDuLieuNgoai(gp, companies, marker) {
+  if (!gp || !gp.ok) return null;
+  const cts = (Array.isArray(companies) ? companies : Object.values(companies || {})).map(c => ({id: c && c.id, ten: c && c.ten, mst: c && c.mst}));
+  if (!cts.length && !marker) return null;
+  const r = doiChieu(gp, {marker: marker || null, markerTen: '', companies: cts});
+  if (r.ok) return null;
+  const khac = marker ? hienMst(marker) : cts.slice(0, 3).map(c => hienMst(c.mst) || 'chưa có MST').join(', ') + (cts.length > 3 ? ', …' : '');
+  return 'Không khôi phục/nhập: dữ liệu này thuộc công ty khác (MST ' + khac + ') với giấy phép HAK (MST ' + hienMst(gp.mst) + ' – ' + gp.congTy.ten + '). Dữ liệu hiện tại không bị thay đổi.';
+}
+module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, docTuDb, ganVaoStore, lechDuLieuNgoai};

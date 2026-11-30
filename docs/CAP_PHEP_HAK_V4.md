@@ -101,7 +101,15 @@ Muốn đổi các trường khóa thì HAK sửa trong HTML quản trị và c�
 
 **Đổi/chọn thư mục dữ liệu giữa phiên:** app đối chiếu MST của giấy phép với dữ liệu được chọn; khác công ty thì từ chối ngay, nêu lý do, giữ cấu hình cũ và không ghi đè mã số thuế gốc của dữ liệu kia (cả "chọn thư mục dữ liệu khác" lẫn "chuyển dữ liệu sang thư mục mới").
 
-**Giới hạn đã biết:** khôi phục bản sao lưu của công ty khác vào dữ liệu hiện tại chưa được đối chiếu mã số thuế. Bản QA và chạy từ mã nguồn (bypass) không đối chiếu.
+**Khôi phục và nhập dữ liệu ngoài:** bản sao lưu (.sqlite, .json), gói lô và file nhập đều được đối chiếu mã số thuế với giấy phép trước khi ghi. Có công ty mà không công ty nào khớp MST của giấy phép thì từ chối, nêu rõ lý do, không ghi gì. Bản không có công ty nào thì được nhận như dữ liệu chưa có MST.
+
+**Chi nhánh và trụ sở:** MST 13 số (ví dụ 0401447476-001) và MST 10 số (0401447476) là hai công ty khác nhau. Một đơn vị dùng cả hai thì phải có hai giấy phép.
+
+**Chính sách bắt buộc công ty:** `src/license-policy.json` có cờ `batBuocCongTy` (mặc định `false`). `false`: giấy phép chưa có công ty vẫn chạy và app thông báo nhờ HAK cấp lại. `true`: giấy phép chưa có công ty bị chặn như giấy phép lệch. Scripts đóng gói giữ giá trị cờ này.
+
+**Dữ liệu không đọc được lúc đối chiếu:** app bỏ qua đối chiếu và để màn mở dữ liệu báo lỗi riêng. Chủ ý: nếu chặn ở đây thì người dùng có thể bị khóa khỏi đường khôi phục dữ liệu hỏng. Đây là điểm mở đã biết; không làm giảm bảo vệ với dữ liệu hợp lệ.
+
+**Giới hạn đã biết:** chưa có. Các điểm trên là quyết định có chủ ý. Bản QA và chạy từ mã nguồn (bypass) không đối chiếu.
 
 ## 3. Kiểm thử đã chạy (Linux, 29/11/2026)
 

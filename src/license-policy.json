@@ -1,5 +1,6 @@
 {
   "publicKey": "aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E",
   "publicKeySha256": "d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a",
-  "qa": false
+  "qa": false,
+  "batBuocCongTy": false
 }
