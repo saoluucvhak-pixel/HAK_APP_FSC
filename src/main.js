@@ -1485,7 +1485,7 @@ function chuyenMayCuNeuCan() {
 /* Chuyển sang công ty mst của danh sách: giấy phép của công ty đó phải hợp lệ (không thì không đổi gì); lưu thư mục sao lưu của công ty đang dùng,
  * ghi thư mục dữ liệu / sao lưu của công ty đích vào settings.json, dùng giấy phép của nó, đặt hoạt động và ghi companies.json.
  * KHÔNG mở dữ liệu: nơi gọi mở (openStore / tải màn hình) — lechCongTyCuaStore vẫn chặn dữ liệu của công ty khác. */
-async function kichHoatCongTy(mst, deferCommit = false) {
+async function kichHoatCongTy(mst, deferCommit = false, journalStarted = false) {
   const dir = app.getPath('userData');
   try {
     let ds = DsCongTy.docDs(dir);
@@ -1504,7 +1504,7 @@ async function kichHoatCongTy(mst, deferCommit = false) {
     if (congTyDangDung && DsCongTy.tim(ds, congTyDangDung)) ds = CongTyChuyen.luuCaiDatHienTai(ds, dir, congTyDangDung);
     const dsMoi = DsCongTy.datHoatDong(ds, item.mst, new Date().toISOString());
     // ghi danh sách TRƯỚC rồi mới đổi settings.json; đổi settings lỗi thì trả lại cả hai: không để settings trỏ thư mục của công ty khác mà danh sách vẫn ghi công ty cũ
-    CompanyJournal.begin(dir,item.mst);
+    if (!journalStarted) CompanyJournal.begin(dir,item.mst);
     try {
       DsCongTy.ghiDs(dir, dsMoi);
       const g = CongTyChuyen.ganCaiDat(dir, DsCongTy.tim(dsMoi, item.mst), dsMoi);   // thư mục sao lưu đã lưu mà công ty khác đang dùng: về mặc định (không đổi tên/xóa file nào)
@@ -1515,7 +1515,7 @@ async function kichHoatCongTy(mst, deferCommit = false) {
       if (!deferCommit) CompanyJournal.commit(dir);
     }
     catch (e) {
-      try { CompanyJournal.rollback(dir); }
+      try { if (!journalStarted) CompanyJournal.rollback(dir); }
       catch (er) { log('ERROR','COMPANY_JOURNAL_ROLLBACK_FAILED '+er.message); app.exit(3); }
       throw e;
     }
@@ -1638,17 +1638,28 @@ async function taoDuLieuMoi(chon) {
     return {ok: false, code: 'TAO_LOI', error: 'Không tạo được dữ liệu ở “' + v.dich + '”: ' + e.message};
   }
   const lf = DsCongTy.tenFileGiayPhep(cfg.mst);
-  let k;
+  const previous = {license, mst:congTyDangDung};
+  let k, began=false;
   try {
     const ds2 = DsCongTy.them(ds, {mst: cfg.mst, ten: cfg.congTy.ten, dataDir: v.dataDir, licenseFile: lf});
-    gpl.doiTenFile(lf);
+    CompanyJournal.begin(ud,cfg.mst,{includeLicense:true}); began=true;
+    // Retain the pending license until the new registration is committed.
+    // Exclusive copy refuses orphaned/existing destination licenses.
+    fs.copyFileSync(gpl.file,path.join(ud,lf),fs.constants.COPYFILE_EXCL);
     DsCongTy.ghiDs(ud, ds2);
-    k = await kichHoatCongTy(cfg.mst);
-  } catch (e) { k = {ok: false, code: e.code || 'LOI', error: 'Không thêm được công ty vào danh sách (' + path.join(ud, DsCongTy.FILE) + '): ' + e.message}; }
+    k = await kichHoatCongTy(cfg.mst,true,true);
+    if (k.ok) {
+      CompanyJournal.commit(ud); began=false;
+      try { fs.rmSync(gpl.file,{force:true}); } catch(e) { log('WARN','Không xóa được giấy phép chờ: '+e.message); }
+    }
+  } catch (e) { k = {ok: false, code: e.code || 'LOI', error: 'Không thêm được công ty vào danh sách: ' + e.message}; }
   if (!k.ok) {
-    try { DsCongTy.ghiDs(ud, ds); } catch (er) { log('ERROR', 'Không trả lại được danh sách công ty: ' + er.message); }
-    try { gpl.doiTenFile(GP_TAM); } catch (er) { log('ERROR', 'Không trả lại được file giấy phép chờ: ' + er.message); }
-    if (daTao) { try { fs.rmSync(daTao, {recursive: true, force: true}); } catch (er) { /* bỏ qua */ } }
+    if(began) {
+      try { CompanyJournal.rollback(ud); }
+      catch(er) {log('ERROR','COMPANY_JOURNAL_ROLLBACK_FAILED '+er.message);app.exit(3);return {ok:false,error:'Không phục hồi được cấu hình công ty.'};}
+    }
+    license=previous.license;congTyDangDung=previous.mst;
+    // Preserve any new SQLite file for inspection or retry; never recursively delete user data.
     return k;
   }
   gpCho = null;
