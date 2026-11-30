@@ -17,7 +17,13 @@ contextBridge.exposeInMainWorld('hak', {
     // màn kích hoạt: tạo dữ liệu cho công ty của giấy phép vừa nhận (chưa có trong danh sách công ty)
     thuMucMoi: () => ipcRenderer.invoke('congty:thuMucMoi'),
     taoMoi: dir => ipcRenderer.invoke('congty:taoMoi', typeof dir === 'string' ? dir : ''),
-    huyMoi: () => ipcRenderer.invoke('congty:huyMoi')
+    huyMoi: () => ipcRenderer.invoke('congty:huyMoi'),
+    // màn chọn công ty (renderer/congty.html) và Tệp → Đổi công ty…
+    ds: () => ipcRenderer.invoke('congty:ds'),
+    chon: mst => ipcRenderer.invoke('congty:chon', typeof mst === 'string' ? mst : ''),
+    them: () => ipcRenderer.invoke('congty:them'),
+    veDs: () => ipcRenderer.invoke('congty:veDs'),
+    doi: () => ipcRenderer.invoke('congty:doi')
   },
   license: {   // màn kích hoạt (renderer/kichhoat.html); các kênh khác bị chặn cho đến khi có giấy phép hợp lệ
     status: () => ipcRenderer.invoke('license:status'),

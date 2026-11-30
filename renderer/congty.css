@@ -1,0 +1,25 @@
+/* Màn chọn công ty: cùng kiểu thẻ với màn kích hoạt (account.css + kichhoat.css), rộng hơn để đủ đường dẫn thư mục */
+body{padding:12px}
+main{width:min(100%,680px);padding:18px 26px 14px;border-radius:14px}
+.brand{font-size:12px}
+h1{margin:4px 0 6px;font-size:19px;line-height:1.25}
+.hint{margin:0 0 8px;font-size:13px}
+.warn{margin:0 0 8px;padding:7px 10px;border-radius:8px;background:#fff3e0;color:#7a4a00;font-size:13px}
+.ds{display:grid;gap:8px;max-height:min(58vh,460px);overflow:auto;padding:2px}
+.muc{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;padding:9px 12px;border:1px solid #c9dbe9;border-radius:10px;background:#fff;cursor:pointer;font-weight:400;margin:0}
+.muc:hover{border-color:#889fb2}
+.muc.chon{border-color:#175c9c;box-shadow:0 0 0 1px #175c9c;background:#f2f8fd}
+.muc input{grid-row:1 / span 4;width:auto;margin:3px 0 0}
+.muc .ten{font-weight:700;font-size:14.5px}
+.muc .phu{font-size:12.5px;color:#445c70}
+.muc .path{font:12px/1.35 Consolas,"Cascadia Mono",monospace;background:#eef5fb;padding:2px 6px;border-radius:4px;word-break:break-all;color:#132f44}
+.muc .tt{font-size:12.5px;font-weight:600}
+.tt.ok{color:#17623a}
+.tt.loi{color:#9f271c}
+.rong{padding:10px 12px;border:1px dashed #889fb2;border-radius:10px;color:#445c70;font-size:13.5px}
+.row{display:flex;gap:10px}
+.row button{margin-top:10px;padding:9px;font-size:14px}
+button.link{margin-top:6px;font-size:13px;padding:2px 0}
+#ctFeedback{margin:8px 0 0;font-size:13.5px;color:#9f271c;white-space:pre-line}
+#ctFeedback.ok{color:#17623a;font-weight:600}
+#ctFeedback:empty{display:none}

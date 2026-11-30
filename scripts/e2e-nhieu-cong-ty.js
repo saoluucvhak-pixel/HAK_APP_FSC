@@ -3,7 +3,9 @@
  * (tên + MST theo giấy phép, thư mục lưu, Chọn thư mục / Tạo dữ liệu / Hủy); tạo dữ liệu mới ở <thư mục>/<MST>, thêm vào companies.json, giấy phép lưu
  * license-<MST>.haklic. Thư mục đã có dữ liệu của công ty khác / đã thuộc công ty khác trong danh sách: từ chối, không đổi danh sách.
  * Máy đã có danh sách: giấy phép công ty khác KHÔNG ghi đè file giấy phép của công ty đang dùng; giấy phép cùng MST thay giấy phép của mục đó và mở như cũ.
- * Setup truyền --hakqn-data-dir=<thư mục>: dùng thư mục đó, không hỏi. (Kịch bản "Thêm công ty" trong app: Task 5.)
+ * Setup truyền --hakqn-data-dir=<thư mục>: dùng thư mục đó, không hỏi.
+ * Màn chọn công ty (≥2 công ty) và Tệp → Đổi công ty…: Thêm công ty, chọn lại, lô chưa lưu được lưu trước khi đổi, thư mục thiếu không đổi công ty đang dùng,
+ * thư mục sao lưu riêng theo công ty; file giấy phép chưa kịp đổi tên (license.haklic) vẫn dùng được.
  * Khóa THỬ do tests/helpers/hak-issuer.js tạo; HAKQN_PICK_DIR thay hộp thoại chọn thư mục. Chạy: xvfb-run -a node scripts/e2e-nhieu-cong-ty.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
@@ -58,8 +60,6 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('mở lại: vào thẳng giao diện làm việc với công ty vừa tạo', (await w.$('#requestCode')) === null);
   await app.close();
 
-  // ---- 2. "Thêm công ty" trong app: Task 5 ----
-
   // ---- 3. lệch công ty: thư mục D1/4001234567 đã có dữ liệu MST 4001234567, tạo cho MST 0309999999 → từ chối ----
   const ud2 = path.join(base, 'ud2');
   app = await launch(ud2, [], {HAKQN_PICK_DIR: path.join(D1, '4001234567')}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
@@ -96,6 +96,98 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ds = docDs(ud);
   ok('giấy phép lưu lại ở license-4001234567.haklic; danh sách vẫn 1 mục, không còn file tạm', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && ds.items.length === 1 && ds.active === '4001234567' && !fs.readdirSync(ud).some(n => /moi\.haklic/.test(n)), fs.readdirSync(ud).join(','));
 
+  // ---- 2. Màn chọn công ty và Đổi công ty (Tệp → Đổi công ty…): thêm công ty B ở D2, chọn lại A, lô chưa lưu, thư mục thiếu, thư mục sao lưu riêng ----
+  const D2 = path.join(base, 'D2'), BKA = path.join(base, 'bk-A'), A_DIR = path.join(D1, '4001234567'), B_DIR = path.join(D2, '0309999999');
+  fs.mkdirSync(D2, {recursive: true}); fs.mkdirSync(BKA, {recursive: true});
+  const boc = require('./_hd30').boc;
+  const src = fs.readFileSync(path.join(__dirname, 'e2e-inan2.js'), 'utf8');
+  const {lot, seed} = new Function(src.slice(src.indexOf('const nv ='), src.indexOf('const plain =')) + '; return {lot, seed};')();
+  const draft = async (w, ten, cccd) => {
+    await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.click('[data-forest=fa]'); await w.click('[data-ftab=nc]'); await w.click('[data-act=stAdd][data-kind=nc]'); await w.waitForSelector('#stForm');
+    const set = async (k, v) => { const sel = await w.$('#stForm select[name=' + k + ']'); if (sel) await w.selectOption('#stForm select[name=' + k + ']', v); else if (await w.$('#stForm input[type=radio][name=' + k + ']')) await w.check('#stForm input[type=radio][name=' + k + '][value="' + v + '"]'); else await w.fill('#stForm input[name=' + k + ']', v); };
+    for (const [k, v] of Object.entries({vaiTro: 'Công nhân', danhXung: 'Ông', ten, ngaySinh: '01/01/1990', cccd, ngayCap: '01/01/2021', noiCap: 'CA', diaChi: 'Đà Nẵng', chucDanh: 'Công nhân khai thác'})) await set(k, v);
+    await w.click('#stForm [type=submit]'); await w.waitForSelector('#stDirty');
+  };
+  const tenNc = async w => { const db = (await w.evaluate(() => window.hak.loadSync())).db; const o = db && db.rs && db.rs.own1; return o && o.forests.fa ? o.forests.fa.nc.map(r => r.ten) : []; };
+  const doiCongTyMenu = a => a.evaluate(({Menu}) => { const m = Menu.getApplicationMenu().getMenuItemById('doiCongTy'); m.click(); return m.label; });
+  const manChon = async w => { await w.waitForSelector('#dsCongTy .muc', {timeout: 30000}); await w.waitForFunction(() => !document.querySelector('#dsCongTy').dataset.dangTai, null, {timeout: 30000}); };
+  const caiDat = ud => JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'));
+  app = await launch(ud, [], {HAKQN_PICK_DIR: D2}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept());
+  await w.waitForSelector('#side', {timeout: 30000});
+  ok('một công ty trong danh sách: vào thẳng, không qua màn chọn công ty', await w.evaluate(() => !document.getElementById('dsCongTy')));
+  await w.evaluate(d => window.hak.save(d), seed([lot('fa', 'R-A', {exp: {}, pc: []})])); await w.reload(); await w.waitForSelector('#side');
+  await app.evaluate((x, d) => { process.env.HAKQN_PICK_DIR = d; }, BKA);
+  const sb = await w.evaluate(() => window.hak.settings.setBackup(false));
+  await app.evaluate((x, d) => { process.env.HAKQN_PICK_DIR = d; }, D2);
+  ok('công ty A: đặt thư mục sao lưu SQLite riêng', !!sb && sb.ok && caiDat(ud).backupDirSql === BKA, JSON.stringify(sb).slice(0, 200));
+  await draft(w, 'NGUYỄN ĐỔI CÔNG TY', '049090000041');
+  await app.evaluate(() => { process.env.HAKQN_CLOSE = 'save'; });
+  const nhan = await doiCongTyMenu(app);
+  ok('menu Tệp có mục "Đổi công ty…"', nhan === 'Đổi công ty…', nhan);
+  await manChon(w);
+  await app.evaluate(() => { process.env.HAKQN_CLOSE = 'discard'; });
+  ok('Đổi công ty khi có lô chưa lưu (Lưu): mở màn chọn công ty với 1 dòng công ty A', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc').length) === 1 && (await w.innerText('#dsCongTy')).includes(CT1.TenCty), await w.innerText('#dsCongTy'));
+  const dsKenh = await w.evaluate(() => window.hak.congTy.ds());
+  ok('congty:ds: trả tên/MST/thư mục/tình trạng, không trả dữ liệu hồ sơ', dsKenh.ok && dsKenh.items.length === 1 && dsKenh.items[0].thuMuc === 'ok' && dsKenh.items[0].giayPhep === 'ok' && !JSON.stringify(dsKenh).includes('own1') && !('rs' in dsKenh), JSON.stringify(dsKenh).slice(0, 300));
+  ok('ở màn chọn công ty: kênh hồ sơ không trả dữ liệu (đã đóng dữ liệu công ty A)', (await w.evaluate(() => window.hak.owners.list())).ok === false);
+  ok('đổi công ty: thư mục sao lưu của A được lưu vào mục A trong companies.json', docDs(ud).items[0].caiDat.backupDirSql === BKA, JSON.stringify(docDs(ud)));
+  // Thêm công ty → màn kích hoạt → quay lại danh sách: không đổi gì
+  await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await layMa(w);
+  ok('Thêm công ty: mở màn kích hoạt, có nút quay lại danh sách công ty', await w.isVisible('#veDsBtn'));
+  await w.click('#veDsBtn'); await manChon(w);
+  ok('quay lại từ màn kích hoạt: về màn chọn công ty, danh sách và giấy phép A giữ nguyên', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc').length) === 1 && docDs(ud).items.length === 1 && fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && (await w.evaluate(() => window.hak.congTy.ds())).items[0].giayPhep === 'ok');
+  // Thêm công ty → nhập giấy phép B → khung tạo dữ liệu → Hủy: về màn chọn công ty, không lưu gì
+  await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2); await khung(w);
+  await w.click('#huyTaoBtn'); await manChon(w);
+  ok('Hủy ở khung tạo dữ liệu (từ Thêm công ty): về màn chọn công ty, không lưu giấy phép B, danh sách 1 mục', docDs(ud).items.length === 1 && !fs.existsSync(path.join(ud, 'license-0309999999.haklic')) && !fs.readdirSync(ud).some(n => /moi\.haklic/.test(n)), fs.readdirSync(ud).join(','));
+  // (a) Thêm công ty B ở D2
+  await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2); await khung(w);
+  await w.click('#chonThuMucBtn');
+  await w.waitForFunction(d => document.getElementById('taoThuMuc').textContent.includes(d), B_DIR, {timeout: 10000});
+  await w.click('#taoBtn'); await w.waitForSelector('#side', {timeout: 30000});
+  ds = docDs(ud);
+  ok('(a) Thêm công ty B ở D2: companies.json có 2 mục, B đang dùng, dữ liệu ở D2/0309999999', ds.items.length === 2 && ds.active === '0309999999' && ds.items.some(x => x.mst === '0309999999' && x.dataDir === B_DIR) && fs.existsSync(path.join(B_DIR, 'hakqn.sqlite')), JSON.stringify(ds));
+  ok('(c) lô của A không có trong dữ liệu công ty B', !(await tenNc(w)).includes('NGUYỄN ĐỔI CÔNG TY') && !(await w.evaluate(() => window.hak.loadSync().db.rs.own1)), JSON.stringify(await tenNc(w)));
+  const sB = await w.evaluate(() => window.hak.settings.get());
+  ok('công ty B: thư mục dữ liệu là D2/0309999999', sB.ok && sB.settings.dataDir === B_DIR, sB.settings && sB.settings.dataDir);
+  ok('(e) mở B: settings.json không còn thư mục sao lưu riêng của A', caiDat(ud).backupDirSql !== BKA && caiDat(ud).backupDirJson !== BKA && sB.settings.backupDir !== BKA, JSON.stringify(caiDat(ud)));
+  await app.close();
+  // (b) khởi động lại: màn chọn công ty, 2 dòng, B (dùng lần trước) chọn sẵn; chọn A
+  app = await launch(ud); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message));
+  await manChon(w);
+  const soDong = await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc').length);
+  ok('(b) khởi động với 2 công ty: màn chọn công ty có 2 dòng (tên, MST, thư mục)', soDong === 2 && (await w.innerText('#dsCongTy')).includes(CT1.TenCty) && (await w.innerText('#dsCongTy')).includes(CT2.TenCty) && (await w.innerText('#dsCongTy')).includes(A_DIR) && (await w.innerText('#dsCongTy')).includes(B_DIR), await w.innerText('#dsCongTy'));
+  ok('(b) công ty dùng lần trước (B) được chọn sẵn', (await w.evaluate(() => { const r = document.querySelector('#dsCongTy input[type=radio]:checked'); return r ? r.value : ''; })) === '0309999999');
+  ok('ở màn chọn công ty: kênh hồ sơ bị chặn', (await w.evaluate(() => window.hak.owners.list())).ok === false);
+  await w.click('#dsCongTy .muc[data-mst="4001234567"]'); await w.click('#moBtn');
+  await w.waitForSelector('#side', {timeout: 30000});
+  const sA = await w.evaluate(() => window.hak.settings.get());
+  ok('(b) chọn A: hồ sơ mở với thư mục dữ liệu D1/4001234567', sA.ok && sA.settings.dataDir === A_DIR && docDs(ud).active === '4001234567', sA.settings && sA.settings.dataDir);
+  ok('(c) lô chưa lưu của A đã được lưu vào D1 khi đổi công ty', (await tenNc(w)).includes('NGUYỄN ĐỔI CÔNG TY'), JSON.stringify(await tenNc(w)));
+  ok('(e) mở lại A: thư mục sao lưu riêng của A được dùng lại', caiDat(ud).backupDirSql === BKA, JSON.stringify(caiDat(ud)));
+  await app.close();
+  // (d)/(f) thư mục D2 bị đổi tên: màn chọn báo thiếu thư mục; chọn B báo lỗi, active vẫn A, không tạo gì
+  fs.renameSync(D2, D2 + '-doiten');
+  app = await launch(ud); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message));
+  await manChon(w);
+  const dongB = await w.innerText('#dsCongTy .muc[data-mst="0309999999"]');
+  ok('(d) thư mục D2 đổi tên: dòng B báo "không thấy thư mục"', /không thấy thư mục/i.test(dongB), dongB);
+  ok('(d) dòng A vẫn ổn', /ổn/i.test(await w.innerText('#dsCongTy .muc[data-mst="4001234567"]')), await w.innerText('#dsCongTy .muc[data-mst="4001234567"]'));
+  const dsTruocChon = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8'), stTruocChon = fs.readFileSync(path.join(ud, 'settings.json'), 'utf8');
+  await w.click('#dsCongTy .muc[data-mst="0309999999"]'); await w.click('#moBtn');
+  await w.waitForFunction(() => (document.getElementById('ctFeedback').textContent || '').trim() && !document.getElementById('moBtn').disabled, null, {timeout: 20000});
+  const fbD = await w.innerText('#ctFeedback');
+  ok('(d) chọn B: báo lỗi nêu đường dẫn thư mục, không vào hồ sơ', fbD.includes(B_DIR) && await w.evaluate(() => !document.getElementById('side')), fbD);
+  ok('(d) chọn B lỗi: active vẫn là A, companies.json và settings.json không đổi', docDs(ud).active === '4001234567' && fs.readFileSync(path.join(ud, 'companies.json'), 'utf8') === dsTruocChon && fs.readFileSync(path.join(ud, 'settings.json'), 'utf8') === stTruocChon);
+  const rF = await w.evaluate(() => window.hak.congTy.chon('0309999999'));
+  ok('(f) congty:chon với thư mục thiếu: trả lỗi, không tạo lại thư mục, không tạo dữ liệu trống ở thư mục mặc định', rF.ok === false && !fs.existsSync(D2) && !fs.existsSync(path.join(ud, 'hakqn.sqlite')) && docDs(ud).active === '4001234567', JSON.stringify(rF));
+  await w.click('#dsCongTy .muc[data-mst="4001234567"]'); await w.click('#moBtn');
+  await w.waitForSelector('#side', {timeout: 30000});
+  ok('(d) sau lỗi vẫn mở được công ty A', (await w.evaluate(() => window.hak.settings.get())).settings.dataDir === A_DIR);
+  ok('congty:chon khi đang ở hồ sơ (không qua Đổi công ty) bị từ chối', (await w.evaluate(() => window.hak.congTy.chon('4001234567'))).ok === false && await w.evaluate(() => !!document.getElementById('side')));
+  await app.close();
+  fs.renameSync(D2 + '-doiten', D2);
+
   // ---- 5. Setup truyền --hakqn-data-dir: dùng thư mục đó, không có nút chọn thư mục ----
   const ud3 = path.join(base, 'ud3'), D3 = path.join(base, 'D3');
   fs.mkdirSync(D3, {recursive: true});
@@ -106,6 +198,14 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   await app.close();
   ds = docDs(ud3);
   ok('--hakqn-data-dir: dữ liệu ở D3/0309999999, danh sách có công ty đó', fs.existsSync(path.join(D3, '0309999999', 'hakqn.sqlite')) && ds && ds.items.length === 1 && ds.items[0].dataDir === path.join(D3, '0309999999'), JSON.stringify(ds));
+
+  // ---- 7. (g) danh sách đã ghi tên file giấy phép theo MST nhưng file chưa đổi tên (app tắt giữa chừng): dùng license.haklic, đổi tên lại, không bắt kích hoạt lại ----
+  fs.renameSync(path.join(ud3, 'license-0309999999.haklic'), path.join(ud3, 'license.haklic'));
+  app = await launch(ud3); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  await w.waitForSelector('#side, #requestCode', {timeout: 30000});
+  ok('(g) thiếu license-<MST>.haklic nhưng còn license.haklic: vào thẳng hồ sơ, không bắt kích hoạt lại', !!(await w.$('#side')));
+  await app.close();
+  ok('(g) file giấy phép được đổi tên lại thành license-0309999999.haklic', fs.existsSync(path.join(ud3, 'license-0309999999.haklic')) && !fs.existsSync(path.join(ud3, 'license.haklic')), fs.readdirSync(ud3).join(','));
 
   // ---- 6. thư mục đã chọn biến mất trước khi bấm Tạo dữ liệu (ổ USB rút ra): từ chối, KHÔNG tự tạo lại thư mục, không đổi gì ----
   const ud4 = path.join(base, 'ud4'), D4 = path.join(base, 'usb', 'D4');

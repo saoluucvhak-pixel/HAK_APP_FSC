@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const feedback = $('feedback'), requestCode = $('requestCode'), activateBtn = $('activateBtn');
 const say = (text, ok) => { feedback.textContent = text || ''; feedback.className = ok ? 'ok' : ''; };
+let tuDanhSach = false;
 
 async function newRequest() {
   const r = await window.hak.license.request();
@@ -17,6 +18,8 @@ async function init() {
   $('appName').textContent = 'Kích hoạt ' + (s.tenApp || 'ứng dụng');
   document.title = 'Kích hoạt ' + (s.tenApp || 'HAK');
   if (s.reason && s.code !== 'MISSING') { $('reason').textContent = s.reason; $('reason').hidden = false; }
+  tuDanhSach = !!s.tuDanhSach;   // vào từ "Thêm công ty" ở màn chọn công ty: có nút quay lại danh sách, Hủy ở khung tạo dữ liệu cũng về danh sách
+  $('veDsBtn').hidden = !tuDanhSach;
   await newRequest();
 }
 
@@ -30,6 +33,11 @@ $('newBtn').addEventListener('click', async () => {
   if (requestCode.value) say('Đã tạo mã yêu cầu mới. Phản hồi của mã cũ không còn dùng được.', true);
 });
 $('quitBtn').addEventListener('click', () => { window.hak.license.quit(); });
+async function veDanhSach() {
+  try { const r = await window.hak.congTy.veDs(); if (!r?.ok) say(r?.error || 'Chưa quay lại được danh sách công ty.'); }
+  catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+}
+$('veDsBtn').addEventListener('click', veDanhSach);
 
 $('activateForm').addEventListener('submit', async event => {
   event.preventDefault();
@@ -94,6 +102,7 @@ taoBtn.addEventListener('click', async () => {
 $('huyTaoBtn').addEventListener('click', async () => {
   const r = await window.hak.congTy.huyMoi();
   if (!r?.ok) { sayTao(r?.error || 'Chưa hủy được.'); return; }
+  if (tuDanhSach) { await veDanhSach(); return; }
   await dongKhungTao();
 });
 init().catch(() => say('Không mở được màn kích hoạt.'));

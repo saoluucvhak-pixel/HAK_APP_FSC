@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chọn công ty – HAKQN</title>
+  <link rel="stylesheet" href="./account.css">
+  <link rel="stylesheet" href="./congty.css">
+  <script defer src="./congty.js"></script>
+</head>
+<body>
+  <main>
+    <p class="brand">HAK GROUP · CHỌN CÔNG TY</p>
+    <h1>Chọn công ty để làm việc</h1>
+    <p class="hint">Mỗi công ty có thư mục dữ liệu và giấy phép riêng. Chọn một công ty rồi bấm <b>Mở công ty</b>.</p>
+    <p id="dsLoi" class="warn" hidden></p>
+    <div id="dsCongTy" class="ds" role="radiogroup" aria-label="Công ty trên máy này" data-dang-tai="1"></div>
+    <p id="ctFeedback" role="alert"></p>
+    <div class="row">
+      <button id="themBtn" type="button" class="second">Thêm công ty…</button>
+      <button id="moBtn" type="button" disabled>Mở công ty</button>
+    </div>
+    <button id="thoatBtn" type="button" class="link">Thoát</button>
+  </main>
+</body>
+</html>
