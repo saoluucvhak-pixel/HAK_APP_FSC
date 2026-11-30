@@ -13,6 +13,14 @@
     <p class="brand">HAKQN</p>
     <h1 id="accountTitle">Tài khoản HAKQN</h1>
     <form id="accountForm" hidden>
+      <div id="accountModeRow" hidden>
+        <label for="accountMode">Chế độ sử dụng</label>
+        <select id="accountMode" name="mode">
+          <option value="account">Nhiều người dùng — đăng nhập mỗi phiên</option>
+          <option value="single">Một người dùng — xác thực khi quản trị</option>
+        </select>
+        <p id="accountModeHint" class="hint">Tạo tài khoản quản trị công ty và quản lý quyền người dùng.</p>
+      </div>
       <label for="accountUser">Tên đăng nhập</label>
       <input id="accountUser" name="user" autocomplete="username" maxlength="64" required>
       <label for="accountPassword">Mật khẩu</label>
