@@ -5,7 +5,7 @@ const dsEl = $('dsCongTy'), fb = $('ctFeedback'), moBtn = $('moBtn'), themBtn = 
 const say = (text, ok) => { fb.textContent = text || ''; fb.className = ok ? 'ok' : ''; };
 let chon = '', dangMo = false;
 
-const TT_THU_MUC = {THIEU_THU_MUC: 'Không thấy thư mục dữ liệu', THIEU_FILE: 'Thiếu file dữ liệu (hakqn.sqlite)'};
+const TT_THU_MUC = {THIEU_THU_MUC: 'Không thấy thư mục dữ liệu', THIEU_FILE: 'Thiếu file dữ liệu (hakqn.sqlite)', CHUA_RO: 'Chưa rõ thư mục dữ liệu: bấm “Đổi thư mục…” để chọn'};
 const TT_GIAY_PHEP = {THIEU: 'Chưa có giấy phép', HET_HAN: 'Giấy phép hết hạn', KHONG_HOP_LE: 'Giấy phép không dùng được'};
 function tinhTrang(it) {
   const loi = [TT_THU_MUC[it.thuMuc], TT_GIAY_PHEP[it.giayPhep]].filter(Boolean);
@@ -21,7 +21,8 @@ function chonMuc(mst) {
 }
 function ve(r) {
   dsEl.replaceChildren();
-  if (r.hong) { $('dsLoi').textContent = 'Danh sách công ty (' + r.dsFile + ') bị hỏng. Đã giữ bản .bad; bấm Thêm công ty để nhập lại giấy phép.'; $('dsLoi').hidden = false; }
+  if (r.loi) { $('dsLoi').textContent = r.loi; $('dsLoi').hidden = false; }
+  else if (r.hong) { $('dsLoi').textContent = 'Danh sách công ty (' + r.dsFile + ') bị hỏng. Đã giữ bản .bad; bấm Thêm công ty để nhập lại giấy phép.'; $('dsLoi').hidden = false; }
   if (!r.items.length) { dsEl.append(el('p', 'rong', 'Chưa có công ty nào trong danh sách. Bấm Thêm công ty để nhập giấy phép của công ty.')); chonMuc(''); return; }
   for (const it of r.items) {
     const m = el('label', 'muc'); m.dataset.mst = it.mst;
@@ -31,8 +32,8 @@ function ve(r) {
     if (it.lyDoGp) ttEl.title = it.lyDoGp;
     m.append(radio, el('span', 'ten', it.ten || '(chưa có tên)'),
       el('span', 'phu', 'MST ' + (it.mstHien || it.mst) + ' · Dùng lần cuối: ' + ngay(it.lastUsed)),
-      el('span', 'path', it.dataDir + (it.macDinh ? ' (mặc định)' : '')), ttEl);
-    const doiBtn = el('button', 'link doiThuMuc', 'Đổi thư mục…'); doiBtn.type = 'button'; doiBtn.dataset.mst = it.mst;
+      el('span', 'path', it.chuaRo ? 'Chưa rõ thư mục dữ liệu (danh sách được dựng lại từ giấy phép)' : it.dataDir + (it.macDinh ? ' (mặc định)' : '')), ttEl);
+    const doiBtn = el('button', 'link doiThuMuc' + (it.chuaRo ? ' canChon' : ''), 'Đổi thư mục…'); doiBtn.type = 'button'; doiBtn.dataset.mst = it.mst;
     doiBtn.title = 'Thư mục dữ liệu của công ty đã dời chỗ (ổ khác, đổi tên): chọn thư mục mới chứa file hakqn.sqlite của công ty này';
     doiBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doiThuMuc(it.mst); });
     m.append(doiBtn);

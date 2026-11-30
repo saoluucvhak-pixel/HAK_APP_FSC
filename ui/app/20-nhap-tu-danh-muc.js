@@ -133,9 +133,22 @@ function luongLayDonGia() {
 /* ========== Tự lưu bản nháp (bản 2.2, mục 11.1 điểm 1) ==========
  * Thay đổi chưa lưu của lô (thông tin lô, bảng nháp nhân công / xe / phiếu cân) được ghi tạm vào localStorage vài giây một lần. Mất điện hoặc treo máy:
  * mở lại sẽ hỏi “Khôi phục thay đổi chưa lưu?”. Lưu vào lô, bỏ thay đổi hoặc đóng có chọn “Bỏ thay đổi” thì xóa bản tạm. KHÔNG ghi vào SQLite. */
+/* Bản tạm gắn theo CÔNG TY đang mở (nhiều công ty trên một máy): khóa hakqn.nhapTam.v1.<MST>, trong bản tạm có trường congTy. Máy một công ty (không có MST) dùng
+ * khóa cũ hakqn.nhapTam.v1. Bản tạm của công ty khác: bỏ qua, KHÔNG xóa. Bản tạm cũ (khóa cũ, không có trường congTy) coi là của công ty đang mở và chuyển sang khóa mới. */
 const NHAP_TAM_KEY = 'hakqn.nhapTam.v1';
-function nhapTamDoc() { try { const s = localStorage.getItem(NHAP_TAM_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
-function nhapTamXoa() { try { localStorage.removeItem(NHAP_TAM_KEY); } catch (e) { /* không có localStorage: bỏ qua */ } }
+const nhapTamCongTy = () => (dbInfo && typeof dbInfo.congTy === 'string') ? dbInfo.congTy : '';
+const nhapTamKhoa = () => nhapTamCongTy() ? NHAP_TAM_KEY + '.' + nhapTamCongTy() : NHAP_TAM_KEY;
+function nhapTamDoc() {
+  const doc = k => { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+  const ct = nhapTamCongTy(), k = nhapTamKhoa();
+  let d = doc(k);
+  if (!d && ct) {   // bản tạm cũ (trước khi có nhiều công ty) ở khóa cũ, không ghi công ty: của công ty đang mở
+    const cu = doc(NHAP_TAM_KEY);
+    if (cu && !cu.congTy) { d = {...cu, congTy: ct}; try { localStorage.setItem(k, JSON.stringify(d)); localStorage.removeItem(NHAP_TAM_KEY); } catch (e) { /* bỏ qua */ } }
+  }
+  return d && d.congTy && d.congTy !== ct ? null : d;   // của công ty khác: bỏ qua, không xóa
+}
+function nhapTamXoa() { try { localStorage.removeItem(nhapTamKhoa()); } catch (e) { /* không có localStorage: bỏ qua */ } }
 let nhapTamTat = false, nhapTamLoiDaBao = false, nhapTamLastJson = '';   // đang đóng có chủ ý: không ghi lại bản tạm nữa
 function nhapTamStageGon(st) {
   if (!st || typeof st !== 'object') return st;
@@ -154,7 +167,7 @@ function nhapTamGhi() {
     const body = JSON.stringify(snapshot);
     if (body === nhapTamLastJson) return;   // Lô 9b (T-21): không stringify/ghi lại khi bản nháp không đổi
     nhapTamLastJson = body;
-    localStorage.setItem(NHAP_TAM_KEY, JSON.stringify({at: new Date().toISOString(), ...snapshot}));
+    localStorage.setItem(nhapTamKhoa(), JSON.stringify({at: new Date().toISOString(), ...(nhapTamCongTy() ? {congTy: nhapTamCongTy()} : {}), ...snapshot}));
   } catch (e) {
     if (!nhapTamLoiDaBao && typeof note === 'function') { nhapTamLoiDaBao = true; note('Không tự lưu tạm được bản nháp trên trình duyệt (đầy bộ nhớ tạm): hãy bấm “Lưu dữ liệu vào lô” để ghi trực tiếp vào cơ sở dữ liệu.', 'warn'); }
   }
@@ -183,6 +196,7 @@ function nhapTamKhoiPhuc() {
   render();
 }
 window.__nhapTamXoa = () => { nhapTamTat = true; nhapTamXoa(); return 1; };   // tiến trình chính gọi khi đóng có chủ ý (lưu hoặc bỏ thay đổi)
+window.__nhapTamBat = () => { nhapTamTat = false; nhapTamLastJson = ''; nhapTamGhi(); return 1; };   // đổi công ty bị từ chối sau khi đã xóa bản tạm: vẫn ở công ty này, bật lại tự lưu tạm
 setInterval(nhapTamGhi, 1000);   // và gọi ngay sau mỗi lần lưu / bỏ thay đổi: lưu xong thì xóa bản tạm tức thì (không để tải lại trang khôi phục bản cũ)
 setTimeout(nhapTamKhoiPhuc, 400);
 

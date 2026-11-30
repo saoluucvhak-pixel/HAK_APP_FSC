@@ -24,3 +24,4 @@ button.link{margin-top:6px;font-size:13px;padding:2px 0}
 #ctFeedback.ok{color:#17623a;font-weight:600}
 #ctFeedback:empty{display:none}
 .muc button.doiThuMuc{grid-column:2;justify-self:start;margin-top:2px;font-size:12.5px}
+.muc button.doiThuMuc.canChon{font-weight:600}
