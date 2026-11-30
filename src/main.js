@@ -13,6 +13,8 @@ const KhoSaoLuu = require('./khosaoluu');
 const {GoogleAuth, fileIdOf} = require('./google-auth');
 const {LocalAccount} = require('./local-account');
 const CompanyAccount = require('./company-account');
+const {CompanyUsers} = require('./company-users');
+const {allows} = require('./account-permissions');
 const {GiayPhep, FILE_NAME} = require('./giayphep');
 const LICENSE_POLICY = require('./license-policy.json');
 
@@ -83,8 +85,11 @@ async function syncSheets() {
 const TITLE = 'HAKQN – Hồ sơ khai thác và vận chuyển gỗ keo';
 let store = null, win = null, loc = null;
 let localAccount = null, accountScope = null, requireAccountSetup = false;
+let companyUsers = null, memberSession = null;
+const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
+const sessionUnlocked = () => !!sessionRole();
 function clearAccountSession() {
-  localAccount = null; accountScope = null; resetAuthAt = 0;
+  localAccount = null; accountScope = null; resetAuthAt = 0; companyUsers = null; memberSession = null;
   if (license) license.pendingReset = null;
 }
 function selectAccountScope() {
@@ -101,6 +106,7 @@ function selectAccountScope() {
       else throw new Error('Chưa xác minh được chủ sở hữu tài khoản cũ; giữ nguyên tài khoản nguồn.');
     }
     localAccount = CompanyAccount.openCompanyAccount(ud, mst);
+    companyUsers = new CompanyUsers(CompanyAccount.accountDir(ud, mst));
   } else localAccount = new LocalAccount(ud, {requireSetup: requireAccountSetup});
   accountScope = mst;
 }
@@ -314,6 +320,7 @@ function registerIpc() {
   const fromMainFrame = e => win && !win.isDestroyed() && e.sender === win.webContents &&
     e.senderFrame != null && e.senderFrame === win.webContents.mainFrame;
   const denied = () => ({ok: false, error: 'Nguồn IPC không hợp lệ'});
+  const forbidden = () => ({ok: false, code: 'FORBIDDEN', error: 'Tài khoản không có quyền thực hiện thao tác này.'});
   const locked = () => ({ok: false, code: 'ACCOUNT_LOCKED', error: 'Hãy đăng nhập để sử dụng hồ sơ.'});
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
@@ -324,13 +331,15 @@ function registerIpc() {
     if (licenseChannels.has(channel)) return fn(e, ...args);
     if (!licenseOk()) return unlicensed();   // chưa có giấy phép hợp lệ: không kênh nào khác chạy (kể cả đăng nhập tài khoản)
     if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung) return locked();
-    if (!localAccount.unlocked && !accountChannels.has(channel)) return locked();
+    if (!sessionUnlocked() && !accountChannels.has(channel)) return locked();
+    if (memberSession && !allows(sessionRole(), channel)) return forbidden();
     return fn(e, ...args);
   });
   const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => {
     if (!fromMainFrame(e)) e.returnValue = denied();
     else if (!licenseOk()) e.returnValue = unlicensed();
-    else if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung || !localAccount.unlocked) e.returnValue = locked();
+    else if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung || !sessionUnlocked()) e.returnValue = locked();
+    else if (memberSession && !allows(sessionRole(), channel)) e.returnValue = forbidden();
     else fn(e, ...args);
   });
   handle('license:status', () => ({ok: true, ...license.status(), install: ARG_ACTIVATE_INSTALL, tuDanhSach: !!themCongTy}));
@@ -363,10 +372,16 @@ function registerIpc() {
   });
   handle('license:quit', () => { setImmediate(() => app.exit(ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
   handle('congty:thongBao', () => { const m = thongBaoCongTy; thongBaoCongTy = []; return {ok: true, thongBao: m}; });
-  handle('account:status', () => localAccount.status());
+  handle('account:status', () => memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : localAccount.status());
+  const ownerOnly = () => companyUsers && localAccount && localAccount.mode === 'account' && localAccount.unlocked && !memberSession && !dangDoi;
+  handle('users:list', () => ownerOnly() ? companyUsers.list() : forbidden());
+  handle('users:add', (e, credentials) => ownerOnly() ? companyUsers.add('admin', credentials, localAccount.record.user) : forbidden());
+  handle('users:setDisabled', (e, user, disabled) => ownerOnly() ? companyUsers.setDisabled('admin', user, disabled) : forbidden());
+  handle('users:setRole', (e, user, role) => ownerOnly() ? companyUsers.setRole('admin', user, role) : forbidden());
+  handle('users:changePassword', (e, user, credentials) => ownerOnly() ? companyUsers.changePassword('admin', user, credentials) : forbidden());
   /* Quên mật khẩu quản trị: HAK cấp phản hồi bằng giấy phép (cùng HTML quản trị, không đổi gì ở HTML). Yêu cầu mới → HAK cấp mã HAKA4 + file .haksetup → app xác minh
    * (chữ ký HAK, yêu cầu còn chờ, đúng máy, còn hạn) → cho đặt mật khẩu mới trong 15 phút → ghi nhật ký AUTH_RESET_BY_LICENSE. Tài khoản và dữ liệu giữ nguyên. */
-  const resetOk = () => localAccount.mode === 'account' && !localAccount.unlocked;
+  const resetOk = () => localAccount.mode === 'account' && !sessionUnlocked();
   const resetDenied = () => ({ok: false, error: 'Chỉ đặt lại được mật khẩu ở màn đăng nhập khi đã bật tài khoản.'});
   handle('account:resetRequest', async () => {
     if (!resetOk()) return resetDenied();
@@ -410,7 +425,16 @@ function registerIpc() {
   for (const action of ['login', 'create', 'disable']) {
     handle('account:' + action, async (e, credentials) => {
       const account = localAccount, scope = accountScope, wasUnlocked = account.unlocked;
-      const result = await account.request(action, credentials);
+      if (memberSession || (companyUsers && companyUsers.busy)) return forbidden();
+      if (action === 'disable' && companyUsers && (!companyUsers.available || companyUsers.users.length)) return forbidden();
+      let result;
+      const users = companyUsers;
+      const isMember = action === 'login' && !wasUnlocked && account.mode === 'account' && users && typeof credentials?.user === 'string' && credentials.user.normalize('NFKC').trim().toLowerCase() !== account.record.user.toLowerCase();
+      if (isMember) {
+        result = await users.authenticate(credentials);
+        if (localAccount !== account || companyUsers !== users || accountScope !== scope || manChon || themCongTy) return locked();
+        if (result.ok) { memberSession = {user: result.user, role: result.role}; resetAuthAt = 0; license.pendingReset = null; result = {ok:true, mode:'account', unlocked:true, ...memberSession}; }
+      } else result = await account.request(action, credentials);
       if (localAccount !== account || accountScope !== scope || congTyDangDung !== scope) return locked();
       if (result.ok && !wasUnlocked) setImmediate(() => { if (localAccount === account && accountScope === scope && !manChon && !themCongTy) openWorkspace(); });
       return result;
@@ -1528,7 +1552,7 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
 }
 /* Tệp → Đổi công ty… (kênh congty:doi): hỏi lưu lô chưa lưu, lưu thư mục sao lưu của công ty đang dùng vào danh sách, đóng dữ liệu, mở màn chọn công ty.
  * Đang đổi thư mục dữ liệu / đang sao lưu: chặn (không đóng dữ liệu giữa chừng). Lỗi ở bước nào cũng giữ công ty đang dùng. */
-const CHAN_DOI = () => localAccount && localAccount.busy ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
+const CHAN_DOI = () => (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
 async function doiCongTy() {
   if (!win || win.isDestroyed()) return {ok: false, error: 'Không có cửa sổ ứng dụng.'};
   if (manChon) return {ok: true, daO: true};
@@ -1626,10 +1650,10 @@ else {
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {label: 'Tệp', submenu: [{id: 'doiCongTy', label: 'Đổi công ty…', click: () => {
-        if (!licenseOk() || !localAccount || !localAccount.unlocked || manChon || themCongTy) return;
+        if (!licenseOk() || !sessionUnlocked() || manChon || themCongTy) return;
         doiCongTy().then(r => { if (r && !r.ok && !r.canceled && win && !win.isDestroyed()) dialog.showMessageBox(win, {type: 'warning', title: TITLE, message: 'Chưa đổi được công ty', detail: r.error || '', noLink: true}); })
           .catch(e => log('ERROR', 'Đổi công ty: ' + e.message));
-      }}, {label: 'Mở thư mục dữ liệu', click: () => { if (licenseOk() && localAccount && localAccount.unlocked && !manChon && loc) shell.showItemInFolder(loc.dbFile); }}, {type: 'separator'}, {role: 'quit', label: 'Thoát'}]},
+      }}, {label: 'Mở thư mục dữ liệu', click: () => { if (licenseOk() && sessionRole() === 'admin' && !manChon && loc) shell.showItemInFolder(loc.dbFile); }}, {type: 'separator'}, {role: 'quit', label: 'Thoát'}]},
       {label: 'Xem', submenu: [{role: 'zoomIn', label: 'Phóng to'}, {role: 'zoomOut', label: 'Thu nhỏ'}, {role: 'resetZoom', label: 'Cỡ chữ mặc định'}, {role: 'togglefullscreen', label: 'Toàn màn hình'}]}
     ]));
     try { installFileCsp(); } catch (e) { log('ERROR', 'Không đặt được CSP cho cửa sổ in phiếu cân: ' + e.message); }
