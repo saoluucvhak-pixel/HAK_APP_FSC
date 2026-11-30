@@ -10,7 +10,14 @@ contextBridge.exposeInMainWorld('hak', {
     resetRequest: () => ipcRenderer.invoke('account:resetRequest'),
     resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
     resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
-    resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials)
+    resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials),
+    users: {
+      list: () => ipcRenderer.invoke('users:list'),
+      add: credentials => ipcRenderer.invoke('users:add', credentials),
+      setDisabled: (user, disabled) => ipcRenderer.invoke('users:setDisabled', user, disabled),
+      setRole: (user, role) => ipcRenderer.invoke('users:setRole', user, role),
+      changePassword: (user, credentials) => ipcRenderer.invoke('users:changePassword', user, credentials)
+    }
   },
   congTy: {
     thongBao: () => ipcRenderer.invoke('congty:thongBao'),   // thông báo công ty theo giấy phép (lấy một lần sau khi mở dữ liệu)
