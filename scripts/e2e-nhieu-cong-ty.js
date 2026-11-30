@@ -31,6 +31,30 @@ const docDs = ud => { try { return JSON.parse(fs.readFileSync(path.join(ud, 'com
 const khung = async w => { await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000}); return w.innerText('#taoPanel'); };
 const phanHoiTao = async w => { await w.waitForFunction(() => (document.getElementById('taoFeedback').textContent || '').trim() && !document.getElementById('taoBtn').disabled, null, {timeout: 20000}); return w.innerText('#taoFeedback'); };
 
+const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
+const install = {user:'install-test-admin',password:'Install-Test-2026!',confirm:'Install-Test-2026!'};
+const loginCompany = async (w, setup) => {
+  await w.waitForSelector('#accountForm:visible',{timeout:30000});
+  ok('Chưa xác thực tài khoản: không đọc được hồ sơ',!(await w.evaluate(()=>window.hak.owners.list())).ok);
+  await w.fill('#accountUser',admin.user);
+  await w.fill('#accountPassword',admin.password);
+  if(setup) await w.fill('#accountConfirm',admin.confirm);
+  await w.click('#accountForm button[type=submit]');
+  await w.waitForSelector('#side',{timeout:30000});
+};
+const chooseCompany = async (w,mst) => {
+  await w.waitForSelector('#dsCongTy .muc[data-mst="'+mst+'"]',{timeout:30000});
+  await w.click('#dsCongTy .muc[data-mst="'+mst+'"]');
+  await w.click('#moBtn');
+  await loginCompany(w,false);
+};
+const loginInstall = async w => {
+  const result=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
+  if(!result.ok) throw Error('Install Admin: '+JSON.stringify(result));
+  await w.reload();
+  await w.waitForSelector('#dsCongTy .muc',{timeout:30000});
+  await w.waitForSelector('#themBtn:not([disabled])',{timeout:30000});
+};
 (async () => {
   const errs = [];
   // ---- 1. máy trống: giấy phép công ty 4001234567 → khung "Tạo dữ liệu", chọn D1 → D1/4001234567/hakqn.sqlite ----
@@ -48,7 +72,9 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   await w.waitForFunction(d => document.getElementById('taoThuMuc').textContent.includes(d), path.join(D1, '4001234567'), {timeout: 10000});
   ok('chọn thư mục D1: hiện đường dẫn dữ liệu D1/4001234567', (await w.innerText('#taoThuMuc')).includes(path.join(D1, '4001234567')));
   await w.click('#taoBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await loginCompany(w,true);
+  const createdInstall=await w.evaluate(x=>window.hak.installAdmin.create(x),install);
+  ok('Thiết lập quản trị bản cài độc lập',createdInstall.ok,JSON.stringify(createdInstall));
   ok('bấm Tạo dữ liệu: vào giao diện làm việc', true);
   await app.close();
   let ds = docDs(ud);
@@ -56,8 +82,8 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('companies.json có 1 mục đúng MST, tên, thư mục, đang dùng', !!ds && ds.items.length === 1 && ds.active === '4001234567' && ds.items[0].ten === CT1.TenCty && ds.items[0].dataDir === path.join(D1, '4001234567') && ds.items[0].licenseFile === 'license-4001234567.haklic', JSON.stringify(ds));
   ok('giấy phép lưu ở license-4001234567.haklic, không còn file tạm, không tạo license.haklic', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && !fs.existsSync(path.join(ud, 'license.haklic')) && !fs.readdirSync(ud).some(n => /moi\.haklic|\.tmp$/.test(n)), fs.readdirSync(ud).join(','));
   ok('settings.json trỏ thư mục dữ liệu của công ty mới; không tạo dữ liệu ở thư mục mặc định', JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8')).dataDir === path.join(D1, '4001234567') && !fs.existsSync(path.join(ud, 'hakqn.sqlite')));
-  app = await launch(ud); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message)); await w.waitForSelector('#side', {timeout: 30000});
-  ok('mở lại: vào thẳng giao diện làm việc với công ty vừa tạo', (await w.$('#requestCode')) === null);
+  app = await launch(ud); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message)); await chooseCompany(w,'4001234567');
+  ok('mở lại: chọn công ty vừa tạo và đăng nhập', (await w.$('#requestCode')) === null);
   await app.close();
 
   // ---- 3. lệch công ty: thư mục D1/4001234567 đã có dữ liệu MST 4001234567, tạo cho MST 0309999999 → từ chối ----
@@ -80,7 +106,10 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   fs.rmSync(path.join(ud, 'license-4001234567.haklic'));
   const dsTruoc = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8');
   app = await launch(ud, [], {HAKQN_PICK_DIR: path.join(D1, '4001234567')}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
-  await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2);
+  await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]',{timeout:30000});
+  ok('Chưa xác thực Install Admin: không thêm được công ty',!(await w.evaluate(()=>window.hak.congTy.them())).ok);
+  await loginInstall(w);
+  await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2);
   const k4 = await khung(w);
   ok('có danh sách, giấy phép công ty chưa có: hiện khung tạo dữ liệu cho công ty đó', k4.includes(CT2.TenCty) && k4.includes('0309999999'), k4.slice(0, 200));
   ok('không ghi giấy phép công ty khác vào file license-4001234567.haklic', !fs.existsSync(path.join(ud, 'license-4001234567.haklic')), fs.readdirSync(ud).join(','));
@@ -88,10 +117,17 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   const fb4 = await phanHoiTao(w);
   ok('thư mục đã thuộc công ty khác trong danh sách: từ chối, nêu công ty', fb4.includes(CT1.TenCty), fb4.slice(0, 300));
   ok('từ chối: companies.json không đổi', fs.readFileSync(path.join(ud, 'companies.json'), 'utf8') === dsTruoc);
-  await w.click('#huyTaoBtn'); await w.waitForSelector('#activateForm:visible', {timeout: 10000});
-  // giấy phép cùng MST với mục đã có: thay giấy phép của mục đó, mở như cũ
-  await guiGiayPhep(w, CT1); await w.waitForSelector('#side', {timeout: 30000});
-  ok('giấy phép MST đã có trong danh sách: mở thẳng dữ liệu của công ty đó', true);
+  await w.click('#huyTaoBtn'); await w.waitForSelector('#dsCongTy .muc',{timeout:30000});
+  await w.click('#themBtn'); await w.waitForSelector('#requestCode');
+  await guiGiayPhep(w,CT1);
+  await w.waitForFunction(()=>/gia hạn giấy phép/i.test(document.getElementById('feedback').textContent),null,{timeout:20000});
+  ok('Kích hoạt trùng MST bị từ chối, hướng dẫn gia hạn', !fs.existsSync(path.join(ud,'license-4001234567.haklic')));
+  await w.click('#veDsBtn'); await w.waitForSelector('#dsCongTy .muc',{timeout:30000});
+  const req=await w.evaluate(()=>window.hak.renewal.request('4001234567'));
+  if(!req.ok||!req.wire) throw Error(JSON.stringify(req));
+  const renewed=await w.evaluate(({reply,file})=>window.hak.renewal.submit(reply,new Uint8Array(file)),{reply:maPhanHoi(req.wire,KHOA),file:[...taoFileGoc(req.wire,KHOA,{config:CT1})]});
+  ok('Gia hạn đúng MST khôi phục giấy phép đã mất',renewed.ok,JSON.stringify(renewed));
+  await w.reload(); await chooseCompany(w,'4001234567');
   await app.close();
   ds = docDs(ud);
   ok('giấy phép lưu lại ở license-4001234567.haklic; danh sách vẫn 1 mục, không còn file tạm', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && ds.items.length === 1 && ds.active === '4001234567' && !fs.readdirSync(ud).some(n => /moi\.haklic/.test(n)), fs.readdirSync(ud).join(','));
@@ -113,8 +149,9 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   const manChon = async w => { await w.waitForSelector('#dsCongTy .muc', {timeout: 30000}); await w.waitForFunction(() => !document.querySelector('#dsCongTy').dataset.dangTai, null, {timeout: 30000}); };
   const caiDat = ud => JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'));
   app = await launch(ud, [], {HAKQN_PICK_DIR: D2}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept());
-  await w.waitForSelector('#side', {timeout: 30000});
-  ok('một công ty trong danh sách: vào thẳng, không qua màn chọn công ty', await w.evaluate(() => !document.getElementById('dsCongTy')));
+  await manChon(w);
+  ok('một công ty vẫn qua Launcher',await w.evaluate(()=>document.querySelectorAll('#dsCongTy .muc').length)===1);
+  await chooseCompany(w,'4001234567');
   await w.evaluate(d => window.hak.save(d), seed([lot('fa', 'R-A', {exp: {}, pc: []})])); await w.reload(); await w.waitForSelector('#side');
   await app.evaluate((x, d) => { process.env.HAKQN_PICK_DIR = d; }, BKA);
   const sb = await w.evaluate(() => window.hak.settings.setBackup(false));
@@ -144,7 +181,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2); await khung(w);
   await w.click('#chonThuMucBtn');
   await w.waitForFunction(d => document.getElementById('taoThuMuc').textContent.includes(d), B_DIR, {timeout: 10000});
-  await w.click('#taoBtn'); await w.waitForSelector('#side', {timeout: 30000});
+  await w.click('#taoBtn'); await loginCompany(w,true);
   ds = docDs(ud);
   ok('(a) Thêm công ty B ở D2: companies.json có 2 mục, B đang dùng, dữ liệu ở D2/0309999999', ds.items.length === 2 && ds.active === '0309999999' && ds.items.some(x => x.mst === '0309999999' && x.dataDir === B_DIR) && fs.existsSync(path.join(B_DIR, 'hakqn.sqlite')), JSON.stringify(ds));
   ok('(c) lô của A không có trong dữ liệu công ty B', !(await tenNc(w)).includes('NGUYỄN ĐỔI CÔNG TY') && !(await w.evaluate(() => window.hak.loadSync().db.rs.own1)), JSON.stringify(await tenNc(w)));
@@ -160,7 +197,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('(b) công ty dùng lần trước (B) được chọn sẵn', (await w.evaluate(() => { const r = document.querySelector('#dsCongTy input[type=radio]:checked'); return r ? r.value : ''; })) === '0309999999');
   ok('ở màn chọn công ty: kênh hồ sơ bị chặn', (await w.evaluate(() => window.hak.owners.list())).ok === false);
   await w.click('#dsCongTy .muc[data-mst="4001234567"]'); await w.click('#moBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await loginCompany(w,false);
   const sA = await w.evaluate(() => window.hak.settings.get());
   ok('(b) chọn A: hồ sơ mở với thư mục dữ liệu D1/4001234567', sA.ok && sA.settings.dataDir === A_DIR && docDs(ud).active === '4001234567', sA.settings && sA.settings.dataDir);
   ok('(c) lô chưa lưu của A đã được lưu vào D1 khi đổi công ty', (await tenNc(w)).includes('NGUYỄN ĐỔI CÔNG TY'), JSON.stringify(await tenNc(w)));
@@ -172,7 +209,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('Đổi công ty + Quay lại chỉnh sửa: vẫn ở công ty A, lô chưa lưu còn', rBack.ok === false && rBack.canceled === true && await w.evaluate(() => !!document.getElementById('side') && !document.getElementById('dsCongTy') && (window.__stDirty ? window.__stDirty().length : 0) > 0) && docDs(ud).active === '4001234567', JSON.stringify(rBack));
   await app.evaluate(() => { process.env.HAKQN_CLOSE = 'discard'; });
   await doiCongTyMenu(app); await manChon(w);
-  await w.click('#dsCongTy .muc[data-mst="4001234567"] .ten'); await w.click('#moBtn'); await w.waitForSelector('#side', {timeout: 30000});
+  await w.click('#dsCongTy .muc[data-mst="4001234567"] .ten'); await w.click('#moBtn'); await loginCompany(w,false);
   ok('Bỏ thay đổi khi đổi công ty: lô chưa lưu không được ghi', !(await tenNc(w)).includes('LÊ QUAY LẠI'));
   await w.click('#navSet'); await w.waitForSelector('#doiCongTyBtn', {timeout: 20000});
   ok('Cài đặt hệ thống có nút "Đổi công ty…"', /Đổi công ty/.test(await w.innerText('#doiCongTyBtn')));
@@ -195,7 +232,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   const rF = await w.evaluate(() => window.hak.congTy.chon('0309999999'));
   ok('(f) congty:chon với thư mục thiếu: trả lỗi, không tạo lại thư mục, không tạo dữ liệu trống ở thư mục mặc định', rF.ok === false && !fs.existsSync(D2) && !fs.existsSync(path.join(ud, 'hakqn.sqlite')) && docDs(ud).active === '4001234567', JSON.stringify(rF));
   await w.click('#dsCongTy .muc[data-mst="4001234567"]'); await w.click('#moBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await loginCompany(w,false);
   ok('(d) sau lỗi vẫn mở được công ty A', (await w.evaluate(() => window.hak.settings.get())).settings.dataDir === A_DIR);
   ok('congty:chon khi đang ở hồ sơ (không qua Đổi công ty) bị từ chối', (await w.evaluate(() => window.hak.congTy.chon('4001234567'))).ok === false && await w.evaluate(() => !!document.getElementById('side')));
   await app.close();
@@ -204,6 +241,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   fs.mkdirSync(path.dirname(D2M), {recursive: true}); fs.renameSync(D2 + '-doiten', D2M);
   app = await launch(ud, [], {HAKQN_PICK_DIR: A_DIR}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message));
   await manChon(w);
+  await loginInstall(w);
   ok('màn chọn công ty: mỗi dòng có nút "Đổi thư mục…"', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc button.doiThuMuc').length) === 2);
   const dsTruocDoi = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8');
   await w.click('#dsCongTy .muc[data-mst="0309999999"] button.doiThuMuc');
@@ -218,7 +256,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   await w.waitForFunction(d => document.getElementById('dsCongTy').innerText.includes(d) && !document.getElementById('moBtn').disabled, B_MOI, {timeout: 20000});
   ok('Đổi thư mục sang chỗ mới của B: danh sách cập nhật đường dẫn, active vẫn A, dòng B ổn', docDs(ud).items.find(x => x.mst === '0309999999').dataDir === B_MOI && docDs(ud).active === '4001234567' && /ổn/i.test(await w.innerText('#dsCongTy .muc[data-mst="0309999999"]')), JSON.stringify(docDs(ud)));
   await w.click('#dsCongTy .muc[data-mst="0309999999"] .ten'); await w.click('#moBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await loginCompany(w,false);
   ok('mở B sau khi đổi thư mục: dữ liệu ở chỗ mới', (await w.evaluate(() => window.hak.settings.get())).settings.dataDir === B_MOI && docDs(ud).active === '0309999999');
   ok('congty:doiThuMuc từ trong hồ sơ bị từ chối', (await w.evaluate(() => window.hak.congTy.doiThuMuc('0309999999'))).ok === false);
   await app.close();
@@ -229,7 +267,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   app = await launch(ud3, ['--hakqn-data-dir=' + D3]); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2); await khung(w);
   ok('--hakqn-data-dir: hiện thư mục D3/0309999999, không có nút Chọn thư mục', (await w.innerText('#taoThuMuc')).includes(path.join(D3, '0309999999')) && !(await w.$('#chonThuMucBtn:visible')), await w.innerText('#taoThuMuc'));
-  await w.click('#taoBtn'); await w.waitForSelector('#side', {timeout: 30000});
+  await w.click('#taoBtn'); await loginCompany(w,true);
   await app.close();
   ds = docDs(ud3);
   ok('--hakqn-data-dir: dữ liệu ở D3/0309999999, danh sách có công ty đó', fs.existsSync(path.join(D3, '0309999999', 'hakqn.sqlite')) && ds && ds.items.length === 1 && ds.items[0].dataDir === path.join(D3, '0309999999'), JSON.stringify(ds));
@@ -237,7 +275,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   // ---- 7. (g) danh sách đã ghi tên file giấy phép theo MST nhưng file chưa đổi tên (app tắt giữa chừng): dùng license.haklic, đổi tên lại, không bắt kích hoạt lại ----
   fs.renameSync(path.join(ud3, 'license-0309999999.haklic'), path.join(ud3, 'license.haklic'));
   app = await launch(ud3); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
-  await w.waitForSelector('#side, #requestCode', {timeout: 30000});
+  await chooseCompany(w,'0309999999');
   ok('(g) thiếu license-<MST>.haklic nhưng còn license.haklic: vào thẳng hồ sơ, không bắt kích hoạt lại', !!(await w.$('#side')));
   await app.close();
   ok('(g) file giấy phép được đổi tên lại thành license-0309999999.haklic', fs.existsSync(path.join(ud3, 'license-0309999999.haklic')) && !fs.existsSync(path.join(ud3, 'license.haklic')), fs.readdirSync(ud3).join(','));
@@ -264,7 +302,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   let truocA, dsTruocTrung, caiTruoc;
   app = await launch(ud, [], {HAKQN_PICK_DIR: ud, HAKQN_PICK_CHOICE: 'overwrite'}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await manChon(w); await w.click('#dsCongTy .muc[data-mst="0309999999"] .ten'); await w.click('#moBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await loginCompany(w,false);
   truocA = bamA(); dsTruocTrung = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8'); caiTruoc = caiDat(ud).dataDir;
   const rChon = await w.evaluate(() => window.hak.settings.setData(false)), rDat = await w.evaluate(() => window.hak.settings.setData(true));
   ok('B chọn thư mục mặc định của A (kể cả Ghi đè): từ chối, nêu công ty A', rChon.ok === false && rChon.error.includes(CT1.TenCty), JSON.stringify(rChon).slice(0, 250));
@@ -279,7 +317,7 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   const dsTruocSet = docDs(ud); dsTruocSet.active = '0309999999';
   app = await launch(ud, [], {HAKQN_PICK_DIR: DX}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await manChon(w); await w.click('#dsCongTy .muc[data-mst="0309999999"] .ten'); await w.click('#moBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await loginCompany(w,false);
   const rSet = await w.evaluate(() => window.hak.settings.setData(false));
   ok('settings:setData sang thư mục mới thành công', rSet && rSet.ok === true && !rSet.canceled, JSON.stringify(rSet).slice(0, 200));
   await app.close();
