@@ -139,3 +139,16 @@ test('I5 chuaRoThuMuc: không coi là trùng thư mục; trangThai CHUA_RO; capN
   assert.equal(DS.tim(DS.docDs(d), '0309999999').chuaRoThuMuc, true, 'qua ghi/đọc');
   assert.equal('chuaRoThuMuc' in DS.tim(DS.docDs(d), '0301111111'), false, 'mục thường không có trường này');
 });
+
+
+test('explicit company paths: reject overlapping directories and aliases', t => {
+  const root = tmp(t), a = path.join(root, 'a'), alias = path.join(root, 'alias');
+  fs.mkdirSync(a);
+  const ds = DS.them({v:1, active:'', items:[]}, muc('4001234567', a));
+  loiCode(() => DS.them(ds, muc('0309999999', path.join(a, 'child'))), 'TRUNG_THU_MUC');
+  loiCode(() => DS.them(ds, muc('0309999999', root)), 'TRUNG_THU_MUC');
+  assert.equal(DS.them(ds, muc('0309999999', path.join(root, 'ab'))).items.length, 2);
+  fs.symlinkSync(a, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  loiCode(() => DS.them(ds, muc('0309999999', alias)), 'TRUNG_THU_MUC');
+  loiCode(() => DS.them(ds, muc('0309999999', path.join(alias, 'new'))), 'TRUNG_THU_MUC');
+});
