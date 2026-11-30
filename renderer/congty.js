@@ -11,7 +11,7 @@ function paintInstall() {
   $('installLock').hidden = !installState?.unlocked;
   $('installHint').textContent = installState?.unlocked ? 'Đã mở quyền quản trị bản cài.' : installState?.mode === 'setup' ? 'Chưa thiết lập quản trị bản cài. Mở công ty và vào Cài đặt → Tài khoản để thiết lập.' : installState?.mode === 'account' ? 'Đăng nhập để thêm công ty hoặc đổi thư mục.' : 'Không đọc được cấu hình quản trị bản cài.';
   themBtn.disabled = dangMo || installBusy || !canManage();
-  for(const b of dsEl.querySelectorAll('.doiThuMuc')) b.disabled = dangMo || installBusy || !installState?.unlocked;
+  for(const b of dsEl.querySelectorAll('.doiThuMuc,.companyLifecycle')) b.disabled = dangMo || installBusy || !installState?.unlocked;
 }
 async function refreshInstall() { installState = await window.hak.installAdmin.status(); paintInstall(); }
 
@@ -35,10 +35,10 @@ function ve(r) {
   else if (r.hong) { $('dsLoi').textContent = 'Danh sách công ty (' + r.dsFile + ') bị hỏng. Đã giữ bản .bad; bấm Thêm công ty để nhập lại giấy phép.'; $('dsLoi').hidden = false; }
   if (!r.items.length) { dsEl.append(el('p', 'rong', 'Chưa có công ty nào trong danh sách. Bấm Thêm công ty để nhập giấy phép của công ty.')); chonMuc(''); return; }
   for (const it of r.items) {
-    const m = el('label', 'muc'); m.dataset.mst = it.mst;
-    const radio = el('input'); radio.type = 'radio'; radio.name = 'congTy'; radio.value = it.mst;
+    const m = el('label', 'muc'); m.dataset.mst = it.mst; m.dataset.removed = it.removed ? '1' : '0';
+    const radio = el('input'); radio.type = 'radio'; radio.name = 'congTy'; radio.value = it.mst; radio.disabled = !!it.removed;
     const tt = tinhTrang(it);
-    const ttEl = el('span', 'tt ' + (tt.ok ? 'ok' : 'loi'), 'Tình trạng: ' + tt.text);
+    const ttEl = el('span', 'tt ' + (tt.ok ? 'ok' : 'loi'), 'Tình trạng: ' + (it.removed ? 'Đã gỡ · ' : '') + tt.text);
     if (it.lyDoGp) ttEl.title = it.lyDoGp;
     m.append(radio, el('span', 'ten', it.ten || '(chưa có tên)'),
       el('span', 'phu', 'MST ' + (it.mstHien || it.mst) + ' · Dùng lần cuối: ' + ngay(it.lastUsed)),
@@ -47,11 +47,18 @@ function ve(r) {
     doiBtn.title = 'Thư mục dữ liệu của công ty đã dời chỗ (ổ khác, đổi tên): chọn thư mục mới chứa file hakqn.sqlite của công ty này';
     doiBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doiThuMuc(it.mst); });
     m.append(doiBtn);
-    m.addEventListener('click', () => chonMuc(it.mst));
-    m.addEventListener('dblclick', () => { chonMuc(it.mst); mo(); });
+    if(installState?.unlocked && (it.removed || it.mst !== r.active)) {
+      const b = el('button','link companyLifecycle',it.removed?'Kết nối lại':'Gỡ công ty');
+      b.type='button';
+      b.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();companyLifecycle(it.mst,!!it.removed);});
+      m.append(b);
+    }
+    m.addEventListener('click', () => {if(!it.removed) chonMuc(it.mst);});
+    m.addEventListener('dblclick', () => {if(!it.removed){chonMuc(it.mst); mo();}});
     dsEl.append(m);
   }
-  const giu = r.items.some(x => x.mst === chon) ? chon : r.items.some(x => x.mst === r.active) ? r.active : r.items[0].mst;   // công ty dùng lần trước chọn sẵn
+  const activeItems = r.items.filter(x=>!x.removed);
+  const giu = activeItems.some(x => x.mst === chon) ? chon : activeItems.some(x => x.mst === r.active) ? r.active : activeItems[0]?.mst || '';   // công ty dùng lần trước chọn sẵn
   chonMuc(giu);
 }
 async function taiDs() {
@@ -88,6 +95,17 @@ async function doiThuMuc(mst) {
   } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
   dangMo = false; paintInstall(); moBtn.disabled = !chon;
 }
+async function companyLifecycle(mst, removed) {
+  if(dangMo || installBusy || !installState?.unlocked) return;
+  dangMo=true;moBtn.disabled=true;paintInstall();
+  try {
+    const r=await window.hak.congTy[removed?'ketNoiLai':'go'](mst);
+    if(r?.ok){if(chon===mst)chon='';say(removed?'Đã kết nối lại công ty.':'Đã gỡ công ty khỏi danh sách. Dữ liệu gốc vẫn giữ nguyên.',true);}
+    else if(!r?.canceled)say(r?.error||'Không thực hiện được thao tác.');
+    await taiDs();
+  } catch(_) {say('Chưa kết nối được với ứng dụng.');}
+  finally {dangMo=false;paintInstall();moBtn.disabled=!chon;}
+}
 moBtn.addEventListener('click', mo);
 themBtn.addEventListener('click', async () => {
   if (dangMo || !canManage()) return;
@@ -107,13 +125,14 @@ $('installLogin').addEventListener('submit', async ev => {
     const r=await window.hak.installAdmin.login(Object.fromEntries(new FormData(form)));
     $('installFeedback').textContent=r?.ok?'Đã đăng nhập quản trị bản cài.':(r?.error||'Đăng nhập thất bại.');
     await refreshInstall();
+    await taiDs();
   } catch(_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
   finally { form.reset();button.disabled=false;installBusy=false;paintInstall(); }
 });
 $('installLock').addEventListener('click',async()=>{
   if(dangMo||installBusy)return;
-  try { const r=await window.hak.installAdmin.lock(); $('installFeedback').textContent=r?.ok?'Đã khóa quyền quản trị.':(r?.error||'Chưa khóa được.'); await refreshInstall(); }
+  try { const r=await window.hak.installAdmin.lock(); $('installFeedback').textContent=r?.ok?'Đã khóa quyền quản trị.':(r?.error||'Chưa khóa được.'); await refreshInstall(); await taiDs(); }
   catch(_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
 });
 themBtn.disabled=true;
-Promise.all([refreshInstall(),taiDs()]).catch(()=>say('Không mở được màn chọn công ty.'));
+refreshInstall().then(taiDs).catch(()=>say('Không mở được màn chọn công ty.'));
