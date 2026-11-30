@@ -9,12 +9,17 @@ Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép c
 - Đổi công ty ngay trong app: Tệp → Đổi công ty… hoặc nút trong Cài đặt. App hỏi lưu lô chưa lưu; nếu lỗi thì giữ nguyên công ty đang dùng.
 - Nhập giấy phép của công ty chưa có trong danh sách: hiện khung “Tạo dữ liệu cho công ty này”, chọn thư mục. App tạo thư mục con theo MST, không ghi đè dữ liệu có sẵn (thư mục đã có dữ liệu cùng MST thì dùng lại, khác MST thì từ chối). Thư mục đã chọn phải còn, app không tự tạo lại ổ hay thư mục cha đã tháo.
 - Màn chọn công ty có nút “Đổi thư mục” khi thư mục dữ liệu đã dời: chỉ cập nhật đường dẫn trong danh sách, không chép dữ liệu.
-- Bộ cài có trang chọn thư mục dữ liệu (tham số `--hakqn-data-dir`, là thư mục cha). Trang bị bỏ qua khi cài im lặng, khi cập nhật và trên máy đã có HAKQN.
+- Bộ cài có trang chọn thư mục dữ liệu (tham số `--hakqn-data-dir`, là thư mục cha). Setup tạo thư mục nếu chưa có, từ chối đường dẫn không đầy đủ hoặc gốc ổ đĩa. Trang bị bỏ qua khi cài im lặng, khi cập nhật và trên máy đã có HAKQN. Trang chọn thư mục dữ liệu của Setup chưa được kiểm chứng trên Windows; phải chạy workflow “Build Windows installer” (cài thử) trước khi phát hành.
 - Máy đang dùng bản cũ tự chuyển lên danh sách công ty khi mở bản này: `license.haklic` được đổi tên thành `license-<MST>.haklic` sau khi giấy phép xác minh đạt, giữ bản `.bak`. Dữ liệu không bị di chuyển hay xóa.
-- Giấy phép chưa có thông tin công ty giữ hành vi một công ty như cũ.
+- Giấy phép chưa có thông tin công ty giữ hành vi một công ty như cũ khi máy chưa có danh sách công ty; máy đã có danh sách thì không nhận giấy phép đó.
 - Cài đặt → đổi thư mục dữ liệu từ chối thư mục đã thuộc công ty khác, kiểm tra trước khi chép.
 - Thư mục sao lưu và thời điểm nhắc sao lưu lưu riêng từng công ty. Sau khi nâng cấp, lần đổi công ty đầu tiên có thể đặt lại nhắc sao lưu.
 - Đăng nhập Google (bảng tính tra cứu) dùng chung cho mọi công ty trên máy.
+- `companies.json` đọc lỗi (file bị phần mềm diệt virus / OneDrive giữ, không có quyền): app không coi là máy chưa có công ty và không ghi đè danh sách; khi mở thì hỏi Thử lại / Thoát, các thao tác đổi hay thêm công ty dừng và nêu đường dẫn file.
+- “Chọn cơ sở dữ liệu khác” và “Dùng vị trí mặc định” ở màn lỗi dữ liệu kiểm tra thư mục không thuộc công ty khác trước khi đổi, rồi cập nhật thư mục trong danh sách công ty.
+- Bản nháp tạm (phục hồi sau mất điện) lưu riêng từng công ty; bản nháp của công ty khác không được khôi phục vào dữ liệu đang mở và không bị xóa. Đổi công ty bị từ chối thì tự lưu bản nháp tạm bật lại.
+- Không chọn được thư mục sao lưu (SQLite, JSON, thứ hai) đang là thư mục sao lưu của công ty khác, vì bản tự sao lưu đặt tên theo ngày. Thư mục sao lưu đã lưu trước đây mà trùng công ty khác thì khi mở công ty đó app dùng thư mục mặc định và báo; không đổi tên hay xóa file sao lưu nào.
+- `companies.json` hỏng: app giữ bản `.bad` và dựng lại danh sách từ các file `license-<MST>.haklic` còn hợp lệ. Chỉ công ty có dữ liệu ở thư mục đang cấu hình (đúng MST) nhận lại thư mục đó; công ty khác hiện “Chưa rõ thư mục dữ liệu” và phải chọn bằng “Đổi thư mục…” trước khi mở.
 
 ## 3.8.0 — Cấp phép HAK v4, quên mật khẩu quản trị và công ty theo giấy phép
 

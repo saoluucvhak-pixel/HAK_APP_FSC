@@ -60,3 +60,7 @@ Các điểm khác thiết kế ban đầu và lý do:
 - `lastBackup` chuyển từ settings chung vào cài đặt riêng từng công ty (cùng thư mục sao lưu), nên lần đổi công ty đầu tiên sau nâng cấp có thể đặt lại nhắc sao lưu.
 - Đăng nhập Google (gauth) dùng chung cho các công ty.
 - Trang NSIS chưa kiểm chứng (không có makensis ở môi trường phát triển); cần chạy workflow “Build Windows installer”.
+- Đợt sửa sau rà soát cuối: `companies.json` đọc lỗi (khác “chưa có file”) trả trạng thái `loi`, mọi lần ghi danh sách bị từ chối; khi mở app hỏi Thử lại / Thoát (thoát mã 3), không rơi về màn kích hoạt.
+- `companies.json` hỏng: dựng lại từ các `license-<MST>.haklic` kiểm tra đạt; thư mục dữ liệu chỉ lấy từ `settings.json` khi dữ liệu ở đó đúng MST, công ty khác đánh dấu `chuaRoThuMuc` (phải “Đổi thư mục…” trước khi mở). Giấy phép hết hạn không đọc được tên/MST nên không được đưa lại vào danh sách (thêm lại bằng giấy phép mới).
+- Thư mục sao lưu: chặn chọn thư mục sao lưu đang dùng bởi công ty khác (kể cả thư mục mặc định `<dữ liệu>/backups` của công ty đó); khi áp cài đặt công ty, thư mục đã lưu trùng công ty khác thì về mặc định và báo. Không đổi tên file sao lưu.
+- Bản nháp tạm `hakqn.nhapTam.v1` tách theo công ty (khóa `hakqn.nhapTam.v1.<MST>`, trường `congTy`); máy một công ty giữ khóa cũ.
