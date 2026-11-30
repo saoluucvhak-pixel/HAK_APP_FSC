@@ -29,6 +29,22 @@
     </section>
     <p id="dsLoi" class="warn" hidden></p>
     <div id="dsCongTy" class="ds" role="radiogroup" aria-label="Công ty trên máy này" data-dang-tai="1"></div>
+    <section id="renewPanel" hidden aria-labelledby="renewTitle">
+      <h2 id="renewTitle">Gia hạn giấy phép</h2>
+      <p id="renewCompany" class="hint"></p>
+      <label for="renewWire">Mã yêu cầu HAK4</label>
+      <textarea id="renewWire" rows="4" readonly></textarea>
+      <button id="renewCopy" class="second" type="button">Sao chép mã yêu cầu</button>
+      <form id="renewForm">
+        <label for="renewReply">Mã phản hồi HAKA4</label>
+        <textarea id="renewReply" rows="2" maxlength="2048" required></textarea>
+        <label for="renewFile">File giấy phép .haksetup</label>
+        <input id="renewFile" type="file" accept=".haksetup" required>
+        <button type="submit">Xác minh và gia hạn</button>
+      </form>
+      <button id="renewCancel" class="link" type="button">Hủy gia hạn</button>
+      <p id="renewFeedback" role="status"></p>
+    </section>
     <p id="ctFeedback" role="alert"></p>
     <div class="row">
       <button id="themBtn" type="button" class="second">Thêm công ty…</button>
