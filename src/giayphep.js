@@ -165,6 +165,7 @@ class GiayPhep {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
       const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.trustedNow(true) / 1000)});
+      if (this.pendingReset !== session) return {ok:false,code:'SESSION_CHANGED',error:'Phiên khôi phục đã thay đổi hoặc đã được sử dụng.'};
       if (typeof kiemTraThem === 'function') { const x = kiemTraThem(r.config); if (x && x.ok === false) return {ok: false, error: x.error, code: x.code}; }
       this.pendingReset = null;   // dùng một lần
       return {ok: true, expiresAt: r.expiresAt, config: r.config};
