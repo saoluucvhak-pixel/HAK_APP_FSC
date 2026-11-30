@@ -17,6 +17,7 @@ const {CompanyUsers} = require('./company-users');
 const {allows} = require('./account-permissions');
 const {GiayPhep, FILE_NAME} = require('./giayphep');
 const {LicenseClock} = require('./license-clock');
+const CompanyJournal = require('./company-journal');
 let sharedLicenseClock = null;
 let relaunchingCompany = false, drainingCompany = false, businessInFlight = 0;
 const LICENSE_POLICY = require('./license-policy.json');
@@ -1481,7 +1482,7 @@ function chuyenMayCuNeuCan() {
 /* Chuyển sang công ty mst của danh sách: giấy phép của công ty đó phải hợp lệ (không thì không đổi gì); lưu thư mục sao lưu của công ty đang dùng,
  * ghi thư mục dữ liệu / sao lưu của công ty đích vào settings.json, dùng giấy phép của nó, đặt hoạt động và ghi companies.json.
  * KHÔNG mở dữ liệu: nơi gọi mở (openStore / tải màn hình) — lechCongTyCuaStore vẫn chặn dữ liệu của công ty khác. */
-async function kichHoatCongTy(mst) {
+async function kichHoatCongTy(mst, deferCommit = false) {
   const dir = app.getPath('userData');
   try {
     let ds = DsCongTy.docDs(dir);
@@ -1497,22 +1498,22 @@ async function kichHoatCongTy(mst) {
     if (!gpMoi.trangThai.bypass && (!cfg.ok || cfg.mst !== item.mst))
       return {ok: false, code: 'GP_KHAC_MUC', error: 'File giấy phép ' + path.join(dir, item.licenseFile) + ' không phải của công ty “' + item.ten + '” (MST ' + CongTyGp.hienMst(item.mst) + ')' +
         (cfg.ok ? ': giấy phép trong file là của công ty “' + cfg.congTy.ten + '” (MST ' + cfg.congTy.mst + ')' : '') + '. Hãy kích hoạt lại giấy phép của công ty này.'};
-    const dsCu = ds;
     if (congTyDangDung && DsCongTy.tim(ds, congTyDangDung)) ds = CongTyChuyen.luuCaiDatHienTai(ds, dir, congTyDangDung);
     const dsMoi = DsCongTy.datHoatDong(ds, item.mst, new Date().toISOString());
     // ghi danh sách TRƯỚC rồi mới đổi settings.json; đổi settings lỗi thì trả lại cả hai: không để settings trỏ thư mục của công ty khác mà danh sách vẫn ghi công ty cũ
-    let caiDatCu = null; try { caiDatCu = fs.readFileSync(Settings.file(dir)); } catch (e) { caiDatCu = null; }
-    DsCongTy.ghiDs(dir, dsMoi);
+    CompanyJournal.begin(dir,item.mst);
     try {
+      DsCongTy.ghiDs(dir, dsMoi);
       const g = CongTyChuyen.ganCaiDat(dir, DsCongTy.tim(dsMoi, item.mst), dsMoi);   // thư mục sao lưu đã lưu mà công ty khác đang dùng: về mặc định (không đổi tên/xóa file nào)
       for (const b of g.boQua) {
         log('WARN', 'Thư mục sao lưu (' + b.loai + ') đã lưu của công ty đang mở trùng thư mục của công ty khác (' + b.congTy.mst + '): dùng thư mục mặc định');
         thongBaoCongTy.push('Thư mục sao lưu “' + b.dir + '” đã lưu cho công ty này đang là thư mục sao lưu của công ty “' + b.congTy.ten + '”, nên HAKQN dùng thư mục sao lưu mặc định của công ty này. Muốn dùng thư mục riêng, chọn thư mục khác ở Cài đặt.');
       }
+      if (!deferCommit) CompanyJournal.commit(dir);
     }
     catch (e) {
-      try { DsCongTy.ghiDs(dir, dsCu); } catch (er) { log('ERROR', 'Không trả lại được danh sách công ty: ' + er.message); }
-      try { if (caiDatCu) { const tmp = Settings.file(dir) + '.tmp'; fs.writeFileSync(tmp, caiDatCu); fs.renameSync(tmp, Settings.file(dir)); } } catch (er) { log('ERROR', 'Không trả lại được settings.json: ' + er.message); }
+      try { CompanyJournal.rollback(dir); }
+      catch (er) { log('ERROR','COMPANY_JOURNAL_ROLLBACK_FAILED '+er.message); app.exit(3); }
       throw e;
     }
     license = gpMoi; congTyDangDung = item.mst;
@@ -1687,19 +1688,23 @@ async function chonCongTy(mst) {
   if (tt.thuMuc === 'THIEU_THU_MUC') { log('WARN', 'Chọn công ty: không thấy thư mục dữ liệu'); return {ok: false, code: 'THIEU_THU_MUC', error: 'Không thấy thư mục dữ liệu “' + thuMuc + '” của công ty ' + ten + '. Có thể ổ USB/ổ mạng đã rút, hoặc thư mục đã bị đổi tên, xóa. Cắm lại ổ hoặc trả thư mục về chỗ cũ rồi bấm Mở lại. HAKQN không tự tạo dữ liệu trống.'}; }
   if (tt.thuMuc === 'THIEU_FILE') { log('WARN', 'Chọn công ty: thư mục dữ liệu thiếu file'); return {ok: false, code: 'THIEU_FILE', error: 'Thư mục “' + thuMuc + '” của công ty ' + ten + ' không có file dữ liệu ' + Settings.DB_NAME + '. HAKQN không tự tạo dữ liệu trống; hãy chép lại file dữ liệu vào thư mục này (hoặc khôi phục từ bản sao lưu) rồi bấm Mở lại.'}; }
   if (tt.giayPhep !== 'ok') return {ok: false, code: 'THIEU_GIAY_PHEP', error: 'Chưa có giấy phép của công ty ' + ten + ' trên máy (' + path.join(ud, item.licenseFile || DsCongTy.tenFileGiayPhep(item.mst)) + '). Bấm Thêm công ty để nhập giấy phép của công ty này.'};
-  const doc = f => { try { return fs.readFileSync(f); } catch (e) { return null; } };
-  const stFile = Settings.file(ud);
-  const truoc = {ds, st: doc(stFile), license, congTyDangDung};
-  const k = await kichHoatCongTy(item.mst);
+  const truoc = {license, congTyDangDung};
+  const k = await kichHoatCongTy(item.mst,true);
   if (!k.ok) return k;
   if (!openStore()) {
     const lyDo = dataIssue ? dataIssue.reason + ' (' + dataIssue.path + ')' : 'không rõ nguyên nhân';
     /* trả lại: danh sách ghi lại từ bản đã đọc (KHÔNG bao giờ xóa companies.json); settings.json ghi lại nội dung cũ nếu có */
-    try { DsCongTy.ghiDs(ud, truoc.ds); } catch (er) { log('ERROR', 'Không trả lại được danh sách công ty: ' + er.message); }
-    try { if (truoc.st) { fs.writeFileSync(stFile + '.tmp', truoc.st); fs.renameSync(stFile + '.tmp', stFile); } } catch (er) { log('ERROR', 'Không trả lại được cài đặt công ty: ' + er.message); }
+    try { CompanyJournal.rollback(ud); } catch(er) { log('ERROR','COMPANY_JOURNAL_ROLLBACK_FAILED '+er.message); app.exit(3); return {ok:false,error:'Không phục hồi được cấu hình. Cần kiểm tra nhật ký.'}; }
     license = truoc.license; congTyDangDung = truoc.congTyDangDung; dataIssue = null; loc = Settings.resolve(ud, process.env);
     log('WARN', 'Chọn công ty: không mở được dữ liệu, giữ công ty trước');
     return {ok: false, code: 'MO_LOI', error: 'Không mở được dữ liệu của công ty ' + ten + ': ' + lyDo + '. Công ty đang dùng không đổi.'};
+  }
+  try { CompanyJournal.commit(ud); }
+  catch(e) {
+    if(store) { try {store.close();} catch(_) {} }
+    store=null;lookup=null;gauth=null;
+    log('ERROR','COMPANY_JOURNAL_COMMIT_FAILED '+e.message);
+    app.exit(3);return {ok:false,error:'Không xác nhận được giao dịch công ty. Khởi động lại để phục hồi.'};
   }
   manChon = false; moTuManChon = true;
   setImmediate(afterLicense);
@@ -1830,6 +1835,13 @@ if (!ARG_ACTIVATE_INSTALL && !ARG_LICENSE_CHECK && !app.requestSingleInstanceLoc
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(async () => {
+    try {
+      if(CompanyJournal.rollback(app.getPath('userData'))) log('WARN','COMPANY_JOURNAL_RECOVERED');
+    } catch(e) {
+      log('ERROR','COMPANY_JOURNAL_UNAVAILABLE '+e.message);
+      if(!ARG_LICENSE_CHECK) dialog.showErrorBox(TITLE,'Không phục hồi được giao dịch công ty. Giữ nguyên dữ liệu và nhật ký: '+e.message);
+      app.exit(3);return;
+    }
     requireAccountSetup = app.isPackaged
       ? fs.existsSync(path.join(process.resourcesPath, 'hakqn-account-setup'))
       : process.argv.includes('--hakqn-account-setup-test');
