@@ -715,14 +715,14 @@ function registerIpc() {
   handle('congty:chon', async (e, mst) => {
     if (!manChon) return {ok: false, error: 'Chỉ chọn công ty ở màn chọn công ty (Tệp → Đổi công ty…).'};
     if (typeof mst !== 'string' || mst.length > 32) return {ok: false, error: 'Mã số thuế không hợp lệ.'};
-    if (dangDoi) return {ok: false, error: 'Đang mở công ty, vui lòng đợi.'};
+    if (dangDoi || installAdmin?.busy) return {ok: false, error: 'Đang mở công ty hoặc xác thực quản trị, vui lòng đợi.'};
     dangDoi = true;
     try { return await chonCongTy(mst); }
     finally { dangDoi = false; }
   });
   handle('congty:them', () => {   // "Thêm công ty": màn kích hoạt với giấy phép trống; giấy phép công ty trước giữ lại để quay về danh sách
     if (!manChon) return {ok: false, error: 'Chỉ thêm công ty ở màn chọn công ty.'};
-    if (gpCho || dangTao || dangDoi) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
+    if (gpCho || dangTao || dangDoi || installAdmin?.busy) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
     const moi = makeLicense();
     if (moi.trangThai.bypass) return {ok: false, error: 'Bản chạy không cần giấy phép (bản thử/mã nguồn): không thêm công ty bằng giấy phép ở đây.'};
     themCongTy = {license}; license = moi; manChon = false;
@@ -743,7 +743,7 @@ function registerIpc() {
    * Thư mục mới phải có hakqn.sqlite của CHÍNH công ty này (MST) và chưa thuộc công ty khác trong danh sách. */
   handle('congty:doiThuMuc', async (e, mst) => {
     if (!manChon) return {ok: false, error: 'Chỉ đổi thư mục của công ty ở màn chọn công ty.'};
-    if (dangDoi || dangTao) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
+    if (dangDoi || dangTao || installAdmin?.busy) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
     if (typeof mst !== 'string' || mst.length > 32) return {ok: false, error: 'Mã số thuế không hợp lệ.'};
     const ud = app.getPath('userData'), ds = DsCongTy.docDs(ud);
     { const kd = dsKhongDung(ds, ud); if (kd) return kd; }
@@ -1560,7 +1560,7 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
   const ask = (js, fallback) => Promise.race([win.webContents.executeJavaScript(js), new Promise(r => setTimeout(() => r(fallback), 3000))]).catch(() => fallback);
   const n = await ask('window.__stDirty ? window.__stDirty().length : null', null);
   if (!Number.isSafeInteger(n) || n < 0) {
-    if (hoi === HOI_DOI || store) { log('WARN', 'Không xác nhận được trạng thái bản nháp; giữ cửa sổ hiện tại'); return false; }
+    if (hoi === HOI_DOI || (store && win.webContents.getURL().endsWith('/renderer/index.html'))) { log('WARN', 'Không xác nhận được trạng thái bản nháp; giữ cửa sổ hiện tại'); return false; }
   }
   let tomTat = null; if (n > 0) { try { tomTat = await ask('window.__stTomTat ? window.__stTomTat() : null', null); } catch (err) { tomTat = null; } }   // PR D bước 2: nêu CỤ THỂ phần sẽ lưu / mất
   const chiTiet = tomTat && Array.isArray(tomTat.chiTiet) && tomTat.chiTiet.length ? '\n\n' + (tomTat.dong || 'Chưa lưu:') + '\n' + tomTat.chiTiet.slice(0, 12).map(x => '• ' + String(x).slice(0, 160)).join('\n') + (tomTat.chiTiet.length > 12 ? '\n• … và ' + (tomTat.chiTiet.length - 12) + ' mục nữa' : '') : '';
@@ -1582,7 +1582,7 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
 }
 /* Tệp → Đổi công ty… (kênh congty:doi): hỏi lưu lô chưa lưu, lưu thư mục sao lưu của công ty đang dùng vào danh sách, đóng dữ liệu, mở màn chọn công ty.
  * Đang đổi thư mục dữ liệu / đang sao lưu: chặn (không đóng dữ liệu giữa chừng). Lỗi ở bước nào cũng giữ công ty đang dùng. */
-const CHAN_DOI = () => (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
+const CHAN_DOI = () => (installAdmin && installAdmin.busy) || (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
 async function doiCongTy() {
   if (!win || win.isDestroyed()) return {ok: false, error: 'Không có cửa sổ ứng dụng.'};
   if (manChon) return {ok: true, daO: true};
