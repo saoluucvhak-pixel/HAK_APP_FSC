@@ -103,3 +103,75 @@ test('chuyenMayCu mang lastBackup của settings.json sang mục công ty', t =>
   CC.chuyenMayCu(d, CT, NOW);
   assert.equal(DS.docDs(d).items[0].caiDat.lastBackup, '2026-10-05T00:00:00.000Z');
 });
+
+/* ---- Đợt sửa cuối (final review) ---- */
+const {Store} = require('../src/store');
+const CongTyGp = require('../src/congtygp');
+const cauHinh = (mst, ten) => ({TenCty: ten, DiaChi: 'Quảng Nam', MST: mst, SDT: ''});
+const duLieu = (dir, mst, ten) => { fs.mkdirSync(dir, {recursive: true}); const st = new Store(path.join(dir, 'hakqn.sqlite')); st.save({v: 2, rs: {}}); CongTyGp.ganVaoStore(st, CongTyGp.docCauHinh(cauHinh(mst, ten))); st.close(); };
+const haiCongTy = (u, a = {}, b = {}) => {
+  let ds = DS.them({v: 1, active: '', items: []}, {mst: '4001234567', ten: 'A', dataDir: path.join(u, 'A'), caiDat: a});
+  return DS.them(ds, {mst: '0309999999', ten: 'B', dataDir: path.join(u, 'B'), caiDat: b});
+};
+
+test('I4 congTyDungThuMucSaoLuu: thư mục SQL/JSON/thứ hai riêng hoặc mặc định của công ty khác → trả công ty đó; của chính mình → null', t => {
+  const u = tmp(t), X = path.join(u, 'bk-chung'), J = path.join(u, 'json-a'), H = path.join(u, 'usb');
+  const ds = haiCongTy(u, {backupDirSql: X, backupDirJson: J, backupDir2: H});
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '0309999999', X).mst, '4001234567');
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '0309999999', J + path.sep).mst, '4001234567', 'so theo đường dẫn chuẩn');
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '0309999999', H).mst, '4001234567');
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '4001234567', X), null, 'thư mục của chính công ty');
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '4001234567', path.join(u, 'B', 'backups')).mst, '0309999999', 'thư mục sao lưu mặc định của B');
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '0309999999', path.join(u, 'khac')), null);
+  assert.equal(CC.congTyDungThuMucSaoLuu(ds, u, '0309999999', ''), null);
+});
+
+test('I4 ganCaiDat(ds): thư mục sao lưu đã lưu của công ty đích mà công ty khác đang dùng → về mặc định, trả danh sách bỏ qua', t => {
+  const u = tmp(t), X = path.join(u, 'bk-chung'), H = path.join(u, 'usb'), R = path.join(u, 'rieng-b');
+  const ds = haiCongTy(u, {backupDirSql: X, backupDir2: H}, {backupDirSql: X, backupDirJson: R, backupDir2: H});
+  const r = CC.ganCaiDat(u, DS.tim(ds, '0309999999'), ds);
+  const s = Settings.load(u);
+  assert.equal(s.dataDir, path.join(u, 'B')); assert.equal(s.backupDirSql, ''); assert.equal(s.backupDir, ''); assert.equal(s.backupDir2, '');
+  assert.equal(s.backupDirJson, R, 'thư mục riêng không trùng giữ nguyên');
+  assert.deepEqual(r.boQua.map(x => x.loai).sort(), ['backupDir2', 'backupDirSql']);
+  assert.ok(r.boQua.every(x => x.congTy.mst === '4001234567' && x.dir));
+  CC.ganCaiDat(u, DS.tim(ds, '0309999999'));
+  assert.equal(Settings.load(u).backupDirSql, X, 'không truyền ds: như cũ');
+});
+
+test('I5 dungLaiTuGiayPhep: dựng lại danh sách từ license-<MST>.haklic; thư mục chỉ lấy khi dữ liệu theo settings.json đúng MST', async t => {
+  const u = tmp(t), D = path.join(u, 'du-lieu-a');
+  duLieu(D, '4001234567', 'CÔNG TY A');
+  ghiCaiDat(u, {dataDir: D, backupDirSql: path.join(u, 'bk-a')});
+  fs.writeFileSync(path.join(u, DS.FILE), '{"v":1,');
+  assert.equal(DS.docDs(u).hong, true);
+  for (const f of ['license-4001234567.haklic', 'license-0309999999.haklic', 'license-0301111111.haklic', 'license-0302222222.haklic', 'license-moi.haklic', 'license.haklic']) fs.writeFileSync(path.join(u, f), 'x');
+  const cfg = {'license-4001234567.haklic': cauHinh('4001234567', 'CÔNG TY A'), 'license-0309999999.haklic': cauHinh('0309999999', 'CÔNG TY B'),
+    'license-0301111111.haklic': cauHinh('0309999999', 'SAI TÊN FILE')};   // 0302222222: hết hạn
+  const mo = [];
+  const moGiayPhep = f => { mo.push(f); return {kiemTra: async () => {}, get valid() { return !!cfg[f]; }, get config() { return cfg[f] || null; }}; };
+  const r = await CC.dungLaiTuGiayPhep(u, moGiayPhep, NOW);
+  assert.equal(r.da, true);
+  assert.deepEqual(mo.sort(), ['license-0301111111.haklic', 'license-0302222222.haklic', 'license-0309999999.haklic', 'license-4001234567.haklic']);
+  const ds = DS.docDs(u);
+  assert.equal(ds.hong, false); assert.equal(ds.items.length, 2); assert.equal(ds.active, '4001234567');
+  const a = DS.tim(ds, '4001234567'), b = DS.tim(ds, '0309999999');
+  assert.equal(a.dataDir, D); assert.equal(a.ten, 'CÔNG TY A'); assert.equal(a.licenseFile, 'license-4001234567.haklic'); assert.equal(a.caiDat.backupDirSql, path.join(u, 'bk-a')); assert.equal(a.chuaRoThuMuc, undefined);
+  assert.equal(b.chuaRoThuMuc, true); assert.equal(b.dataDir, ''); assert.equal(b.ten, 'CÔNG TY B');
+  assert.equal(r.boQua.length, 2);
+  assert.equal(fs.readFileSync(path.join(u, DS.FILE + '.bad'), 'utf8'), '{"v":1,', 'giữ bản .bad');
+});
+
+test('I5 dungLaiTuGiayPhep: không có giấy phép dùng được → không ghi gì; dữ liệu khác MST → không đoán thư mục', async t => {
+  const u = tmp(t);
+  fs.writeFileSync(path.join(u, DS.FILE), 'hong');
+  DS.docDs(u);
+  const r0 = await CC.dungLaiTuGiayPhep(u, () => ({kiemTra: async () => {}, valid: false, config: null}), NOW);
+  assert.equal(r0.da, false); assert.equal(fs.readFileSync(path.join(u, DS.FILE), 'utf8'), 'hong');
+  duLieu(u, '0309999999', 'CÔNG TY B');   // dữ liệu ở thư mục mặc định là của B
+  fs.writeFileSync(path.join(u, 'license-4001234567.haklic'), 'x');
+  const r = await CC.dungLaiTuGiayPhep(u, () => ({kiemTra: async () => {}, valid: true, config: cauHinh('4001234567', 'CÔNG TY A')}), NOW);
+  assert.equal(r.da, true);
+  const ds = DS.docDs(u);
+  assert.equal(ds.items[0].chuaRoThuMuc, true); assert.equal(ds.active, '', 'không đặt hoạt động khi chưa rõ thư mục');
+});
