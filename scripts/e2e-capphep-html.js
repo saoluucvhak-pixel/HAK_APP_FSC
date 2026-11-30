@@ -14,6 +14,21 @@ const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-cph-'));
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 
 const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000}); return w.inputValue('#requestCode'); };   // chờ mã xuất hiện (Windows: vài giây)
+const openAccount = async (w, setup) => {
+  if (!setup) {
+    await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]', {timeout: 30000});
+    ok('Launcher: chưa đăng nhập thì không đọc được hồ sơ', !(await w.evaluate(() => window.hak.owners.list())).ok);
+    await w.click('#dsCongTy .muc[data-mst="4001234567"]');
+    await w.click('#moBtn');
+  }
+  await w.waitForSelector('#accountForm:visible', {timeout: 30000});
+  ok('Chưa xác thực tài khoản: không đọc được hồ sơ', !(await w.evaluate(() => window.hak.owners.list())).ok);
+  await w.fill('#accountUser', 'license-test-admin');
+  await w.fill('#accountPassword', 'License-Test-2026!');
+  if (setup) await w.fill('#accountConfirm', 'License-Test-2026!');
+  await w.click('#accountForm button[type=submit]');
+  await w.waitForSelector('#side', {timeout: 30000});
+};
 (async () => {
   let html;
   try { html = await HtmlQuanTri.khoiTao(); }
@@ -47,7 +62,7 @@ const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document
   await w.click('#activateBtn');
   // máy trống, giấy phép có công ty: khung "Tạo dữ liệu cho công ty này", dùng thư mục đề xuất (mặc định)
   await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 30000}); await w.click('#taoBtn');
-  await w.waitForSelector('#side', {timeout: 30000});
+  await openAccount(w, true);
   ok('mã HAKA4. + file .haksetup do HTML quản trị cấp: app mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
   { // giấy phép do HTML cấp mang công ty đã chọn: app ghi MST gốc và công ty mua hàng vào dữ liệu
     const CTG = require('../src/congtygp'); let du = CTG.docDuLieu(path.join(ud, 'hakqn.sqlite'));
@@ -58,8 +73,8 @@ const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document
   ok('giấy phép hợp lệ, hạn dùng khoảng 90 ngày như mặc định của HTML', st.valid === true && (Date.parse(st.expiresAt) - Date.now()) / 86400000 > 85 && (Date.parse(st.expiresAt) - Date.now()) / 86400000 < 95, JSON.stringify(st));
   await app.close();
 
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
-  ok('mở lại sau khi tắt: kiểm tra lại giấy phép đã lưu và vào thẳng giao diện làm việc', (await w.$('#requestCode')) === null);
+  app = await launch(); w = await app.firstWindow(); await openAccount(w, false);
+  ok('mở lại sau khi tắt: kiểm tra lại giấy phép đã lưu, qua Launcher và đăng nhập', (await w.$('#requestCode')) === null);
   await app.close();
 
   // phản hồi do HTML cấp cho yêu cầu CŨ không dùng được cho phiên mới
