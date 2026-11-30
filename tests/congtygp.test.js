@@ -97,6 +97,10 @@ test('ganVaoStore: khóa trường theo giấy phép và từ chối đổi MST 
     s.db.prepare('UPDATE meta SET value=? WHERE key=?').run('bad-json', CT.KEY);
     assert.throws(() => CT.docDuLieu(f), /MST gốc/);
     assert.throws(() => CT.ganVaoStore(s, CT.docCauHinh(CAUHINH)), /MST gốc/);
+    for (const marker of ['{}', '{"mst":"abc4001234567"}', '{"mst":""}']) {
+      s.db.prepare('UPDATE meta SET value=? WHERE key=?').run(marker, CT.KEY);
+      assert.throws(() => CT.docDuLieu(f), /MST gốc/);
+    }
   } finally { s.close(); }
 });
 
