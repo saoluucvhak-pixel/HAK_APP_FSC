@@ -115,7 +115,7 @@ class LocalAccount {
         }
         this.failures = 0;
         this.retryAt = 0;
-        if (action === 'disable') this.persist({version: 1, mode: 'single'});
+        if (action === 'disable') this.persist({...this.record, mode: 'single'});
         else if (!singleVerify) this.unlocked = true;
       }
       return {ok: true, ...this.status()};
