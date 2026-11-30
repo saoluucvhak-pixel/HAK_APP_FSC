@@ -85,7 +85,9 @@ async function syncSheets() {
 const TITLE = 'HAKQN – Hồ sơ khai thác và vận chuyển gỗ keo';
 let store = null, win = null, loc = null;
 let localAccount = null, accountScope = null, requireAccountSetup = false;
-let companyUsers = null, memberSession = null;
+let companyUsers = null, memberSession = null, installAdmin = null;
+const installAuthorized = () => !!installAdmin && installAdmin.mode === 'account' && installAdmin.unlocked;
+const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized()} : {mode:'unavailable',unlocked:false};
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
 const sessionUnlocked = () => !!sessionRole();
 function clearAccountSession() {
@@ -326,8 +328,17 @@ function registerIpc() {
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi']);
+  const installChannels = new Set(['install:status','install:login','install:lock','install:create']);
+  const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
+    if (installChannels.has(channel)) return fn(e, ...args);
+    if (installMutations.has(channel)) {
+      const ds = DsCongTy.docDs(app.getPath('userData'));
+      if (ds.loi || ds.hong || ds.items.length || installAdmin?.mode !== 'setup') {
+        if (!installAuthorized()) return {ok:false,code:'INSTALL_ADMIN_REQUIRED',error:'Cần đăng nhập quản trị bản cài.'};
+      }
+    }
     if (licenseChannels.has(channel)) return fn(e, ...args);
     if (!licenseOk()) return unlicensed();   // chưa có giấy phép hợp lệ: không kênh nào khác chạy (kể cả đăng nhập tài khoản)
     if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung) return locked();
@@ -341,6 +352,22 @@ function registerIpc() {
     else if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung || !sessionUnlocked()) e.returnValue = locked();
     else if (memberSession && !allows(sessionRole(), channel)) e.returnValue = forbidden();
     else fn(e, ...args);
+  });
+  handle('install:status', () => installStatus());
+  handle('install:login', async (e, credentials) => {
+    if (!manChon || !installAdmin || dangDoi || dangTao) return forbidden();
+    return installAdmin.request('login', credentials);
+  });
+  handle('install:lock', () => {
+    if (!manChon || dangDoi || dangTao || themCongTy || installAdmin?.busy) return forbidden();
+    if (installAdmin) installAdmin.unlocked = false;
+    return {ok:true,...installStatus()};
+  });
+  handle('install:create', async (e, credentials) => {
+    if (!installAdmin || installAdmin.mode !== 'setup' || !licenseOk() || manChon || themCongTy || dangDoi || memberSession || !localAccount || localAccount.mode !== 'account' || !localAccount.unlocked || accountScope !== congTyDangDung) return forbidden();
+    const result = await installAdmin.request('create', credentials);
+    if (result.ok) installAdmin.unlocked = false;
+    return result.ok ? {ok:true,...installStatus()} : result;
   });
   handle('license:status', () => ({ok: true, ...license.status(), install: ARG_ACTIVATE_INSTALL, tuDanhSach: !!themCongTy}));
   handle('license:request', async () => {
@@ -1631,6 +1658,7 @@ function createWindow() {
 /* Sau khi giấy phép hợp lệ: tiếp tục luồng cũ (mở hồ sơ, hoặc màn đăng nhập tài khoản nếu có). */
 function afterLicense() {
   if (!win || win.isDestroyed()) return;
+  if (installAdmin) installAdmin.unlocked = false;
   try { selectAccountScope(); } catch (e) { log('ERROR', e.message); dialog.showErrorBox(TITLE, e.message); app.quit(); return; }
   if (localAccount.unlocked) openWorkspace();
   else win.loadFile(path.join(__dirname, '..', 'renderer', 'account.html'));
@@ -1644,6 +1672,7 @@ else {
     requireAccountSetup = app.isPackaged
       ? fs.existsSync(path.join(process.resourcesPath, 'hakqn-account-setup'))
       : process.argv.includes('--hakqn-account-setup-test');
+    installAdmin = new LocalAccount(path.join(app.getPath('userData'), 'install-admin'), {requireSetup:true});
     if (!(await napGiayPhep())) return;   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
     const congTy = kiemTraCongTy();   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế), cả khi Setup chọn "Cài mới"
     if (congTy && congTy.ok !== false) {
