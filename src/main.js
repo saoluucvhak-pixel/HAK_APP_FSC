@@ -36,6 +36,12 @@ function exportUrl(link) {
   return m ? 'https://docs.google.com/spreadsheets/d/' + m[1] + '/export?format=xlsx' : null;
 }
 let gauth = null;
+let googleBusy = 0;
+async function googleTask(fn) {
+  if (dangDoi || manChon || !gauth || !lookup) return {ok: false, code: 'DANG_BAN', error: 'Chưa mở công ty hoặc đang chuyển công ty.'};
+  googleBusy++;
+  try { return await fn(); } finally { googleBusy--; }
+}
 /* Nạp bản tra cứu. Tab tên khác chuẩn / nhiều tab phù hợp: giữ bản tải về trong bộ nhớ chờ người dùng xác nhận hoặc chọn (lookup:confirmTabs),
  * KHÔNG đổi bản tra cứu đang dùng cho đến khi cả ba vai trò đã xác định và kiểm tra thành công. sheetKey = định danh bảng tính (ID Google / excel:tên file). */
 let pendingTabs = null;
@@ -214,7 +220,8 @@ function openStore() {
   if (store) { try { store.db.close(); } catch (e) { /* đã đóng */ } store = null; }
   autoBkRev = null;
   loc = Settings.resolve(dir, process.env);
-  gauth = new GoogleAuth({dir, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage});
+  const googleDir = congTyDangDung ? path.join(dir, 'company-auth', congTyDangDung) : dir;
+  gauth = new GoogleAuth({dir: googleDir, configDir: dir, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage});
   // Kiểm tra cả thư mục lẫn file hakqn.sqlite đã cấu hình TRƯỚC khi mở (Store sẽ tự tạo file trống nếu thiếu): không tự chuyển sang bản mặc định
   const chk = Settings.checkConfigured(dir, process.env);
   if (chk.state !== 'ok') { dataIssue = chk; lookup = null; log('ERROR', 'Không truy cập được dữ liệu đã cấu hình (' + chk.code + ')'); return false; }
@@ -544,7 +551,7 @@ function registerIpc() {
   handle('lookup:audit', () => wrap(() => ({audit: lookup.audit()}))());
   handle('lookup:status', () => wrap(() => ({...lookup.status(), sheetUrl: lookup.getMeta('sheetUrl') || DEFAULT_SHEET}))());
   handle('lookup:setSheet', afterReloc((e, link) => wrap(() => { if (!exportUrl(link)) throw new Error('Liên kết không phải Google Sheets'); lookup.setMeta('sheetUrl', link); return {}; })()));
-  handle('lookup:sync', afterReloc(async () => { try { return await syncSheets(); } catch (e) { log('ERROR', e.message); return {ok: false, errors: [e.message]}; } }));
+  handle('lookup:sync', afterReloc(async () => { try { return await googleTask(syncSheets); } catch (e) { log('ERROR', e.message); return {ok: false, errors: [e.message]}; } }));
   handle('lookup:importExcel', afterReloc(async (e, filePath) => {
     try {
       let p = rendererPath(filePath);
@@ -567,9 +574,9 @@ function registerIpc() {
   }));
   handle('lookup:template', () => { try { return {ok: true, file: 'HAK_Mau_TraCuu.xlsx', bytes: require('./lookup').buildTemplate(app.getVersion())}; } catch (err) { return {ok: false, error: err.message}; } });
   handle('lookup:cancelTabs', () => { pendingTabs = null; return {ok: true}; });
-  handle('google:status', () => gauth.status());
-  handle('google:login', async () => { try { return {ok: true, status: await gauth.login()}; } catch (e) { log('ERROR', 'google login: ' + e.code); return {ok: false, code: e.code, error: e.message, status: gauth.status()}; } });
-  handle('google:logout', () => ({ok: true, status: gauth.logout()}));
+  handle('google:status', () => gauth ? gauth.status() : {configured: false, signedIn: false});
+  handle('google:login', () => googleTask(async () => { const auth = gauth; try { return {ok: true, status: await auth.login()}; } catch (e) { log('ERROR', 'google login: ' + e.code); return {ok: false, code: e.code, error: e.message, status: auth.status()}; } }));
+  handle('google:logout', () => googleTask(() => ({ok: true, status: gauth.logout()})));
   handle('lookup:search', (e, q, tab, opts) => checkQuery(q) || wrap(() => lookup.search(q || '', tab || '', cleanSearchOpts(opts)))());
   handle('lookup:candidates', (e, tab, row) => { try { return lookup.candidates(tab, row); } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message}; } });
   handle('lookup:build', (e, cccd, hd) => wrap(() => lookup.build(cccd, hd, ''))());
@@ -1483,7 +1490,7 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
 }
 /* Tệp → Đổi công ty… (kênh congty:doi): hỏi lưu lô chưa lưu, lưu thư mục sao lưu của công ty đang dùng vào danh sách, đóng dữ liệu, mở màn chọn công ty.
  * Đang đổi thư mục dữ liệu / đang sao lưu: chặn (không đóng dữ liệu giữa chừng). Lỗi ở bước nào cũng giữ công ty đang dùng. */
-const CHAN_DOI = () => relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
+const CHAN_DOI = () => googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
 async function doiCongTy() {
   if (!win || win.isDestroyed()) return {ok: false, error: 'Không có cửa sổ ứng dụng.'};
   if (manChon) return {ok: true, daO: true};
@@ -1506,7 +1513,7 @@ async function doiCongTy() {
     if (CHAN_DOI()) return {ok: false, code: 'DANG_BAN', error: CHAN_DOI()};
     if (pcWin && !pcWin.isDestroyed()) { try { pcWin.close(); } catch (e) { /* bỏ qua */ } }   // cửa sổ in phiếu cân đang chứa dữ liệu công ty cũ
     if (store) { try { store.close(); } catch (e) { log('WARN', 'Đổi công ty: đóng dữ liệu: ' + e.message); } }
-    store = null; lookup = null; dataIssue = null; thongBaoCongTy = []; notice = null; moTuManChon = false; pendingTabs = null; autoBk = null; autoBkRev = null;
+    store = null; lookup = null; gauth = null; resetAuthAt = 0; dataIssue = null; thongBaoCongTy = []; notice = null; moTuManChon = false; pendingTabs = null; autoBk = null; autoBkRev = null;
     log('INFO', 'Đổi công ty: đã đóng dữ liệu, mở màn chọn công ty');
     xong = true;
     moManChon();
