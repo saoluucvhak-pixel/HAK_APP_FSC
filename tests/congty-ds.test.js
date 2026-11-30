@@ -152,3 +152,33 @@ test('explicit company paths: reject overlapping directories and aliases', t => 
   loiCode(() => DS.them(ds, muc('0309999999', alias)), 'TRUNG_THU_MUC');
   loiCode(() => DS.them(ds, muc('0309999999', path.join(alias, 'new'))), 'TRUNG_THU_MUC');
 });
+
+
+test('detach and reattach preserve database, license, accounts and reserved paths', t => {
+  const root=tmp(t), a=path.join(root,'a'), b=path.join(root,'b');
+  const A='4001234567', B='0309999999';
+  fs.mkdirSync(a); fs.mkdirSync(b);
+  const files=[path.join(b,'hakqn.sqlite'),path.join(root,DS.tenFileGiayPhep(B)),path.join(b,'account.json'),path.join(b,'backup.sqlite')];
+  files.forEach((f,i)=>fs.writeFileSync(f,'original-'+i));
+  let ds=DS.them({v:1,active:'',items:[]},muc(A,a));
+  ds=DS.them(ds,muc(B,b,{caiDat:{backupDirSql:path.join(b,'backups')}}));
+  ds=DS.datHoatDong(ds,A,'2026-11-30T00:00:00Z');
+  loiCode(()=>DS.goCongTy(ds,A,'now'),'CONG_TY_DANG_DUNG');
+  const removed=DS.goCongTy(ds,B,'2026-11-30T01:00:00Z');
+  assert.equal(DS.tim(ds,B).removed,undefined);
+  assert.equal(DS.tim(removed,B).removed,true);
+  assert.equal(DS.tim(removed,B).removedAt,'2026-11-30T01:00:00Z');
+  DS.ghiDs(root,removed);
+  const reopened=DS.docDs(root);
+  assert.equal(DS.tim(reopened,B).removed,true);
+  loiCode(()=>DS.datHoatDong(reopened,B,'now'),'CONG_TY_DA_GO');
+  loiCode(()=>DS.them(reopened,muc(B,path.join(root,'c'))),'TRUNG_MST');
+  loiCode(()=>DS.them(reopened,muc('0301111111',path.join(b,'child'))),'TRUNG_THU_MUC');
+  loiCode(()=>DS.ketNoiLai(reopened,B,A),'GP_LECH_MST');
+  const attached=DS.ketNoiLai(reopened,B,B);
+  assert.equal(DS.tim(attached,B).removed,undefined);
+  assert.deepEqual(DS.tim(attached,B),DS.tim(ds,B));
+  files.forEach((f,i)=>assert.equal(fs.readFileSync(f,'utf8'),'original-'+i));
+  DS.ghiDs(root,attached);
+  assert.equal(DS.tim(DS.docDs(root),B).removed,undefined);
+});
