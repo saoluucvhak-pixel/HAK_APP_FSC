@@ -61,7 +61,7 @@ function doiChieu(gp, du) {
 function docTuDb(db) {
   const out = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: true};
   const has = n => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
-  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = String(v.mst || ''); out.markerTen = String(v.ten || ''); } catch (e) { throw new Error('MST gốc trong dữ liệu bị hỏng; cần xác minh trước khi mở.'); } } }
+  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = chuanMst(v.mst); if (!out.marker) throw new Error('invalid marker'); out.markerTen = String(v.ten || ''); } catch (e) { throw new Error('MST gốc trong dữ liệu bị hỏng; cần xác minh trước khi mở.'); } } }
   if (has('companies')) out.companies = db.prepare('SELECT id, ten, mst FROM companies').all();
   if (has('owners')) out.coDuLieu = !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
   return out;
