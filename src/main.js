@@ -16,6 +16,8 @@ const CompanyAccount = require('./company-account');
 const {CompanyUsers} = require('./company-users');
 const {allows} = require('./account-permissions');
 const {GiayPhep, FILE_NAME} = require('./giayphep');
+const {LicenseClock} = require('./license-clock');
+let sharedLicenseClock = null;
 const LICENSE_POLICY = require('./license-policy.json');
 
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
@@ -1336,7 +1338,15 @@ function makeLicense(fileName) {
   const protect = s => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Máy này không có vùng lưu trữ được bảo vệ (safeStorage).'); return safeStorage.encryptString(s); };
   const unprotect = b => safeStorage.decryptString(b);
   const baseDir = app.getPath('userData');
+  const plain = dev && process.env.HAKQN_LICENSE_PLAIN === '1';
+  const bypass = LICENSE_POLICY.qa === true || (dev && process.env.HAKQN_LICENSE_ENFORCE !== '1');
+  if (!bypass && !sharedLicenseClock) sharedLicenseClock = new LicenseClock({
+    dir: baseDir,
+    protect: plain ? s => Buffer.from(s,'utf8') : protect,
+    unprotect: plain ? b => b.toString('utf8') : unprotect
+  });
   return new GiayPhep({
+    clock: sharedLicenseClock,
     dir: baseDir, fileName, product: LICENSE_PRODUCT, tenHienThi: require('../package.json').productName || TITLE,
     issuer: (dev && process.env.HAKQN_LICENSE_ISSUER) || LICENSE_POLICY.publicKey,
     protect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (s => Buffer.from(s, 'utf8')) : protect,
@@ -1788,7 +1798,8 @@ else {
     ]));
     try { installFileCsp(); } catch (e) { log('ERROR', 'Không đặt được CSP cho cửa sổ in phiếu cân: ' + e.message); }
     registerIpc(); createWindow();
-    setInterval(() => { if (store) runAutoBackup(true); }, 2 * 3600 * 1000).unref();   // phiên làm việc dài (để máy qua ngày): mỗi 2 giờ tạo bản của ngày mới / làm mới bản hôm nay nếu dữ liệu đã đổi
+    setInterval(() => { if (license && !license.bypass) void license.valid; }, 60000).unref();
+    setInterval(() => { if (store && licenseOk()) runAutoBackup(true); }, 2 * 3600 * 1000).unref();   // phiên làm việc dài (để máy qua ngày): mỗi 2 giờ tạo bản của ngày mới / làm mới bản hôm nay nếu dữ liệu đã đổi
   });
   app.on('window-all-closed', () => { if (store) { try { store.close(); } catch (e) {} } app.quit(); });
 }
