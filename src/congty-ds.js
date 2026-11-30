@@ -23,6 +23,7 @@ function chuanMuc(it) {
   const mst = chuanMst(it.mst), lf = str(it.licenseFile);
   return {mst, ten: str(it.ten), dataDir: str(it.dataDir), licenseFile: RE_GIAY_PHEP.test(lf) ? lf : hopLe(mst) ? 'license-' + mst + '.haklic' : '',
     lastUsed: str(it.lastUsed), caiDat: caiDatChuan(it.caiDat),
+    ...(it.removed === true ? {removed: true, removedAt: str(it.removedAt)} : {}),
     /* danh sách dựng lại từ giấy phép (companies.json hỏng): chưa biết thư mục dữ liệu, người dùng phải chọn bằng "Đổi thư mục…" trước khi mở */
     ...(it.chuaRoThuMuc === true ? {chuaRoThuMuc: true} : {})};
 }
@@ -41,7 +42,9 @@ function docDs(dir) {
   try {
     const j = JSON.parse(txt);
     if (!j || typeof j !== 'object' || !Array.isArray(j.items)) throw new Error('sai cấu trúc');
-    return {v: 1, active: chuanMst(j.active), items: j.items.filter(it => it && typeof it === 'object').map(chuanMuc), hong: false};
+    const items = j.items.filter(it => it && typeof it === 'object').map(chuanMuc);
+    const active = chuanMst(j.active);
+    return {v: 1, active: items.some(it => it.mst === active && !it.removed) ? active : '', items, hong: false};
   } catch (e) {
     try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (_) {}
     return {...rong(), hong: true};
@@ -114,9 +117,26 @@ function capNhat(ds, mst, patch) {
 
 function datHoatDong(ds, mst, nowIso) {
   const m = chuanMst(mst);
+  if (tim(ds, m)?.removed) throw loi('CONG_TY_DA_GO', 'Công ty đã gỡ khỏi danh sách. Cần kết nối lại trước khi mở.');
   return {...capNhat(ds, m, {lastUsed: nowIso}), active: m};
 }
 
+function goCongTy(ds, mst, nowIso) {
+  if (ds.loi || ds.hong) throw loi('DS_LOI', 'Không thể thay đổi danh sách công ty bị lỗi.');
+  const item = tim(ds, mst);
+  if (!item) throw loi('KHONG_CO', 'Không có công ty trong danh sách.');
+  if (item.removed) return ds;
+  if (ds.active === item.mst) throw loi('CONG_TY_DANG_DUNG', 'Hãy chọn công ty khác trước khi gỡ công ty đang dùng.');
+  if (ds.items.filter(x => !x.removed).length <= 1) throw loi('CONG_TY_CUOI', 'Không gỡ công ty hoạt động cuối cùng.');
+  return capNhat(ds, item.mst, {removed: true, removedAt: nowIso});
+}
+function ketNoiLai(ds, mst, verifiedMst) {
+  if (ds.loi || ds.hong) throw loi('DS_LOI', 'Không thể thay đổi danh sách công ty bị lỗi.');
+  const item = tim(ds, mst);
+  if (!item || !item.removed) throw loi('KHONG_CO', 'Không có công ty đã gỡ để kết nối lại.');
+  if (chuanMst(verifiedMst) !== item.mst) throw loi('GP_LECH_MST', 'Không xác minh được MST công ty.');
+  return capNhat(ds, item.mst, {removed: false, removedAt: ''});
+}
 function trangThai(item, dir) {
   const dl = item.dataDir || dir;
   let thuMuc = 'ok';
@@ -128,4 +148,4 @@ function trangThai(item, dir) {
   return {thuMuc, giayPhep: item.licenseFile && fs.existsSync(path.join(dir, item.licenseFile)) ? 'ok' : 'THIEU'};
 }
 
-module.exports = {khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, trangThai};
+module.exports = {khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, goCongTy, ketNoiLai, trangThai};
