@@ -1564,12 +1564,10 @@ async function nhanGiayPhep(gpMoi, r, xoaTam) {
   const item = DsCongTy.tim(ds, cfg.mst);
   if (item) {
     if (item.removed) { xoaTam(); return {ok:false,code:'CONG_TY_DA_GO',error:'Công ty đã gỡ. Cần kết nối lại trước khi thay giấy phép.'}; }
-    const lf = item.licenseFile || DsCongTy.tenFileGiayPhep(item.mst);
-    gpMoi.doiTenFile(lf);   // thay giấy phép (cũ / hết hạn) của chính công ty này
-    if (!item.licenseFile) DsCongTy.ghiDs(dir, DsCongTy.capNhat(ds, item.mst, {licenseFile: lf}));
-    const k = await kichHoatCongTy(item.mst);
-    if (!k.ok) return k;
-    return xongKichHoat(r);
+    // Existing company licenses are replaced only through scoped renewal.
+    // Activation must never overwrite an existing license before database verification.
+    xoaTam();
+    return {ok:false,code:'USE_RENEWAL',error:'Công ty đã đăng ký. Hãy quay về Launcher, đăng nhập quản trị bản cài và chọn Gia hạn giấy phép.'};
   }
   const loc0 = Settings.resolve(dir, process.env);
   let lyDo = '';
