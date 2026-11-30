@@ -14,6 +14,19 @@
     <p class="brand">HAK GROUP · CHỌN CÔNG TY</p>
     <h1>Chọn công ty để làm việc</h1>
     <p class="hint">Mỗi công ty có thư mục dữ liệu và giấy phép riêng. Chọn một công ty rồi bấm <b>Mở công ty</b>.</p>
+    <section id="installPanel" aria-label="Quản trị bản cài" hidden>
+      <h2>Quản trị bản cài</h2>
+      <p id="installHint" class="hint"></p>
+      <form id="installLogin" hidden>
+        <label for="installUser">Tên quản trị</label>
+        <input id="installUser" name="user" autocomplete="username" maxlength="64" required>
+        <label for="installPassword">Mật khẩu</label>
+        <input id="installPassword" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+        <button type="submit">Đăng nhập quản trị bản cài</button>
+      </form>
+      <button id="installLock" type="button" class="second" hidden>Khóa quyền quản trị bản cài</button>
+      <p id="installFeedback" role="status"></p>
+    </section>
     <p id="dsLoi" class="warn" hidden></p>
     <div id="dsCongTy" class="ds" role="radiogroup" aria-label="Công ty trên máy này" data-dang-tai="1"></div>
     <p id="ctFeedback" role="alert"></p>
