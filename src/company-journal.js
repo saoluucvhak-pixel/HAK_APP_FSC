@@ -27,29 +27,30 @@ function atomic(file,bytes) {
   }
 }
 function digest(s){return crypto.createHash('sha256').update(s).digest('hex');}
-function begin(dir,mst) {
+function namesFor(mst,includeLicense) { return includeLicense ? [...NAMES,'license-'+mst+'.haklic'] : NAMES; }
+function begin(dir,mst,{includeLicense=false}={}) {
   if(!/^\d{10}(?:\d{3})?$/.test(mst))throw Error('Invalid target MST');
   const file=path.join(dir,FILE);
   if(fs.existsSync(file))throw Error('Unresolved company transaction');
-  const body=JSON.stringify({version:1,mst,before:NAMES.map(n=>readSnapshot(dir,n))});
+  const body=JSON.stringify({version:2,mst,includeLicense:!!includeLicense,before:namesFor(mst,includeLicense).map(n=>readSnapshot(dir,n))});
   atomic(file,JSON.stringify({body,sha256:digest(body)}));
 }
 function read(dir) {
   let raw;
   try{raw=fs.readFileSync(path.join(dir,FILE),'utf8');}
   catch(e){if(e.code==='ENOENT')return null;throw e;}
-  if(raw.length>MAX*4)throw Error('Journal too large');
+  if(raw.length>MAX*5)throw Error('Journal too large');
   const env=JSON.parse(raw);
   if(typeof env.body!=='string'||digest(env.body)!==env.sha256)throw Error('Journal checksum mismatch');
   const d=JSON.parse(env.body);
-  if(d.version!==1||!/^\d{10}(?:\d{3})?$/.test(d.mst)||!Array.isArray(d.before)||d.before.length!==NAMES.length)throw Error('Invalid company journal');
+  if(![1,2].includes(d.version)||!/^\d{10}(?:\d{3})?$/.test(d.mst)||(d.version===2&&typeof d.includeLicense!=='boolean')||!Array.isArray(d.before)||d.before.length!==namesFor(d.mst,d.version===2&&d.includeLicense).length)throw Error('Invalid company journal');
   for(const b of d.before)if(b!==null&&(typeof b!=='string'||Buffer.from(b,'base64').length>MAX||Buffer.from(b,'base64').toString('base64')!==b))throw Error('Invalid journal snapshot');
   return d;
 }
 function rollback(dir) {
   const d=read(dir);
   if(!d)return false;
-  NAMES.forEach((n,i)=>{
+  namesFor(d.mst,d.version===2&&d.includeLicense).forEach((n,i)=>{
     const file=path.join(dir,n),b=d.before[i];
     if(b===null)fs.rmSync(file,{force:true});
     else atomic(file,Buffer.from(b,'base64'));
