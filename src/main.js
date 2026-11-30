@@ -337,6 +337,8 @@ function registerIpc() {
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai', 'congty:recovery']);
   const installChannels = new Set(['install:status','install:login','install:lock','install:create','renew:request','renew:copy','renew:submit','renew:cancel']);
   const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit','congty:go','congty:ketNoiLai']);
+  let activationBusy = false;
+  const activationChannels = new Set(['license:request','license:copy','license:submit','license:quit','congty:veDs','congty:taoMoi','congty:thuMucMoi','congty:huyMoi']);
   const recoveryChannels = new Set(['account:status','account:resetRequest','account:resetCopy','account:resetVerify','account:resetSet','account:resetBack']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
@@ -345,6 +347,12 @@ function registerIpc() {
       if (localAccount !== recoveryOnly.account || license !== recoveryOnly.gp || accountScope !== recoveryOnly.mst) return forbidden();
       return fn(e,...args);
     }
+    if (drainingCompany || relaunchingCompany) return {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
+    if (activationChannels.has(channel)) {
+      if (manChon || store || (licenseOk() && !themCongTy) || dangDoi || activationBusy) return forbidden();
+      if (themCongTy && !installAuthorized()) return forbidden();
+    }
+    if (channel === 'congty:ds' && !manChon) return forbidden();
     if (installChannels.has(channel)) return fn(e, ...args);
     if (installMutations.has(channel)) {
       const ds = DsCongTy.docDs(app.getPath('userData'));
@@ -352,7 +360,15 @@ function registerIpc() {
         if (!installAuthorized()) return {ok:false,code:'INSTALL_ADMIN_REQUIRED',error:'Cần đăng nhập quản trị bản cài.'};
       }
     }
-    if (licenseChannels.has(channel)) return fn(e, ...args);
+    if (licenseChannels.has(channel)) {
+      if (channel === 'license:request' || channel === 'license:submit') {
+        activationBusy=true;
+        try {return Promise.resolve(fn(e,...args)).finally(()=>activationBusy=false);}
+        catch(err){activationBusy=false;throw err;}
+      }
+      if(channel==='license:quit' && (dangTao || gpCho)) return forbidden();
+      return fn(e,...args);
+    }
     if (!licenseOk()) return unlicensed();   // chưa có giấy phép hợp lệ: không kênh nào khác chạy (kể cả đăng nhập tài khoản)
     if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung) return locked();
     if (!sessionUnlocked() && !accountChannels.has(channel)) return locked();
