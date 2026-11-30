@@ -133,3 +133,21 @@ test('lechDuLieuNgoai: bản sao lưu/gói nhập cùng công ty hoặc không c
   assert.match(CT.lechDuLieuNgoai(gp, [], '0309999999'), /0309999999/, 'MST gốc ghi trong file');
   assert.equal(CT.lechDuLieuNgoai(gp, [], '4001234567'), null, 'MST gốc trùng');
 });
+
+
+test('MST: không chấp nhận chữ, dấu phân cách sai hoặc mã chi nhánh thiếu số', () => {
+  for (const mst of ['abc4001234567', '4001234567xyz', '400-1234567', '4001234567-01', '4001234567/001']) {
+    assert.equal(CT.docCauHinh({...CAUHINH, MST: mst}).ok, false, mst);
+  }
+  assert.equal(CT.chuanMst('4001234567001'), '4001234567001');
+  assert.equal(CT.chuanMst('4001234567-001'), '4001234567001');
+  assert.equal(CT.chuanMst('400.123.4567'), '4001234567');
+});
+
+test('docDuLieu: không coi file rỗng hoặc đường dẫn thư mục là dữ liệu mới', t => {
+  const d = tmp(t), f = path.join(d, 'hakqn.sqlite');
+  fs.writeFileSync(f, '');
+  assert.throws(() => CT.docDuLieu(f), /không hợp lệ/);
+  assert.throws(() => CT.docDuLieu(d), /không hợp lệ/);
+  assert.equal(fs.statSync(f).size, 0);
+});
