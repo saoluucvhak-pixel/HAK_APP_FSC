@@ -1457,9 +1457,12 @@ async function chonCongTy(mst) {
 const HOI_DONG = {nutLuu: 'Lưu và đóng', nutBo: 'Bỏ thay đổi và đóng', giaiThich: 'Có lô còn thay đổi chưa lưu. Chọn “Lưu và đóng” để lưu các lô. Nếu có lỗi, cửa sổ sẽ giữ mở để xử lý.'};
 const HOI_DOI = {nutLuu: 'Lưu và đổi công ty', nutBo: 'Bỏ thay đổi và đổi công ty', giaiThich: 'Có lô còn thay đổi chưa lưu. Chọn “Lưu và đổi công ty” để lưu các lô trước khi đổi. Nếu có lỗi, HAKQN giữ công ty đang dùng để xử lý.'};
 async function xuLyLoChuaLuu(hoi = HOI_DONG) {
-  // giao diện treo/không trả lời trong 3 giây: vẫn cho đóng (không kẹt cửa sổ), coi như không có thay đổi để hỏi
+  // Đổi công ty phải thất bại an toàn nếu renderer không xác nhận trạng thái bản nháp.
   const ask = (js, fallback) => Promise.race([win.webContents.executeJavaScript(js), new Promise(r => setTimeout(() => r(fallback), 3000))]).catch(() => fallback);
-  let n = 0; try { n = (await ask('window.__stDirty ? window.__stDirty().length : 0', 0)) || 0; } catch (err) { n = 0; }
+  const n = await ask('window.__stDirty ? window.__stDirty().length : null', null);
+  if (!Number.isSafeInteger(n) || n < 0) {
+    if (hoi === HOI_DOI || store) { log('WARN', 'Không xác nhận được trạng thái bản nháp; giữ cửa sổ hiện tại'); return false; }
+  }
   let tomTat = null; if (n > 0) { try { tomTat = await ask('window.__stTomTat ? window.__stTomTat() : null', null); } catch (err) { tomTat = null; } }   // PR D bước 2: nêu CỤ THỂ phần sẽ lưu / mất
   const chiTiet = tomTat && Array.isArray(tomTat.chiTiet) && tomTat.chiTiet.length ? '\n\n' + (tomTat.dong || 'Chưa lưu:') + '\n' + tomTat.chiTiet.slice(0, 12).map(x => '• ' + String(x).slice(0, 160)).join('\n') + (tomTat.chiTiet.length > 12 ? '\n• … và ' + (tomTat.chiTiet.length - 12) + ' mục nữa' : '') : '';
   let pick = 1;   // 0 = lưu rồi tiếp tục, 1 = bỏ thay đổi và tiếp tục (không có gì để hỏi), 2 = quay lại
@@ -1469,7 +1472,8 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
     if (pick === 0) { let r = null; try { r = await Promise.race([win.webContents.executeJavaScript('window.__stSaveAll ? window.__stSaveAll() : (window.__stSaveCurrent ? window.__stSaveCurrent() : {ok: true})'), new Promise(res => setTimeout(() => res(null), Math.min(120000, 15000 + 10000 * n)))]); } catch (err) { r = null; } if (!r || !r.ok) pick = 2; }
   }
   if (pick === 2) return false;
-  try { await ask('window.__persistFlush ? window.__persistFlush() : 0', 0); } catch (_) {}
+  const flushed = await ask('window.__persistFlush ? Promise.resolve(window.__persistFlush()).then(() => true) : false', false);
+  if (hoi === HOI_DOI && flushed !== true) return false;
   if (n > 0) { try { await ask('window.__nhapTamXoa ? window.__nhapTamXoa() : 0', 0); } catch (err) { /* không xóa được bản tạm: bỏ qua */ } }
   // bộ nhớ trình duyệt (localStorage) ghi đĩa trễ: ép ghi rồi mới đóng, để lần xóa bản tạm không bị mất khi tiến trình thoát ngay
   if (n > 0) { try { win.webContents.session.flushStorageData(); await new Promise(r => setTimeout(r, 400)); } catch (err) { /* bỏ qua */ } }   // đóng có chủ ý (lưu hoặc bỏ): không giữ bản nháp tạm
