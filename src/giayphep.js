@@ -40,10 +40,20 @@ class GiayPhep {
     this.trangThai = this.bypass ? {valid: true, bypass: true} : {valid: false, code: 'MISSING', reason: 'Chưa kích hoạt.'};
   }
 
-  get valid() { return this.trangThai.valid === true; }
-  status() {
+  // Recheck the signed expiry on every authorization decision, not only at startup.
+  get valid() {
     const s = this.trangThai;
-    return {valid: s.valid, bypass: !!s.bypass, code: s.code || null, reason: s.reason || null, product: this.product, tenApp: this.tenHienThi,
+    if (s.valid && !s.bypass && (!Number.isSafeInteger(s.expiresAt) || !Number.isFinite(this.now()) || Math.floor(this.now()/1000) >= s.expiresAt)) {
+      this.trangThai = {...s, valid:false, code:'EXPIRED', reason:'Giấy phép đã hết hạn. Cần HAK cấp lại.'};
+    }
+    return this.trangThai.valid === true;
+  }
+  status() {
+    const valid = this.valid;
+    const s = this.trangThai;
+    const daysRemaining = Number.isSafeInteger(s.expiresAt) ? Math.max(0, Math.ceil((s.expiresAt*1000-this.now())/86400000)) : null;
+    const warningDays = valid && !s.bypass && daysRemaining !== null ? [1,3,7,15,30].find(d=>daysRemaining<=d) || null : null;
+    return {valid, daysRemaining, warningDays, bypass: !!s.bypass, code: s.code || null, reason: s.reason || null, product: this.product, tenApp: this.tenHienThi,
       expiresAt: s.expiresAt ? new Date(s.expiresAt * 1000).toISOString() : null};
   }
 
