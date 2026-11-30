@@ -94,6 +94,12 @@ function selectAccountScope() {
   if (mst) {
     const gp = CongTyGp.docCauHinh(license.config);
     if (!license.valid || !gp.ok || gp.mst !== mst) throw new Error('Không xác minh được phạm vi tài khoản công ty.');
+    const ds = DsCongTy.docDs(ud);
+    if (!ds.loi && !ds.hong && ds.items.length === 1 && ds.items[0].mst === mst && !fs.existsSync(path.join(CompanyAccount.accountDir(ud, mst), 'local-account.json')) && fs.existsSync(path.join(ud, 'local-account.json'))) {
+      const du = CongTyGp.docDuLieu(dbFileHienTai());
+      if (du.marker === mst) CompanyAccount.migrateLegacyAccount(ud, mst, mst);
+      else throw new Error('Chưa xác minh được chủ sở hữu tài khoản cũ; giữ nguyên tài khoản nguồn.');
+    }
     localAccount = CompanyAccount.openCompanyAccount(ud, mst);
   } else localAccount = new LocalAccount(ud, {requireSetup: requireAccountSetup});
   accountScope = mst;
@@ -378,7 +384,8 @@ function registerIpc() {
     if (!resetOk()) return resetDenied();
     if (typeof reply !== 'string' || reply.length > 2048 || !(file instanceof Uint8Array) || file.length === 0 || file.length > 32768)
       return {ok: false, error: 'Cần dán mã phản hồi HAKA4 và chọn file .haksetup (tối đa 32 KB).'};
-    const r = await license.xacMinhDatLai(reply, Buffer.from(file), config => {   // file cấp phép dùng để đặt lại mật khẩu phải cùng công ty (MST) với dữ liệu trên máy
+    const account = localAccount, scope = accountScope, gpSession = license;
+    const r = await gpSession.xacMinhDatLai(reply, Buffer.from(file), config => {   // file cấp phép dùng để đặt lại mật khẩu phải cùng công ty (MST) với dữ liệu trên máy
       const gp = CongTyGp.docCauHinh(config); let ct = gp;
       if (!gp.ok && gp.code === 'GP_THIEU_CONG_TY') return (congTyDangDung || BAT_BUOC_CONG_TY) ? {ok: false, code: gp.code, error: THIEU_CONG_TY_MSG} : {ok: true};   // giấy phép chưa có công ty: chưa đối chiếu (trừ khi chính sách bắt buộc)
       if (gp.ok && congTyDangDung && gp.mst !== congTyDangDung) return {ok: false, code: 'GP_LECH_MST', error: 'Giấy phép khôi phục không thuộc công ty đang chọn.'};
@@ -386,6 +393,7 @@ function registerIpc() {
       if (!ct.ok) log('WARN', 'AUTH_RESET_REJECTED ' + ct.code);
       return ct;
     });
+    if (localAccount !== account || accountScope !== scope || license !== gpSession || manChon || themCongTy) return resetDenied();
     if (r.ok) resetAuthAt = Date.now();
     else log('WARN', 'AUTH_RESET_REJECTED ' + (r.code || 'ERROR'));
     return r.ok ? {ok: true} : r;
@@ -393,7 +401,9 @@ function registerIpc() {
   handle('account:resetSet', async (e, credentials) => {
     if (!resetOk()) return resetDenied();
     if (!resetAuthAt || Date.now() - resetAuthAt > 15 * 60 * 1000) { resetAuthAt = 0; return {ok: false, error: 'Chưa có phê duyệt của HAK hoặc đã quá 15 phút. Hãy tạo mã yêu cầu và xác minh lại.'}; }
-    const r = await localAccount.resetPassword(credentials);
+    const account = localAccount, scope = accountScope;
+    const r = await account.resetPassword(credentials);
+    if (localAccount !== account || accountScope !== scope) return resetDenied();
     if (r.ok) { resetAuthAt = 0; log('INFO', 'AUTH_RESET_BY_LICENSE user=' + String(r.user).slice(0, 64)); return {ok: true}; }
     return r;
   });
@@ -1240,6 +1250,15 @@ function chuyenMayCuNeuCan() {
   const gp = CongTyGp.docCauHinh(license.config);
   if (!gp.ok) return;
   const dir = app.getPath('userData');
+  try {
+    const ds = DsCongTy.docDs(dir);
+    const du = CongTyGp.docDuLieu(dbFileHienTai());
+    const ownerVerified = du.marker === gp.mst || (!du.marker && du.companies.length === 1 && CongTyGp.chuanMst(du.companies[0].mst) === gp.mst);
+    if (!ds.loi && !ds.hong && !ds.items.length && ownerVerified) CompanyAccount.migrateLegacyAccount(dir, gp.mst, gp.mst);
+  } catch (e) {
+    log('ERROR', 'Không chuyển được tài khoản cũ: ' + e.message);
+    throw e;
+  }
   let r;
   try { r = CongTyChuyen.chuyenMayCu(dir, {mst: gp.mst, ten: gp.congTy.ten}, new Date().toISOString()); }
   catch (e) { log('ERROR', 'Không chuyển được sang danh sách công ty: ' + e.message); return; }
@@ -1600,7 +1619,9 @@ else {
       : process.argv.includes('--hakqn-account-setup-test');
     if (!(await napGiayPhep())) return;   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
     const congTy = kiemTraCongTy();   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế), cả khi Setup chọn "Cài mới"
-    if (congTy && congTy.ok !== false) chuyenMayCuNeuCan();   // chỉ sau khi giấy phép và công ty đã đối chiếu đạt
+    if (congTy && congTy.ok !== false) {
+      try { chuyenMayCuNeuCan(); } catch (e) { dialog.showErrorBox(TITLE, 'Không chuyển được tài khoản cũ: ' + e.message); app.exit(3); return; }
+    }   // chỉ sau khi giấy phép và công ty đã đối chiếu đạt
     if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : (congTy && congTy.ok === false ? 2 : 1)); return; }
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([
