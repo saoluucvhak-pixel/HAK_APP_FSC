@@ -9,7 +9,7 @@ const {FILE_NAME} = require('./giayphep');
 const CongTyGp = require('./congtygp');
 
 const str = v => typeof v === 'string' ? v : '';
-const khoa = d => { const r = path.resolve(d); return process.platform === 'win32' ? r.toLowerCase() : r; };
+const khoa = DS.khoaThuMuc;
 /* Thư mục dữ liệu trùng userData = mặc định = '' (congty-ds không biết userData nên phải chuẩn hóa trước khi thêm/cập nhật để chống trùng đúng). */
 function chuanThuMuc(userDir, dataDir) {
   const d = str(dataDir).trim();
@@ -39,10 +39,10 @@ function thuMucSaoLuuCua(item, userDir) {
 }
 function congTyDungThuMucSaoLuu(ds, userDir, mst, dir) {
   if (!dir || !ds || !Array.isArray(ds.items)) return null;
-  const k = khoa(dir), m = CongTyGp.chuanMst(mst);
+  const m = CongTyGp.chuanMst(mst);
   for (const it of ds.items) {
     if (it.mst === m) continue;
-    const d = thuMucSaoLuuCua(it, userDir).find(x => khoa(x) === k);
+    const d = thuMucSaoLuuCua(it, userDir).find(x => DS.chongLan(x, dir));
     if (d) return {mst: it.mst, ten: it.ten, dir: d};
   }
   return null;
