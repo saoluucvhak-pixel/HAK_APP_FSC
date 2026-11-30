@@ -87,7 +87,7 @@ async function syncSheets() {
 const TITLE = 'HAKQN – Hồ sơ khai thác và vận chuyển gỗ keo';
 let store = null, win = null, loc = null;
 let localAccount = null, accountScope = null, requireAccountSetup = false;
-let companyUsers = null, memberSession = null, installAdmin = null, renewal = null;
+let companyUsers = null, memberSession = null, installAdmin = null, renewal = null, recoveryOnly = null;
 const installAuthorized = () => !!installAdmin && installAdmin.mode === 'account' && installAdmin.unlocked;
 const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized()} : {mode:'unavailable',unlocked:false};
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
@@ -329,11 +329,17 @@ function registerIpc() {
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
-  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai']);
+  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai', 'congty:recovery']);
   const installChannels = new Set(['install:status','install:login','install:lock','install:create','renew:request','renew:copy','renew:submit','renew:cancel']);
   const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit','congty:go','congty:ketNoiLai']);
+  const recoveryChannels = new Set(['account:status','account:resetRequest','account:resetCopy','account:resetVerify','account:resetSet','account:resetBack']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
+    if (recoveryOnly) {
+      if (!recoveryChannels.has(channel)) return forbidden();
+      if (localAccount !== recoveryOnly.account || license !== recoveryOnly.gp || accountScope !== recoveryOnly.mst) return forbidden();
+      return fn(e,...args);
+    }
     if (installChannels.has(channel)) return fn(e, ...args);
     if (installMutations.has(channel)) {
       const ds = DsCongTy.docDs(app.getPath('userData'));
@@ -350,7 +356,7 @@ function registerIpc() {
   });
   const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => {
     if (!fromMainFrame(e)) e.returnValue = denied();
-    else if (!licenseOk()) e.returnValue = unlicensed();
+    else if (recoveryOnly || !licenseOk()) e.returnValue = unlicensed();
     else if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung || !sessionUnlocked()) e.returnValue = locked();
     else if (memberSession && !allows(sessionRole(), channel)) e.returnValue = forbidden();
     else fn(e, ...args);
@@ -458,7 +464,40 @@ function registerIpc() {
   });
   handle('license:quit', () => { setImmediate(() => app.exit(ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
   handle('congty:thongBao', () => { const m = thongBaoCongTy; thongBaoCongTy = []; return {ok: true, thongBao: m}; });
-  handle('account:status', () => memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : localAccount.status());
+  handle('congty:recovery', async(e,mst)=>{
+    if(!manChon || dangDoi || dangTao || gpCho || themCongTy || store || installAdmin?.busy) return forbidden();
+    if(typeof mst!=='string'||!CongTyGp.chuanMst(mst)) return forbidden();
+    dangDoi=true;
+    try {
+      const ud=app.getPath('userData'),ds=DsCongTy.docDs(ud);
+      if(ds.loi||ds.hong) return forbidden();
+      const item=DsCongTy.tim(ds,mst);
+      if(!item||item.removed||item.chuaRoThuMuc||item.licenseFile!==DsCongTy.tenFileGiayPhep(item.mst))return forbidden();
+      const gp=makeLicense(item.licenseFile);
+      await gp.kiemTra();
+      if(gp.status().code!=='EXPIRED')return {ok:false,error:'Chỉ dùng chế độ này khi giấy phép đã hết hạn.'};
+      const db=path.join(item.dataDir||ud,Settings.DB_NAME);
+      if(CongTyGp.docDuLieu(db).marker!==item.mst)return {ok:false,error:'Không xác minh được MST gốc trong SQLite.'};
+      const account=CompanyAccount.openCompanyAccount(ud,item.mst);
+      if(account.mode!=='account'||account.unlocked)return {ok:false,error:'Không có tài khoản quản trị đã thiết lập.'};
+      const previous={license,mst:congTyDangDung};
+      clearAccountSession(); renewal=null;
+      if(installAdmin)installAdmin.unlocked=false;
+      license=gp;congTyDangDung=item.mst;localAccount=account;accountScope=item.mst;
+      recoveryOnly={account,gp,mst:item.mst,db,previous};
+      manChon=false;
+      win.loadFile(path.join(__dirname,'..','renderer','account.html'));
+      return {ok:true};
+    }catch(err){return {ok:false,error:err.message};}
+    finally{dangDoi=false;}
+  });
+  handle('account:resetBack',()=>{
+    if(!recoveryOnly||localAccount?.busy)return forbidden();
+    const prev=recoveryOnly.previous;
+    clearAccountSession();recoveryOnly=null;license=prev.license;congTyDangDung=prev.mst;
+    moManChon();return {ok:true};
+  });
+  handle('account:status', () => recoveryOnly ? {mode:'account',unlocked:false,recoveryOnly:true,mst:recoveryOnly.mst} : memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : localAccount.status());
   const ownerOnly = () => companyUsers && localAccount && localAccount.mode === 'account' && localAccount.unlocked && !memberSession && !dangDoi;
   handle('users:list', () => ownerOnly() ? companyUsers.list() : forbidden());
   handle('users:add', (e, credentials) => ownerOnly() ? companyUsers.add('admin', credentials, localAccount.record.user) : forbidden());
@@ -490,7 +529,7 @@ function registerIpc() {
       const gp = CongTyGp.docCauHinh(config); let ct = gp;
       if (!gp.ok && gp.code === 'GP_THIEU_CONG_TY') return (congTyDangDung || BAT_BUOC_CONG_TY) ? {ok: false, code: gp.code, error: THIEU_CONG_TY_MSG} : {ok: true};   // giấy phép chưa có công ty: chưa đối chiếu (trừ khi chính sách bắt buộc)
       if (gp.ok && congTyDangDung && gp.mst !== congTyDangDung) return {ok: false, code: 'GP_LECH_MST', error: 'Giấy phép khôi phục không thuộc công ty đang chọn.'};
-      if (gp.ok) { try { ct = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); } catch (err) { ct = {ok: false, code: 'GP_LECH_MST', error: 'Không đọc được dữ liệu trên máy để đối chiếu công ty: ' + err.message}; } }
+      if (gp.ok) { try { ct = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(recoveryOnly ? recoveryOnly.db : dbFileHienTai())); } catch (err) { ct = {ok: false, code: 'GP_LECH_MST', error: 'Không đọc được dữ liệu trên máy để đối chiếu công ty: ' + err.message}; } }
       if (!ct.ok) log('WARN', 'AUTH_RESET_REJECTED ' + ct.code);
       return ct;
     });
@@ -1760,7 +1799,7 @@ function createWindow() {
   // từ 2 công ty trở lên trong danh sách: mở màn chọn công ty (công ty dùng lần trước chọn sẵn); một công ty: vào thẳng như cũ
   // danh sách dựng lại có công ty chưa rõ thư mục dữ liệu: cũng mở màn chọn để người dùng bấm "Đổi thư mục…"
   let soCongTy = 0, chuaRo = false; try { const d = DsCongTy.docDs(app.getPath('userData')); soCongTy = d.items.length; chuaRo = d.items.some(x => x.chuaRoThuMuc); } catch (e) { soCongTy = 0; }
-  if (!ARG_ACTIVATE_INSTALL && (soCongTy >= 2 || chuaRo)) moManChon();
+  if (!ARG_ACTIVATE_INSTALL && (soCongTy >= 1 || chuaRo)) moManChon();
   else if (!licenseOk()) win.loadFile(path.join(__dirname, '..', 'renderer', 'kichhoat.html'));
   else afterLicense();
 }
