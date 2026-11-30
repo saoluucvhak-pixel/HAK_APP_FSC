@@ -33,6 +33,7 @@ class GiayPhep {
     this.protect = opts.protect;
     this.unprotect = opts.unprotect;
     this.now = opts.now || Date.now;
+    this.clock = opts.clock || null;
     this.layMaMay = opts.layMaMay || (() => maMay());
     this.bypass = !!opts.bypass;
     this.pending = null;
@@ -40,18 +41,31 @@ class GiayPhep {
     this.trangThai = this.bypass ? {valid: true, bypass: true} : {valid: false, code: 'MISSING', reason: 'Chưa kích hoạt.'};
   }
 
+  trustedNow(force = false) {
+    if (!this.clock || this.bypass) return this.now();
+    const r = this.clock.check({force});
+    if (!r.ok) throw Object.assign(new Error(r.error), {code:r.code});
+    return r.now;
+  }
+
   // Recheck the signed expiry on every authorization decision, not only at startup.
   get valid() {
     const s = this.trangThai;
-    if (s.valid && !s.bypass && (!Number.isSafeInteger(s.expiresAt) || !Number.isFinite(this.now()) || Math.floor(this.now()/1000) >= s.expiresAt)) {
-      this.trangThai = {...s, valid:false, code:'EXPIRED', reason:'Giấy phép đã hết hạn. Cần HAK cấp lại.'};
+    if (s.valid && !s.bypass) {
+      try {
+        const now = this.trustedNow();
+        if (!Number.isSafeInteger(s.expiresAt) || !Number.isFinite(now) || Math.floor(now/1000) >= s.expiresAt)
+          this.trangThai = {...s, valid:false, code:'EXPIRED', reason:'Giấy phép đã hết hạn. Cần HAK cấp lại.'};
+      } catch (e) {
+        this.trangThai = {...s,valid:false,code:e.code || 'CLOCK_UNAVAILABLE',reason:e.message};
+      }
     }
     return this.trangThai.valid === true;
   }
   status() {
     const valid = this.valid;
     const s = this.trangThai;
-    const daysRemaining = Number.isSafeInteger(s.expiresAt) ? Math.max(0, Math.ceil((s.expiresAt*1000-this.now())/86400000)) : null;
+    const daysRemaining = Number.isSafeInteger(s.expiresAt) ? Math.max(0, Math.ceil((s.expiresAt*1000-Math.max(this.now(),this.clock?.high || 0))/86400000)) : null;
     const warningDays = valid && !s.bypass && daysRemaining !== null ? [1,3,7,15,30].find(d=>daysRemaining<=d) || null : null;
     return {valid, daysRemaining, warningDays, bypass: !!s.bypass, code: s.code || null, reason: s.reason || null, product: this.product, tenApp: this.tenHienThi,
       expiresAt: s.expiresAt ? new Date(s.expiresAt * 1000).toISOString() : null};
@@ -79,7 +93,7 @@ class GiayPhep {
     try { machine = await this.layMaMay(); } catch (e) { return lamLoi('MACHINE', 'Không đọc được định danh của máy: ' + e.message); }
     try {
       const r = CP.moFile(Buffer.from(stored.authorization, 'base64'), {issuer: this.issuer, session: stored.session, machine, product: this.product,
-        now: Math.floor(this.now() / 1000)});
+        now: Math.floor(this.trustedNow(true) / 1000)});
       this.trangThai = {valid: true, expiresAt: r.expiresAt, config: r.config};
       return this.trangThai;
     } catch (e) {
@@ -116,7 +130,7 @@ class GiayPhep {
     try {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
-      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.trustedNow(true) / 1000)});
       if (this.pending !== session) return {ok:false,code:'SESSION_CHANGED',error:'Phiên yêu cầu đã thay đổi.'};
       if (typeof kiemTraThem === 'function') {
         const check = kiemTraThem(r.config, r.expiresAt);
@@ -150,7 +164,7 @@ class GiayPhep {
     try {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
-      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.trustedNow(true) / 1000)});
       if (typeof kiemTraThem === 'function') { const x = kiemTraThem(r.config); if (x && x.ok === false) return {ok: false, error: x.error, code: x.code}; }
       this.pendingReset = null;   // dùng một lần
       return {ok: true, expiresAt: r.expiresAt, config: r.config};
