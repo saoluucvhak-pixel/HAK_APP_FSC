@@ -16,11 +16,12 @@ const FILE_NAME = 'license.haklic';
 const MAX_STORE = CP.MAX_FILE * 2 + 4096;
 
 class GiayPhep {
-  /* opts: {dir, product, tenHienThi, issuer, protect, unprotect, now, layMaMay, bypass}
+  /* opts: {dir, product, tenHienThi, issuer, protect, unprotect, now, layMaMay, bypass, fileName}
    *   issuer: khóa công khai Ed25519 của HAK (Base64URL, trường x của JWK). now: () => ms. bypass: bỏ qua kiểm tra (chỉ bản QA / chạy từ mã nguồn). */
   constructor(opts) {
     this.dir = opts.dir;
-    this.file = path.join(opts.dir, FILE_NAME);
+    this.fileName = opts.fileName || FILE_NAME;
+    this.file = path.join(opts.dir, this.fileName);
     this.product = opts.product;
     this.tenHienThi = opts.tenHienThi;
     this.issuer = opts.issuer;
@@ -137,6 +138,19 @@ class GiayPhep {
       if (e instanceof CP.LoiCapPhep) return {ok: false, error: e.message, code: e.code};
       return {ok: false, error: 'Không xác minh được phản hồi: ' + e.message};
     }
+  }
+
+  /* Đổi tên file giấy phép đã lưu (cùng thư mục), ví dụ sau kích hoạt khi đã biết mã số thuế công ty. File đích đã có thì bị thay thế.
+   * Tên chỉ là tên file (không có dấu phân cách đường dẫn) và kết thúc .haklic. Chưa có file nguồn thì chỉ đổi tên sẽ dùng. */
+  doiTenFile(fileName) {
+    if (typeof fileName !== 'string' || !/^[^\\/\0]+\.haklic$/.test(fileName) || fileName === '.haklic')
+      throw new Error('Tên file giấy phép không hợp lệ.');
+    const moi = path.join(this.dir, fileName);
+    if (moi !== this.file) {
+      try { fs.renameSync(this.file, moi); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    this.fileName = fileName;
+    this.file = moi;
   }
 
   luu(record) {
