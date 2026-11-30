@@ -62,3 +62,9 @@ test('hai GiayPhep khác fileName cùng dir không thấy giấy phép của nha
   assert.equal((await b.kiemTra()).code, 'MISSING');
   assert.equal((await a.kiemTra()).valid, true);
 });
+
+test('M3 constructor: fileName không hợp lệ bị từ chối (cùng quy tắc doiTenFile)', t => {
+  for (const ten of ['../x.haklic', 'a.txt', 'a/b.haklic', 'a\\b.haklic', '.haklic'])
+    assert.throws(() => gp(t, null, {fileName: ten}), undefined, String(ten));
+  assert.equal(gp(t, null, {fileName: 'license-4001234567.haklic'}).fileName, 'license-4001234567.haklic');
+});

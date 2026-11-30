@@ -87,3 +87,55 @@ test('datHoatDong: đặt active và lastUsed, không đổi ds đầu vào', ()
   assert.deepEqual(ds, truoc);
   assert.equal(moi.active, '4001234567'); assert.equal(moi.items[0].lastUsed, '2026-11-30T00:00:00.000Z');
 });
+
+/* ---- Đợt sửa cuối (final review) ---- */
+test('I1 docDs: lỗi đọc khác ENOENT (companies.json là thư mục) → loi, không hong; ghiDs từ chối, file giữ nguyên', t => {
+  const d = tmp(t), f = path.join(d, DS.FILE);
+  fs.mkdirSync(f);
+  const r = DS.docDs(d);
+  assert.equal(r.hong, false); assert.deepEqual(r.items, []); assert.ok(r.loi, 'có mã lỗi đọc');
+  loiCode(() => DS.ghiDs(d, r), 'DS_LOI');
+  loiCode(() => DS.ghiDs(d, DS.them(r, muc('4001234567', ''))), 'DS_LOI');
+  loiCode(() => DS.ghiDs(d, DS.datHoatDong(DS.them(r, muc('4001234567', '')), '4001234567', 'x')), 'DS_LOI');
+  assert.ok(fs.statSync(f).isDirectory(), 'không ghi đè');
+  assert.ok(!fs.existsSync(f + '.bad'), 'lỗi đọc không phải file hỏng: không tạo .bad');
+  const m = DS.moTaLoiDoc(d, r);
+  assert.ok(m.includes(f) && m.includes(r.loi), m);
+});
+
+test('I1 docDs: file không đọc được (chmod 000) → loi; ghiDs từ chối', {skip: process.platform === 'win32' || (process.getuid && process.getuid() === 0) ? 'chmod không chặn được (Windows/root)' : false}, t => {
+  const d = tmp(t), f = path.join(d, DS.FILE);
+  DS.ghiDs(d, DS.them({v: 1, active: '', items: []}, muc('4001234567', '')));
+  fs.chmodSync(f, 0o000); t.after(() => { try { fs.chmodSync(f, 0o600); } catch (e) { /* đã xóa */ } });
+  const r = DS.docDs(d);
+  assert.equal(r.loi, 'EACCES'); assert.equal(r.hong, false);
+  loiCode(() => DS.ghiDs(d, DS.them(r, muc('0309999999', '/x'))), 'DS_LOI');
+});
+
+test('M3 chuanMuc: licenseFile sai dạng → tên theo MST; tên hợp lệ (kể cả license.haklic) giữ nguyên', t => {
+  const d = tmp(t);
+  fs.writeFileSync(path.join(d, DS.FILE), JSON.stringify({v: 1, active: '', items: [
+    {mst: '4001234567', ten: 'A', dataDir: '/a', licenseFile: '../../evil.haklic'},
+    {mst: '0309999999', ten: 'B', dataDir: '/b', licenseFile: 'license.haklic'},
+    {mst: '0301111111', ten: 'C', dataDir: '/c', licenseFile: 'license-0301111111.haklic'},
+    {mst: '0302222222', ten: 'D', dataDir: '/d', licenseFile: 'license-moi.haklic'},
+    {mst: '4001234567001', ten: 'E', dataDir: '/e', licenseFile: 'license-4001234567001.haklic'}]}));
+  const r = DS.docDs(d);
+  assert.deepEqual(r.items.map(x => x.licenseFile), ['license-4001234567.haklic', 'license.haklic', 'license-0301111111.haklic', 'license-0302222222.haklic', 'license-4001234567001.haklic']);
+});
+
+test('I5 chuaRoThuMuc: không coi là trùng thư mục; trangThai CHUA_RO; capNhat dataDir bỏ cờ', t => {
+  const d = tmp(t);
+  let ds = DS.them({v: 1, active: '', items: []}, muc('4001234567', '', {chuaRoThuMuc: true}));
+  ds = DS.them(ds, muc('0309999999', '', {chuaRoThuMuc: true}));
+  ds = DS.them(ds, muc('0301111111', ''));
+  assert.equal(DS.tim(ds, '4001234567').chuaRoThuMuc, true);
+  assert.equal(DS.trangThai(DS.tim(ds, '4001234567'), d).thuMuc, 'CHUA_RO');
+  const moi = DS.capNhat(ds, '4001234567', {dataDir: '/x/a', chuaRoThuMuc: false});
+  assert.equal(DS.tim(moi, '4001234567').chuaRoThuMuc, undefined);
+  assert.equal(DS.tim(moi, '4001234567').dataDir, '/x/a');
+  loiCode(() => DS.capNhat(ds, '4001234567', {dataDir: '', chuaRoThuMuc: false}), 'TRUNG_THU_MUC');
+  DS.ghiDs(d, ds);
+  assert.equal(DS.tim(DS.docDs(d), '0309999999').chuaRoThuMuc, true, 'qua ghi/đọc');
+  assert.equal('chuaRoThuMuc' in DS.tim(DS.docDs(d), '0301111111'), false, 'mục thường không có trường này');
+});
