@@ -85,7 +85,7 @@ async function syncSheets() {
 const TITLE = 'HAKQN – Hồ sơ khai thác và vận chuyển gỗ keo';
 let store = null, win = null, loc = null;
 let localAccount = null, accountScope = null, requireAccountSetup = false;
-let companyUsers = null, memberSession = null, installAdmin = null;
+let companyUsers = null, memberSession = null, installAdmin = null, renewal = null;
 const installAuthorized = () => !!installAdmin && installAdmin.mode === 'account' && installAdmin.unlocked;
 const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized()} : {mode:'unavailable',unlocked:false};
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
@@ -328,7 +328,7 @@ function registerIpc() {
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai']);
-  const installChannels = new Set(['install:status','install:login','install:lock','install:create']);
+  const installChannels = new Set(['install:status','install:login','install:lock','install:create','renew:request','renew:copy','renew:submit','renew:cancel']);
   const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit','congty:go','congty:ketNoiLai']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
@@ -361,6 +361,7 @@ function registerIpc() {
   handle('install:lock', () => {
     if (!manChon || dangDoi || dangTao || themCongTy || installAdmin?.busy) return forbidden();
     if (installAdmin) installAdmin.unlocked = false;
+    renewal = null;
     return {ok:true,...installStatus()};
   });
   handle('install:create', async (e, credentials) => {
@@ -368,6 +369,62 @@ function registerIpc() {
     const result = await installAdmin.request('create', credentials);
     if (result.ok) installAdmin.unlocked = false;
     return result.ok ? {ok:true,...installStatus()} : result;
+  });
+  const canRenew = () => manChon && installAuthorized() && !dangDoi && !dangTao && !gpCho && !themCongTy && !store && !installAdmin.busy;
+  const renewItem = mst => {
+    const ud = app.getPath('userData'), ds = DsCongTy.docDs(ud);
+    if (ds.loi || ds.hong) throw Error('Danh sách công ty bị lỗi.');
+    const item = DsCongTy.tim(ds,mst);
+    if (!item || item.chuaRoThuMuc || item.licenseFile !== DsCongTy.tenFileGiayPhep(item.mst)) throw Error('Chưa xác định được hồ sơ hoặc file giấy phép riêng của công ty.');
+    const du = CongTyGp.docDuLieu(path.join(item.dataDir || ud,Settings.DB_NAME));
+    if (du.marker !== item.mst) throw Error('Không xác minh được MST gốc trong SQLite.');
+    return item;
+  };
+  handle('renew:request', async (e,mst) => {
+    if (!canRenew()) return forbidden();
+    if (typeof mst !== 'string' || !CongTyGp.chuanMst(mst)) return {ok:false,error:'MST không hợp lệ.'};
+    dangDoi=true; renewal=null;
+    try {
+      const item=renewItem(mst), gp=makeLicense(item.licenseFile);
+      if(gp.bypass) return forbidden();
+      await gp.kiemTra();
+      const old=gp.status();
+      const req=await gp.taoYeuCau();
+      renewal={mst:item.mst,gp,oldExpiry:old.valid?gp.trangThai.expiresAt:0};
+      return {ok:true,mst:item.mst,ten:item.ten,...req};
+    } catch(err) {return {ok:false,error:err.message};}
+    finally {dangDoi=false;}
+  });
+  handle('renew:copy', () => {
+    if(!canRenew() || !renewal?.gp.pending) return forbidden();
+    require('electron').clipboard.writeText(renewal.gp.pending.wire);
+    return {ok:true};
+  });
+  handle('renew:cancel', () => {
+    if(!canRenew()) return forbidden();
+    renewal=null;return {ok:true};
+  });
+  handle('renew:submit',async(e,reply,file)=>{
+    if(!canRenew() || !renewal) return forbidden();
+    if(typeof reply!=='string'||reply.length>2048||!(file instanceof Uint8Array)||!file.length||file.length>32768) return {ok:false,error:'Cần mã HAKA4 và file .haksetup hợp lệ.'};
+    const request=renewal;
+    dangDoi=true;
+    try {
+      const result=await request.gp.nhan(reply,Buffer.from(file),(config,expiry)=>{
+        if(renewal!==request||!manChon||!installAuthorized()) return forbidden();
+        const item=renewItem(request.mst), cfg=CongTyGp.docCauHinh(config);
+        if(item.licenseFile!==request.gp.fileName||!cfg.ok||cfg.mst!==request.mst) return {ok:false,code:'GP_LECH_MST',error:'Giấy phép không thuộc công ty đã chọn.'};
+        if(expiry<request.oldExpiry) return {ok:false,code:'GP_NGAN_HON',error:'Không thay giấy phép còn hạn bằng giấy phép có hạn ngắn hơn.'};
+        return {ok:true};
+      });
+      if(result.ok) {
+        if(congTyDangDung===request.mst) license=request.gp;
+        renewal=null;
+        log('INFO','LICENSE_RENEWED mst='+request.mst);
+      }
+      return result;
+    } catch(err){return {ok:false,error:err.message};}
+    finally{dangDoi=false;}
   });
   handle('license:status', () => ({ok: true, ...license.status(), install: ARG_ACTIVATE_INSTALL, tuDanhSach: !!themCongTy}));
   handle('license:request', async () => {
@@ -751,6 +808,7 @@ function registerIpc() {
     if (!manChon) return {ok: false, error: 'Chỉ chọn công ty ở màn chọn công ty (Tệp → Đổi công ty…).'};
     if (typeof mst !== 'string' || mst.length > 32) return {ok: false, error: 'Mã số thuế không hợp lệ.'};
     if (dangDoi || installAdmin?.busy) return {ok: false, error: 'Đang mở công ty hoặc xác thực quản trị, vui lòng đợi.'};
+    renewal = null;
     dangDoi = true;
     try { return await chonCongTy(mst); }
     finally { dangDoi = false; }
@@ -760,6 +818,7 @@ function registerIpc() {
     if (gpCho || dangTao || dangDoi || installAdmin?.busy) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
     const moi = makeLicense();
     if (moi.trangThai.bypass) return {ok: false, error: 'Bản chạy không cần giấy phép (bản thử/mã nguồn): không thêm công ty bằng giấy phép ở đây.'};
+    renewal = null;
     themCongTy = {license}; license = moi; manChon = false;
     if (win && !win.isDestroyed()) win.loadFile(path.join(__dirname, '..', 'renderer', 'kichhoat.html'));
     return {ok: true};
