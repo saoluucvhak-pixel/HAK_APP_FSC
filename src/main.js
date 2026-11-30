@@ -92,9 +92,12 @@ let localAccount = null, accountScope = null, requireAccountSetup = false;
 let companyUsers = null, memberSession = null, installAdmin = null, renewal = null, recoveryOnly = null;
 const installAuthorized = () => !!installAdmin && installAdmin.mode === 'account' && installAdmin.unlocked;
 const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized()} : {mode:'unavailable',unlocked:false};
+let singleStepUpUntil = 0;
+const singleStepUp = () => singleStepUpUntil > require('node:perf_hooks').performance.now();
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
 const sessionUnlocked = () => !!sessionRole();
 function clearAccountSession() {
+  singleStepUpUntil = 0;
   localAccount = null; accountScope = null; resetAuthAt = 0; companyUsers = null; memberSession = null;
   if (license) license.pendingReset = null;
 }
@@ -336,7 +339,7 @@ function registerIpc() {
   const forbidden = () => ({ok: false, code: 'FORBIDDEN', error: 'Tài khoản không có quyền thực hiện thao tác này.'});
   const locked = () => ({ok: false, code: 'ACCOUNT_LOCKED', error: 'Hãy đăng nhập để sử dụng hồ sơ.'});
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
-  const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
+  const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:configureSingle', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai', 'congty:recovery']);
   const installChannels = new Set(['install:status','install:login','install:lock','install:create','renew:request','renew:copy','renew:submit','renew:cancel']);
@@ -344,6 +347,7 @@ function registerIpc() {
   let activationBusy = false;
   const activationChannels = new Set(['license:request','license:copy','license:submit','license:quit','congty:veDs','congty:taoMoi','congty:thuMucMoi','congty:huyMoi']);
   const recoveryChannels = new Set(['account:status','account:resetRequest','account:resetCopy','account:resetVerify','account:resetSet','account:resetBack']);
+  const singleSensitive = new Set(['account:create','account:disable','settings:setData','data:pickOther','data:useDefault','restore:pick','bk:restore','bk:restoreOwner','bk:restoreForest','bk:delete','owners:purgeUnlisted','import:apply']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (recoveryOnly) {
@@ -376,6 +380,10 @@ function registerIpc() {
     if (!licenseOk()) return unlicensed();   // chưa có giấy phép hợp lệ: không kênh nào khác chạy (kể cả đăng nhập tài khoản)
     if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung) return locked();
     if (!sessionUnlocked() && !accountChannels.has(channel)) return locked();
+    if (localAccount.mode === 'single' && accountScope && singleSensitive.has(channel)) {
+      if (!singleStepUp()) return {ok:false,code:'STEP_UP_REQUIRED',error:'Cần xác thực quản trị trước thao tác này.'};
+      singleStepUpUntil=0; // one sensitive operation per approval
+    }
     if (memberSession && !allows(sessionRole(), channel)) return forbidden();
     if (drainingCompany || relaunchingCompany) return {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
     if (channel === 'congty:doi') return fn(e,...args);
@@ -403,7 +411,8 @@ function registerIpc() {
     return {ok:true,...installStatus()};
   });
   handle('install:create', async (e, credentials) => {
-    if (!installAdmin || installAdmin.mode !== 'setup' || !licenseOk() || manChon || themCongTy || dangDoi || memberSession || !localAccount || localAccount.mode !== 'account' || !localAccount.unlocked || accountScope !== congTyDangDung) return forbidden();
+    if (!installAdmin || installAdmin.mode !== 'setup' || !licenseOk() || manChon || themCongTy || dangDoi || memberSession || !localAccount || (localAccount.mode !== 'account' && !(localAccount.mode === 'single' && singleStepUp())) || !localAccount.unlocked || accountScope !== congTyDangDung) return forbidden();
+    singleStepUpUntil=0;
     const result = await installAdmin.request('create', credentials);
     if (result.ok) installAdmin.unlocked = false;
     return result.ok ? {ok:true,...installStatus()} : result;
@@ -526,6 +535,23 @@ function registerIpc() {
     const prev=recoveryOnly.previous;
     clearAccountSession();recoveryOnly=null;license=prev.license;congTyDangDung=prev.mst;
     moManChon();return {ok:true};
+  });
+  handle('account:configureSingle', async (e, credentials) => {
+    const account=localAccount, scope=accountScope;
+    if (!scope || account.mode !== 'setup' || memberSession || !companyUsers?.available || companyUsers.users.length) return forbidden();
+    const result=await account.configureSingle(credentials);
+    if (account!==localAccount || scope!==accountScope || !licenseOk()) return locked();
+    if(result.ok) setImmediate(()=>{if(account===localAccount && scope===accountScope && licenseOk()) openWorkspace();});
+    return result;
+  });
+  handle('account:stepUp', async (e, credentials) => {
+    const account=localAccount, scope=accountScope;
+    singleStepUpUntil=0;
+    if (!scope || account.mode!=='single' || memberSession) return forbidden();
+    const result=await account.verifySingle(credentials);
+    if (account!==localAccount || scope!==accountScope || !licenseOk()) return locked();
+    if(result.ok) singleStepUpUntil=require('node:perf_hooks').performance.now()+60000;
+    return result;
   });
   handle('account:status', () => recoveryOnly ? {mode:'account',unlocked:false,recoveryOnly:true,mst:recoveryOnly.mst} : memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : localAccount.status());
   const ownerOnly = () => companyUsers && localAccount && localAccount.mode === 'account' && localAccount.unlocked && !memberSession && !dangDoi;
