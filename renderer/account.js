@@ -11,6 +11,12 @@ async function displayAccount() {
     feedback.textContent = 'Không mở được cấu hình tài khoản. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.';
     return;
   }
+  if (status.recoveryOnly) {
+    title.textContent = 'Khôi phục quản trị · MST ' + status.mst;
+    forgotFlow(status);
+    document.getElementById('forgotBtn').click();
+    return;
+  }
   const setup = status.mode === 'setup';
   title.textContent = setup ? 'Tạo tài khoản đăng nhập' : 'Đăng nhập HAKQN';
   submit.textContent = setup ? 'Tạo tài khoản và mở HAKQN' : 'Đăng nhập';
@@ -62,10 +68,15 @@ function forgotFlow(status) {
   }
   forgot.addEventListener('click', async () => {
     document.querySelector('main').classList.add('wide');
-    form.hidden = true; forgot.hidden = true; title.textContent = 'Quên mật khẩu quản trị'; $('resetPanel').hidden = false; say('');
+    form.hidden = true; forgot.hidden = true; title.textContent = status.recoveryOnly ? 'Khôi phục quản trị · MST ' + status.mst : 'Quên mật khẩu quản trị'; $('resetPanel').hidden = false; say('');
     await newRequest();
   });
-  $('resetBack').addEventListener('click', () => showLogin(''));
+  if(status.recoveryOnly) $('resetBack').textContent='Về danh sách công ty';
+  $('resetBack').addEventListener('click', async () => {
+    if(!status.recoveryOnly) {showLogin('');return;}
+    try {const r=await window.hak.account.resetBack();if(!r?.ok)say(r?.error||'Chưa quay lại được.');}
+    catch(_){say('Không kết nối được với ứng dụng.');}
+  });
   $('resetCopy').addEventListener('click', async () => {
     const r = await window.hak.account.resetCopy();
     say(r?.ok ? 'Đã sao chép mã yêu cầu. Gửi mã này cho HAK.' : (r?.error || 'Không sao chép được.'), !!r?.ok);
@@ -90,7 +101,13 @@ function forgotFlow(status) {
       const credentials = {password: $('resetNew').value, confirm: $('resetConfirm').value};
       const r = await window.hak.account.resetSet(credentials);
       $('resetNew').value = ''; $('resetConfirm').value = '';
-      if (r?.ok) { showLogin('Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.', true); btn.disabled = false; return; }
+      if (r?.ok) {
+        if(status.recoveryOnly) {
+          $('resetNewForm').hidden=true;
+          say('Đã đặt mật khẩu mới. Giấy phép vẫn hết hạn. Hãy quay về danh sách để gia hạn trước khi đăng nhập.',true);
+        } else showLogin('Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.',true);
+        btn.disabled=false;return;
+      }
       say(r?.error || 'Chưa đặt được mật khẩu mới.');
     } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
     btn.disabled = false;
