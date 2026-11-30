@@ -18,8 +18,18 @@ async function displayAccount() {
     return;
   }
   const setup = status.mode === 'setup';
-  title.textContent = setup ? 'Tạo tài khoản đăng nhập' : 'Đăng nhập HAKQN';
-  submit.textContent = setup ? 'Tạo tài khoản và mở HAKQN' : 'Đăng nhập';
+  const mode = document.getElementById('accountMode');
+  const modeRow = document.getElementById('accountModeRow');
+  // Only scoped company accounts support protected single-user setup.
+  modeRow.hidden = !(setup && status.companyScoped);
+  const updateMode = () => {
+    const single = !modeRow.hidden && mode.value === 'single';
+    title.textContent = setup ? 'Thiết lập chế độ sử dụng' : 'Đăng nhập HAKQN';
+    submit.textContent = setup ? (single ? 'Thiết lập một người dùng và mở HAKQN' : 'Tạo tài khoản và mở HAKQN') : 'Đăng nhập';
+    document.getElementById('accountModeHint').textContent = single ? 'Không cần đăng nhập mỗi phiên. Giữ mật khẩu quản trị để xác thực thao tác quan trọng.' : 'Tạo tài khoản quản trị công ty và quản lý quyền người dùng.';
+  };
+  mode.addEventListener('change', updateMode);
+  updateMode();
   document.getElementById('accountConfirmRow').hidden = !setup;
   form.elements.confirm.required = setup;
   password.autocomplete = setup ? 'new-password' : 'current-password';
@@ -34,7 +44,9 @@ async function displayAccount() {
     feedback.textContent = '';
     try {
       const credentials = Object.fromEntries(new FormData(form));
-      const result = await window.hak.account[setup ? 'create' : 'login'](credentials);
+      const action = setup ? (!modeRow.hidden && mode.value === 'single' ? 'configureSingle' : 'create') : 'login';
+      delete credentials.mode;
+      const result = await window.hak.account[action](credentials);
       form.elements.password.value = '';
       form.elements.confirm.value = '';
       if (result?.ok) return;
