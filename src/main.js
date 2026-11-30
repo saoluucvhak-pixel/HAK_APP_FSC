@@ -327,9 +327,9 @@ function registerIpc() {
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
-  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi']);
+  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai']);
   const installChannels = new Set(['install:status','install:login','install:lock','install:create']);
-  const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit']);
+  const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit','congty:go','congty:ketNoiLai']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (installChannels.has(channel)) return fn(e, ...args);
@@ -712,6 +712,41 @@ function registerIpc() {
     try { return {ok: true, ...(await dsChoManChon())}; }
     catch (err) { log('ERROR', 'Không đọc được danh sách công ty: ' + err.message); return {ok: false, error: 'Không đọc được danh sách công ty: ' + err.message}; }
   });
+  for (const action of ['go','ketNoiLai']) {
+    handle('congty:' + action, async (e, mst) => {
+      if (!manChon || !installAuthorized() || dangDoi || dangTao || gpCho || installAdmin?.busy || store) return forbidden();
+      if (typeof mst !== 'string' || !CongTyGp.chuanMst(mst)) return {ok:false,error:'Mã số thuế không hợp lệ.'};
+      dangDoi = true;
+      try {
+        const ud = app.getPath('userData'), ds = DsCongTy.docDs(ud);
+        if (ds.loi || ds.hong) return {ok:false,code:'DS_LOI',error:'Danh sách công ty bị lỗi.'};
+        const item = DsCongTy.tim(ds,mst);
+        if (!item) return {ok:false,code:'KHONG_CO',error:'Không có công ty trong danh sách.'};
+        let next;
+        if (action === 'go') {
+          const answer = await dialog.showMessageBox(win,{type:'warning',title:TITLE,message:'Gỡ công ty ' + item.ten + '?',detail:'Chỉ ẩn khỏi danh sách hoạt động. Không xóa dữ liệu, tài khoản, giấy phép hay bản sao lưu.',buttons:['Hủy','Gỡ công ty'],defaultId:0,cancelId:0,noLink:true});
+          if (answer.response !== 1) return {ok:false,canceled:true};
+          next = DsCongTy.goCongTy(ds,item.mst,new Date().toISOString());
+        } else {
+          if (!item.removed || item.chuaRoThuMuc) return {ok:false,error:'Công ty chưa được gỡ hoặc chưa xác định thư mục dữ liệu.'};
+          const tt = DsCongTy.trangThai(item,ud);
+          if (tt.thuMuc !== 'ok' || tt.giayPhep !== 'ok') return {ok:false,error:'Thiếu dữ liệu hoặc giấy phép gốc.'};
+          const gp = makeLicense(item.licenseFile);
+          await gp.kiemTra();
+          const cfg = CongTyGp.docCauHinh(gp.config);
+          if (!gp.valid || gp.trangThai.bypass || !cfg.ok || cfg.mst !== item.mst) return {ok:false,error:'Giấy phép không hợp lệ hoặc không đúng MST.'};
+          const du = CongTyGp.docDuLieu(path.join(item.dataDir || ud,Settings.DB_NAME));
+          if (du.marker !== item.mst) return {ok:false,error:'Không xác minh được MST gốc trong SQLite.'};
+          next = DsCongTy.ketNoiLai(ds,item.mst,du.marker);
+        }
+        if (!manChon || !installAuthorized()) return forbidden();
+        DsCongTy.ghiDs(ud,next);
+        log('INFO','COMPANY_' + (action==='go'?'REMOVED':'REATTACHED') + ' mst=' + item.mst);
+        return {ok:true};
+      } catch(err) { return {ok:false,code:err.code||'LOI',error:err.message}; }
+      finally { dangDoi=false; }
+    });
+  }
   handle('congty:chon', async (e, mst) => {
     if (!manChon) return {ok: false, error: 'Chỉ chọn công ty ở màn chọn công ty (Tệp → Đổi công ty…).'};
     if (typeof mst !== 'string' || mst.length > 32) return {ok: false, error: 'Mã số thuế không hợp lệ.'};
@@ -1338,6 +1373,7 @@ async function kichHoatCongTy(mst) {
     { const kd = dsKhongDung(ds, dir); if (kd) return kd; }
     const item = DsCongTy.tim(ds, mst);
     if (!item) return {ok: false, code: 'KHONG_CO', error: 'Không có công ty có mã số thuế ' + mst + ' trong danh sách.'};
+    if (item.removed) return {ok:false,code:'CONG_TY_DA_GO',error:'Cần kết nối lại công ty trước khi mở.'};
     if (item.chuaRoThuMuc) return {ok: false, code: 'CHUA_RO_THU_MUC', error: 'Chưa rõ thư mục dữ liệu của công ty “' + item.ten + '” (danh sách công ty được dựng lại từ giấy phép). Ở màn chọn công ty, bấm “Đổi thư mục…” và chọn thư mục chứa file ' + Settings.DB_NAME + ' của công ty này.'};
     const gpMoi = makeLicense(item.licenseFile);
     await gpMoi.kiemTra();
@@ -1407,6 +1443,7 @@ async function nhanGiayPhep(gpMoi, r, xoaTam) {
   }
   const item = DsCongTy.tim(ds, cfg.mst);
   if (item) {
+    if (item.removed) { xoaTam(); return {ok:false,code:'CONG_TY_DA_GO',error:'Công ty đã gỡ. Cần kết nối lại trước khi thay giấy phép.'}; }
     const lf = item.licenseFile || DsCongTy.tenFileGiayPhep(item.mst);
     gpMoi.doiTenFile(lf);   // thay giấy phép (cũ / hết hạn) của chính công ty này
     if (!item.licenseFile) DsCongTy.ghiDs(dir, DsCongTy.capNhat(ds, item.mst, {licenseFile: lf}));
@@ -1511,13 +1548,14 @@ function moManChon() {
 async function dsChoManChon() {
   const ud = app.getPath('userData'), ds = DsCongTy.docDs(ud), items = [];
   for (const it of ds.items) {
+    if (it.removed && !installAuthorized()) continue;
     const tt = DsCongTy.trangThai(it, ud);
     let giayPhep = tt.giayPhep, lyDoGp = '';
     if (giayPhep === 'ok') {
       try { const g = makeLicense(it.licenseFile); await g.kiemTra(); if (!g.valid) { const s = g.status(); giayPhep = s.code === 'EXPIRED' ? 'HET_HAN' : 'KHONG_HOP_LE'; lyDoGp = s.reason || ''; } }
       catch (e) { giayPhep = 'KHONG_HOP_LE'; lyDoGp = e.message; }
     }
-    items.push({mst: it.mst, mstHien: CongTyGp.hienMst(it.mst), ten: it.ten, dataDir: it.chuaRoThuMuc ? '' : it.dataDir || ud, macDinh: !it.dataDir && !it.chuaRoThuMuc, chuaRo: !!it.chuaRoThuMuc, lastUsed: it.lastUsed, thuMuc: tt.thuMuc, giayPhep, lyDoGp});
+    items.push({mst: it.mst, mstHien: CongTyGp.hienMst(it.mst), ten: it.ten, dataDir: it.chuaRoThuMuc ? '' : it.dataDir || ud, macDinh: !it.dataDir && !it.chuaRoThuMuc, chuaRo: !!it.chuaRoThuMuc, lastUsed: it.lastUsed, thuMuc: tt.thuMuc, giayPhep, lyDoGp, removed: !!it.removed});
   }
   return {active: ds.active, items, hong: ds.hong, loi: ds.loi ? DsCongTy.moTaLoiDoc(ud, ds) : '', dsFile: path.join(ud, DsCongTy.FILE)};
 }
@@ -1528,6 +1566,7 @@ async function chonCongTy(mst) {
   { const kd = dsKhongDung(ds, ud); if (kd) return kd; }
   const item = DsCongTy.tim(ds, mst);
   if (!item) return {ok: false, code: 'KHONG_CO', error: 'Không có công ty có mã số thuế ' + mst + ' trong danh sách.'};
+  if (item.removed) return {ok:false,code:'CONG_TY_DA_GO',error:'Cần kết nối lại công ty trước khi mở.'};
   const thuMuc = item.dataDir || ud, tt = DsCongTy.trangThai(item, ud), ten = '“' + item.ten + '” (MST ' + CongTyGp.hienMst(item.mst) + ')';
   if (tt.thuMuc === 'CHUA_RO') return {ok: false, code: 'CHUA_RO_THU_MUC', error: 'Chưa rõ thư mục dữ liệu của công ty ' + ten + ' (danh sách công ty được dựng lại từ giấy phép sau khi file danh sách bị hỏng). Bấm “Đổi thư mục…” ở dòng của công ty này và chọn thư mục chứa file ' + Settings.DB_NAME + ' của công ty, rồi bấm Mở.'};
   if (tt.thuMuc === 'THIEU_THU_MUC') { log('WARN', 'Chọn công ty: không thấy thư mục dữ liệu'); return {ok: false, code: 'THIEU_THU_MUC', error: 'Không thấy thư mục dữ liệu “' + thuMuc + '” của công ty ' + ten + '. Có thể ổ USB/ổ mạng đã rút, hoặc thư mục đã bị đổi tên, xóa. Cắm lại ổ hoặc trả thư mục về chỗ cũ rồi bấm Mở lại. HAKQN không tự tạo dữ liệu trống.'}; }
