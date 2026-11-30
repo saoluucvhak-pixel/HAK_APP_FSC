@@ -2,6 +2,12 @@
 const {contextBridge, ipcRenderer} = require('electron');
 contextBridge.exposeInMainWorld('hak', {
   desktop: true,
+  installAdmin: {
+    status: () => ipcRenderer.invoke('install:status'),
+    login: credentials => ipcRenderer.invoke('install:login', credentials),
+    create: credentials => ipcRenderer.invoke('install:create', credentials),
+    lock: () => ipcRenderer.invoke('install:lock')
+  },
   account: {
     status: () => ipcRenderer.invoke('account:status'),
     login: credentials => ipcRenderer.invoke('account:login', credentials),
