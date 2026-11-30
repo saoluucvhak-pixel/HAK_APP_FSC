@@ -108,7 +108,7 @@ class GiayPhep {
   }
 
   /* Nhận mã phản hồi HAKA4. + nội dung file .haksetup cho phiên đang chờ; đúng cả hai mới lưu và mở khóa. */
-  async nhan(reply, fileBytes) {
+  async nhan(reply, fileBytes, kiemTraThem) {
     const session = this.pending;
     if (!session) return {ok: false, error: 'Chưa có mã yêu cầu của phiên này. Hãy tạo mã yêu cầu rồi gửi HAK.'};
     if (typeof this.protect !== 'function' || typeof this.unprotect !== 'function')
@@ -117,6 +117,11 @@ class GiayPhep {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
       const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      if (this.pending !== session) return {ok:false,code:'SESSION_CHANGED',error:'Phiên yêu cầu đã thay đổi.'};
+      if (typeof kiemTraThem === 'function') {
+        const check = kiemTraThem(r.config, r.expiresAt);
+        if (!check || check.ok !== true) return {ok:false,code:check?.code || 'REJECTED',error:check?.error || 'Giấy phép không đáp ứng điều kiện thay thế.'};
+      }
       this.luu({v: 1, session: {wire: session.wire, secret: session.secret}, authorization: Buffer.from(fileBytes).toString('base64')});
       this.pending = null;
       this.trangThai = {valid: true, expiresAt: r.expiresAt, config: r.config};
