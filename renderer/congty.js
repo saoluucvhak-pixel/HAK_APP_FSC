@@ -3,7 +3,17 @@
 const $ = id => document.getElementById(id);
 const dsEl = $('dsCongTy'), fb = $('ctFeedback'), moBtn = $('moBtn'), themBtn = $('themBtn');
 const say = (text, ok) => { fb.textContent = text || ''; fb.className = ok ? 'ok' : ''; };
-let chon = '', dangMo = false;
+let chon = '', dangMo = false, installState = null, companyCount = null, installBusy = false;
+function canManage() { return !!installState && (installState.unlocked || (installState.mode === 'setup' && companyCount === 0)); }
+function paintInstall() {
+  $('installPanel').hidden = false;
+  $('installLogin').hidden = installState?.mode !== 'account' || !!installState.unlocked;
+  $('installLock').hidden = !installState?.unlocked;
+  $('installHint').textContent = installState?.unlocked ? 'Đã mở quyền quản trị bản cài.' : installState?.mode === 'setup' ? 'Chưa thiết lập quản trị bản cài. Mở công ty và vào Cài đặt → Tài khoản để thiết lập.' : installState?.mode === 'account' ? 'Đăng nhập để thêm công ty hoặc đổi thư mục.' : 'Không đọc được cấu hình quản trị bản cài.';
+  themBtn.disabled = dangMo || installBusy || !canManage();
+  for(const b of dsEl.querySelectorAll('.doiThuMuc')) b.disabled = dangMo || installBusy || !installState?.unlocked;
+}
+async function refreshInstall() { installState = await window.hak.installAdmin.status(); paintInstall(); }
 
 const TT_THU_MUC = {THIEU_THU_MUC: 'Không thấy thư mục dữ liệu', THIEU_FILE: 'Thiếu file dữ liệu (hakqn.sqlite)', CHUA_RO: 'Chưa rõ thư mục dữ liệu: bấm “Đổi thư mục…” để chọn'};
 const TT_GIAY_PHEP = {THIEU: 'Chưa có giấy phép', HET_HAN: 'Giấy phép hết hạn', KHONG_HOP_LE: 'Giấy phép không dùng được'};
@@ -49,7 +59,9 @@ async function taiDs() {
   try {
     const r = await window.hak.congTy.ds();
     if (!r?.ok) { say(r?.error || 'Không đọc được danh sách công ty.'); return; }
+    companyCount = r.loi || r.hong ? null : r.items.length;
     ve(r);
+    paintInstall();
   } finally { delete dsEl.dataset.dangTai; }
 }
 async function mo() {
@@ -62,10 +74,10 @@ async function mo() {
     say(r?.error || 'Chưa mở được công ty.');
     await taiDs();
   } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
-  dangMo = false; themBtn.disabled = false; moBtn.disabled = !chon;
+  dangMo = false; paintInstall(); moBtn.disabled = !chon;
 }
 async function doiThuMuc(mst) {
-  if (dangMo) return;
+  if (dangMo || !installState?.unlocked) return;
   dangMo = true; moBtn.disabled = true; themBtn.disabled = true;
   try {
     const r = await window.hak.congTy.doiThuMuc(mst);
@@ -74,14 +86,34 @@ async function doiThuMuc(mst) {
     else say(r?.error || 'Chưa đổi được thư mục.');
     await taiDs();
   } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
-  dangMo = false; themBtn.disabled = false; moBtn.disabled = !chon;
+  dangMo = false; paintInstall(); moBtn.disabled = !chon;
 }
 moBtn.addEventListener('click', mo);
 themBtn.addEventListener('click', async () => {
+  if (dangMo || !canManage()) return;
   themBtn.disabled = true;
   try { const r = await window.hak.congTy.them(); if (r?.ok) return; say(r?.error || 'Chưa mở được màn nhập giấy phép.'); }
   catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
-  themBtn.disabled = false;
+  paintInstall();
 });
 $('thoatBtn').addEventListener('click', () => { window.hak.license.quit(); });
-taiDs().catch(() => say('Không mở được màn chọn công ty.'));
+$('installLogin').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if(installBusy || dangMo) return;
+  installBusy=true; paintInstall();
+  const form=ev.currentTarget, button=form.querySelector('button');
+  button.disabled=true;
+  try {
+    const r=await window.hak.installAdmin.login(Object.fromEntries(new FormData(form)));
+    $('installFeedback').textContent=r?.ok?'Đã đăng nhập quản trị bản cài.':(r?.error||'Đăng nhập thất bại.');
+    await refreshInstall();
+  } catch(_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
+  finally { form.reset();button.disabled=false;installBusy=false;paintInstall(); }
+});
+$('installLock').addEventListener('click',async()=>{
+  if(dangMo||installBusy)return;
+  try { const r=await window.hak.installAdmin.lock(); $('installFeedback').textContent=r?.ok?'Đã khóa quyền quản trị.':(r?.error||'Chưa khóa được.'); await refreshInstall(); }
+  catch(_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
+});
+themBtn.disabled=true;
+Promise.all([refreshInstall(),taiDs()]).catch(()=>say('Không mở được màn chọn công ty.'));
