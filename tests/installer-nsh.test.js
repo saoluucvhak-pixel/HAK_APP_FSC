@@ -50,3 +50,17 @@ test('mỗi Var và Function trong installer.nsh chỉ định nghĩa một lầ
   }
   assert.ok(/^Var HakqnDataDir$/m.test(nsh));
 });
+
+test('Leave: vòng bỏ dấu \\ cuối, từ chối quá ngắn/gốc ổ đĩa, từ chối đường dẫn không tuyệt đối nêu đúng chuỗi đã nhập', () => {
+  const l = fn('HakqnDataDirLeave');
+  assert.match(l, /\$\{Do\}[\s\S]*StrCpy \$1 \$0 1 -1[\s\S]*\$1 != "\\"[\s\S]*StrCpy \$0 \$0 -1[\s\S]*\$\{Loop\}/);
+  assert.match(l, /StrLen \$2 \$0\s+\$\{If\} \$2 < 3\s+MessageBox[^\n]*\s+Abort/);
+  assert.match(l, /\$2 == "\\\\"[\s\S]*\$3 == ":"[\s\S]*\$4 == "\\"/);
+  assert.match(l, /MessageBox[^\n]*“\$0”[^\n]*chưa đầy đủ[^\n]*\s+Abort/);
+  assert.ok(l.indexOf('chưa đầy đủ') < l.indexOf('CreateDirectory'));
+});
+
+test('mặc định tính trong ngữ cảnh người dùng hiện tại rồi khôi phục ngữ cảnh mọi người dùng', () => {
+  const p = fn('HakqnDataDirPage');
+  assert.match(p, /SetShellVarContext current\s+StrCpy \$HakqnDataDir "\$LOCALAPPDATA\\HAKQN\\DuLieu"\s+\$\{If\} \$installMode == "all"\s+SetShellVarContext all/);
+});

@@ -33,7 +33,12 @@ Function HakqnDataDirPage
     Abort
   ${EndIf}
   ${If} $HakqnDataDir == ""
+    ; luôn là thư mục cục bộ của người dùng hiện tại, kể cả khi cài cho mọi người dùng (khi đó $LOCALAPPDATA trỏ C:\ProgramData, ứng dụng không nâng quyền có thể không ghi được)
+    SetShellVarContext current
     StrCpy $HakqnDataDir "$LOCALAPPDATA\HAKQN\DuLieu"
+    ${If} $installMode == "all"
+      SetShellVarContext all
+    ${EndIf}
   ${EndIf}
   !insertmacro MUI_HEADER_TEXT "Thư mục dữ liệu HAKQN" "Chọn nơi lưu dữ liệu của các công ty."
   nsDialogs::Create 1018
@@ -75,6 +80,21 @@ Function HakqnDataDirLeave
   StrLen $2 $0
   ${If} $2 < 3
     MessageBox MB_ICONEXCLAMATION "Hãy nhập đường dẫn đầy đủ của một thư mục (không dùng gốc ổ đĩa), ví dụ D:\HAKQN\DuLieu."
+    Abort
+  ${EndIf}
+  StrCpy $1 $0 3
+  StrCpy $2 $0 2
+  StrCpy $3 $1 1 1
+  StrCpy $4 $1 1 2
+  StrCpy $5 "0"
+  ${If} $2 == "\\"
+    StrCpy $5 "1"
+  ${ElseIf} $3 == ":"
+  ${AndIf} $4 == "\"
+    StrCpy $5 "1"
+  ${EndIf}
+  ${If} $5 != "1"
+    MessageBox MB_ICONEXCLAMATION "Đường dẫn “$0” chưa đầy đủ. Hãy nhập đường dẫn bắt đầu bằng ký tự ổ đĩa (ví dụ D:\HAKQN\DuLieu) hoặc \\máy\thư-mục."
     Abort
   ${EndIf}
   StrCpy $HakqnDataDir $0

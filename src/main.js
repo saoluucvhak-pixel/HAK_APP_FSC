@@ -714,6 +714,14 @@ function registerIpc() {
       dir = Settings.checkFolder(dir);
       const target = path.join(dir, Settings.DB_NAME);
       if (path.resolve(target) === path.resolve(loc.dbFile)) return {ok: true, same: true, settings: setView()};
+      /* Chạy thử trước khi chép/ghi đè: thư mục đích đã là của công ty khác trong danh sách thì từ chối ngay (nếu không, "Ghi đè" sẽ thay dữ liệu công ty đó). */
+      try {
+        const dsKt = DsCongTy.docDs(userDir);
+        if (!dsKt.hong && congTyDangDung && DsCongTy.tim(dsKt, congTyDangDung)) DsCongTy.capNhat(dsKt, congTyDangDung, {dataDir: CongTyChuyen.chuanThuMuc(userDir, reset ? '' : dir)});
+      } catch (er) {
+        if (er.code === 'TRUNG_THU_MUC') return {ok: false, code: er.code, error: er.message + ' Mỗi công ty cần một thư mục dữ liệu riêng; không chuyển gì cả. Hãy chọn thư mục khác.'};
+        throw er;
+      }
       let choice;
       if (fs.existsSync(target)) {
         const insp = DM.inspect(target, SCHEMA_VERSION);

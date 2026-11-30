@@ -256,6 +256,24 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('thư mục đã chọn không còn: không tự tạo lại thư mục, không có danh sách công ty, không lưu giấy phép theo MST', !fs.existsSync(path.join(base, 'usb')) && !fs.existsSync(path.join(ud4, 'companies.json')) && !fs.existsSync(path.join(ud4, 'license-4001234567.haklic')), fs.readdirSync(ud4).join(','));
   await app.close();
 
+  // ---- 7b. Đổi thư mục dữ liệu của B sang thư mục MẶC ĐỊNH đang là của A (cả chọn tay lẫn "đặt lại mặc định"), kể cả chọn Ghi đè: từ chối, dữ liệu A giữ nguyên ----
+  const dsA = docDs(ud), A_SQL = path.join(ud, 'hakqn.sqlite'), bamA = () => crypto.createHash('sha256').update(fs.readFileSync(A_SQL)).digest('hex');
+  fs.copyFileSync(path.join(A_DIR, 'hakqn.sqlite'), A_SQL);
+  const dsMacDinh = JSON.parse(JSON.stringify(dsA)); dsMacDinh.items.find(x => x.mst === '4001234567').dataDir = '';
+  fs.writeFileSync(path.join(ud, 'companies.json'), JSON.stringify(dsMacDinh, null, 2));
+  let truocA, dsTruocTrung, caiTruoc;
+  app = await launch(ud, [], {HAKQN_PICK_DIR: ud, HAKQN_PICK_CHOICE: 'overwrite'}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  await manChon(w); await w.click('#dsCongTy .muc[data-mst="0309999999"] .ten'); await w.click('#moBtn');
+  await w.waitForSelector('#side', {timeout: 30000});
+  truocA = bamA(); dsTruocTrung = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8'); caiTruoc = caiDat(ud).dataDir;
+  const rChon = await w.evaluate(() => window.hak.settings.setData(false)), rDat = await w.evaluate(() => window.hak.settings.setData(true));
+  ok('B chọn thư mục mặc định của A (kể cả Ghi đè): từ chối, nêu công ty A', rChon.ok === false && rChon.error.includes(CT1.TenCty), JSON.stringify(rChon).slice(0, 250));
+  ok('B đặt lại mặc định khi A đang dùng mặc định: từ chối', rDat.ok === false && rDat.error.includes(CT1.TenCty), JSON.stringify(rDat).slice(0, 250));
+  await app.close();
+  ok('từ chối: file dữ liệu của A không đổi, B vẫn ở thư mục cũ, companies.json không đổi', bamA() === truocA && caiDat(ud).dataDir === caiTruoc && fs.readFileSync(path.join(ud, 'companies.json'), 'utf8') === dsTruocTrung);
+  fs.rmSync(A_SQL, {force: true}); fs.rmSync(A_SQL + '-wal', {force: true}); fs.rmSync(A_SQL + '-shm', {force: true});
+  fs.writeFileSync(path.join(ud, 'companies.json'), JSON.stringify(dsA, null, 2));
+
   // ---- 8. Cài đặt → Đổi thư mục dữ liệu: danh sách công ty cập nhật thư mục của công ty đang dùng (B), công ty khác giữ nguyên ----
   const DX = path.join(base, 'DX'); fs.mkdirSync(DX, {recursive: true});
   const dsTruocSet = docDs(ud); dsTruocSet.active = '0309999999';
