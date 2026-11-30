@@ -61,7 +61,7 @@ function doiChieu(gp, du) {
 function docTuDb(db) {
   const out = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: true};
   const has = n => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
-  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = String(v.mst || ''); out.markerTen = String(v.ten || ''); } catch (e) { /* khóa hỏng: coi như chưa ghi */ } } }
+  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = String(v.mst || ''); out.markerTen = String(v.ten || ''); } catch (e) { throw new Error('MST gốc trong dữ liệu bị hỏng; cần xác minh trước khi mở.'); } } }
   if (has('companies')) out.companies = db.prepare('SELECT id, ten, mst FROM companies').all();
   if (has('owners')) out.coDuLieu = !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
   return out;
@@ -89,7 +89,13 @@ function ganVaoStore(store, gp, now, ketQua) {
   const thongBao = [];
   db.transaction(() => {
     const rows = db.prepare('SELECT id, mst, data FROM companies').all();
-    const daCoGoc = !!db.prepare('SELECT 1 FROM meta WHERE key=?').get(KEY);
+    const goc = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY);
+    if (goc) {
+      let mst;
+      try { mst = chuanMst(JSON.parse(goc.value).mst); } catch (_) { /* marker invalid */ }
+      if (!mst || mst !== gp.mst) throw new Error('Không được thay đổi MST gốc của dữ liệu.');
+    }
+    const daCoGoc = !!goc;
     const coDuLieu = rows.length > 0 || !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
     const cu = rows.find(r => chuanMst(r.mst) === gp.mst);
     let o;
