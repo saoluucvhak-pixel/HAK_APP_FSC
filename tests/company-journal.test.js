@@ -56,3 +56,38 @@ test('corrupt journal refuses recovery without changing configuration',t=>{
   assert.equal(f.read('settings.json'),'{"dataDir":"old"}');
   assert.equal(fs.existsSync(path.join(f.dir,J.FILE)),true);
 });
+
+test('registration rollback restores exact license bytes and leaves other companies intact',t=>{
+  const f=fixture(t), name='license-0309999999.haklic', other='license-4001234567.haklic';
+  const original=Buffer.from([0,255,3,42]);
+  fs.writeFileSync(path.join(f.dir,name),original);
+  f.write(other,'other-company');
+  J.begin(f.dir,'0309999999',{includeLicense:true});
+  f.write(name,'replacement');
+  f.write('companies.json','new-list');
+  f.write('settings.json','new-settings');
+  assert.equal(J.rollback(f.dir),true);
+  assert.deepEqual(fs.readFileSync(path.join(f.dir,name)),original);
+  assert.equal(f.read(other),'other-company');
+  assert.equal(f.read('companies.json'),'{"active":"4001234567"}');
+  assert.equal(f.read('settings.json'),'{"dataDir":"old"}');
+});
+test('failed registration removes newly created license but preserves SQLite and pending request',t=>{
+  const f=fixture(t), name='license-0309999999.haklic';
+  f.write('hakqn.sqlite','original-db');
+  f.write('license-moi.haklic','pending');
+  J.begin(f.dir,'0309999999',{includeLicense:true});
+  f.write(name,'candidate');
+  assert.equal(J.rollback(f.dir),true);
+  assert.equal(fs.existsSync(path.join(f.dir,name)),false);
+  assert.equal(f.read('hakqn.sqlite'),'original-db');
+  assert.equal(f.read('license-moi.haklic'),'pending');
+});
+test('committed registration retains new license',t=>{
+  const f=fixture(t), name='license-0309999999.haklic';
+  J.begin(f.dir,'0309999999',{includeLicense:true});
+  f.write(name,'candidate');
+  J.commit(f.dir);
+  assert.equal(J.rollback(f.dir),false);
+  assert.equal(f.read(name),'candidate');
+});
