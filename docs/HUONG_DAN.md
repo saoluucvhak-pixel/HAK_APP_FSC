@@ -509,3 +509,14 @@ Thông tin gốc của người và xe nhập **một lần** ở màn **Danh m�
 4. **Đối tác:** người ký vận chuyển (cá nhân), doanh nghiệp ký vận chuyển, tổ trưởng ký nhân công.
 5. **Nhập theo hợp đồng:** ở tab Nhân công / Vận chuyển của lô, "+ Thêm nhân công / xe" cho chọn từ danh mục; người / xe mới nhập tại lô tự vào danh mục khi Lưu dữ liệu vào lô. Lô **chụp lại** thông tin nên hồ sơ đã in không đổi; khi danh mục có thông tin mới hơn, bấm **Cập nhật từ danh mục** (chỉ đổi bản nháp) rồi Lưu dữ liệu vào lô.
 
+## Nhiều công ty trên một máy (bản 3.9)
+
+Mỗi công ty có **một giấy phép** (`license-<MST>.haklic`) và **một thư mục dữ liệu** riêng; dữ liệu các công ty không lẫn nhau.
+
+1. **Chọn công ty khi mở app:** từ 2 công ty trở lên, app hiện màn chọn công ty (tên, mã số thuế, thư mục dữ liệu, lần dùng cuối, tình trạng). Bấm **Mở** ở công ty cần làm. Chỉ có một công ty thì vào thẳng.
+2. **Đổi công ty:** **Tệp → Đổi công ty…** hoặc nút **Đổi công ty** trong **Cài đặt**. Nếu có lô chưa lưu, app hỏi lưu hay bỏ thay đổi. Nếu không chuyển được thì app giữ công ty đang dùng và nêu lý do.
+3. **Thêm công ty bằng giấy phép mới:** nhập giấy phép của công ty chưa có trên máy. App hiện khung **Tạo dữ liệu cho công ty này** (tên và mã số thuế lấy theo giấy phép). Chọn thư mục cha, app tạo thư mục con theo mã số thuế. Thư mục phải còn tồn tại. Thư mục đã có dữ liệu cùng công ty thì dùng lại; có dữ liệu của công ty khác thì bị từ chối, không ghi đè.
+4. **Thư mục dữ liệu đã dời (đổi ổ, USB):** ở màn chọn công ty, công ty báo thiếu thư mục thì bấm **Đổi thư mục** và chọn nơi dữ liệu hiện nằm. Chỉ cập nhật đường dẫn, không chép dữ liệu.
+5. **Setup chọn thư mục dữ liệu:** khi cài mới trên máy chưa có HAKQN, bộ cài có trang chọn thư mục dữ liệu (thư mục cha, phải có sẵn). Trang này bị bỏ qua khi cài im lặng, khi cập nhật và trên máy đã có HAKQN.
+6. **Máy đang dùng bản cũ:** lần mở đầu của bản 3.9 tự chuyển công ty hiện có lên danh sách. Giấy phép cũ được đổi tên, giữ bản `.bak`; dữ liệu không bị di chuyển.
+7. Thư mục sao lưu và nhắc sao lưu được lưu riêng từng công ty. Ở Cài đặt, không chọn được thư mục dữ liệu đang thuộc công ty khác. Đăng nhập Google dùng chung cho cả máy.

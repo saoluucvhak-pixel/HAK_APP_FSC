@@ -23,10 +23,17 @@ Electron + SQLite. Giao diện và nghiệp vụ lấy từ bản HTML (`ui/app.
 - Tự sao lưu hằng ngày khi mở ứng dụng (xoay vòng, mặc định giữ 7 bản), làm mới bản của hôm nay khi đóng ứng dụng nếu dữ liệu đã đổi.
 - **Kho sao lưu** (Cài đặt → Sao lưu và khôi phục): liệt kê, kiểm tra, khôi phục từ bản `.sqlite` ngay trong ứng dụng, xóa bản cũ (`src/khosaoluu.js`).
 
+- **Nhiều công ty trên một máy**: mỗi công ty một giấy phép `license-<MST>.haklic` và một thư mục dữ liệu; màn chọn công ty khi mở app, Tệp → Đổi công ty…, thêm công ty bằng giấy phép mới.
+
 ## Mã nguồn
 | Đường dẫn | Nội dung |
 | --- | --- |
 | `src/main.js` | Tiến trình chính Electron: cửa sổ, menu, IPC, đồng bộ Google Sheets, tải file |
+| `src/congty-ds.js` | Danh sách công ty trên máy (`companies.json`): mỗi công ty một thư mục dữ liệu và một file giấy phép |
+| `src/congty-chuyen.js` | Chuyển máy đã kích hoạt bản một công ty sang danh sách công ty; áp cài đặt theo công ty |
+| `src/congty-tao.js` | Chọn và kiểm tra thư mục dữ liệu cho công ty mới, không ghi đè dữ liệu có sẵn |
+| `renderer/congty.*` | Màn chọn công ty khi mở app (Mở, Thêm công ty, Đổi thư mục) |
+| `renderer/kichhoat.*` | Màn kích hoạt giấy phép, gồm khung “Tạo dữ liệu cho công ty này” |
 | `src/preload.js` | Cầu nối an toàn `window.hak` cho giao diện |
 | `src/lorung.js` | Nhận diện trùng khi khôi phục, mã lô duy nhất, gói sao lưu một lô |
 | `src/muahang.js`, `src/dates.js` | Công ty mua hàng và địa chỉ giao; quy tắc ngày lịch dùng chung |
@@ -58,7 +65,7 @@ npm run dist        # tạo bộ cài .exe (chạy trên Windows hoặc GitHub A
 ```
 
 ## Bộ cài .exe
-GitHub → Actions → **Build Windows installer** → Run workflow → tải `HAKQN-HoSoKhaiThac-Setup-<phiên-bản>.exe` trong Artifacts. Bộ cài cho chọn thư mục, tạo lối mở Start Menu + Desktop, không xóa dữ liệu khi gỡ.
+GitHub → Actions → **Build Windows installer** → Run workflow → tải `HAKQN-HoSoKhaiThac-Setup-<phiên-bản>.exe` trong Artifacts. Bộ cài cho chọn thư mục, có trang chọn thư mục dữ liệu (bỏ qua khi cài im lặng, khi cập nhật và trên máy đã có HAKQN), tạo lối mở Start Menu + Desktop, không xóa dữ liệu khi gỡ.
 
 ## Thêm phiên bản cấu trúc dữ liệu
 Thêm một hàm vào cuối `MIGRATIONS` trong `src/store.js` (không sửa hàm đã phát hành). Khi mở cơ sở dữ liệu cũ, phần mềm sao lưu file vào `backups/` rồi chạy nâng cấp trong một giao dịch.

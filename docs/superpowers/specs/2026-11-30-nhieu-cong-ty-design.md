@@ -47,3 +47,16 @@ Một máy dùng dữ liệu của nhiều công ty mua hàng. Mỗi công ty c�
 - Đơn vị: `congty-ds` (đọc/ghi/trùng MST/hỏng file), chuyển đổi máy cũ.
 - E2E Electron: chọn công ty khi có 2 mục; đổi công ty có lô chưa lưu; lệch MST rồi tạo mới ở thư mục tự chọn; thư mục công ty bị thiếu; chuyển đổi máy cũ.
 - Setup: kiểm tra CI cài thử đã có (`ci-install.ps1`), thêm tham số thư mục dữ liệu.
+
+## Ghi nhận khi triển khai
+Các điểm khác thiết kế ban đầu và lý do:
+- Chuyển đổi máy cũ chạy sau `kiemTraCongTy` và chỉ đổi tên `license.haklic` sau khi giấy phép xác minh đạt, để không đổi tên file của giấy phép sai.
+- `kichHoatCongTy` kiểm tra giấy phép và MST đích trước, ghi danh sách trước rồi mới ghi settings; lỗi giữa chừng không để settings trỏ sang công ty chưa ghi nhận.
+- Giấy phép mới được lưu tạm ở file `license-moi.haklic` cho đến khi dữ liệu công ty đã sẵn sàng, rồi mới đổi tên theo MST.
+- Danh sách rỗng mà thư mục dữ liệu hiện tại đã có dữ liệu cùng MST: nhận dữ liệu đó thay vì tạo mới.
+- Setup “Cài mới” với MST khác dữ liệu trên máy vẫn dùng xác nhận cũ `xacNhanCaiMoi`. Chờ quyết định của người dùng: đề xuất thay bằng khung “Tạo dữ liệu cho công ty này”.
+- `--hakqn-data-dir` là thư mục CHA và phải có sẵn; app tạo thư mục con theo MST bên trong.
+- Trang chọn thư mục dữ liệu của Setup nằm trước trang chọn chế độ nên bị bỏ qua trên mọi máy đã có HAKQN (kể cả “Cài mới”).
+- `lastBackup` chuyển từ settings chung vào cài đặt riêng từng công ty (cùng thư mục sao lưu), nên lần đổi công ty đầu tiên sau nâng cấp có thể đặt lại nhắc sao lưu.
+- Đăng nhập Google (gauth) dùng chung cho các công ty.
+- Trang NSIS chưa kiểm chứng (không có makensis ở môi trường phát triển); cần chạy workflow “Build Windows installer”.

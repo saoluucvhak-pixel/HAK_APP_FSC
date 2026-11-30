@@ -1,5 +1,21 @@
 # Nhật ký thay đổi
 
+## 3.9.0 — Nhiều công ty trên một máy
+
+Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.
+
+- Danh sách công ty trên máy lưu ở `companies.json`. Mỗi công ty có giấy phép riêng `license-<MST>.haklic` và thư mục dữ liệu riêng.
+- Mở app khi có từ 2 công ty trở lên: hiện màn chọn công ty (tên, MST, thư mục, lần dùng cuối, tình trạng thư mục và giấy phép). Chỉ có một công ty thì vào thẳng.
+- Đổi công ty ngay trong app: Tệp → Đổi công ty… hoặc nút trong Cài đặt. App hỏi lưu lô chưa lưu; nếu lỗi thì giữ nguyên công ty đang dùng.
+- Nhập giấy phép của công ty chưa có trong danh sách: hiện khung “Tạo dữ liệu cho công ty này”, chọn thư mục. App tạo thư mục con theo MST, không ghi đè dữ liệu có sẵn (thư mục đã có dữ liệu cùng MST thì dùng lại, khác MST thì từ chối). Thư mục đã chọn phải còn, app không tự tạo lại ổ hay thư mục cha đã tháo.
+- Màn chọn công ty có nút “Đổi thư mục” khi thư mục dữ liệu đã dời: chỉ cập nhật đường dẫn trong danh sách, không chép dữ liệu.
+- Bộ cài có trang chọn thư mục dữ liệu (tham số `--hakqn-data-dir`, là thư mục cha). Trang bị bỏ qua khi cài im lặng, khi cập nhật và trên máy đã có HAKQN.
+- Máy đang dùng bản cũ tự chuyển lên danh sách công ty khi mở bản này: `license.haklic` được đổi tên thành `license-<MST>.haklic` sau khi giấy phép xác minh đạt, giữ bản `.bak`. Dữ liệu không bị di chuyển hay xóa.
+- Giấy phép chưa có thông tin công ty giữ hành vi một công ty như cũ.
+- Cài đặt → đổi thư mục dữ liệu từ chối thư mục đã thuộc công ty khác, kiểm tra trước khi chép.
+- Thư mục sao lưu và thời điểm nhắc sao lưu lưu riêng từng công ty. Sau khi nâng cấp, lần đổi công ty đầu tiên có thể đặt lại nhắc sao lưu.
+- Đăng nhập Google (bảng tính tra cứu) dùng chung cho mọi công ty trên máy.
+
 ## 3.8.0 — Cấp phép HAK v4, quên mật khẩu quản trị và công ty theo giấy phép
 
 - Cấp phép offline HAK v4: màn kích hoạt khi mở lần đầu và trong bộ cài; giấy phép được kiểm tra lại mỗi lần mở app (chữ ký HAK, mã ứng dụng, mã máy, hạn dùng).
