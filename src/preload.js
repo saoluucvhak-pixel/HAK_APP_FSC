@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('hak', {
     login: credentials => ipcRenderer.invoke('account:login', credentials),
     create: credentials => ipcRenderer.invoke('account:create', credentials),
     disable: credentials => ipcRenderer.invoke('account:disable', credentials),
+    resetBack: () => ipcRenderer.invoke('account:resetBack'),
     resetRequest: () => ipcRenderer.invoke('account:resetRequest'),
     resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
     resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
@@ -43,6 +44,7 @@ contextBridge.exposeInMainWorld('hak', {
     them: () => ipcRenderer.invoke('congty:them'),
     veDs: () => ipcRenderer.invoke('congty:veDs'),
     doiThuMuc: mst => ipcRenderer.invoke('congty:doiThuMuc', typeof mst === 'string' ? mst : ''),
+    recovery: mst => ipcRenderer.invoke('congty:recovery', typeof mst === 'string' ? mst : ''),
     go: mst => ipcRenderer.invoke('congty:go', typeof mst === 'string' ? mst : ''),
     ketNoiLai: mst => ipcRenderer.invoke('congty:ketNoiLai', typeof mst === 'string' ? mst : ''),
     doi: () => ipcRenderer.invoke('congty:doi')
