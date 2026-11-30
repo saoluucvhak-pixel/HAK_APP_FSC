@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('hak', {
     status: () => ipcRenderer.invoke('account:status'),
     login: credentials => ipcRenderer.invoke('account:login', credentials),
     create: credentials => ipcRenderer.invoke('account:create', credentials),
+    configureSingle: credentials => ipcRenderer.invoke('account:configureSingle', credentials),
+    stepUp: credentials => ipcRenderer.invoke('account:stepUp', credentials),
     disable: credentials => ipcRenderer.invoke('account:disable', credentials),
     resetBack: () => ipcRenderer.invoke('account:resetBack'),
     resetRequest: () => ipcRenderer.invoke('account:resetRequest'),
