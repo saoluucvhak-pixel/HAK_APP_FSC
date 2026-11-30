@@ -1469,35 +1469,39 @@ async function napGiayPhep() {
 /* Máy đã kích hoạt bản một công ty (license.haklic, chưa có companies.json) với giấy phép có thông tin công ty, đã đối chiếu đạt: tạo danh sách với công ty này
  * (thư mục dữ liệu / sao lưu theo settings.json), rồi đổi tên file giấy phép theo MST, giữ bản gốc license.haklic.bak. Không đổi tên được: ghi nhật ký,
  * danh sách trỏ về tên cũ, app vẫn chạy. Giấy phép không có thông tin công ty: không dùng danh sách (luồng cũ). */
-function chuyenMayCuNeuCan() {
+async function chuyenMayCuNeuCan() {
   if (congTyDangDung || !license || !license.valid || license.trangThai.bypass) return;
   const gp = CongTyGp.docCauHinh(license.config);
   if (!gp.ok) return;
   const dir = app.getPath('userData');
+  const ds = DsCongTy.docDs(dir);
+  if(ds.loi || ds.hong) throw Error('Danh sách công ty không hợp lệ.');
+  if(ds.items.length || fs.existsSync(path.join(dir,DsCongTy.FILE))) return;
+  const du = CongTyGp.docDuLieu(dbFileHienTai());
+  const ownerVerified = du.marker === gp.mst || (!du.marker && du.companies.length === 1 && CongTyGp.chuanMst(du.companies[0].mst) === gp.mst);
+  if(!ownerVerified) throw Error('Chưa xác minh được chủ sở hữu dữ liệu cũ. Giữ nguyên hồ sơ nguồn.');
+  const lf = DsCongTy.tenFileGiayPhep(gp.mst);
+  const dest = path.join(dir,lf), source=license.file;
+  if(fs.existsSync(dest)) throw Error('Đã tồn tại giấy phép đích. Không tự ghi đè.');
+  CompanyJournal.begin(dir,gp.mst,{includeLicense:true});
   try {
-    const ds = DsCongTy.docDs(dir);
-    const du = CongTyGp.docDuLieu(dbFileHienTai());
-    const ownerVerified = du.marker === gp.mst || (!du.marker && du.companies.length === 1 && CongTyGp.chuanMst(du.companies[0].mst) === gp.mst);
-    if (!ds.loi && !ds.hong && !ds.items.length && ownerVerified) CompanyAccount.migrateLegacyAccount(dir, gp.mst, gp.mst);
-  } catch (e) {
-    log('ERROR', 'Không chuyển được tài khoản cũ: ' + e.message);
+    CompanyAccount.migrateLegacyAccount(dir,gp.mst,gp.mst);
+    fs.copyFileSync(source,dest,fs.constants.COPYFILE_EXCL);
+    const candidate=makeLicense(lf);
+    await candidate.kiemTra();
+    const cfg=CongTyGp.docCauHinh(candidate.config);
+    if(!candidate.valid||!cfg.ok||cfg.mst!==gp.mst) throw Error('Không xác minh được giấy phép sau khi sao chép.');
+    const r=CongTyChuyen.chuyenMayCu(dir,{mst:gp.mst,ten:gp.congTy.ten},new Date().toISOString());
+    if(!r.da) throw Error('Không tạo được danh sách công ty.');
+    CompanyJournal.commit(dir);
+    license=candidate;congTyDangDung=r.item.mst;
+    log('INFO','Đã chuyển máy cũ sang danh sách công ty, giữ nguyên giấy phép nguồn.');
+  } catch(e) {
+    CompanyJournal.rollback(dir);
     throw e;
   }
-  let r;
-  try { r = CongTyChuyen.chuyenMayCu(dir, {mst: gp.mst, ten: gp.congTy.ten}, new Date().toISOString()); }
-  catch (e) { log('ERROR', 'Không chuyển được sang danh sách công ty: ' + e.message); return; }
-  if (!r.da) return;
-  congTyDangDung = r.item.mst;
-  log('INFO', 'Đã chuyển máy cũ sang danh sách công ty (companies.json)');
-  const goc = license.file;
-  try { fs.copyFileSync(goc, goc + '.bak'); } catch (e) { log('WARN', 'Không giữ được bản license.haklic.bak: ' + (e.code || e.message)); }
-  try { license.doiTenFile(r.item.licenseFile); }
-  catch (e) {
-    log('WARN', 'Không đổi được tên file giấy phép (' + (e.code || e.message) + '), giữ tên cũ');
-    try { DsCongTy.ghiDs(dir, DsCongTy.capNhat(r.ds, r.item.mst, {licenseFile: path.basename(goc)})); }
-    catch (er) { log('ERROR', 'Không ghi được danh sách công ty: ' + er.message); }
-  }
 }
+
 /* Chuyển sang công ty mst của danh sách: giấy phép của công ty đó phải hợp lệ (không thì không đổi gì); lưu thư mục sao lưu của công ty đang dùng,
  * ghi thư mục dữ liệu / sao lưu của công ty đích vào settings.json, dùng giấy phép của nó, đặt hoạt động và ghi companies.json.
  * KHÔNG mở dữ liệu: nơi gọi mở (openStore / tải màn hình) — lechCongTyCuaStore vẫn chặn dữ liệu của công ty khác. */
@@ -1878,7 +1882,7 @@ else {
     if (!(await napGiayPhep())) return;   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
     const congTy = kiemTraCongTy();   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế), cả khi Setup chọn "Cài mới"
     if (congTy && congTy.ok !== false) {
-      try { chuyenMayCuNeuCan(); } catch (e) { dialog.showErrorBox(TITLE, 'Không chuyển được tài khoản cũ: ' + e.message); app.exit(3); return; }
+      try { await chuyenMayCuNeuCan(); } catch (e) { dialog.showErrorBox(TITLE, 'Không chuyển được tài khoản cũ: ' + e.message); app.exit(3); return; }
     }   // chỉ sau khi giấy phép và công ty đã đối chiếu đạt
     if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : (congTy && congTy.ok === false ? 2 : 1)); return; }
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
