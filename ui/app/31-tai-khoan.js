@@ -5,6 +5,7 @@ function panelSetAccount() {
   const status = setAccount.status;
   if (!status) return '<div class="card" role="status">Đang đọc chế độ sử dụng…</div>';
   if (!status.unlocked) return '<div class="card msg err">Không đọc được cấu hình tài khoản.</div>';
+  if (status.role) return '<div class="card"><h3>Tài khoản đang sử dụng</h3><p>Tên đăng nhập: <b>' + esc(status.user) + '</b></p><p>Vai trò: <b>' + esc(roleLabel(status.role)) + '</b></p></div>';
   const create = status.mode === 'single';
   return '<div class="card"><h3>Chế độ sử dụng</h3><p>Hiện tại: <b>' +
     (create ? 'Một người sử dụng' : 'Sử dụng tài khoản đăng nhập') + '</b></p>' +
@@ -18,7 +19,7 @@ function panelSetAccount() {
     '<div style="grid-column:1/-1"><button class="btn" type="submit"' + (setAccount.pending ? ' disabled' : '') + '>' +
     (create ? 'Tạo tài khoản và bật đăng nhập' : 'Xác nhận chuyển về một người sử dụng') + '</button></div></form>' +
     '<p id="setAccountFeedback" role="status"' + (setAccount.message ? ' class="msg ' + (setAccount.failed ? 'err' : 'ok') + '"' : ' hidden') + '>' +
-    esc(setAccount.message) + '</p></div>';
+    esc(setAccount.message) + '</p></div>' + panelCompanyUsers();
 }
 
 document.addEventListener('submit', async event => {
@@ -48,4 +49,54 @@ document.addEventListener('submit', async event => {
     document.getElementById('setAccountFeedback')?.setAttribute('tabindex', '-1');
     document.getElementById('setAccountFeedback')?.focus();
   }
+});
+
+const companyUserUi = {data:null,busy:false,message:'',failed:false};
+function roleLabel(role) { return ({admin:'Quản trị công ty',entry:'Nhập liệu',view:'Chỉ xem'})[role] || role; }
+function userRoleOptions(role) {
+  return ['admin','entry','view'].map(r=>'<option value="'+r+'"'+(r===role?' selected':'')+'>'+roleLabel(r)+'</option>').join('');
+}
+async function loadCompanyUsers() {
+  companyUserUi.data = await HB.account.users.list().catch(()=>({ok:false}));
+  if(NAV.view==='setaccount') render();
+}
+function panelCompanyUsers() {
+  const d=companyUserUi.data;
+  if(!d?.ok) return '';
+  const rows=d.users.map(u=>'<tr><td>'+esc(u.user)+'</td><td>'+esc(roleLabel(u.role))+'</td><td>'+(u.disabled?'Đã khóa':'Hoạt động')+'</td></tr>').join('');
+  return '<div class="card"><h3>Quản lý người dùng công ty</h3><p class="mut">Tài khoản quản trị gốc được bảo vệ riêng, không nằm trong danh sách nhân viên.</p>'+
+    '<table class="tbl"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    '<form id="companyUserForm" class="grid2"><label><span>Tên đăng nhập</span><input name="user" maxlength="64" autocomplete="off" required></label>'+
+    '<label><span>Vai trò</span><select name="role">'+userRoleOptions('entry')+'</select></label>'+
+    '<label><span>Mật khẩu</span><input name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
+    '<label><span>Nhập lại mật khẩu</span><input name="confirm" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
+    '<div><button class="btn" type="submit">Thêm người dùng</button></div></form>'+
+    (d.users.length?'<form id="companyUserEdit" class="grid2"><label><span>Người dùng</span><select name="user">'+d.users.map(u=>'<option value="'+esc(u.user)+'">'+esc(u.user)+'</option>').join('')+'</select></label>'+
+    '<label><span>Thao tác</span><select name="operation"><option value="role">Đổi vai trò</option><option value="lock">Khóa tài khoản</option><option value="unlock">Mở khóa tài khoản</option><option value="password">Đặt lại mật khẩu</option></select></label>'+
+    '<label><span>Vai trò mới (khi đổi vai trò)</span><select name="role">'+userRoleOptions('entry')+'</select></label>'+
+    '<label><span>Mật khẩu mới (khi đặt lại)</span><input name="password" type="password" maxlength="256" autocomplete="new-password"></label>'+
+    '<label><span>Nhập lại mật khẩu mới</span><input name="confirm" type="password" maxlength="256" autocomplete="new-password"></label>'+
+    '<div><button class="btn" type="submit">Áp dụng</button></div></form>':'')+
+    '<p role="status" class="msg '+(companyUserUi.failed?'err':'ok')+'">'+esc(companyUserUi.message)+'</p></div>';
+}
+document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if(!['companyUserForm','companyUserEdit'].includes(form.id)) return;
+  event.preventDefault();
+  if(companyUserUi.busy) return;
+  companyUserUi.busy=true;
+  form.querySelector('button').disabled=true;
+  const d=Object.fromEntries(new FormData(form));
+  let r;
+  try {
+    const api=HB.account.users;
+    if(form.id==='companyUserForm') r=await api.add(d);
+    else if(d.operation==='role') r=await api.setRole(d.user,d.role);
+    else if(d.operation==='lock'||d.operation==='unlock') r=await api.setDisabled(d.user,d.operation==='lock');
+    else if(d.operation==='password') r=await api.changePassword(d.user,{password:d.password,confirm:d.confirm});
+  } catch(_) { r={ok:false,error:'Không kết nối được với ứng dụng.'}; }
+  finally { form.reset(); companyUserUi.busy=false; }
+  companyUserUi.failed=!r?.ok;
+  companyUserUi.message=r?.ok?'Đã lưu thay đổi.':(r?.error||'Không thực hiện được thao tác.');
+  await loadCompanyUsers();
 });
