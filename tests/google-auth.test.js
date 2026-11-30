@@ -134,3 +134,21 @@ test('tải về không phải bảng tính hoặc thiếu tab: không thay bả
   assert.strictEqual(L.search('', '').total, 20);
   await g.close();
 });
+
+
+test('company OAuth: shared client configuration, isolated tokens and logout', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-google-company-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  fs.writeFileSync(path.join(root, 'google-oauth.json'), JSON.stringify({clientId: 'test-client', clientSecret: 'test-secret'}));
+  const make = mst => new GoogleAuth({dir: path.join(root, 'company-auth', mst), configDir: root, env: {}, safeStorage: fakeSafe});
+  const a = make('4001234567'), b = make('0309999999');
+  assert.deepStrictEqual(a.config(), b.config());
+  assert.strictEqual(a.status().configured, true);
+  a.saveRefresh('test-refresh-A');
+  assert.strictEqual(make('4001234567').loadRefresh(), 'test-refresh-A');
+  assert.strictEqual(b.loadRefresh(), null);
+  b.saveRefresh('test-refresh-B');
+  a.logout();
+  assert.strictEqual(a.loadRefresh(), null);
+  assert.strictEqual(b.loadRefresh(), 'test-refresh-B');
+});
