@@ -18,6 +18,7 @@ const {allows} = require('./account-permissions');
 const {GiayPhep, FILE_NAME} = require('./giayphep');
 const {LicenseClock} = require('./license-clock');
 let sharedLicenseClock = null;
+let relaunchingCompany = false, drainingCompany = false, businessInFlight = 0;
 const LICENSE_POLICY = require('./license-policy.json');
 
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
@@ -352,13 +353,18 @@ function registerIpc() {
     if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung) return locked();
     if (!sessionUnlocked() && !accountChannels.has(channel)) return locked();
     if (memberSession && !allows(sessionRole(), channel)) return forbidden();
-    return fn(e, ...args);
+    if (drainingCompany || relaunchingCompany) return {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
+    if (channel === 'congty:doi') return fn(e,...args);
+    businessInFlight++;
+    try { return Promise.resolve(fn(e,...args)).finally(()=>businessInFlight--); }
+    catch(err){businessInFlight--;throw err;}
   });
   const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => {
     if (!fromMainFrame(e)) e.returnValue = denied();
     else if (recoveryOnly || !licenseOk()) e.returnValue = unlicensed();
     else if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung || !sessionUnlocked()) e.returnValue = locked();
     else if (memberSession && !allows(sessionRole(), channel)) e.returnValue = forbidden();
+    else if (drainingCompany || relaunchingCompany) e.returnValue = {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
     else fn(e, ...args);
   });
   handle('install:status', () => installStatus());
@@ -1730,7 +1736,7 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
 }
 /* Tệp → Đổi công ty… (kênh congty:doi): hỏi lưu lô chưa lưu, lưu thư mục sao lưu của công ty đang dùng vào danh sách, đóng dữ liệu, mở màn chọn công ty.
  * Đang đổi thư mục dữ liệu / đang sao lưu: chặn (không đóng dữ liệu giữa chừng). Lỗi ở bước nào cũng giữ công ty đang dùng. */
-const CHAN_DOI = () => (installAdmin && installAdmin.busy) || (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
+const CHAN_DOI = () => businessInFlight ? 'Đang xử lý nghiệp vụ, chưa thể đổi công ty.' : (installAdmin && installAdmin.busy) || (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
 async function doiCongTy() {
   if (!win || win.isDestroyed()) return {ok: false, error: 'Không có cửa sổ ứng dụng.'};
   if (manChon) return {ok: true, daO: true};
@@ -1741,7 +1747,8 @@ async function doiCongTy() {
   let daTatNhapTam = false, xong = false;
   try {
     if (!(await xuLyLoChuaLuu(HOI_DOI))) return {ok: false, canceled: true, error: 'Chưa đổi công ty: còn lô chưa lưu (đã chọn Quay lại chỉnh sửa hoặc lưu chưa được).'};
-    daTatNhapTam = true;   // xuLyLoChuaLuu đã tắt tự lưu bản nháp tạm (__nhapTamXoa): đổi không thành thì bật lại (finally)
+    daTatNhapTam = true;
+    drainingCompany = true;   // xuLyLoChuaLuu đã tắt tự lưu bản nháp tạm (__nhapTamXoa): đổi không thành thì bật lại (finally)
     if (CHAN_DOI()) return {ok: false, code: 'DANG_BAN', error: CHAN_DOI()};   // bắt đầu trong lúc hỏi
     const ud = app.getPath('userData');
     try {
@@ -1751,16 +1758,22 @@ async function doiCongTy() {
     } catch (e) { log('ERROR', 'Đổi công ty: không lưu được cài đặt công ty đang dùng: ' + e.message); return {ok: false, error: 'Không lưu được cài đặt của công ty đang dùng vào danh sách công ty (' + path.join(ud, DsCongTy.FILE) + '): ' + e.message + '. Vẫn dùng công ty hiện tại.'}; }
     if (autoBkP) { try { await Promise.race([autoBkP, new Promise(r => setTimeout(r, 30000))]); } catch (e) { /* lỗi đã ghi nhật ký */ } }   // không đóng dữ liệu khi bản tự sao lưu đang chạy
     if (CHAN_DOI()) return {ok: false, code: 'DANG_BAN', error: CHAN_DOI()};
-    if (pcWin && !pcWin.isDestroyed()) { try { pcWin.close(); } catch (e) { /* bỏ qua */ } }   // cửa sổ in phiếu cân đang chứa dữ liệu công ty cũ
-    if (store) { try { store.close(); } catch (e) { log('WARN', 'Đổi công ty: đóng dữ liệu: ' + e.message); } }
+    if (autoBkP || CHAN_DOI()) return {ok:false,code:'DANG_BAN',error:'Tác vụ chưa hoàn thành. Chưa đóng dữ liệu.'};
+    if (pcWin && !pcWin.isDestroyed()) pcWin.destroy();
+    if (store) {
+      try { store.close(); } catch(e) { log('ERROR','Đổi công ty: '+e.message); return {ok:false,error:'Không đóng được SQLite, chưa đổi công ty.'}; }
+    }
     clearAccountSession();
     store = null; lookup = null; gauth = null; dataIssue = null; thongBaoCongTy = []; notice = null; moTuManChon = false; pendingTabs = null; autoBk = null; autoBkRev = null;
-    log('INFO', 'Đổi công ty: đã đóng dữ liệu, mở màn chọn công ty');
+    log('INFO', 'Đổi công ty: đã đóng dữ liệu, khởi động lại tiến trình');
+    relaunchingCompany = true;
     xong = true;
-    moManChon();
+    app.relaunch();
+    setImmediate(()=>app.quit());
     return {ok: true};
   } finally {
     dangDoi = false;
+    if (!xong) drainingCompany = false;
     /* bị từ chối sau khi đã hỏi lưu (đang đổi thư mục / sao lưu, ghi danh sách lỗi...): vẫn ở công ty hiện tại, lô chưa lưu còn trong bản nháp → bật lại tự lưu tạm */
     if (daTatNhapTam && !xong && win && !win.isDestroyed()) win.webContents.executeJavaScript('window.__nhapTamBat ? window.__nhapTamBat() : 0').catch(() => { /* giao diện không trả lời: bỏ qua */ });
   }
@@ -1791,7 +1804,7 @@ function createWindow() {
   /* Đóng ứng dụng khi lô còn thay đổi chưa lưu: Lưu và đóng / Bỏ thay đổi và đóng / Quay lại chỉnh sửa (xuLyLoChuaLuu, dùng chung với Đổi công ty). HAKQN_CLOSE=save|discard|back trả lời sẵn (kiểm thử tự động). */
   let closing = false;
   win.on('close', async e => {
-    if (closing) return; e.preventDefault();
+    if (closing || relaunchingCompany) return; e.preventDefault();
     if (!(await xuLyLoChuaLuu(HOI_DONG))) return;
     closing = true; win.close();
   });
@@ -1839,7 +1852,7 @@ else {
     try { installFileCsp(); } catch (e) { log('ERROR', 'Không đặt được CSP cho cửa sổ in phiếu cân: ' + e.message); }
     registerIpc(); createWindow();
     setInterval(() => { if (license && !license.bypass) void license.valid; }, 60000).unref();
-    setInterval(() => { if (store && licenseOk()) runAutoBackup(true); }, 2 * 3600 * 1000).unref();   // phiên làm việc dài (để máy qua ngày): mỗi 2 giờ tạo bản của ngày mới / làm mới bản hôm nay nếu dữ liệu đã đổi
+    setInterval(() => { if (store && !dangDoi && !drainingCompany && !relaunchingCompany && licenseOk()) runAutoBackup(true); }, 2 * 3600 * 1000).unref();   // phiên làm việc dài (để máy qua ngày): mỗi 2 giờ tạo bản của ngày mới / làm mới bản hôm nay nếu dữ liệu đã đổi
   });
   app.on('window-all-closed', () => { if (store) { try { store.close(); } catch (e) {} } app.quit(); });
 }
