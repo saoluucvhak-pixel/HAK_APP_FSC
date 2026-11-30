@@ -57,14 +57,40 @@ function ghiDs(dir, ds) {
 }
 
 /* Thư mục dữ liệu trống = mặc định (userData): hai mục cùng mặc định là trùng. Windows không phân biệt hoa/thường. */
-const khoaThuMuc = d => { const r = path.resolve(d || ''); return process.platform === 'win32' ? r.toLowerCase() : r; };
+/* Resolve existing ancestors too: a new child under a junction must not evade comparison.
+ * Missing/offline paths remain comparable lexically; access errors are not treated as absence. */
+function khoaThuMuc(d) {
+  let p = path.resolve(d), tail = [];
+  for (;;) {
+    try {
+      p = path.join(fs.realpathSync.native(p), ...tail);
+      return process.platform === 'win32' ? p.toLowerCase() : p;
+    } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+      const parent = path.dirname(p);
+      if (parent === p) {
+        const r = path.resolve(d);
+        return process.platform === 'win32' ? r.toLowerCase() : r;
+      }
+      tail.unshift(path.basename(p)); p = parent;
+    }
+  }
+}
+function chongLan(a, b) {
+  const x = khoaThuMuc(a), y = khoaThuMuc(b);
+  const within = (p, q) => {
+    const rel = path.relative(p, q);
+    return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep));
+  };
+  return within(x, y) || within(y, x);
+}
 const khoaMuc = it => it.dataDir ? khoaThuMuc(it.dataDir) : '';
 
 /* Mục chưa rõ thư mục (chuaRoThuMuc) không chiếm thư mục nào. */
 function kiemTraThuMuc(items, mst, dataDir, chuaRo) {
   if (chuaRo) return;
   const k = dataDir ? khoaThuMuc(dataDir) : '';
-  const trung = items.find(x => x.mst !== mst && !x.chuaRoThuMuc && khoaMuc(x) === k);
+  const trung = items.find(x => x.mst !== mst && !x.chuaRoThuMuc && (khoaMuc(x) === k || (dataDir && x.dataDir && chongLan(dataDir, x.dataDir))));
   if (trung) throw loi('TRUNG_THU_MUC', dataDir ? 'Thư mục dữ liệu “' + dataDir + '” đã được công ty ' + trung.ten + ' dùng.' : 'Thư mục dữ liệu mặc định đã được công ty ' + trung.ten + ' dùng.');
 }
 
@@ -102,4 +128,4 @@ function trangThai(item, dir) {
   return {thuMuc, giayPhep: item.licenseFile && fs.existsSync(path.join(dir, item.licenseFile)) ? 'ok' : 'THIEU'};
 }
 
-module.exports = {FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, trangThai};
+module.exports = {khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, trangThai};
