@@ -47,6 +47,11 @@ const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document
   await w.click('#activateBtn');
   await w.waitForSelector('#side', {timeout: 30000});
   ok('mã HAKA4. + file .haksetup do HTML quản trị cấp: app mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
+  { // giấy phép do HTML cấp mang công ty đã chọn: app ghi MST gốc và công ty mua hàng vào dữ liệu
+    const CTG = require('../src/congtygp'); let du = CTG.docDuLieu(path.join(ud, 'hakqn.sqlite'));
+    for (let i = 0; i < 20 && !du.marker; i++) { await w.waitForTimeout(300); du = CTG.docDuLieu(path.join(ud, 'hakqn.sqlite')); }
+    ok('giấy phép do HTML cấp có công ty: app ghi MST gốc và công ty mua hàng vào dữ liệu', du.marker === '4001234567' && du.companies.some(c => c.mst === '4001234567' && /HOÀNG ANH KHÔI QUẢNG NAM/.test(c.ten)), JSON.stringify(du));
+  }
   const st = await w.evaluate(() => window.hak.license.status());
   ok('giấy phép hợp lệ, hạn dùng khoảng 90 ngày như mặc định của HTML', st.valid === true && (Date.parse(st.expiresAt) - Date.now()) / 86400000 > 85 && (Date.parse(st.expiresAt) - Date.now()) / 86400000 < 95, JSON.stringify(st));
   await app.close();

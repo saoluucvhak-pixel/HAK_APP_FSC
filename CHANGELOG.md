@@ -1,5 +1,15 @@
 # Nhật ký thay đổi
 
+## 3.8.0 — Cấp phép HAK v4, quên mật khẩu quản trị và công ty theo giấy phép
+
+- Cấp phép offline HAK v4: màn kích hoạt khi mở lần đầu và trong bộ cài; giấy phép được kiểm tra lại mỗi lần mở app (chữ ký HAK, mã ứng dụng, mã máy, hạn dùng).
+- Quên mật khẩu quản trị: bấm “Quên mật khẩu quản trị” ở màn đăng nhập, HAK cấp mã và file bằng giấy phép; sau khi xác minh, đặt mật khẩu mới. Tài khoản và dữ liệu giữ nguyên, ghi nhật ký.
+- Công ty mua hàng lấy theo giấy phép HAK: tên, địa chỉ, mã số thuế, số điện thoại. Các trường này khóa, muốn đổi phải HAK cấp lại giấy phép.
+- Đối chiếu mã số thuế với dữ liệu trên máy mỗi lần mở app; lệch thì không vào và nêu rõ lý do. Chọn thư mục dữ liệu, khôi phục bản sao lưu hoặc nhập dữ liệu của công ty khác cũng bị chặn.
+- Giấy phép chưa có thông tin công ty: app vẫn chạy và thông báo nhờ HAK cấp lại. Có thể bật chính sách bắt buộc công ty trong bản phát hành sau.
+- Bộ cài có trang chọn Cài mới hoặc Cập nhật thay đổi. Cài mới hiện cảnh báo khi mã số thuế khác dữ liệu công ty cũ; dữ liệu cũ không bị xóa.
+- Màn kích hoạt gọn, vừa một khung hình; thông báo lỗi nằm ngay trên nút Kích hoạt.
+
 ## 3.7.5 — Sao lưu riêng từng lô và ổn định đối soát sản lượng
 
 - Khôi phục từ gói lô chỉ thay lô đã chọn, giữ bản nháp các lô khác và dữ liệu dùng chung đang có.

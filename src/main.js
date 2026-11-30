@@ -79,11 +79,79 @@ let localAccount = null;
 /* Cấp phép offline HAK v4 (xem src/capphep.js, src/giayphep.js). Mã app cố định, ổn định giữa các phiên bản: KHÔNG đổi (đổi là mọi giấy phép đã cấp mất hiệu lực).
  * Tên hiển thị lấy từ package.json (productName). Cổng cấp phép đứng TRƯỚC cổng tài khoản: chưa kích hoạt thì không mở được hồ sơ, không gọi được kênh IPC nào khác. */
 const LICENSE_PRODUCT = 'com.hakgroup.hakqn';
+const BAT_BUOC_CONG_TY = LICENSE_POLICY.batBuocCongTy === true;   // chính sách: giấy phép không có thông tin công ty bị chặn (mặc định: chỉ thông báo)
+const THIEU_CONG_TY_MSG = 'Giấy phép chưa có thông tin công ty. Nhờ HAK cấp lại giấy phép có thông tin công ty mua hàng để HAKQN đối chiếu mã số thuế.';
 const ARG_ACTIVATE_INSTALL = process.argv.includes('--hakqn-activate-install');   // bộ cài (Setup) gọi: chỉ hiện màn kích hoạt, thoát 0 khi xong, 1 khi hủy
 const ARG_LICENSE_CHECK = process.argv.includes('--hakqn-license-check');         // bộ cài gọi khi cập nhật: không hiện cửa sổ, thoát 0 nếu giấy phép đã lưu còn hợp lệ
 let license = null;
+const ARG_INSTALL_MODE = ((process.argv.find(a => a.startsWith('--hakqn-install-mode=')) || '').split('=')[1] || '') === 'moi' ? 'moi' : 'capnhat';   // Setup truyền: moi = cài mới (lấy công ty theo giấy phép), capnhat = cập nhật (đối chiếu MST)
 let resetAuthAt = 0;   // thời điểm HAK phê duyệt đặt lại mật khẩu (xác minh giấy phép đạt); 0 = chưa có / đã dùng
 const licenseOk = () => !!license && license.valid;
+const CongTyGp = require('./congtygp');
+const HUY_CAI_MOI = 'Đã hủy cài mới vì mã số thuế của giấy phép khác dữ liệu công ty cũ trên máy. Cần giấy phép đúng công ty của dữ liệu, hoặc chọn Cài mới và đồng ý tiếp tục.';
+const dbFileHienTai = () => Settings.resolve(app.getPath('userData'), process.env).dbFile;
+/* Công ty trong giấy phép phải KHỚP dữ liệu trên máy theo mã số thuế (src/congtygp.js). Không khớp: giấy phép bị đánh dấu không dùng được kèm lý do rõ ràng
+ * và app đề nghị cấp phép lại. Bản QA / chạy từ mã nguồn (bypass) không đối chiếu. mode 'moi' = Setup cài mới: không đối chiếu. */
+function kiemTraCongTy(mode) {
+  if (!license || !license.valid || license.trangThai.bypass) return {ok: true};
+  const gp = CongTyGp.docCauHinh(license.config);
+  if (!gp.ok && gp.code === 'GP_THIEU_CONG_TY') {
+    if (BAT_BUOC_CONG_TY) { license.tuChoi(gp.code, THIEU_CONG_TY_MSG); log('WARN', 'Giấy phép thiếu công ty (chính sách bắt buộc)'); return {ok: false, code: gp.code, error: THIEU_CONG_TY_MSG}; }
+    log('INFO', 'Giấy phép chưa có thông tin công ty: chạy như trước, chưa đối chiếu mã số thuế.');
+    thongBaoCongTy.push('Giấy phép chưa có thông tin công ty nên HAKQN chưa đối chiếu mã số thuế. Nhờ HAK cấp lại giấy phép có thông tin công ty mua hàng để bật kiểm tra.');
+    return {ok: true, hanhDong: 'chua-co-cong-ty'};
+  }
+  let r = gp;
+  if (gp.ok) {
+    try { r = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai()), mode); }
+    catch (e) { log('WARN', 'Không đọc được dữ liệu để đối chiếu công ty: ' + e.message); r = {ok: true, hanhDong: 'bo-qua'}; }   // lỗi dữ liệu do chính màn mở dữ liệu báo
+  }
+  if (!r.ok) { license.tuChoi(r.code, r.error); log('WARN', 'Giấy phép không khớp công ty (' + r.code + ')'); return r; }
+  return r;
+}
+/* Cơ sở dữ liệu `st` (đang mở) có cùng công ty với giấy phép không? Trả thông báo lỗi, hoặc null nếu khớp / không cần đối chiếu. Dùng khi MỞ hoặc ĐỔI cơ sở dữ liệu
+ * giữa phiên (đổi thư mục dữ liệu, chọn dữ liệu khác): không để dữ liệu của công ty khác lặng lẽ được gắn với giấy phép này. */
+function lechCongTyCuaStore(st) {
+  if (!license || !license.valid || license.trangThai.bypass) return null;
+  const gp = CongTyGp.docCauHinh(license.config);
+  if (!gp.ok) return null;
+  const r = CongTyGp.doiChieu(gp, CongTyGp.docTuDb(st.db));
+  return r.ok ? null : r.error;
+}
+/* Bản sao lưu / gói nhập từ bên ngoài có cùng công ty với giấy phép không (lỗi thì trả thông báo, không thì null). */
+function lechDuLieuNgoaiCongTy(companies, marker) {
+  if (!license || !license.valid || license.trangThai.bypass) return null;
+  return CongTyGp.lechDuLieuNgoai(CongTyGp.docCauHinh(license.config), companies, marker);
+}
+function lechFileNgoaiCongTy(file) {
+  if (/\.json$/i.test(file)) { const d = JSON.parse(fs.readFileSync(file, 'utf8')); return lechDuLieuNgoaiCongTy(d && d.congTy, null); }
+  const du = CongTyGp.docDuLieu(file); return lechDuLieuNgoaiCongTy(du.companies, du.marker);
+}
+/* Cài mới (Setup) với giấy phép KHÁC công ty của dữ liệu đang có trên máy: hỏi xác nhận có cảnh báo rõ trước khi lấy công ty theo giấy phép. true = tiếp tục. */
+async function xacNhanCaiMoi() {
+  const gp = CongTyGp.docCauHinh(license && license.config);
+  if (!gp.ok) return true;
+  let r; try { r = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); } catch (e) { return true; }
+  if (r.ok) return true;
+  if (process.env.HAKQN_CONFIRM_DEFAULT) return process.env.HAKQN_CONFIRM_DEFAULT === '1';   // chỉ kiểm thử
+  const cu = (() => { const d = CongTyGp.docDuLieu(dbFileHienTai()); const c = d.marker ? {ten: d.markerTen, mst: d.marker} : (d.companies[0] || {}); return (c.ten ? '“' + c.ten + '” ' : '') + '(MST ' + (CongTyGp.hienMst(c.mst) || 'chưa có') + ')'; })();
+  const m = await dialog.showMessageBox({type: 'warning', title: TITLE, buttons: ['Tiếp tục cài mới', 'Hủy'], defaultId: 1, cancelId: 1, noLink: true,
+    message: 'Dữ liệu hiện tại thuộc công ty khác với giấy phép',
+    detail: 'Dữ liệu hiện tại thuộc công ty ' + cu + '.\nGiấy phép này là của công ty “' + gp.congTy.ten + '” (MST ' + gp.congTy.mst + ').\n\nCài mới sẽ dùng công ty của giấy phép cho dữ liệu hiện có. Dữ liệu cũ không bị xóa. Tiếp tục?'});
+  return m.response === 0;
+}
+/* Ghi công ty từ giấy phép vào dữ liệu (MST gốc + công ty cùng MST). Gọi sau khi đối chiếu đạt. */
+let thongBaoCongTy = [];   // thông báo cho người dùng sau khi mở dữ liệu (lấy một lần qua congty:thongBao)
+function ganCongTyVaoDuLieu(st) {
+  if (!license || !license.valid || license.trangThai.bypass) return;
+  const gp = CongTyGp.docCauHinh(license.config);
+  if (!gp.ok) return;
+  if (st) { const kq = {thongBao: []}; CongTyGp.ganVaoStore(st, gp, undefined, kq); kq.thongBao.forEach(t => log('INFO', 'CONG_TY_GIAY_PHEP ' + t)); thongBaoCongTy.push(...kq.thongBao); return; }
+  const l = Settings.resolve(app.getPath('userData'), process.env);
+  fs.mkdirSync(path.dirname(l.dbFile), {recursive: true});
+  const s = new Store(l.dbFile, {log, backupDir: l.backupDir});
+  try { CongTyGp.ganVaoStore(s, gp); } finally { s.close(); }
+}
 let dataIssue = null;        // khác null khi vị trí dữ liệu đã cấu hình không mở được: KHÔNG tự dùng bản mặc định, chờ người dùng chọn
 let relocating = null;       // Promise khi đang đổi thư mục dữ liệu: mọi thao tác ghi chờ xong rồi mới chạy trên cơ sở dữ liệu mới
 let notice = null;           // thông báo hiện sau khi cửa sổ tải lại từ cơ sở dữ liệu mới (không phụ thuộc vào renderer kịp lưu trước khi tải lại)
@@ -110,6 +178,14 @@ function openStore() {
   try {
     fs.mkdirSync(path.dirname(loc.dbFile), {recursive: true});
     store = new Store(loc.dbFile, {log, backupDir: loc.backupDir});
+    const lech = lechCongTyCuaStore(store);
+    if (lech) {   // dữ liệu của công ty khác (vd chọn thư mục dữ liệu khác): không mở, không ghi đè mã số thuế gốc
+      try { store.db.close(); } catch (e) { /* đã đóng */ }
+      store = null; lookup = null;
+      dataIssue = {state: 'unavailable', path: loc.dbFile, dir: path.dirname(loc.dbFile), code: 'COMPANY_MISMATCH', reason: lech};
+      log('WARN', 'Dữ liệu không cùng công ty với giấy phép: ' + lech); return false;
+    }
+    try { ganCongTyVaoDuLieu(store); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); }
     lookup = new Lookup(store); dataIssue = null;
   } catch (e) {
     store = null; lookup = null;
@@ -200,6 +276,12 @@ function registerIpc() {
       return {ok: false, error: 'Cần dán mã phản hồi HAKA4 và chọn file .haksetup (tối đa 32 KB).'};
     const r = await license.nhan(reply, Buffer.from(file));
     if (r.ok) {
+      const ct = kiemTraCongTy(ARG_INSTALL_MODE);   // giấy phép đúng chữ ký nhưng sai công ty so với dữ liệu: không mở app, nêu lý do
+      if (!ct.ok) return {ok: false, code: ct.code, error: ct.error};
+      if (ARG_ACTIVATE_INSTALL && ARG_INSTALL_MODE === 'moi') {
+        if (!(await xacNhanCaiMoi())) { const t = license.tuChoi('GP_HUY_CAI_MOI', HUY_CAI_MOI); return {ok: false, code: t.code, error: t.reason}; }
+        try { ganCongTyVaoDuLieu(); } catch (err) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + err.message); }
+      }
       log('INFO', 'Đã kích hoạt giấy phép HAK (hết hạn ' + r.expiresAt + ')');
       if (ARG_ACTIVATE_INSTALL) setTimeout(() => app.exit(0), 1500);   // Setup chờ mã thoát 0; chờ chút để người dùng thấy thông báo
       else setImmediate(afterLicense);
@@ -207,6 +289,7 @@ function registerIpc() {
     return r;
   });
   handle('license:quit', () => { setImmediate(() => app.exit(ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
+  handle('congty:thongBao', () => { const m = thongBaoCongTy; thongBaoCongTy = []; return {ok: true, thongBao: m}; });
   handle('account:status', () => localAccount.status());
   /* Quên mật khẩu quản trị: HAK cấp phản hồi bằng giấy phép (cùng HTML quản trị, không đổi gì ở HTML). Yêu cầu mới → HAK cấp mã HAKA4 + file .haksetup → app xác minh
    * (chữ ký HAK, yêu cầu còn chờ, đúng máy, còn hạn) → cho đặt mật khẩu mới trong 15 phút → ghi nhật ký AUTH_RESET_BY_LICENSE. Tài khoản và dữ liệu giữ nguyên. */
@@ -228,7 +311,13 @@ function registerIpc() {
     if (!resetOk()) return resetDenied();
     if (typeof reply !== 'string' || reply.length > 2048 || !(file instanceof Uint8Array) || file.length === 0 || file.length > 32768)
       return {ok: false, error: 'Cần dán mã phản hồi HAKA4 và chọn file .haksetup (tối đa 32 KB).'};
-    const r = await license.xacMinhDatLai(reply, Buffer.from(file));
+    const r = await license.xacMinhDatLai(reply, Buffer.from(file), config => {   // file cấp phép dùng để đặt lại mật khẩu phải cùng công ty (MST) với dữ liệu trên máy
+      const gp = CongTyGp.docCauHinh(config); let ct = gp;
+      if (!gp.ok && gp.code === 'GP_THIEU_CONG_TY') return BAT_BUOC_CONG_TY ? {ok: false, code: gp.code, error: THIEU_CONG_TY_MSG} : {ok: true};   // giấy phép chưa có công ty: chưa đối chiếu (trừ khi chính sách bắt buộc)
+      if (gp.ok) { try { ct = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); } catch (err) { ct = {ok: false, code: 'GP_LECH_MST', error: 'Không đọc được dữ liệu trên máy để đối chiếu công ty: ' + err.message}; } }
+      if (!ct.ok) log('WARN', 'AUTH_RESET_REJECTED ' + ct.code);
+      return ct;
+    });
     if (r.ok) resetAuthAt = Date.now();
     else log('WARN', 'AUTH_RESET_REJECTED ' + (r.code || 'ERROR'));
     return r.ok ? {ok: true} : r;
@@ -279,7 +368,7 @@ function registerIpc() {
   /* tùy chọn khôi phục từ giao diện chỉ qua LoRung.optsKhoiPhuc (cách xử lý, mã lô mới): tùy chọn nội bộ của tiến trình chính không lấy từ giao diện */
   const optsKhoiPhuc = o => LoRung.optsKhoiPhuc(o);
   handle('import:preview', afterReloc((e, db, opts) => wrap(() => store.previewImport(db, optsKhoiPhuc(opts)))()));
-  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => ({...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}))()));
+  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
   handle('backup:to', afterReloc(async () => {
     if (!store) return {ok: false, error: NO_STORE(), unavailable: true};
     if (backingUp) return {ok: false, error: 'Đang sao lưu, vui lòng đợi xong rồi bấm lại.'};
@@ -538,13 +627,14 @@ function registerIpc() {
       const prev = Settings.load(userDir), want = reset ? '' : dir;
       const backupDirFor = d => loc.customBackup ? loc.backupDir : path.join(d, 'backups');
       const res = await DM.relocate({srcDb: store.db, srcFile: store.file, destDir: dir, choice, backupDir: loc.customBackup ? loc.backupDir : path.join(loc.dataDir, 'backups'), supportedVersion: SCHEMA_VERSION,
-        openNew: f => new Store(f, {log, backupDir: backupDirFor(dir)}),
+        openNew: f => { const st = new Store(f, {log, backupDir: backupDirFor(dir)}); const lech = lechCongTyCuaStore(st); if (lech) { try { st.db.close(); } catch (e) { /* đã đóng */ } throw new Error(lech); } return st; },
         commitConfig: () => { Settings.save(userDir, {...Settings.load(userDir), dataDir: want}); if ((Settings.load(userDir).dataDir || '') !== want) throw new Error('cấu hình không được ghi'); },
         hooks, log});
       // chuyển phiên làm việc sang cơ sở dữ liệu mới; lỗi ở đây thì trả cấu hình về như cũ
       const old = store, from = loc.dbFile;
       try {
         store = res.newStore; autoBkRev = null; loc = Settings.resolve(userDir, process.env); store.backupDir = loc.backupDir; lookup = new Lookup(store); dataIssue = null;
+        try { ganCongTyVaoDuLieu(store); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); }
       } catch (er) {
         try { Settings.save(userDir, prev); } catch (e2) { log('ERROR', 'Không trả được cấu hình: ' + e2.message); }
         try { res.newStore.db.close(); } catch (e3) { /* bỏ qua */ }
@@ -622,6 +712,7 @@ function registerIpc() {
   }));
   handle('bk:restore', afterReloc((e, f) => wrap(() => {
     const it = bkFile(f); if (it.dinhDang !== 'sqlite') throw new Error('Bản .json khôi phục qua màn xem trước của “Khôi phục toàn bộ dữ liệu”.');
+    { const l = lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
     const r = KhoSaoLuu.khoiPhuc(store, it.file, SCHEMA_VERSION); log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); checkModel('khoiphuc');
     return {...r, name: it.name, db: store.load()};
   })()));
@@ -630,6 +721,7 @@ function registerIpc() {
   handle('bk:inspectDetail', (e, f) => wrap(() => ({detail: KhoSaoLuu.docChiTiet(bkFile(f).file, SCHEMA_VERSION)}), true)());
   handle('bk:restoreOwner', afterReloc((e, f, ownerId, strategy) => wrap(() => {
     const it = bkFile(f);
+    { const l = lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
     const r = KhoSaoLuu.khoiPhucChuRong(store, it.file, ownerId, strategy || 'overwrite', SCHEMA_VERSION);
     log('INFO', 'Khôi phục chủ rừng ' + r.ten + ' từ bản sao lưu ' + it.name);
     checkModel('khoiphuc-chu');
@@ -637,6 +729,7 @@ function registerIpc() {
   })()));
   handle('bk:restoreForest', afterReloc((e, f, ownerId, forestId, strategy) => wrap(() => {
     const it = bkFile(f);
+    { const l = lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
     const r = KhoSaoLuu.khoiPhucLoRungTuBanSao(store, it.file, ownerId, forestId, strategy || 'overwrite', SCHEMA_VERSION);
     log('INFO', 'Khôi phục lô rừng ' + r.maRung + ' từ bản sao lưu ' + it.name);
     checkModel('khoiphuc-lo');
@@ -987,7 +1080,12 @@ else {
     localAccount = new LocalAccount(app.getPath('userData'), {requireSetup});
     license = makeLicense();
     await license.kiemTra();   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
-    if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : 1); return; }
+    let congTy = kiemTraCongTy(ARG_INSTALL_MODE);   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế)
+    if ((ARG_LICENSE_CHECK || ARG_ACTIVATE_INSTALL) && ARG_INSTALL_MODE === 'moi' && license.valid) {
+      if (!(await xacNhanCaiMoi())) { license.tuChoi('GP_HUY_CAI_MOI', HUY_CAI_MOI); congTy = {ok: false}; }
+      else { try { ganCongTyVaoDuLieu(); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); } }
+    }
+    if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : (congTy && congTy.ok === false ? 2 : 1)); return; }
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {label: 'Tệp', submenu: [{label: 'Mở thư mục dữ liệu', click: () => { if (licenseOk() && localAccount.unlocked && loc) shell.showItemInFolder(loc.dbFile); }}, {type: 'separator'}, {role: 'quit', label: 'Thoát'}]},

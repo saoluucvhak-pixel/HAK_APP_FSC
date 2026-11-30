@@ -105,6 +105,17 @@ test('GiayPhep.xacMinhDatLai: từ chối thiếu một trong hai, khóa lạ, s
   assert.equal((await g.xacMinhDatLai(reply, file)).ok, true, 'cặp đúng vẫn nhận sau các lần sai');
 });
 
+test('GiayPhep.xacMinhDatLai: kiểm tra thêm (công ty) từ chối thì KHÔNG dùng hết yêu cầu; trả cấu hình cho nơi gọi', async t => {
+  const g = gp(t), {wire} = await g.taoYeuCauDatLai(), reply = maPhanHoi(wire, KHOA), cfg = {TenCty: 'A', DiaChi: 'B', MST: '4001234567'};
+  const file = taoFile(wire, KHOA, {config: cfg});
+  const tu = await g.xacMinhDatLai(reply, file, () => ({ok: false, error: 'lệch MST', code: 'GP_LECH_MST'}));
+  assert.deepEqual([tu.ok, tu.code, tu.error], [false, 'GP_LECH_MST', 'lệch MST']);
+  assert.equal(g.pendingReset.wire, wire, 'yêu cầu vẫn còn');
+  let thay; const ok = await g.xacMinhDatLai(reply, file, c => { thay = c; return {ok: true}; });
+  assert.equal(ok.ok, true); assert.deepEqual(thay, cfg); assert.deepEqual(ok.config, cfg);
+  assert.equal(g.pendingReset, null);
+});
+
 test('GiayPhep.xacMinhDatLai: giấy phép kích hoạt đã lưu / phản hồi của phiên kích hoạt KHÔNG dùng lại để đặt lại mật khẩu', async t => {
   const dir = tmp(t), g = gp(t, {dir});
   const k = await g.taoYeuCau(), fileKichHoat = taoFile(k.wire, KHOA), replyKichHoat = maPhanHoi(k.wire, KHOA);

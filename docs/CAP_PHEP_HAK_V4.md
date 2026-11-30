@@ -65,6 +65,52 @@ Màn đăng nhập tài khoản (khi đã bật tài khoản) có nút **Quên m
 
 Kiểm thử: `tests/datlai-mat-khau.test.js` (7 kiểm tra), `scripts/e2e-datlai-mat-khau.js` (app Electron thật; vòng 2 dùng chính HTML quản trị của HAK).
 
+## 2c. Công ty trong giấy phép và đối chiếu mã số thuế
+
+Giấy phép HAKQN mang **thông tin công ty mua hàng**. Mỗi lần thay đổi công ty, HAK cấp lại mã HAKA4. và file `.haksetup`. Phần mềm không còn mở được cho công ty nào cũng được.
+
+**HTML quản trị của HAK (bản "mọi app"):** mọi app đều nhận thông tin công ty trong file `.haksetup`. Với app này HTML bắt buộc Tên công ty, Địa chỉ, Mã số thuế (10 số, 10 số-3 số hoặc 13 số) và Số điện thoại; Nhà máy tùy chọn. Cấp phép: dán mã yêu cầu, chọn công ty trong "Công ty đã lưu", bấm "Tạo mã và file HAK". Giấy phép cũ chưa có công ty vẫn chạy như trước (chưa đối chiếu mã số thuế) cho tới khi HAK cấp lại bằng HTML này. Giấy phép có công ty nhưng thiếu/sai thì bị từ chối.
+
+**Trường app đọc** (đúng tên trường của HTML): `TenCty`, `DiaChi`, `MST` (bắt buộc; MST đúng 10 hoặc 13 chữ số), `SDT` (tùy chọn). Các trường khác (`DiaChiThuMua`, `MaHS`, `NhaMay`, link Google Sheets…) được bỏ qua.
+
+**Quy tắc mỗi lần mở app** (`src/congtygp.js`): dữ liệu trên máy ghi MST gốc ở khóa `lk:congTyGp` của bảng meta (không đi vào bản sao lưu).
+- Đã ghi MST: phải **trùng** MST giấy phép; lệch thì chặn, nêu cả hai MST và đề nghị HAK cấp lại.
+- Chưa ghi (dữ liệu cũ hoặc mới): có công ty cùng MST trong danh mục thì nhận; danh mục chưa có công ty thì nhận; có công ty nhưng không công ty nào cùng MST thì chặn.
+- Khi nhận: ghi MST gốc, cập nhật (hoặc thêm) công ty cùng MST từ giấy phép (tên, địa chỉ, SĐT; các trường khác như người đại diện giữ nguyên); công ty khác trong danh mục giữ nguyên.
+- Quên mật khẩu quản trị: file cấp phép dùng để đặt lại phải **cùng công ty** với dữ liệu trên máy (cùng quy tắc). File sai công ty bị từ chối nhưng không làm mất yêu cầu đang chờ.
+
+**Đối chiếu trường HTML ↔ app:**
+
+| HTML cấp phép (HAK) | App (Công ty mua hàng) | Cách xử lý |
+|---|---|---|
+| `TenCty` | Tên pháp lý | Lấy theo giấy phép, **khóa** trong màn hình |
+| `DiaChi` | Địa chỉ công ty | Lấy theo giấy phép, **khóa** |
+| `MST` | Mã số thuế | Lấy theo giấy phép, **khóa**; dùng để đối chiếu |
+| `SDT` | Số điện thoại | Lấy theo giấy phép, **khóa** khi giấy phép có SĐT; trống thì sửa tay |
+| `DiaChiThuMua`, `MaHS`, `NhaMay`, link Google Sheets | (app không có trường tương ứng) | Bỏ qua |
+| (không có trong HTML) | Người đại diện, người lập biểu, chức vụ, fax, email, nơi lập, tọa độ, địa chỉ giao | **Sửa tay, lưu tay** |
+
+Muốn đổi các trường khóa thì HAK sửa trong HTML quản trị và cấp lại mã HAKA4. + file `.haksetup` (MST đổi thì chỉ làm được qua đúng quy tắc đối chiếu ở trên). Giao diện chỉ đọc các trường khóa; nếu ai sửa thẳng trong dữ liệu, lần mở app kế tiếp tự khôi phục lại theo giấy phép. Các trường sửa tay không bị giấy phép ghi đè.
+
+**Bộ cài (Setup):** thêm trang **Cài mới / Cập nhật thay đổi** (mặc định Cập nhật nếu máy đã có HAKQN). Setup truyền `--hakqn-install-mode=moi|capnhat` cho `--hakqn-license-check` và `--hakqn-activate-install`.
+- **Cài mới:** MST gốc và công ty lấy đúng theo giấy phép, dữ liệu cũ không bị xóa. Nếu MST giấy phép **khác** dữ liệu công ty cũ trên máy, app hiện hộp cảnh báo nêu cả hai MST và hỏi "Tiếp tục cài mới" hay "Hủy" (Hủy thì không áp dụng, mã thoát 2, giấy phép bị coi là chưa dùng được).
+- **Cập nhật:** giữ dữ liệu, đối chiếu MST. `--hakqn-license-check` thoát mã 0 (hợp lệ và khớp), 1 (giấy phép không dùng được), **2 (công ty không khớp dữ liệu)**; mã khác 0 thì Setup mở màn kích hoạt nêu lý do để nhận giấy phép mới.
+- Cài ngầm (`/S`) vẫn bỏ qua kích hoạt; app đối chiếu ở lần mở đầu tiên.
+
+**Thông báo cho người dùng (không chỉ ghi nhật ký):** sau khi mở dữ liệu, app hiện một hộp "Công ty theo giấy phép HAK" (hiện một lần) khi (1) dữ liệu có sẵn chưa ghi mã số thuế và vừa được gắn với MST của giấy phép, hoặc (2) giấy phép mới cùng MST đã đổi tên, địa chỉ hoặc số điện thoại và app đã cập nhật theo (nêu giá trị cũ → mới). Dữ liệu hoàn toàn trống thì không báo.
+
+**Đổi/chọn thư mục dữ liệu giữa phiên:** app đối chiếu MST của giấy phép với dữ liệu được chọn; khác công ty thì từ chối ngay, nêu lý do, giữ cấu hình cũ và không ghi đè mã số thuế gốc của dữ liệu kia (cả "chọn thư mục dữ liệu khác" lẫn "chuyển dữ liệu sang thư mục mới").
+
+**Khôi phục và nhập dữ liệu ngoài:** bản sao lưu (.sqlite, .json), gói lô và file nhập đều được đối chiếu mã số thuế với giấy phép trước khi ghi. Có công ty mà không công ty nào khớp MST của giấy phép thì từ chối, nêu rõ lý do, không ghi gì. Bản không có công ty nào thì được nhận như dữ liệu chưa có MST.
+
+**Chi nhánh và trụ sở:** MST 13 số (ví dụ 0401447476-001) và MST 10 số (0401447476) là hai công ty khác nhau. Một đơn vị dùng cả hai thì phải có hai giấy phép.
+
+**Chính sách bắt buộc công ty:** `src/license-policy.json` có cờ `batBuocCongTy` (mặc định `false`). `false`: giấy phép chưa có công ty vẫn chạy và app thông báo nhờ HAK cấp lại. `true`: giấy phép chưa có công ty bị chặn như giấy phép lệch. Scripts đóng gói giữ giá trị cờ này.
+
+**Dữ liệu không đọc được lúc đối chiếu:** app bỏ qua đối chiếu và để màn mở dữ liệu báo lỗi riêng. Chủ ý: nếu chặn ở đây thì người dùng có thể bị khóa khỏi đường khôi phục dữ liệu hỏng. Đây là điểm mở đã biết; không làm giảm bảo vệ với dữ liệu hợp lệ.
+
+**Giới hạn đã biết:** chưa có. Các điểm trên là quyết định có chủ ý. Bản QA và chạy từ mã nguồn (bypass) không đối chiếu.
+
 ## 3. Kiểm thử đã chạy (Linux, 29/11/2026)
 
 | Bước | Kết quả |
