@@ -553,7 +553,7 @@ function registerIpc() {
     if(result.ok) singleStepUpUntil=require('node:perf_hooks').performance.now()+60000;
     return result;
   });
-  handle('account:status', () => recoveryOnly ? {mode:'account',unlocked:false,recoveryOnly:true,mst:recoveryOnly.mst} : memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : localAccount.status());
+  handle('account:status', () => recoveryOnly ? {mode:'account',unlocked:false,recoveryOnly:true,mst:recoveryOnly.mst} : memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : {...localAccount.status(),companyScoped:!!accountScope});
   const ownerOnly = () => companyUsers && localAccount && localAccount.mode === 'account' && localAccount.unlocked && !memberSession && !dangDoi;
   handle('users:list', () => ownerOnly() ? companyUsers.list() : forbidden());
   handle('users:add', (e, credentials) => ownerOnly() ? companyUsers.add('admin', credentials, localAccount.record.user) : forbidden());
