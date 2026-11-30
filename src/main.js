@@ -269,10 +269,13 @@ function openStore() {
       dataIssue = {state: 'unavailable', path: loc.dbFile, dir: path.dirname(loc.dbFile), code: 'COMPANY_MISMATCH', reason: lech};
       log('WARN', 'Dữ liệu không cùng công ty với giấy phép: ' + lech); return false;
     }
-    try { ganCongTyVaoDuLieu(store); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); }
+    ganCongTyVaoDuLieu(store); // failure must stop opening the company
     lookup = new Lookup(store); dataIssue = null;
   } catch (e) {
-    store = null; lookup = null;
+    if (store) {
+      try { store.close(); } catch (closeError) { log('ERROR', 'Không đóng được SQLite sau lỗi mở: ' + closeError.message); app.exit(3); }
+    }
+    store = null; lookup = null; gauth = null;
     dataIssue = {state: 'unavailable', path: loc.dbFile, dir: path.dirname(loc.dbFile), code: 'OPEN_FAILED', reason: Settings.describeError(e, loc.dbFile)};
     log('ERROR', 'Không mở được cơ sở dữ liệu: ' + e.message); return false;
   }
@@ -1547,6 +1550,7 @@ function moSauKichHoat() {
 async function nhanGiayPhep(gpMoi, r, xoaTam) {
   const dir = app.getPath('userData');
   const cfg = CongTyGp.docCauHinh(gpMoi.config), ds = DsCongTy.docDs(dir);
+  if (ds.hong) { xoaTam(); return {ok:false,code:'DS_LOI',error:'Danh sách công ty bị hỏng; cần phục hồi trước khi cấp phép.'}; }
   if (ds.loi) { xoaTam(); return {ok: false, code: 'DS_LOI', error: DsCongTy.moTaLoiDoc(dir, ds)}; }   // không coi danh sách đọc lỗi là danh sách rỗng (sẽ ghi đè danh sách thật)
   if (!cfg.ok) {
     if (cfg.code !== 'GP_THIEU_CONG_TY') { xoaTam(); log('WARN', 'Giấy phép có thông tin công ty sai (' + cfg.code + ')'); return {ok: false, code: cfg.code, error: cfg.error}; }
@@ -1571,7 +1575,7 @@ async function nhanGiayPhep(gpMoi, r, xoaTam) {
   let lyDo = '';
   if (!ds.items.length && !ARG_DATA_DIR && (fs.existsSync(loc0.dbFile) || loc0.customData || loc0.lockedByEnv)) {
     let khop;
-    try { khop = CongTyGp.doiChieu(cfg, CongTyGp.docDuLieu(loc0.dbFile)); } catch (e) { khop = {ok: true}; }   // lỗi đọc dữ liệu do màn mở dữ liệu báo
+    try { khop = CongTyGp.doiChieu(cfg, CongTyGp.docDuLieu(loc0.dbFile)); } catch (e) { xoaTam(); return {ok:false,code:'DOC_LOI',error:'Không xác minh được dữ liệu hiện có: '+e.message}; }
     if (khop.ok) {
       const lf = DsCongTy.tenFileGiayPhep(cfg.mst);
       let ds2 = DsCongTy.them(ds, {mst: cfg.mst, ten: cfg.congTy.ten, dataDir: CongTyChuyen.chuanThuMuc(dir, Settings.load(dir).dataDir), licenseFile: lf});
