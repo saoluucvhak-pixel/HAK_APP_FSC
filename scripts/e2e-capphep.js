@@ -112,7 +112,9 @@ const submit = async (w, reply, file) => {
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   const w3 = await layMa(w);
   await kichHoat(w, maPhanHoi(w3, KHOA), taoFile(w3, KHOA)); await w.waitForSelector('#side', {timeout: 30000}); await app.close();
-  const lic = path.join(ud, 'license.haklic'), saved = fs.readFileSync(lic);
+  // giấy phép có công ty: lần mở lại ở bước 5 đã chuyển máy sang danh sách công ty, giấy phép lưu ở license-<MST>.haklic
+  ok('giấy phép có công ty: máy dùng danh sách công ty và file giấy phép theo MST', fs.existsSync(path.join(ud, 'companies.json')) && fs.existsSync(path.join(ud, 'license-4001234567.haklic')), fs.readdirSync(ud).join(','));
+  const lic = path.join(ud, 'license-4001234567.haklic'), saved = fs.readFileSync(lic);
   const hong = Buffer.from(saved); hong[hong.length - 20] ^= 0xff; fs.writeFileSync(lic, hong);
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   ok('file giấy phép trên máy bị sửa: bị khóa', (await w.$('#side')) === null); await app.close();

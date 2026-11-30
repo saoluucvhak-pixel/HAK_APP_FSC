@@ -33,6 +33,12 @@ const guiGiayPhep = async (w, cfg) => {
 };
 const duLieu = () => CT.docDuLieu(path.join(ud, 'hakqn.sqlite'));
 const lic = path.join(ud, 'license.haklic');
+/* Lần mở đầu tiên với giấy phép có công ty, máy chuyển sang danh sách công ty (companies.json, file license-<MST>.haklic, giữ license.haklic.bak).
+ * Các bước dưới giả lập máy một công ty: đọc giấy phép đang dùng, xóa hẳn (cả danh sách), hoặc đặt lại một file license.haklic như bản cũ. */
+const dsFile = path.join(ud, 'companies.json');
+const gpDangDung = () => { try { const ds = JSON.parse(fs.readFileSync(dsFile, 'utf8')); const it = ds.items.find(x => x.mst === ds.active); if (it) return path.join(ud, it.licenseFile); } catch (e) { /* chưa có danh sách */ } return lic; };
+const xoaGiayPhep = () => { fs.rmSync(dsFile, {force: true}); if (fs.existsSync(ud)) fs.readdirSync(ud).filter(n => /^license.*\.haklic(\.bak)?$/.test(n)).forEach(n => fs.rmSync(path.join(ud, n), {force: true})); };
+const datGiayPhep = buf => { xoaGiayPhep(); fs.writeFileSync(lic, buf); };
 
 (async () => {
   const errs = [];
@@ -46,13 +52,13 @@ const lic = path.join(ud, 'license.haklic');
   await w.click('#gpDong');
   await app.close();
   ok('giấy phép chưa có công ty: dữ liệu chưa ghi mã số thuế gốc', duLieu().marker === null);
-  fs.rmSync(lic, {force: true});
+  xoaGiayPhep();
 
   // ---- 2. công ty mới ----
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, {...CT1, MST: '123'}); await sleep(900);
   ok('MST không đúng dạng trong giấy phép: từ chối', (await w.$('#side')) === null && /[Mm]ã số thuế/.test(await w.innerText('#feedback')));
-  await app.close(); fs.rmSync(lic, {force: true});
+  await app.close(); xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, CT1); await w.waitForSelector('#side', {timeout: 30000});
   ok('giấy phép đủ công ty: vào giao diện làm việc', true);
@@ -83,7 +89,7 @@ const lic = path.join(ud, 'license.haklic');
   ok('sửa trái phép tên/địa chỉ trong dữ liệu: mở lại được khôi phục theo giấy phép, người đại diện sửa tay giữ nguyên', ct1.ten === CT1.TenCty && ct1.diaChi === CT1.DiaChi && ct1.nguoiDaiDien === 'Nguyễn Văn A', JSON.stringify(ct1));
 
   // ---- 3. giấy phép của công ty khác (MST khác) với dữ liệu hiện có ----
-  const luuCt1 = fs.readFileSync(lic); fs.rmSync(lic);
+  const luuCt1 = fs.readFileSync(gpDangDung()); xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, CT2); await sleep(900);
   const fb = await w.innerText('#feedback');
@@ -94,17 +100,17 @@ const lic = path.join(ud, 'license.haklic');
   await app.close();
   du = duLieu();
   ok('dữ liệu không bị đổi khi giấy phép sai công ty (MST gốc và danh mục công ty giữ nguyên)', du.marker === '4001234567' && du.companies.length === 1);
-  const luuCt2 = fs.readFileSync(lic);
+  const luuCt2 = fs.readFileSync(gpDangDung());
 
   // ---- 4. --hakqn-license-check ----
   let c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('--hakqn-license-check (cập nhật) giấy phép khác công ty của dữ liệu: thoát mã 2', c === 2, String(c));
-  fs.writeFileSync(lic, luuCt1);
+  datGiayPhep(luuCt1);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('--hakqn-license-check (cập nhật) giấy phép khớp dữ liệu: thoát mã 0', c === 0, String(c));
 
   // ---- 5. cùng MST, thông tin mới: cập nhật tên công ty ----
-  fs.rmSync(lic);
+  xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, CT1_MOI); await w.waitForSelector('#side', {timeout: 30000});
   await w.waitForSelector('#dlgBox.on', {timeout: 15000}); const tb = await w.innerText('#dlgBody');
@@ -116,7 +122,7 @@ const lic = path.join(ud, 'license.haklic');
   ok('giấy phép cấp lại cùng MST, đổi tên: nhận, cập nhật tên công ty, không thêm công ty trùng', du.companies.length === 1 && du.companies[0].ten === CT1_MOI.TenCty && du.marker === '4001234567', JSON.stringify(du.companies));
 
   // ---- 6. Setup "cài mới": lấy công ty theo giấy phép, không đối chiếu ----
-  fs.writeFileSync(lic, luuCt2);
+  datGiayPhep(luuCt2);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('trước khi cài mới: cập nhật vẫn bị chặn (mã 2)', c === 2, String(c));
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
@@ -129,7 +135,7 @@ const lic = path.join(ud, 'license.haklic');
   ok('sau cài mới: mở app bình thường với giấy phép mới', (await w.$('#requestCode')) === null); await app.close();
 
   // ---- 7. Setup chọn cài mới ngay trong màn kích hoạt của bộ cài ----
-  fs.rmSync(lic);
+  xoaGiayPhep();
   app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   const done = exitCode(app);
   await guiGiayPhep(w, CT1_MOI);
@@ -178,7 +184,7 @@ const lic = path.join(ud, 'license.haklic');
   const chinhSach = path.join(root, 'src', 'license-policy.json'), goc = fs.readFileSync(chinhSach, 'utf8');
   try {
     fs.writeFileSync(chinhSach, JSON.stringify({...JSON.parse(goc), batBuocCongTy: true}, null, 2) + '\n');
-    fs.rmSync(lic, {force: true});
+    xoaGiayPhep();
     app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
     await guiGiayPhep(w, {}); await sleep(900);
     ok('chính sách bắt buộc công ty: giấy phép thiếu công ty bị chặn, nêu lý do và đề nghị HAK cấp lại', (await w.$('#side')) === null && /chưa có thông tin công ty/.test(await w.innerText('#feedback')), (await w.innerText('#feedback')).slice(0, 200));

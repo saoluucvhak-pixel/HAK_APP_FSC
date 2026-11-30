@@ -88,6 +88,11 @@ const ARG_INSTALL_MODE = ((process.argv.find(a => a.startsWith('--hakqn-install-
 let resetAuthAt = 0;   // thời điểm HAK phê duyệt đặt lại mật khẩu (xác minh giấy phép đạt); 0 = chưa có / đã dùng
 const licenseOk = () => !!license && license.valid;
 const CongTyGp = require('./congtygp');
+const DsCongTy = require('./congty-ds');
+const CongTyChuyen = require('./congty-chuyen');
+/* Nhiều công ty trên một máy (companies.json, src/congty-ds.js): MST công ty đang dùng theo danh sách; '' = luồng một công ty cũ (giấy phép license.haklic,
+ * không dùng danh sách — vd giấy phép chưa có thông tin công ty). settings.json vẫn là nơi đọc thư mục dữ liệu / sao lưu: đổi công ty ghi thư mục của công ty đích vào đó. */
+let congTyDangDung = '';
 const HUY_CAI_MOI = 'Đã hủy cài mới vì mã số thuế của giấy phép khác dữ liệu công ty cũ trên máy. Cần giấy phép đúng công ty của dữ liệu, hoặc chọn Cài mới và đồng ý tiếp tục.';
 const dbFileHienTai = () => Settings.resolve(app.getPath('userData'), process.env).dbFile;
 /* Công ty trong giấy phép phải KHỚP dữ liệu trên máy theo mã số thuế (src/congtygp.js). Không khớp: giấy phép bị đánh dấu không dùng được kèm lý do rõ ràng
@@ -245,7 +250,8 @@ function registerIpc() {
   const locked = () => ({ok: false, code: 'ACCOUNT_LOCKED', error: 'Hãy đăng nhập để sử dụng hồ sơ.'});
   const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
-  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit']);
+  // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
+  const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:taoMoi', 'congty:thuMucMoi']);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (licenseChannels.has(channel)) return fn(e, ...args);
@@ -997,19 +1003,76 @@ function openWorkspace() {
 /* Giấy phép: khóa công khai Ed25519 của HAK từ src/license-policy.json (bản phát hành = khóa chính thức, qa=false). Khóa thử (HAKQN_LICENSE_ISSUER) và việc
  * chạy không cần giấy phép CHỈ có khi chạy từ mã nguồn (kiểm thử) — bản cài đặt luôn dùng khóa chính thức. Bản QA trên CI (qa=true) bỏ qua kiểm tra và
  * không bao giờ được phát hành (scripts/license-policy.js check chặn ở CI). Lưu trữ được bảo vệ bằng safeStorage (DPAPI trên Windows, gắn với tài khoản Windows). */
-function makeLicense() {
+function makeLicense(fileName) {
   const dev = !app.isPackaged;
   const protect = s => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Máy này không có vùng lưu trữ được bảo vệ (safeStorage).'); return safeStorage.encryptString(s); };
   const unprotect = b => safeStorage.decryptString(b);
   const baseDir = app.getPath('userData');
   return new GiayPhep({
-    dir: baseDir, product: LICENSE_PRODUCT, tenHienThi: require('../package.json').productName || TITLE,
+    dir: baseDir, fileName, product: LICENSE_PRODUCT, tenHienThi: require('../package.json').productName || TITLE,
     issuer: (dev && process.env.HAKQN_LICENSE_ISSUER) || LICENSE_POLICY.publicKey,
     protect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (s => Buffer.from(s, 'utf8')) : protect,
     unprotect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (b => Buffer.from(b).toString('utf8')) : unprotect,
     layMaMay: (dev && process.env.HAKQN_LICENSE_MACHINE) ? (async () => process.env.HAKQN_LICENSE_MACHINE) : undefined,   // chỉ kiểm thử: giả lập máy khác
     bypass: LICENSE_POLICY.qa === true || (dev && process.env.HAKQN_LICENSE_ENFORCE !== '1')
   });
+}
+
+/* Khởi động: có danh sách công ty và công ty đang dùng thì dùng file giấy phép của công ty đó; không thì giấy phép tên cũ (license.haklic). */
+async function napGiayPhep() {
+  const ds = DsCongTy.docDs(app.getPath('userData'));
+  const act = ds.active ? DsCongTy.tim(ds, ds.active) : null;
+  if (ds.hong) log('WARN', 'Danh sách công ty (companies.json) bị hỏng, đã giữ bản .bad');
+  if (act && act.licenseFile) { license = makeLicense(act.licenseFile); congTyDangDung = act.mst; }
+  else { license = makeLicense(); congTyDangDung = ''; }
+  await license.kiemTra();
+}
+/* Máy đã kích hoạt bản một công ty (license.haklic, chưa có companies.json) với giấy phép có thông tin công ty, đã đối chiếu đạt: tạo danh sách với công ty này
+ * (thư mục dữ liệu / sao lưu theo settings.json), rồi đổi tên file giấy phép theo MST, giữ bản gốc license.haklic.bak. Không đổi tên được: ghi nhật ký,
+ * danh sách trỏ về tên cũ, app vẫn chạy. Giấy phép không có thông tin công ty: không dùng danh sách (luồng cũ). */
+function chuyenMayCuNeuCan() {
+  if (congTyDangDung || !license || !license.valid || license.trangThai.bypass) return;
+  const gp = CongTyGp.docCauHinh(license.config);
+  if (!gp.ok) return;
+  const dir = app.getPath('userData');
+  let r;
+  try { r = CongTyChuyen.chuyenMayCu(dir, {mst: gp.mst, ten: gp.congTy.ten}, new Date().toISOString()); }
+  catch (e) { log('ERROR', 'Không chuyển được sang danh sách công ty: ' + e.message); return; }
+  if (!r.da) return;
+  congTyDangDung = r.item.mst;
+  log('INFO', 'Đã chuyển máy cũ sang danh sách công ty (companies.json)');
+  const goc = license.file;
+  try { fs.copyFileSync(goc, goc + '.bak'); } catch (e) { log('WARN', 'Không giữ được bản license.haklic.bak: ' + (e.code || e.message)); }
+  try { license.doiTenFile(r.item.licenseFile); }
+  catch (e) {
+    log('WARN', 'Không đổi được tên file giấy phép (' + (e.code || e.message) + '), giữ tên cũ');
+    try { DsCongTy.ghiDs(dir, DsCongTy.capNhat(r.ds, r.item.mst, {licenseFile: path.basename(goc)})); }
+    catch (er) { log('ERROR', 'Không ghi được danh sách công ty: ' + er.message); }
+  }
+}
+/* Chuyển sang công ty mst của danh sách: giấy phép của công ty đó phải hợp lệ (không thì không đổi gì); lưu thư mục sao lưu của công ty đang dùng,
+ * ghi thư mục dữ liệu / sao lưu của công ty đích vào settings.json, dùng giấy phép của nó, đặt hoạt động và ghi companies.json.
+ * KHÔNG mở dữ liệu: nơi gọi mở (openStore / tải màn hình) — lechCongTyCuaStore vẫn chặn dữ liệu của công ty khác. */
+async function kichHoatCongTy(mst) {
+  const dir = app.getPath('userData');
+  try {
+    let ds = DsCongTy.docDs(dir);
+    if (ds.hong) return {ok: false, code: 'DS_HONG', error: 'Danh sách công ty (' + path.join(dir, DsCongTy.FILE) + ') bị hỏng. Đã giữ bản .bad; hãy thêm lại công ty.'};
+    const item = DsCongTy.tim(ds, mst);
+    if (!item) return {ok: false, code: 'KHONG_CO', error: 'Không có công ty có mã số thuế ' + mst + ' trong danh sách.'};
+    const gpMoi = makeLicense(item.licenseFile);
+    await gpMoi.kiemTra();
+    if (!gpMoi.valid) { const s = gpMoi.status(); return {ok: false, code: s.code, error: 'Giấy phép của công ty “' + item.ten + '” (' + path.join(dir, item.licenseFile) + '): ' + (s.reason || 'không hợp lệ')}; }
+    if (congTyDangDung && DsCongTy.tim(ds, congTyDangDung)) ds = CongTyChuyen.luuCaiDatHienTai(ds, dir, congTyDangDung);
+    CongTyChuyen.ganCaiDat(dir, DsCongTy.tim(ds, item.mst));
+    license = gpMoi; congTyDangDung = item.mst;
+    DsCongTy.ghiDs(dir, DsCongTy.datHoatDong(ds, item.mst, new Date().toISOString()));
+    log('INFO', 'Đã chuyển sang công ty trong danh sách');
+    return {ok: true};
+  } catch (e) {
+    log('ERROR', 'Không chuyển được công ty: ' + e.message);
+    return {ok: false, code: e.code || 'LOI', error: 'Không chuyển được công ty: ' + e.message};
+  }
 }
 
 function createWindow() {
@@ -1078,13 +1141,13 @@ else {
       ? fs.existsSync(path.join(process.resourcesPath, 'hakqn-account-setup'))
       : process.argv.includes('--hakqn-account-setup-test');
     localAccount = new LocalAccount(app.getPath('userData'), {requireSetup});
-    license = makeLicense();
-    await license.kiemTra();   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
+    await napGiayPhep();   // kiểm tra lại giấy phép đã lưu (chữ ký, mã app, mã máy hiện tại, hạn dùng) trước MỖI lần chạy
     let congTy = kiemTraCongTy(ARG_INSTALL_MODE);   // và công ty trong giấy phép phải khớp dữ liệu trên máy (mã số thuế)
     if ((ARG_LICENSE_CHECK || ARG_ACTIVATE_INSTALL) && ARG_INSTALL_MODE === 'moi' && license.valid) {
       if (!(await xacNhanCaiMoi())) { license.tuChoi('GP_HUY_CAI_MOI', HUY_CAI_MOI); congTy = {ok: false}; }
       else { try { ganCongTyVaoDuLieu(); } catch (e) { log('ERROR', 'Không ghi được công ty từ giấy phép: ' + e.message); } }
     }
+    if (congTy && congTy.ok !== false) chuyenMayCuNeuCan();   // chỉ sau khi giấy phép và công ty đã đối chiếu đạt
     if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : (congTy && congTy.ok === false ? 2 : 1)); return; }
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([

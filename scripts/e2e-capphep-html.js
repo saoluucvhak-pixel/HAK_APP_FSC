@@ -61,7 +61,8 @@ const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document
   await app.close();
 
   // phản hồi do HTML cấp cho yêu cầu CŨ không dùng được cho phiên mới
-  fs.rmSync(path.join(ud, 'license.haklic'));
+  // lần mở lại ở trên đã chuyển máy sang danh sách công ty (companies.json, license-<MST>.haklic): xóa hết để giả lập cài lại
+  fs.rmSync(path.join(ud, 'companies.json'), {force: true}); fs.readdirSync(ud).filter(n => /^license.*\.haklic(\.bak)?$/.test(n)).forEach(n => fs.rmSync(path.join(ud, n)));
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   const wire2 = await layMa(w);
   ok('cài lại cần phê duyệt: yêu cầu mới có nonce và khóa mới', wire2 !== wire && CP.docMaYeuCau(wire2).nonce !== req.nonce);
