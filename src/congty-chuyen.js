@@ -14,7 +14,7 @@ function chuanThuMuc(userDir, dataDir) {
   const d = str(dataDir).trim();
   return !d || khoa(d) === khoa(userDir) ? '' : d;
 }
-const caiDatTu = s => ({backupDirSql: str(s.backupDirSql), backupDirJson: str(s.backupDirJson), backupDir2: str(s.backupDir2)});
+const caiDatTu = s => ({backupDirSql: str(s.backupDirSql), backupDirJson: str(s.backupDirJson), backupDir2: str(s.backupDir2), lastBackup: str(s.lastBackup)});
 
 /* Chưa có companies.json mà có license.haklic: tạo mục đầu tiên từ cài đặt hiện tại, đặt hoạt động, ghi danh sách. Trả {da: false} nếu không cần chuyển. */
 function chuyenMayCu(userDir, congTy, nowIso) {
@@ -27,11 +27,11 @@ function chuyenMayCu(userDir, congTy, nowIso) {
   return {da: true, ds, item: DS.tim(ds, congTy.mst)};
 }
 
-/* Ghi thư mục dữ liệu và ba thư mục sao lưu của công ty vào settings.json; các trường khác (nhắc sao lưu, chu kỳ...) giữ nguyên. */
+/* Ghi thư mục dữ liệu và ba thư mục sao lưu và thời điểm sao lưu cuối của công ty vào settings.json; các trường khác (nhắc sao lưu, chu kỳ...) giữ nguyên. */
 function ganCaiDat(userDir, item) {
   const s = Settings.load(userDir), c = (item && item.caiDat) || {};
   Settings.save(userDir, {...s, dataDir: str(item && item.dataDir), backupDirSql: str(c.backupDirSql), backupDir: str(c.backupDirSql),
-    backupDirJson: str(c.backupDirJson), backupDir2: str(c.backupDir2)});
+    backupDirJson: str(c.backupDirJson), backupDir2: str(c.backupDir2), lastBackup: str(c.lastBackup)});
 }
 
 /* Lưu ba thư mục sao lưu đang dùng (settings.json) vào mục của công ty mst. Trả danh sách mới (chưa ghi file). */

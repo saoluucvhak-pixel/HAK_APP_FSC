@@ -58,10 +58,10 @@ test('chuanThuMuc: thư mục userData → rỗng; thư mục khác giữ nguyê
 
 test('ganCaiDat: ghi dataDir và ba thư mục sao lưu của công ty đích, giữ remindDays', t => {
   const d = tmp(t); ghiCaiDat(d, {dataDir: '/cu', backupDirSql: '/bk-cu', remindDays: 21, lastBackup: '2026-01-01T00:00:00.000Z'});
-  CC.ganCaiDat(d, {mst: '0309999999', dataDir: '/moi', caiDat: {backupDirSql: '/s', backupDirJson: '/j', backupDir2: '/2'}});
+  CC.ganCaiDat(d, {mst: '0309999999', dataDir: '/moi', caiDat: {backupDirSql: '/s', backupDirJson: '/j', backupDir2: '/2', lastBackup: '2026-05-05T00:00:00.000Z'}});
   const s = Settings.load(d);
   assert.equal(s.dataDir, '/moi'); assert.equal(s.backupDirSql, '/s'); assert.equal(s.backupDirJson, '/j'); assert.equal(s.backupDir2, '/2');
-  assert.equal(s.remindDays, 21); assert.equal(s.lastBackup, '2026-01-01T00:00:00.000Z');
+  assert.equal(s.remindDays, 21); assert.equal(s.lastBackup, '2026-05-05T00:00:00.000Z', 'lastBackup theo công ty đích');
 });
 
 test('luuCaiDatHienTai + ganCaiDat: đổi qua lại hai công ty, thư mục sao lưu không lẫn', t => {
@@ -81,4 +81,25 @@ test('luuCaiDatHienTai + ganCaiDat: đổi qua lại hai công ty, thư mục sa
   s = Settings.load(d);
   assert.equal(s.dataDir, ''); assert.equal(s.backupDirSql, '/bk-A');
   assert.equal(DS.tim(ds, '0309999999').caiDat.backupDirSql, '');
+});
+
+test('lastBackup đi theo công ty: luuCaiDatHienTai lưu, ganCaiDat áp lại; công ty chưa từng sao lưu → rỗng', t => {
+  const d = tmp(t);
+  ghiCaiDat(d, {lastBackup: '2026-11-01T00:00:00.000Z'});
+  let ds = DS.them({v: 1, active: '', items: []}, {mst: '4001234567', ten: 'A', dataDir: ''});
+  ds = DS.them(ds, {mst: '0309999999', ten: 'B', dataDir: '/x/b'});
+  ds = CC.luuCaiDatHienTai(ds, d, '4001234567');
+  assert.equal(DS.tim(ds, '4001234567').caiDat.lastBackup, '2026-11-01T00:00:00.000Z');
+  DS.ghiDs(d, ds);
+  assert.equal(DS.tim(DS.docDs(d), '4001234567').caiDat.lastBackup, '2026-11-01T00:00:00.000Z', 'qua ghi/đọc companies.json');
+  CC.ganCaiDat(d, DS.tim(ds, '0309999999'));
+  assert.equal(Settings.load(d).lastBackup, '', 'B chưa sao lưu: không dùng thời điểm của A');
+  CC.ganCaiDat(d, DS.tim(ds, '4001234567'));
+  assert.equal(Settings.load(d).lastBackup, '2026-11-01T00:00:00.000Z');
+});
+
+test('chuyenMayCu mang lastBackup của settings.json sang mục công ty', t => {
+  const d = mayCu(t, {dataDir: '/x/a', lastBackup: '2026-10-05T00:00:00.000Z'});
+  CC.chuyenMayCu(d, CT, NOW);
+  assert.equal(DS.docDs(d).items[0].caiDat.lastBackup, '2026-10-05T00:00:00.000Z');
 });

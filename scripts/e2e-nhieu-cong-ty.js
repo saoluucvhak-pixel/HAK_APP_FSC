@@ -256,6 +256,20 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('thư mục đã chọn không còn: không tự tạo lại thư mục, không có danh sách công ty, không lưu giấy phép theo MST', !fs.existsSync(path.join(base, 'usb')) && !fs.existsSync(path.join(ud4, 'companies.json')) && !fs.existsSync(path.join(ud4, 'license-4001234567.haklic')), fs.readdirSync(ud4).join(','));
   await app.close();
 
+  // ---- 8. Cài đặt → Đổi thư mục dữ liệu: danh sách công ty cập nhật thư mục của công ty đang dùng (B), công ty khác giữ nguyên ----
+  const DX = path.join(base, 'DX'); fs.mkdirSync(DX, {recursive: true});
+  const dsTruocSet = docDs(ud); dsTruocSet.active = '0309999999';
+  app = await launch(ud, [], {HAKQN_PICK_DIR: DX}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  await manChon(w); await w.click('#dsCongTy .muc[data-mst="0309999999"] .ten'); await w.click('#moBtn');
+  await w.waitForSelector('#side', {timeout: 30000});
+  const rSet = await w.evaluate(() => window.hak.settings.setData(false));
+  ok('settings:setData sang thư mục mới thành công', rSet && rSet.ok === true && !rSet.canceled, JSON.stringify(rSet).slice(0, 200));
+  await app.close();
+  const dsSau = docDs(ud);
+  ok('đổi thư mục dữ liệu: companies.json ghi thư mục mới cho công ty đang dùng, công ty kia và active giữ nguyên', dsSau.items.find(x => x.mst === dsTruocSet.active).dataDir === DX && dsSau.active === dsTruocSet.active
+    && dsSau.items.find(x => x.mst !== dsTruocSet.active).dataDir === dsTruocSet.items.find(x => x.mst !== dsTruocSet.active).dataDir && fs.existsSync(path.join(DX, 'hakqn.sqlite')), JSON.stringify(dsSau.items.map(x => [x.mst, x.dataDir])));
+  ok('đổi thư mục dữ liệu: settings.json và danh sách cùng một thư mục', caiDat(ud).dataDir === DX);
+
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   fs.rmSync(base, {recursive: true, force: true});
   process.exit(fail ? 1 : 0);

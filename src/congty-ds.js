@@ -8,7 +8,7 @@ const FILE = 'companies.json', DB_NAME = 'hakqn.sqlite';
 const loi = (code, message) => Object.assign(new Error(message), {code});
 const rong = () => ({v: 1, active: '', items: [], hong: false});
 const str = v => typeof v === 'string' ? v : '';
-const caiDatChuan = c => ({backupDirSql: str(c && c.backupDirSql), backupDirJson: str(c && c.backupDirJson), backupDir2: str(c && c.backupDir2)});
+const caiDatChuan = c => ({backupDirSql: str(c && c.backupDirSql), backupDirJson: str(c && c.backupDirJson), backupDir2: str(c && c.backupDir2), lastBackup: str(c && c.lastBackup)});
 const hopLe = m => m.length === 10 || m.length === 13;
 
 function tenFileGiayPhep(mst) {

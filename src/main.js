@@ -750,7 +750,15 @@ function registerIpc() {
       }
       try { old.db.close(); } catch (er) { /* đã đóng */ }
       log('INFO', 'Đổi thư mục dữ liệu (' + res.choice + ')');
-      notice = 'Đã chuyển dữ liệu sang ' + loc.dbFile + (res.choice === 'use' ? ' (dùng dữ liệu có sẵn ở đó)' : ' (đã sao chép và kiểm tra)') + '. Bản cũ vẫn còn ở ' + from + ', xóa tay khi chắc chắn không cần.' + (res.backupFile ? ' Bản dự phòng của dữ liệu đã có ở đích: ' + res.backupFile + '.' : '');
+      /* Đã chuyển xong và cấu hình đã ghi: cập nhật thư mục của công ty đang dùng trong companies.json (không có danh sách = máy một công ty cũ: bỏ qua).
+       * Lỗi ghi danh sách không hoàn tác việc chuyển; báo người dùng để chọn lại thư mục ở màn chọn công ty. */
+      let canhBaoDs = '';
+      try {
+        const dsNay = DsCongTy.docDs(userDir);
+        if (dsNay.hong) canhBaoDs = 'Danh sách công ty (' + path.join(userDir, DsCongTy.FILE) + ') bị hỏng nên chưa cập nhật được thư mục dữ liệu.';
+        else if (congTyDangDung && DsCongTy.tim(dsNay, congTyDangDung)) DsCongTy.ghiDs(userDir, DsCongTy.capNhat(dsNay, congTyDangDung, {dataDir: CongTyChuyen.chuanThuMuc(userDir, want)}));
+      } catch (er) { log('ERROR', 'Không cập nhật được thư mục dữ liệu trong danh sách công ty: ' + er.message); canhBaoDs = 'Dữ liệu đã chuyển nhưng chưa cập nhật được thư mục mới vào danh sách công ty (' + er.message + '). Ở màn chọn công ty, bấm “Đổi thư mục…” và chọn lại ' + dir + '.'; }
+      notice = 'Đã chuyển dữ liệu sang ' + loc.dbFile + (res.choice === 'use' ? ' (dùng dữ liệu có sẵn ở đó)' : ' (đã sao chép và kiểm tra)') + '. Bản cũ vẫn còn ở ' + from + ', xóa tay khi chắc chắn không cần.' + (res.backupFile ? ' Bản dự phòng của dữ liệu đã có ở đích: ' + res.backupFile + '.' : '') + (canhBaoDs ? ' CHÚ Ý: ' + canhBaoDs : '');
       setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 150);   // trả kết quả về renderer trước, rồi tải lại từ cơ sở dữ liệu mới
       return {ok: true, choice: res.choice, from, backupFile: res.backupFile || null, settings: setView()};
     } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message, code: err.code, rolledBack: err.rolledBack !== false, settings: (() => { try { return setView(); } catch (e) { return null; } })()}; }

@@ -40,7 +40,7 @@ test('them: trùng MST (kể cả viết khác), trùng thư mục, thư mục m
 test('them: MST được chuẩn hóa, caiDat mặc định rỗng; tim theo MST bất kể cách viết', () => {
   const ds = DS.them({v: 1, active: '', items: []}, {mst: '4001234567-001', ten: 'A', dataDir: '', licenseFile: 'l'});
   assert.equal(ds.items[0].mst, '4001234567001');
-  assert.deepEqual(ds.items[0].caiDat, {backupDirSql: '', backupDirJson: '', backupDir2: ''});
+  assert.deepEqual(ds.items[0].caiDat, {backupDirSql: '', backupDirJson: '', backupDir2: '', lastBackup: ''});
   assert.equal(DS.tim(ds, '4001234567-001').ten, 'A'); assert.equal(DS.tim(ds, '999'), null);
 });
 
