@@ -17,7 +17,11 @@ const Database = require('better-sqlite3');
 
 const KEY = 'lk:congTyGp';
 const TRUONG = {TenCty: 200, DiaChi: 300, MST: 40, SDT: 40, DiaChiThuMua: 300, MaHS: 32, NhaMay: 80};
-const chuanMst = v => String(v == null ? '' : v).replace(/\D/g, '');
+/* Đồng bộ định dạng đầu vào với CapPhep; giữ định danh nội bộ 10/13 chữ số để không đổi tên file hiện có. */
+const chuanMst = v => {
+  const m = /^(\d{10})(?:-?(\d{3}))?$/.exec(typeof v === 'string' ? v.replace(/[\s.]/g, '') : '');
+  return m ? m[1] + (m[2] || '') : '';
+};
 const hienMst = v => { const m = chuanMst(v); return m.length === 13 ? m.slice(0, 10) + '-' + m.slice(10) : m; };
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const loi = (code, error) => ({ok: false, code, error});
@@ -66,8 +70,8 @@ function docTuDb(db) {
 /* Đọc chỉ-đọc từ file dữ liệu (không chạy nâng cấp cấu trúc, không tạo file). Không có file → dữ liệu mới. */
 function docDuLieu(dbFile) {
   const rong = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: false};
-  let st; try { st = fs.statSync(dbFile); } catch (e) { return rong; }
-  if (!st.isFile() || st.size === 0) return rong;
+  let st; try { st = fs.statSync(dbFile); } catch (e) { if (e.code === 'ENOENT') return rong; throw e; }
+  if (!st.isFile() || st.size === 0) throw new Error('File dữ liệu không hợp lệ; không thể xác minh MST.');
   const db = new Database(dbFile, {readonly: true, fileMustExist: true});
   try { return docTuDb(db); } finally { db.close(); }
 }
