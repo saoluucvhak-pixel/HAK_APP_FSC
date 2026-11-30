@@ -107,6 +107,20 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ds = docDs(ud3);
   ok('--hakqn-data-dir: dữ liệu ở D3/0309999999, danh sách có công ty đó', fs.existsSync(path.join(D3, '0309999999', 'hakqn.sqlite')) && ds && ds.items.length === 1 && ds.items[0].dataDir === path.join(D3, '0309999999'), JSON.stringify(ds));
 
+  // ---- 6. thư mục đã chọn biến mất trước khi bấm Tạo dữ liệu (ổ USB rút ra): từ chối, KHÔNG tự tạo lại thư mục, không đổi gì ----
+  const ud4 = path.join(base, 'ud4'), D4 = path.join(base, 'usb', 'D4');
+  fs.mkdirSync(D4, {recursive: true});
+  app = await launch(ud4, [], {HAKQN_PICK_DIR: D4}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT1); await khung(w);
+  await w.click('#chonThuMucBtn');
+  await w.waitForFunction(d => document.getElementById('taoThuMuc').textContent.includes(d), path.join(D4, '4001234567'), {timeout: 10000});
+  fs.rmSync(path.join(base, 'usb'), {recursive: true, force: true});   // rút ổ
+  await w.click('#taoBtn');
+  const fb6 = await phanHoiTao(w);
+  ok('thư mục đã chọn không còn: từ chối, nêu đường dẫn thư mục', (await w.$('#side')) === null && fb6.includes(D4), fb6.slice(0, 300));
+  ok('thư mục đã chọn không còn: không tự tạo lại thư mục, không có danh sách công ty, không lưu giấy phép theo MST', !fs.existsSync(path.join(base, 'usb')) && !fs.existsSync(path.join(ud4, 'companies.json')) && !fs.existsSync(path.join(ud4, 'license-4001234567.haklic')), fs.readdirSync(ud4).join(','));
+  await app.close();
+
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   fs.rmSync(base, {recursive: true, force: true});
   process.exit(fail ? 1 : 0);

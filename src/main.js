@@ -1207,13 +1207,25 @@ async function taoDuLieuMoi(chon) {
     if (!path.isAbsolute(chon) || chon.length > 1024) return {ok: false, error: 'Thư mục “' + chon + '” không hợp lệ: cần đường dẫn đầy đủ.'};
     dich = CongTyTao.thuMucDich(chon, cfg.mst, ud, ds);
   } else dich = CongTyTao.macDinh(ud, cfg, ds);
+  /* Thư mục gốc (chọn / Setup truyền) phải CÒN và ghi được ngay lúc tạo: ổ USB rút ra sau khi chọn thì từ chối, không tự tạo lại đường dẫn
+   * (chỉ tạo đúng thư mục con <MST>, không tạo thư mục cha). Thư mục mặc định (userData) do app quản lý. */
+  const goc = path.resolve(ARG_DATA_DIR || chon || ud);
+  if (!ARG_DATA_DIR && !chon) fs.mkdirSync(ud, {recursive: true});
+  try { Settings.checkFolder(goc); }
+  catch (e) {
+    log('WARN', 'Không tạo dữ liệu cho công ty mới: thư mục gốc không dùng được');
+    return {ok: false, code: 'THIEU_THU_MUC', error: 'Không dùng được thư mục “' + goc + '”: ' + e.message + ' Có thể ổ USB/ổ mạng đã rút hoặc thư mục đã bị xóa, đổi tên. Cắm lại ổ hoặc chọn thư mục khác; HAKQN không tự tạo lại thư mục này.'};
+  }
   const v = CongTyTao.kiemTraDich({dich, gp: cfg, ds, userDir: ud, supportedVersion: SCHEMA_VERSION});
   if (!v.ok) { log('WARN', 'Không tạo dữ liệu cho công ty mới (' + v.code + ')'); return v; }
   const file = path.join(v.dich, Settings.DB_NAME);
   let daTao;   // thư mục do lần này tạo ra (để dọn nếu lỗi)
   try {
     if (!v.coSan) {
-      daTao = fs.mkdirSync(v.dich, {recursive: true});
+      if (!fs.existsSync(v.dich)) {
+        if (path.resolve(path.dirname(v.dich)) !== goc) throw new Error('thư mục cha “' + path.dirname(v.dich) + '” không phải thư mục đã chọn.');
+        fs.mkdirSync(v.dich); daTao = v.dich;   // chỉ tạo thư mục con <MST> (không đệ quy): thư mục cha phải còn
+      }
       Settings.checkFolder(v.dich); Settings.checkSpace(v.dich, 0);
       if (fs.existsSync(file)) throw new Error('Thư mục “' + v.dich + '” vừa có file ' + Settings.DB_NAME + '; không ghi đè.');
       const st = new Store(file, {log, backupDir: path.join(v.dich, 'backups')});
