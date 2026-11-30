@@ -2,6 +2,12 @@
 const {contextBridge, ipcRenderer} = require('electron');
 contextBridge.exposeInMainWorld('hak', {
   desktop: true,
+  renewal: {
+    request: mst => ipcRenderer.invoke('renew:request', typeof mst === 'string' ? mst : ''),
+    copy: () => ipcRenderer.invoke('renew:copy'),
+    submit: (reply, file) => ipcRenderer.invoke('renew:submit', typeof reply === 'string' ? reply : '', file instanceof Uint8Array ? file : new Uint8Array(0)),
+    cancel: () => ipcRenderer.invoke('renew:cancel')
+  },
   installAdmin: {
     status: () => ipcRenderer.invoke('install:status'),
     login: credentials => ipcRenderer.invoke('install:login', credentials),
