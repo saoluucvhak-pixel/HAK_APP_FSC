@@ -31,11 +31,26 @@ const DS_FILE = ud => path.join(ud, 'companies.json');
 const docDs = ud => { try { return JSON.parse(fs.readFileSync(DS_FILE(ud), 'utf8')); } catch (e) { return null; } };
 const caiDat = ud => JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'));
 const khung = async w => { await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000}); return w.innerText('#taoPanel'); };
+const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
+const install = {user:'install-test-admin',password:'Install-Test-2026!',confirm:'Install-Test-2026!'};
+const loginCompany = async (w, setup) => {
+  await w.waitForSelector('#accountForm:visible',{timeout:30000});
+  ok('Chưa xác thực: không đọc được hồ sơ',!(await w.evaluate(()=>window.hak.owners.list())).ok);
+  await w.fill('#accountUser',admin.user);
+  await w.fill('#accountPassword',admin.password);
+  if(setup) await w.fill('#accountConfirm',admin.confirm);
+  await w.click('#accountForm button[type=submit]');
+  await w.waitForSelector('#side',{timeout:30000});
+};
+const loginInstall = async w => {
+  const result=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
+  if(!result.ok) throw Error('Install Admin: '+JSON.stringify(result));
+};
 const taoCongTy = async (w, cfg, thuMuc) => {   // nhập giấy phép → khung "Tạo dữ liệu" → Chọn thư mục (HAKQN_PICK_DIR) → Tạo dữ liệu → hồ sơ
   await guiGiayPhep(w, cfg); await khung(w);
   await w.click('#chonThuMucBtn');
   await w.waitForFunction(d => document.getElementById('taoThuMuc').textContent.includes(d), thuMuc, {timeout: 10000});
-  await w.click('#taoBtn'); await w.waitForSelector('#side', {timeout: 30000});
+  await w.click('#taoBtn'); await loginCompany(w,true);
 };
 const manChon = async w => { await w.waitForSelector('#dsCongTy .muc', {timeout: 30000}); await w.waitForFunction(() => !document.querySelector('#dsCongTy').dataset.dangTai, null, {timeout: 30000}); };
 const datEnv = (app, k, v) => app.evaluate((x, [kk, vv]) => { process.env[kk] = vv; }, [k, v]);
@@ -49,8 +64,15 @@ const datEnv = (app, k, v) => app.evaluate((x, [kk, vv]) => { process.env[kk] = 
   fs.mkdirSync(D1, {recursive: true}); fs.mkdirSync(D2, {recursive: true});
   let app = await launch(ud, {HAKQN_PICK_DIR: D1}), w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept());
   await w.waitForSelector('#requestCode'); await taoCongTy(w, CT1, A_DIR);
-  await datEnv(app, 'HAKQN_PICK_DIR', D2);
-  await w.evaluate(() => window.hak.congTy.doi()); await manChon(w);
+  const installCreated=await w.evaluate(x=>window.hak.installAdmin.create(x),install);
+  ok('Thiết lập Install Admin độc lập',installCreated.ok,JSON.stringify(installCreated));
+  // Restart between fixtures; real relaunch is covered separately, no in-process switch.
+  await app.close();
+  app=await launch(ud,{HAKQN_PICK_DIR:D2});w=boc(await app.firstWindow());w.on('pageerror',e=>errs.push(e.message));w.on('dialog',d=>d.accept());
+  await manChon(w);
+  ok('Chưa xác thực Install Admin: không thêm được công ty',!(await w.evaluate(()=>window.hak.congTy.them())).ok);
+  await loginInstall(w);
+  await w.waitForFunction(()=>!document.getElementById('themBtn').disabled);
   await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await taoCongTy(w, CT2, B_DIR);
   let ds = docDs(ud);
   ok('chuẩn bị: 2 công ty, B đang dùng', ds && ds.items.length === 2 && ds.active === '0309999999', JSON.stringify(ds));
@@ -95,6 +117,7 @@ const datEnv = (app, k, v) => app.evaluate((x, [kk, vv]) => { process.env[kk] = 
   // ---- I2 (chọn cơ sở dữ liệu khác): sang thư mục dữ liệu của công ty khác trong danh sách → từ chối trước khi đổi gì ----
   app = await launch(ud, {HAKQN_PICK_DIR: A_DIR}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message));
   await manChon(w);
+  await w.click('#dsCongTy .muc[data-mst="0309999999"]'); await w.click('#moBtn'); await loginCompany(w,false);
   const stTruoc2 = fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'), dsTruoc2 = fs.readFileSync(DS_FILE(ud), 'utf8');
   const rPick = await w.evaluate(() => window.hak.data.pickOther());
   ok('Chọn cơ sở dữ liệu khác (công ty B đang dùng) sang thư mục dữ liệu của A: từ chối, nêu công ty A', rPick.ok === false && rPick.code === 'TRUNG_THU_MUC' && rPick.error.includes(CT1.TenCty), JSON.stringify(rPick).slice(0, 300));
@@ -113,10 +136,12 @@ const datEnv = (app, k, v) => app.evaluate((x, [kk, vv]) => { process.env[kk] = 
   ok('màn chọn công ty: dòng A báo chưa rõ thư mục, có nút Đổi thư mục', /Chưa rõ thư mục/.test(dongA) && !!(await w.$('#dsCongTy .muc[data-mst="4001234567"] button.doiThuMuc')), dongA);
   const rChua = await w.evaluate(() => window.hak.congTy.chon('4001234567'));
   ok('mở A khi chưa rõ thư mục: từ chối, hướng dẫn Đổi thư mục; settings không đổi', rChua.ok === false && rChua.code === 'CHUA_RO_THU_MUC' && /Đổi thư mục/.test(rChua.error) && caiDat(ud).dataDir === B_DIR, JSON.stringify(rChua).slice(0, 300));
+  ok('Chưa xác thực Install Admin: không đổi thư mục được', !(await w.evaluate(()=>window.hak.congTy.doiThuMuc('4001234567'))).ok);
+  await loginInstall(w);
   const rDoiTm = await w.evaluate(() => window.hak.congTy.doiThuMuc('4001234567'));
   ds = docDs(ud);
   ok('Đổi thư mục cho A: danh sách ghi thư mục, bỏ cờ chưa rõ', rDoiTm.ok === true && ds.items.find(x => x.mst === '4001234567').dataDir === A_DIR && !ds.items.find(x => x.mst === '4001234567').chuaRoThuMuc, JSON.stringify(ds));
-  await w.evaluate(() => window.hak.congTy.chon('4001234567')); await w.waitForSelector('#side', {timeout: 30000});
+  await w.evaluate(() => window.hak.congTy.chon('4001234567')); await loginCompany(w,false);
   ok('sau Đổi thư mục: mở được A với thư mục D1/4001234567', (await w.evaluate(() => window.hak.settings.get())).settings.dataDir === A_DIR && docDs(ud).active === '4001234567');
   await app.close();
 
@@ -129,13 +154,13 @@ const datEnv = (app, k, v) => app.evaluate((x, [kk, vv]) => { process.env[kk] = 
   ok('chuẩn bị: một công ty, dữ liệu trên ổ USB', docDs(ud2).items[0].dataDir === C_DIR);
   fs.renameSync(USB, USB + '-rut');
   app = await launch(ud2, {HAKQN_CONFIRM_DEFAULT: '1'}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message));
-  await w.waitForFunction(() => window.hak && window.hak.data, null, {timeout: 30000}); await sleep(1500);
-  const st0 = await w.evaluate(() => window.hak.data.status());
-  ok('ổ dữ liệu đã rút: màn lỗi dữ liệu (không mở được dữ liệu)', st0.unavailable === true, JSON.stringify(st0).slice(0, 200));
-  const rDef = await w.evaluate(() => window.hak.data.useDefault());
-  ok('Dùng vị trí mặc định: thành công', rDef.ok === true && !rDef.canceled, JSON.stringify(rDef).slice(0, 200));
-  await sleep(500);
-  ok('Dùng vị trí mặc định: settings.json và companies.json cùng ghi thư mục mặc định', caiDat(ud2).dataDir === '' && docDs(ud2).items[0].dataDir === '', JSON.stringify(docDs(ud2).items[0]));
+  await manChon(w);
+  const beforeMissing=fs.readFileSync(DS_FILE(ud2),'utf8');
+  const st0=await w.evaluate(()=>window.hak.congTy.chon('4001234567'));
+  ok('Ổ dữ liệu đã rút: Launcher từ chối mở, không tự tạo SQLite trống',!st0.ok && st0.code==='THIEU_THU_MUC' && !fs.existsSync(C_DIR),JSON.stringify(st0));
+  const rDef=await w.evaluate(()=>window.hak.data.useDefault());
+  ok('Không thể dùng vị trí mặc định để bỏ qua Launcher và xác thực',!rDef.ok && !fs.existsSync(path.join(ud2,'hakqn.sqlite')),JSON.stringify(rDef));
+  ok('Ổ dữ liệu đã rút: settings và danh sách giữ đường dẫn cũ',caiDat(ud2).dataDir===C_DIR && fs.readFileSync(DS_FILE(ud2),'utf8')===beforeMissing);
   await app.close();
 
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
