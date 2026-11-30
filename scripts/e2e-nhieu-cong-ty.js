@@ -3,7 +3,7 @@
  * (tên + MST theo giấy phép, thư mục lưu, Chọn thư mục / Tạo dữ liệu / Hủy); tạo dữ liệu mới ở <thư mục>/<MST>, thêm vào companies.json, giấy phép lưu
  * license-<MST>.haklic. Thư mục đã có dữ liệu của công ty khác / đã thuộc công ty khác trong danh sách: từ chối, không đổi danh sách.
  * Máy đã có danh sách: giấy phép công ty khác KHÔNG ghi đè file giấy phép của công ty đang dùng; giấy phép cùng MST thay giấy phép của mục đó và mở như cũ.
- * Setup truyền --hakqn-data-dir=<thư mục>: dùng thư mục đó, không hỏi.
+ * Setup truyền --hakqn-data-dir=<thư mục>: dùng thư mục đó, không hỏi. Setup "Cài mới" trên máy có dữ liệu công ty khác: thêm công ty mới, không gắn dữ liệu cũ sang.
  * Màn chọn công ty (≥2 công ty) và Tệp → Đổi công ty…: Thêm công ty, chọn lại, lô chưa lưu được lưu trước khi đổi, thư mục thiếu không đổi công ty đang dùng,
  * thư mục sao lưu riêng theo công ty; file giấy phép chưa kịp đổi tên (license.haklic) vẫn dùng được.
  * Khóa THỬ do tests/helpers/hak-issuer.js tạo; HAKQN_PICK_DIR thay hộp thoại chọn thư mục. Chạy: xvfb-run -a node scripts/e2e-nhieu-cong-ty.js */
@@ -287,6 +287,24 @@ const phanHoiTao = async w => { await w.waitForFunction(() => (document.getEleme
   ok('đổi thư mục dữ liệu: companies.json ghi thư mục mới cho công ty đang dùng, công ty kia và active giữ nguyên', dsSau.items.find(x => x.mst === dsTruocSet.active).dataDir === DX && dsSau.active === dsTruocSet.active
     && dsSau.items.find(x => x.mst !== dsTruocSet.active).dataDir === dsTruocSet.items.find(x => x.mst !== dsTruocSet.active).dataDir && fs.existsSync(path.join(DX, 'hakqn.sqlite')), JSON.stringify(dsSau.items.map(x => [x.mst, x.dataDir])));
   ok('đổi thư mục dữ liệu: settings.json và danh sách cùng một thư mục', caiDat(ud).dataDir === DX);
+
+  // ---- 9. (hồi quy) Setup "Cài mới" trên máy cũ có dữ liệu của công ty A (chưa có danh sách, không còn giấy phép A), nhập giấy phép công ty B:
+  //      KHÔNG gắn dữ liệu A sang B (trước đây hỏi "Tiếp tục cài mới" rồi đổi MST gốc), mà thêm B như công ty mới ở thư mục riêng ----
+  const ud5 = path.join(base, 'ud5'), A5 = path.join(ud5, 'hakqn.sqlite');
+  fs.mkdirSync(ud5, {recursive: true});
+  { const {Store} = require('../src/store'), st = new Store(A5); st.save({v: 2, rs: {}}); CT.ganVaoStore(st, CT.docCauHinh(CT1)); st.close(); }
+  const bam5 = () => crypto.createHash('sha256').update(fs.readFileSync(A5)).digest('hex'), truoc5 = bam5();
+  app = await launch(ud5, ['--hakqn-activate-install', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'}); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  const xong5 = new Promise(res => { const p = app.process(); if (p.exitCode !== null) res(p.exitCode); else p.on('exit', c => res(c)); });
+  await w.waitForSelector('#requestCode'); await guiGiayPhep(w, CT2);
+  const k5 = await khung(w), td5 = await w.innerText('#taoThuMuc');
+  ok('(hồi quy) Setup cài mới, giấy phép B trên máy có dữ liệu A: hiện khung tạo dữ liệu cho B, nêu dữ liệu A giữ nguyên', k5.includes(CT2.TenCty) && /4001234567/.test(await w.innerText('#taoLyDo')) && td5.includes(path.join(ud5, '0309999999')), td5 + ' | ' + k5.slice(0, 300));
+  await w.click('#taoBtn');
+  const c5 = await Promise.race([xong5, sleep(25000).then(() => 'quá giờ')]);
+  ds = docDs(ud5);
+  ok('(hồi quy) tạo dữ liệu cho B: Setup thoát mã 0, dữ liệu B ở <userData>/0309999999 gắn MST B', c5 === 0 && CT.docDuLieu(path.join(ud5, '0309999999', 'hakqn.sqlite')).marker === '0309999999', String(c5));
+  ok('(hồi quy) dữ liệu A không bị gắn sang B: MST gốc A giữ nguyên, file không đổi một byte; danh sách chỉ có B (A không có giấy phép nên không thêm)',
+    CT.docDuLieu(A5).marker === '4001234567' && bam5() === truoc5 && !!ds && ds.items.length === 1 && ds.items[0].mst === '0309999999', JSON.stringify(ds));
 
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   fs.rmSync(base, {recursive: true, force: true});

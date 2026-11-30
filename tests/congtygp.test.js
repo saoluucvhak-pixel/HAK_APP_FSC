@@ -43,9 +43,10 @@ test('doiChieu: chưa ghi MST (dữ liệu cũ hoặc mới): có công ty cùng
   assert.equal(CT.doiChieu({ok: false, code: 'GP_THIEU_CONG_TY', error: 'e'}, {companies: []}).code, 'GP_THIEU_CONG_TY');
 });
 
-test('doiChieu: cài mới không đối chiếu', () => {
+test('doiChieu: không còn chế độ "cài mới" bỏ đối chiếu (Setup Cài mới không gắn dữ liệu công ty khác sang giấy phép)', () => {
   const gp = CT.docCauHinh(CAUHINH);
-  assert.equal(CT.doiChieu(gp, {marker: '0309999999', companies: [{id: 'a', mst: '0309999999'}]}, 'moi').hanhDong, 'cai-moi');
+  const r = CT.doiChieu(gp, {marker: '0309999999', companies: [{id: 'a', mst: '0309999999'}]}, 'moi');
+  assert.equal(r.ok, false); assert.equal(r.code, 'GP_LECH_MST');
 });
 
 test('docDuLieu: file không có → dữ liệu mới; ganVaoStore ghi MST và công ty, đọc lại khớp', t => {

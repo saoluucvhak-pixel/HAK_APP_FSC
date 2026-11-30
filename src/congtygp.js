@@ -9,7 +9,7 @@
  *   - đã ghi MST trong dữ liệu: phải TRÙNG MST giấy phép, lệch → chặn, đề nghị cấp phép lại, nêu rõ cả hai MST;
  *   - chưa ghi (dữ liệu cũ trước khi có tính năng, hoặc dữ liệu mới): có công ty cùng MST trong danh mục → nhận; danh mục chưa có công ty nào → nhận;
  *     có công ty nhưng không công ty nào cùng MST → chặn;
- *   - cài mới (mode 'moi', do người cài chọn trong Setup): không đối chiếu, ghi MST giấy phép làm gốc.
+ *   - Setup “Cài mới” cũng theo đúng quy tắc này (từ 3.9.0 không còn chế độ bỏ đối chiếu): dữ liệu của công ty khác không bị gắn sang giấy phép.
  * Khi nhận: ghi MST vào dữ liệu và cập nhật (hoặc thêm) công ty có cùng MST từ giấy phép; công ty khác trong danh mục giữ nguyên. */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -36,12 +36,11 @@ function docCauHinh(config) {
   return {ok: true, mst, congTy: {ten: g('TenCty'), diaChi: g('DiaChi'), mst: hienMst(mst), sdt: g('SDT'), diaChiThuMua: g('DiaChiThuMua'), maHS: g('MaHS'), nhaMay: g('NhaMay')}};
 }
 
-/* du = {marker: MST đã ghi | null, markerTen, companies: [{id, ten, mst}], coDuLieu: có hồ sơ chủ rừng/lô hay không}. mode: 'moi' | 'capnhat' (mặc định). */
-function doiChieu(gp, du, mode) {
+/* du = {marker: MST đã ghi | null, markerTen, companies: [{id, ten, mst}], coDuLieu: có hồ sơ chủ rừng/lô hay không}. */
+function doiChieu(gp, du) {
   if (!gp || !gp.ok) return gp || loi('GP_THIEU_CONG_TY', 'Giấy phép không có thông tin công ty.');
   const d = du || {companies: []};
   const cts = Array.isArray(d.companies) ? d.companies : [];
-  if (mode === 'moi') return {ok: true, hanhDong: 'cai-moi'};
   if (d.marker) {
     if (chuanMst(d.marker) === gp.mst) return {ok: true, hanhDong: 'khop'};
     return loi('GP_LECH_MST', 'Mã số thuế trong giấy phép (' + hienMst(gp.mst) + ' – ' + gp.congTy.ten + ') khác mã số thuế của dữ liệu trên máy (' + hienMst(d.marker) +

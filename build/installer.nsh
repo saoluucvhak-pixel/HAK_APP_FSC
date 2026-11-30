@@ -110,8 +110,8 @@ Function HakqnDataDirLeave
   Delete "$HakqnDataDir\.hakqn-ghi-thu.tmp"
 FunctionEnd
 
-; Cài mới / Cập nhật. Cài mới: công ty mua hàng lấy theo giấy phép HAK, không đối chiếu dữ liệu cũ. Cập nhật: giữ dữ liệu, đối chiếu mã số thuế của giấy phép
-; với dữ liệu trên máy; không khớp thì đề nghị cấp phép lại. Mặc định: Cập nhật nếu máy đã có HAKQN, ngược lại Cài mới.
+; Cài mới / Cập nhật. Cả hai đối chiếu mã số thuế của giấy phép với dữ liệu trên máy (không gắn dữ liệu sang công ty khác). Cài mới: giấy phép của công ty
+; chưa có trên máy thì ứng dụng thêm công ty mới (dữ liệu riêng). Cập nhật: giữ dữ liệu; không khớp thì đề nghị cấp phép lại. Mặc định: Cập nhật nếu máy đã có HAKQN, ngược lại Cài mới.
 Function HakqnModePage
   ${If} ${Silent}
     Abort

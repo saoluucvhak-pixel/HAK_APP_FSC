@@ -54,7 +54,7 @@ Các điểm khác thiết kế ban đầu và lý do:
 - `kichHoatCongTy` kiểm tra giấy phép và MST đích trước, ghi danh sách trước rồi mới ghi settings; lỗi giữa chừng không để settings trỏ sang công ty chưa ghi nhận.
 - Giấy phép mới được lưu tạm ở file `license-moi.haklic` cho đến khi dữ liệu công ty đã sẵn sàng, rồi mới đổi tên theo MST.
 - Danh sách rỗng mà thư mục dữ liệu hiện tại đã có dữ liệu cùng MST: nhận dữ liệu đó thay vì tạo mới.
-- Setup “Cài mới” với MST khác dữ liệu trên máy vẫn dùng xác nhận cũ `xacNhanCaiMoi`. Chờ quyết định của người dùng: đề xuất thay bằng khung “Tạo dữ liệu cho công ty này”.
+- Setup “Cài mới” (quyết định của chủ sản phẩm): bỏ xác nhận cũ `xacNhanCaiMoi` (gắn dữ liệu đang có sang công ty của giấy phép). Cài mới chạy như Thêm công ty: luôn đối chiếu MST như Cập nhật; MST chưa có trong danh sách → khung “Tạo dữ liệu cho công ty này” (hoặc `<--hakqn-data-dir>/<MST>`), MST đã có → dùng lại mục đó. Máy cũ có giấy phép hợp lệ được chuyển sang danh sách trước; giấy phép cũ không dùng được và danh sách rỗng thì dữ liệu cũ để nguyên chỗ, không vào danh sách. `--hakqn-license-check` vẫn thoát 0/2/1 (2 = lệch công ty, kể cả chế độ moi); NSIS coi mọi mã khác 0 là chuyển sang màn kích hoạt. `CongTyGp.doiChieu` bỏ chế độ `'moi'`.
 - `--hakqn-data-dir` là thư mục CHA và phải có sẵn; app tạo thư mục con theo MST bên trong.
 - Trang chọn thư mục dữ liệu của Setup nằm trước trang chọn chế độ nên bị bỏ qua trên mọi máy đã có HAKQN (kể cả “Cài mới”).
 - `lastBackup` chuyển từ settings chung vào cài đặt riêng từng công ty (cùng thư mục sao lưu), nên lần đổi công ty đầu tiên sau nâng cấp có thể đặt lại nhắc sao lưu.

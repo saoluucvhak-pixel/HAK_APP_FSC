@@ -1,7 +1,8 @@
 'use strict';
 /* Công ty trong giấy phép HAK và đối chiếu mã số thuế với dữ liệu trên máy, trong app thật (Electron, mã nguồn):
  * giấy phép thiếu thông tin công ty bị từ chối; kích hoạt ghi công ty và MST gốc vào dữ liệu; mở lại khớp; giấy phép MST khác bị chặn kèm lý do rõ;
- * cùng MST cập nhật tên; --hakqn-license-check thoát mã 2 khi lệch; Setup "cài mới" (--hakqn-install-mode=moi) lấy công ty theo giấy phép.
+ * cùng MST cập nhật tên; --hakqn-license-check thoát mã 2 khi lệch; Setup "cài mới" (--hakqn-install-mode=moi) thêm công ty của giấy phép như công ty mới
+ * (khung tạo dữ liệu, <thư mục Setup>/<MST>), KHÔNG gắn dữ liệu của công ty khác sang giấy phép; MST đã có trong danh sách thì dùng lại mục đó.
  * Khóa THỬ do tests/helpers/hak-issuer.js tạo. Chạy: xvfb-run -a node scripts/e2e-congty-giayphep.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
@@ -133,27 +134,60 @@ const gpCu = cfg => { const s = CP.phienMoi('com.hakgroup.hakqn', MAY); return B
   du = duLieu();
   ok('giấy phép cấp lại cùng MST, đổi tên: nhận, cập nhật tên công ty, không thêm công ty trùng', du.companies.length === 1 && du.companies[0].ten === CT1_MOI.TenCty && du.marker === '4001234567', JSON.stringify(du.companies));
 
-  // ---- 6. Setup "cài mới": lấy công ty theo giấy phép, không đối chiếu ----
+  // ---- 6. Setup "cài mới" (--hakqn-install-mode=moi): công ty của giấy phép được thêm như công ty MỚI, dữ liệu của công ty khác KHÔNG bị gắn sang (không hỏi xác nhận) ----
+  const dbD = path.join(ud, 'hakqn.sqlite'), bamD = () => crypto.createHash('sha256').update(fs.readFileSync(dbD)).digest('hex');
+  const docDs = () => { try { return JSON.parse(fs.readFileSync(dsFile, 'utf8')); } catch (e) { return null; } };
+  const DS = path.join(base, 'setup-du-lieu'); fs.mkdirSync(DS, {recursive: true});
+  // 6a. máy một công ty đã lưu giấy phép của công ty khác (CT2), dữ liệu của CT1, chưa có danh sách: không gắn dữ liệu CT1 sang CT2
   datGiayPhep(luuCt2);
+  const bam6 = bamD();
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('trước khi cài mới: cập nhật vẫn bị chặn (mã 2)', c === 2, String(c));
-  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
-  ok('cài mới, giấy phép khác công ty cũ: cảnh báo, người dùng chọn Hủy → không tiếp tục (thoát mã 2), dữ liệu không đổi', c === 2 && duLieu().marker === '4001234567', String(c) + ' ' + duLieu().marker);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'});
-  ok('--hakqn-license-check cài mới: cảnh báo, người dùng đồng ý → tiếp tục, thoát mã 0', c === 0, String(c));
-  du = duLieu();
-  ok('cài mới: MST gốc theo giấy phép mới, thêm công ty của giấy phép, công ty cũ vẫn còn', du.marker === '0309999999' && du.companies.length === 2 && du.companies.some(x => x.mst === '0309999999' && x.ten === CT2.TenCty), JSON.stringify(du));
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
-  ok('sau cài mới: mở app bình thường với giấy phép mới', (await w.$('#requestCode')) === null); await app.close();
-
-  // ---- 7. Setup chọn cài mới ngay trong màn kích hoạt của bộ cài ----
-  xoaGiayPhep();
+  ok('--hakqn-license-check cài mới, giấy phép khác công ty của dữ liệu: không hỏi gắn dữ liệu sang công ty khác, thoát mã 2 (Setup chuyển sang màn kích hoạt)', c === 2, String(c));
+  ok('cài mới: dữ liệu của CT1 không bị gắn sang CT2 (MST gốc giữ nguyên, file dữ liệu không đổi một byte), không tạo danh sách', duLieu().marker === '4001234567' && bamD() === bam6 && !fs.existsSync(dsFile), duLieu().marker);
   app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  const done = exitCode(app);
+  ok('Setup cài mới mở màn kích hoạt: nêu lý do giấy phép đã lưu khác mã số thuế dữ liệu', /khác mã số thuế/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
+  await guiGiayPhep(w, CT2);
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000});
+  const ly6 = await w.innerText('#taoLyDo');
+  ok('Setup cài mới, giấy phép CT2 trên máy có dữ liệu CT1 (không có giấy phép CT1): hiện khung tạo dữ liệu cho công ty mới, dữ liệu cũ giữ nguyên', /0309999999/.test(await w.innerText('#taoPanel')) && /4001234567/.test(ly6) && /Tạo dữ liệu mới/.test(ly6), ly6.slice(0, 300));
+  await app.close();
+  ok('đóng Setup ở khung tạo dữ liệu: dữ liệu CT1 không đổi một byte, không có danh sách', bamD() === bam6 && duLieu().marker === '4001234567' && !fs.existsSync(dsFile));
+  // 6b. giấy phép CT1 hợp lệ (máy cũ): cài mới chuyển máy cũ sang danh sách như thường, không đổi dữ liệu
+  datGiayPhep(luuCt1);
+  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
+  let ds6 = docDs();
+  ok('cài mới, giấy phép khớp dữ liệu: thoát mã 0, máy cũ được chuyển sang danh sách (CT1), dữ liệu không đổi', c === 0 && !!ds6 && ds6.items.length === 1 && ds6.items[0].mst === '4001234567' && bamD() === bam6, String(c) + ' ' + JSON.stringify(ds6));
+  // 6c. giấy phép CT1 trong danh sách không dùng được → Setup cài mới kích hoạt giấy phép CT2 với thư mục Setup chọn: dữ liệu mới ở <thư mục>/<MST>, danh sách có cả hai
+  fs.writeFileSync(path.join(ud, 'license-4001234567.haklic'), 'hỏng');
+  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi', '--hakqn-data-dir=' + DS], {HAKQN_CONFIRM_DEFAULT: '1'});
+  ok('--hakqn-license-check cài mới, giấy phép không dùng được: thoát mã 1', c === 1, String(c));
+  app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi', '--hakqn-data-dir=' + DS], {HAKQN_CONFIRM_DEFAULT: '1'}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  let done = exitCode(app);
+  await guiGiayPhep(w, CT2);
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000});
+  ok('Setup cài mới + thư mục Setup: khung tạo dữ liệu ở <thư mục>/0309999999, không có nút chọn thư mục', (await w.innerText('#taoThuMuc')).includes(path.join(DS, '0309999999')) && !(await w.$('#chonThuMucBtn:visible')), await w.innerText('#taoThuMuc'));
+  await w.click('#taoBtn');
+  c = await Promise.race([done, sleep(25000).then(() => 'quá giờ')]);
+  ds6 = docDs();
+  ok('Setup cài mới: tạo dữ liệu xong thoát mã 0', c === 0, String(c));
+  ok('Setup cài mới: dữ liệu CT2 ở <thư mục>/0309999999 gắn MST CT2', CT.docDuLieu(path.join(DS, '0309999999', 'hakqn.sqlite')).marker === '0309999999');
+  ok('Setup cài mới: danh sách có cả CT1 (thư mục cũ) và CT2, đang dùng CT2', !!ds6 && ds6.items.length === 2 && ds6.active === '0309999999' && ds6.items.some(x => x.mst === '4001234567' && !x.dataDir) && ds6.items.some(x => x.mst === '0309999999' && x.dataDir === path.join(DS, '0309999999')), JSON.stringify(ds6));
+  ok('Setup cài mới: dữ liệu CT1 không bị gắn sang CT2 (MST gốc giữ nguyên, không đổi một byte)', duLieu().marker === '4001234567' && bamD() === bam6, duLieu().marker);
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#dsCongTy .muc[data-mst="0309999999"]', {timeout: 30000});
+  ok('sau cài mới: mở app vào màn chọn công ty có cả hai công ty, settings trỏ dữ liệu công ty mới', !!(await w.$('#dsCongTy .muc[data-mst="4001234567"]')) && (await w.$('#requestCode')) === null && JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8')).dataDir === path.join(DS, '0309999999')); await app.close();
+
+  // ---- 7. Setup cài mới với giấy phép của công ty ĐÃ có trong danh sách: dùng lại mục đó (thay giấy phép), không tạo dữ liệu mới ----
+  { const d = docDs(); d.active = '4001234567'; fs.writeFileSync(dsFile, JSON.stringify(d, null, 2)); }
+  app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi', '--hakqn-data-dir=' + DS], {HAKQN_CONFIRM_DEFAULT: '0'}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  done = exitCode(app);
   await guiGiayPhep(w, CT1_MOI);
   c = await Promise.race([done, sleep(25000).then(() => 'quá giờ')]);
-  du = duLieu();
-  ok('Setup cài mới: kích hoạt xong thoát mã 0 và đặt MST gốc theo giấy phép vừa nhập', c === 0 && du.marker === '4001234567', String(c) + ' ' + du.marker);
+  ds6 = docDs();
+  ok('Setup cài mới, MST đã có trong danh sách: thay giấy phép của mục đó, thoát mã 0', c === 0 && fs.readFileSync(path.join(ud, 'license-4001234567.haklic'), 'utf8') !== 'hỏng', String(c));
+  ok('Setup cài mới, MST đã có: danh sách vẫn 2 công ty, CT1 dùng lại thư mục cũ, không tạo <thư mục>/4001234567', !!ds6 && ds6.items.length === 2 && ds6.active === '4001234567' && !ds6.items.find(x => x.mst === '4001234567').dataDir && !fs.existsSync(path.join(DS, '4001234567')), JSON.stringify(ds6));
+  ok('Setup cài mới, MST đã có: dữ liệu CT1 giữ MST gốc', duLieu().marker === '4001234567');
   // ---- 8. dữ liệu có sẵn công ty cùng MST nhưng chưa ghi MST gốc: nhận và báo cho người dùng ----
   fs.rmSync(ud, {recursive: true, force: true}); fs.mkdirSync(ud, {recursive: true});
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load();
