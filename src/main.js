@@ -381,7 +381,7 @@ function registerIpc() {
   handle('users:changePassword', (e, user, credentials) => ownerOnly() ? companyUsers.changePassword('admin', user, credentials) : forbidden());
   /* Quên mật khẩu quản trị: HAK cấp phản hồi bằng giấy phép (cùng HTML quản trị, không đổi gì ở HTML). Yêu cầu mới → HAK cấp mã HAKA4 + file .haksetup → app xác minh
    * (chữ ký HAK, yêu cầu còn chờ, đúng máy, còn hạn) → cho đặt mật khẩu mới trong 15 phút → ghi nhật ký AUTH_RESET_BY_LICENSE. Tài khoản và dữ liệu giữ nguyên. */
-  const resetOk = () => localAccount.mode === 'account' && !sessionUnlocked();
+  const resetOk = () => localAccount.mode === 'account' && !sessionUnlocked() && !(companyUsers && companyUsers.busy);
   const resetDenied = () => ({ok: false, error: 'Chỉ đặt lại được mật khẩu ở màn đăng nhập khi đã bật tài khoản.'});
   handle('account:resetRequest', async () => {
     if (!resetOk()) return resetDenied();
@@ -425,7 +425,7 @@ function registerIpc() {
   for (const action of ['login', 'create', 'disable']) {
     handle('account:' + action, async (e, credentials) => {
       const account = localAccount, scope = accountScope, wasUnlocked = account.unlocked;
-      if (memberSession || (companyUsers && companyUsers.busy)) return forbidden();
+      if (memberSession || account.busy || (companyUsers && companyUsers.busy)) return forbidden();
       if (action === 'disable' && companyUsers && (!companyUsers.available || companyUsers.users.length)) return forbidden();
       let result;
       const users = companyUsers;
@@ -436,7 +436,10 @@ function registerIpc() {
         if (result.ok) { memberSession = {user: result.user, role: result.role}; resetAuthAt = 0; license.pendingReset = null; result = {ok:true, mode:'account', unlocked:true, ...memberSession}; }
       } else result = await account.request(action, credentials);
       if (localAccount !== account || accountScope !== scope || congTyDangDung !== scope) return locked();
-      if (result.ok && !wasUnlocked) setImmediate(() => { if (localAccount === account && accountScope === scope && !manChon && !themCongTy) openWorkspace(); });
+      if (result.ok && !wasUnlocked) {
+        resetAuthAt = 0; if (license) license.pendingReset = null;
+        setImmediate(() => { if (localAccount === account && accountScope === scope && sessionUnlocked() && !manChon && !themCongTy) openWorkspace(); });
+      }
       return result;
     });
   }
