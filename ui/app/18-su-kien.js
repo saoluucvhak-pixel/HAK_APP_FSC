@@ -96,6 +96,8 @@ document.addEventListener('click', async e => {
     NAV.cur = null; NAV.curF = null; NAV.view = 'setaccount'; render();
     if (HB?.account) {
       setAccount.status = await HB.account.status().catch(() => ({mode: 'unavailable'}));
+      companyUserUi.data = null;
+      if (HB.account.users && setAccount.status.unlocked && !setAccount.status.role) await loadCompanyUsers();
       if (NAV.view === 'setaccount') render();
     }
     return;
