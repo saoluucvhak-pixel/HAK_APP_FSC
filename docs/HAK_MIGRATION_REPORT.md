@@ -16,3 +16,7 @@ Base candidate: `96a6d01a5a62b55415da30603143a54e03f78bc5`. Thêm kiểm tra own
 
 ## P0 database identity / preflight
 Base `0f89ec2f0dd0699c1e6817a576a9a18d565facbe`. Bổ sung UUID v4 và Product ID vào marker SQLite hiện hữu; giữ UUID khi cập nhật giấy phép cùng MST, từ chối marker sai/incomplete; legacy marker vẫn đọc được. Trước openStore kiểm tra DB chỉ đọc qua DM.inspect + owner guard, không tạo DB trắng cho hồ sơ đã đăng ký. 1 regression test mới, chưa chạy. TC-35/36/57 PARTIAL: chưa ràng buộc registry databaseId, restore manifest, relocation và toàn bộ paths; không coi đây là hoàn tất. Không đổi giao thức hoặc key. CI trước queued; cần test đúng HEAD mới.
+
+
+## P0 registry binding — checkpoint 73aa2022957cb262c1786ce354be64a6be253479
+Bổ sung databaseId duy nhất và bất biến trong registry v1; pin sau khi xác minh MST/Product ID và mở DB production-policy hợp lệ. Kiểm tra trước mở, chọn lại thư mục, reattach, relocation có đích sẵn, restore toàn bộ SQLite. DB cùng MST khác UUID hoặc backup cũ thiếu UUID bị chặn tạm thời, chưa có workflow xác nhận thay thế/legacy recovery; không coi TC-35 PASS. QA bypass giữ nguyên. JSON/partial restore, backup manifest, fault injection và path isolation còn thiếu. Thêm một test registry; chưa chạy đúng SHA mới. CI trước queued. Không đổi key/ID/V4/phiên bản/công thức.

@@ -210,3 +210,18 @@ test('registry mutations reject a valid filename belonging to another MST',t=>{
   DS.ghiDs(d,DS.them(ds,b));
   assert.deepEqual(DS.docDs(d).items.map(i=>i.mst),[a.mst,b.mst]);
 });
+
+test('registry database identity is persistent, unique and immutable once pinned',t=>{
+  const d=tmp(t), id='11111111-1111-4111-8111-111111111111', other='22222222-2222-4222-8222-222222222222';
+  const a=muc('0401234567','/a',{databaseId:id});
+  const ds=DS.them({v:1,active:'',items:[]},a);
+  DS.ghiDs(d,ds);
+  const item=DS.tim(DS.docDs(d),a.mst);
+  assert.equal(item.databaseId,id);
+  const binding={marker:a.mst,productId:'com.hakgroup.hakqn',databaseId:id};
+  assert.doesNotThrow(()=>DS.kiemTraDatabaseId(item,binding));
+  for(const bad of [{...binding,databaseId:other},{...binding,productId:'other'},{...binding,marker:'0309999999'},{marker:a.mst}]) loiCode(()=>DS.kiemTraDatabaseId(item,bad),'DB_ID_MISMATCH');
+  loiCode(()=>DS.capNhat(ds,a.mst,{databaseId:other}),'DB_ID_MISMATCH');
+  loiCode(()=>DS.them(ds,muc('0309999999','/b',{databaseId:id})),'DS_IDENTITY');
+  assert.equal(DS.capNhat(ds,a.mst,{ten:'Updated'}).items[0].databaseId,id);
+});

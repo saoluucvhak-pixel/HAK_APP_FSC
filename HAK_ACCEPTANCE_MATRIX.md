@@ -38,7 +38,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-32 | Single và chuyển account mode | Step-up; không có đường bypass | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-33 | Reset mật khẩu A bằng recovery B | Từ chối; không đổi mode | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | TC-34 | Gói backup hỏng/traversal/schema mới | Từ chối trước swap | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | PARTIAL | Registry pin and deny mismatched databaseId; admin replacement flow and tests pending. |
 | TC-36 | DB chưa rõ binding | Recovery, không tự gán MST | PARTIAL | Strict legacy owner guard; new regression test pending. |
 | TC-37 | Move qua volume, crash giữa copy | Nguồn còn nguyên; registry nhất quán | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-38 | Hai tiến trình truy cập cùng DB | Chặn ghi đồng thời ngoài policy | PARTIAL | SQLite binding/preflight added; integration and CI pending. |

@@ -417,3 +417,7 @@ E2E `e2e-luudelta` (Electron thật, 20.000 phiếu): lần lưu đầu sau khi 
 ## Checkpoint V3.3 — PR #122 (01/12/2026)
 
 Baseline 47f3314699f0b133ddee3f78c93b21af2bf778e7; trước đợt sửa 375e0cc5f29b1d62814019d5fc808259247375fc. Chỉ thay xác thực local, không đổi công thức FSC. Regression nghiệp vụ candidate NOT_RUN; đối chiếu FSC-01–30 tại HAK_ACCEPTANCE_MATRIX.md, cần full unit/E2E và golden snapshot. Không dùng kết quả lịch sử làm PASS cho SHA mới.
+
+
+## P0 registry binding — checkpoint 73aa2022957cb262c1786ce354be64a6be253479
+Bổ sung databaseId duy nhất và bất biến trong registry v1; pin sau khi xác minh MST/Product ID và mở DB production-policy hợp lệ. Kiểm tra trước mở, chọn lại thư mục, reattach, relocation có đích sẵn, restore toàn bộ SQLite. DB cùng MST khác UUID hoặc backup cũ thiếu UUID bị chặn tạm thời, chưa có workflow xác nhận thay thế/legacy recovery; không coi TC-35 PASS. QA bypass giữ nguyên. JSON/partial restore, backup manifest, fault injection và path isolation còn thiếu. Thêm một test registry; chưa chạy đúng SHA mới. CI trước queued. Không đổi key/ID/V4/phiên bản/công thức.

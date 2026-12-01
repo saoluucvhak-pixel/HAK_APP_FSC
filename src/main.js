@@ -265,6 +265,13 @@ function openStore() {
     // Verify the existing database before Store can create or migrate it.
     if (congTyDangDung && !fs.existsSync(loc.dbFile)) throw Error('Không tìm thấy dữ liệu công ty đã đăng ký; không tạo cơ sở dữ liệu trắng.');
     if (fs.existsSync(loc.dbFile)) {
+      if (congTyDangDung) {
+        const ds = DsCongTy.docDs(dir);
+        if (ds.loi || ds.hong) throw Error('Danh sách công ty không hợp lệ.');
+        const item = DsCongTy.tim(ds, congTyDangDung);
+        if (!item || item.removed) throw Error('Không xác minh được hồ sơ công ty.');
+        DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(loc.dbFile));
+      }
       const insp = DM.inspect(loc.dbFile, SCHEMA_VERSION);
       if (!insp.ok) throw Error(insp.error);
       if (license?.valid && !license.trangThai.bypass) {
@@ -285,6 +292,14 @@ function openStore() {
       log('WARN', 'Dữ liệu không cùng công ty với giấy phép: ' + lech); return false;
     }
     ganCongTyVaoDuLieu(store); // failure must stop opening the company
+    if (congTyDangDung && license?.valid && !license.trangThai.bypass) {
+      const ds = DsCongTy.docDs(dir), item = DsCongTy.tim(ds, congTyDangDung);
+      if (ds.loi || ds.hong || !item || item.removed) throw Error('Không xác minh được registry công ty.');
+      const binding = CongTyGp.docTuDb(store.db);
+      if (binding.marker !== item.mst || !binding.databaseId || binding.productId !== LICENSE_PRODUCT) throw Error('Thiếu định danh cơ sở dữ liệu.');
+      DsCongTy.kiemTraDatabaseId(item, binding);
+      if (!item.databaseId) DsCongTy.ghiDs(dir, DsCongTy.capNhat(ds, item.mst, {databaseId: binding.databaseId}));
+    }
     lookup = new Lookup(store); dataIssue = null;
   } catch (e) {
     if (store) {
@@ -929,6 +944,7 @@ function registerIpc() {
           if (!gp.valid || gp.trangThai.bypass || !cfg.ok || cfg.mst !== item.mst) return {ok:false,error:'Giấy phép không hợp lệ hoặc không đúng MST.'};
           const du = CongTyGp.docDuLieu(path.join(item.dataDir || ud,Settings.DB_NAME));
           if (du.marker !== item.mst) return {ok:false,error:'Không xác minh được MST gốc trong SQLite.'};
+          DsCongTy.kiemTraDatabaseId(item, du);
           next = DsCongTy.ketNoiLai(ds,item.mst,du.marker);
         }
         if (!manChon || !installAuthorized()) return forbidden();
@@ -991,6 +1007,7 @@ function registerIpc() {
         const c = du.marker ? {ten: du.markerTen, mst: du.marker} : (du.companies[0] || {});
         return {ok: false, code: 'KHAC_CONG_TY', error: 'Thư mục “' + dir + '” chứa dữ liệu của công ty ' + (c.ten ? '“' + c.ten + '” ' : '') + '(MST ' + (CongTyGp.hienMst(c.mst) || 'chưa có') + '), không phải công ty ' + ten + '. Danh sách không đổi.'};
       }
+      DsCongTy.kiemTraDatabaseId(item, du);
       let ds2;
       try { ds2 = DsCongTy.capNhat(ds, item.mst, {dataDir: CongTyChuyen.chuanThuMuc(ud, dir), chuaRoThuMuc: false}); }
       catch (err) { return {ok: false, code: err.code || 'LOI', error: err.message + (err.code === 'TRUNG_THU_MUC' ? ' Mỗi công ty cần một thư mục dữ liệu riêng; chọn thư mục khác.' : '')}; }
@@ -1069,6 +1086,11 @@ function registerIpc() {
       { const kt = chayThuThuMucDuLieu(userDir, reset ? '' : dir); if (kt) return kt; }
       let choice;
       if (fs.existsSync(target)) {
+        if (congTyDangDung && license?.valid && !license.trangThai.bypass) {
+          const ds = DsCongTy.docDs(userDir), item = DsCongTy.tim(ds, congTyDangDung);
+          if (ds.loi || ds.hong || !item) throw Error('Không xác minh được hồ sơ công ty.');
+          DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(target));
+        }
         const insp = DM.inspect(target, SCHEMA_VERSION);
         choice = process.env.HAKQN_PICK_CHOICE;
         if (!choice) {
@@ -1180,6 +1202,11 @@ function registerIpc() {
   handle('bk:restore', afterReloc((e, f) => wrap(() => {
     const it = bkFile(f); if (it.dinhDang !== 'sqlite') throw new Error('Bản .json khôi phục qua màn xem trước của “Khôi phục toàn bộ dữ liệu”.');
     { const l = lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
+    if (congTyDangDung && license?.valid && !license.trangThai.bypass) {
+      const ds = DsCongTy.docDs(app.getPath('userData')), item = DsCongTy.tim(ds, congTyDangDung);
+      if (ds.loi || ds.hong || !item) throw Error('Không xác minh được hồ sơ công ty.');
+      DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(it.file));
+    }
     const r = KhoSaoLuu.khoiPhuc(store, it.file, SCHEMA_VERSION); log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); checkModel('khoiphuc');
     return {...r, name: it.name, db: store.load()};
   })()));

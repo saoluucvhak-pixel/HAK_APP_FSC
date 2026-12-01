@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-durable-lockout",
-    "headSha": "0f89ec2f0dd0699c1e6817a576a9a18d565facbe",
+    "headSha": "73aa2022957cb262c1786ce354be64a6be253479",
     "pullRequest": 122,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
@@ -28,7 +28,7 @@
     "appName": "Hồ sơ khai thác FSC",
     "productId": "com.hakgroup.hakqn",
     "appId": "vn.hakgroup.hakqn.hosokhaithac",
-    "databaseIdStrategy": "UUID v4 in existing SQLite lk:congTyGp marker; registry and restore linkage pending"
+    "databaseIdStrategy": "SQLite UUID v4 pinned in registry v1; strict registered identity guard; replacement/legacy restore workflow pending"
   },
   "runtime": {
     "stack": "SQLite (better-sqlite3) + Electron",
@@ -159,6 +159,11 @@
         "id": 46653738397,
         "sha": "0f89ec2f0dd0699c1e6817a576a9a18d565facbe",
         "status": "queued at pre-update verification"
+      },
+      {
+        "id": 46654319569,
+        "sha": "73aa2022957cb262c1786ce354be64a6be253479",
+        "status": "queued at verification"
       }
     ],
     "independentTests": "NOT_RUN"

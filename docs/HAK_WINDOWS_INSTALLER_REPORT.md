@@ -3,3 +3,7 @@
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.
 
 Kế thừa docs/GHI_CHU_PHAT_HANH_3.9.0.md và CI PR #120 run 46639069925. Main run 46647882388 đang chạy tại lúc khảo sát. PR #122 candidate chưa test. V3.8.0 production → migration QA trước đó không chứng minh giữ giấy phép production; cần test bằng khóa giả lập, cài mới/update/reinstall, hash BUILD_INFO và QA/production asar. Không phát hành.
+
+
+## P0 registry binding — checkpoint 73aa2022957cb262c1786ce354be64a6be253479
+Bổ sung databaseId duy nhất và bất biến trong registry v1; pin sau khi xác minh MST/Product ID và mở DB production-policy hợp lệ. Kiểm tra trước mở, chọn lại thư mục, reattach, relocation có đích sẵn, restore toàn bộ SQLite. DB cùng MST khác UUID hoặc backup cũ thiếu UUID bị chặn tạm thời, chưa có workflow xác nhận thay thế/legacy recovery; không coi TC-35 PASS. QA bypass giữ nguyên. JSON/partial restore, backup manifest, fault injection và path isolation còn thiếu. Thêm một test registry; chưa chạy đúng SHA mới. CI trước queued. Không đổi key/ID/V4/phiên bản/công thức.
