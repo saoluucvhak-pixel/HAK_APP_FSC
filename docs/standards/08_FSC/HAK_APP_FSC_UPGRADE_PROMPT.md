@@ -22,3 +22,7 @@ Khảo sát 01/12/2026. [main 9b3995e6](https://github.com/saoluucvhak-pixel/HAK
 Tiếp tục các việc an toàn không phụ thuộc blocker, không hỏi lại dữ liệu đã cung cấp. Phiên bản 3.10.0 chỉ là mục tiêu đề xuất, xác minh lại trước khi chốt.
 
 Riêng FSC: kiểm tra PR #120, CI Windows, app.asar QA/production, dependency xlsx đúng phiên bản; hoàn thiện checkpoint 3.9.0 trước khi nâng tiếp. Không đổi BM-01–BM-20, bản nháp/chính thức, chủ rừng/lô rừng, phân bổ, hợp đồng và Google OAuth.
+
+
+## Cập nhật thực thi 02/12/2026 (đọc trước chỉ đạo lịch sử)
+Áp dụng [Execution Master hợp nhất](../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](../11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md) và [Data Ownership](../11_ACCEPTANCE_EXECUTION/HAK_DATA_OWNERSHIP_STANDARD.md). O04 development/QA thực hiện ngay; wire/trust/cutover production review riêng, production OFF trước gate. Chủ động sửa code/schema/migration tương thích, scoped review, focused test, full CI checkpoint; chỉ chặn dependency thực sự. Giữ nguyên ID/expected checklist gốc và nghiệp vụ. Giữ BM-01–20, chủ/lô rừng, hợp đồng, phiếu cân, phân bổ, truy xuất, Google OAuth; SQLite và binding kho riêng theo kiến trúc.

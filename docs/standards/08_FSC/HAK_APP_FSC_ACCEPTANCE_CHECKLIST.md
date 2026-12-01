@@ -248,3 +248,7 @@ NOT_RUN không phải PASS. RC dự thảo. N/A cần lý do và bằng chứng.
 
 Tổng 210 mục, 150 TC/LC/VCNB và 60 RC dự thảo. Mọi mục chưa chạy độc lập: NOT_RUN; recovery phụ thuộc giao thức chính thức ghi BLOCKED khi đánh giá. CI hiện hữu chỉ là baseline tham chiếu. Ghi SHA, OS, lệnh, fixture, expected/actual, log/artifact, thời điểm và lý do N/A/BLOCKED; gate G0–G5 theo Development V1.0.
 
+
+
+## Cập nhật thực thi 02/12/2026 (đọc trước chỉ đạo lịch sử)
+Áp dụng [Execution Master hợp nhất](../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](../11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md) và [Data Ownership](../11_ACCEPTANCE_EXECUTION/HAK_DATA_OWNERSHIP_STANDARD.md). O04 development/QA thực hiện ngay; wire/trust/cutover production review riêng, production OFF trước gate. Chủ động sửa code/schema/migration tương thích, scoped review, focused test, full CI checkpoint; chỉ chặn dependency thực sự. Giữ nguyên ID/expected checklist gốc và nghiệp vụ. Giữ BM-01–20, chủ/lô rừng, hợp đồng, phiếu cân, phân bổ, truy xuất, Google OAuth; SQLite và binding kho riêng theo kiến trúc.

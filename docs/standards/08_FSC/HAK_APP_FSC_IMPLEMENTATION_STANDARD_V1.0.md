@@ -69,3 +69,7 @@ Không commit/push/PR/merge/tag/release/sign khi chưa có quyền tương ứng
 ## 7. Riêng FSC
 
 Kế thừa PR #120 nếu còn mở; nếu đã merge, lấy main mới. Không phát hành 3.9.0 chỉ dựa vào CI QA. Hoàn thiện phần đang làm trước khi đề xuất 3.10.0. Giữ BM-01–BM-20, quy tắc bản nháp/chính thức, hợp đồng, chủ rừng, phân bổ phiếu cân, Google OAuth. HTML standalone phải ghi rõ giới hạn trusted layer, không cấp quyền desktop giả.
+
+
+## Cập nhật thực thi 02/12/2026 (đọc trước chỉ đạo lịch sử)
+Áp dụng [Execution Master hợp nhất](../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](../11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md) và [Data Ownership](../11_ACCEPTANCE_EXECUTION/HAK_DATA_OWNERSHIP_STANDARD.md). O04 development/QA thực hiện ngay; wire/trust/cutover production review riêng, production OFF trước gate. Chủ động sửa code/schema/migration tương thích, scoped review, focused test, full CI checkpoint; chỉ chặn dependency thực sự. Giữ nguyên ID/expected checklist gốc và nghiệp vụ. Giữ BM-01–20, chủ/lô rừng, hợp đồng, phiếu cân, phân bổ, truy xuất, Google OAuth; SQLite và binding kho riêng theo kiến trúc.

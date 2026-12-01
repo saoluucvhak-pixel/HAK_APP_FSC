@@ -1,0 +1,12 @@
+# MASTER PROMPT HỢP NHẤT — HAK_APP_FSC — 02/12/2026
+Repo https://github.com/saoluucvhak-pixel/HAK_APP_FSC; Issue #121. Đây là điểm vào duy nhất, không cần ghép prompt lịch sử. Đọc Execution Master và toàn bộ nguồn trong README, áp dụng phụ lục 08_FSC. Xác minh main/HEAD/PR/CI/release thực tế, quyền và working tree. Kế thừa phần đã đạt; không ghi đè Agent khác.
+
+## Bất biến riêng
+Giữ BM-01–20, chủ/lô rừng, hợp đồng, phiếu cân, phân bổ, truy xuất, Google OAuth; SQLite và binding kho riêng theo kiến trúc.
+
+## Thực thi
+1. Chọn critical path P0/P1, baseline, native auth/session/owner/context và path/database identity. Không bắt buộc company_id mọi bảng; unknown deny, giữ dữ liệu. Schema/migration/refactor được chủ động trong phạm vi an toàn.
+2. Tích hợp backup manifest V2, provenance/step-up/journal/rollback, clock/license, task drain và E2E A→B→C→A thật theo stack; không chỉ viết module rời.
+3. O04 development/QA thực hiện ngay, HAKR1/HAKRA1, 24h/15p/5p/60s, Ed25519 domain riêng; làm credential/session/journal/UI/cutover QA, contract/vectors/issuer chung do đầu mối License Center. Production OFF đến review wire/trust/cutover, R0–R6/G và quyền phát hành; giữ V4 và đường phục hồi hợp lệ đến khi thay thế đạt. Không hỏi lại O04-A.
+4. Focused tests, fix, commit theo quyền, scoped review từng lát cắt, full CI tại checkpoint tích hợp. Audit toàn cây/PR song song. Không lặp báo cáo. TECHNICAL tự xử lý; ENVIRONMENT chuẩn bị runner/fixture; POLICY chỉ hỏi quyết định thật. Chuẩn bị production installer/request hợp lệ cho owner ký riêng, không giao key/vault/password; Windows manual chỉ case không tự động được.
+5. Giữ 72 TC + 48 LC + 30 FSC + 60 RC draft = 210 tiêu chí gốc; ownership/E/D/W/B map evidence, không đếm trùng. HAK_PROGRESS/manifest/conformance/matrix/ownership/evidence theo SHA, test thật, golden nghiệp vụ, Windows upgrade. Không tự tăng version/đổi key/Product ID/công thức/quyền/HAK V4. Không merge main khi thiếu G0–G4/quyền/KCS; G5 và release riêng. Không báo SẴN SÀNG KIỂM toàn app nếu thiếu gate. Tiếp tục phần độc lập.
