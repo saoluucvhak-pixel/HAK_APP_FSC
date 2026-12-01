@@ -423,7 +423,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.3.0 -Sha256 B8BCBDAE1B3655E885741C07A72E161C4C19B393216ABF32FA00026D292E63A5
-      - name: Nâng cấp từ bộ cài phát hành v3.8.0 (bắt buộc)
+      - name: Kiểm tra bộ cài chính thức v3.8.0 và nâng cấp dữ liệu từ bản QA cùng commit (bắt buộc)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
