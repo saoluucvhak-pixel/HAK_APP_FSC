@@ -202,3 +202,14 @@ test('A B C A: isolated snapshots and rejected cross-company partial restore',as
  }
  for(const i of [0,1,2,0]){const s=new Store(path.join(root,String(i),'hakqn.sqlite'));try{assert.deepStrictEqual(s.load(),expected[i]);K.assertRestoreSource(s,snapshots[i]);for(let j=0;j<3;j++)if(j!==i){assert.throws(()=>K.khoiPhucChuRong(s,snapshots[j],'o1','overwrite',SCHEMA_VERSION));assert.throws(()=>K.khoiPhucLoRungTuBanSao(s,snapshots[j],'o1','f1','overwrite',SCHEMA_VERSION));}assert.deepStrictEqual(s.load(),expected[i]);}finally{s.close();}}
 });
+
+test('recovery classification never equates legacy MST with database UUID',()=>{
+ const a={marker:'0400000001',productId:'com.hakgroup.hakqn',databaseId:'11111111-1111-4111-8111-111111111111'};
+ assert.equal(K.classifyRecovery(a,a),'same-database');
+ assert.equal(K.classifyRecovery(a,{...a,databaseId:'22222222-2222-4222-8222-222222222222'}),'different-uuid-confirmation-required');
+ assert.equal(K.classifyRecovery(a,{marker:a.marker}),'legacy-marker-confirmation-required');
+ assert.equal(K.classifyRecovery(a,{companies:[{mst:a.marker}]}),'ambiguous-legacy');
+ assert.equal(K.classifyRecovery(a,{...a,marker:'0400000002'}),'foreign-company');
+ assert.equal(K.classifyRecovery(a,{...a,productId:'other'}),'foreign-product');
+ assert.equal(K.classifyRecovery({},a),'unverified-target');
+});

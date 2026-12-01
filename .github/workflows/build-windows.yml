@@ -1,7 +1,7 @@
 name: Build Windows installer
 on:
   pull_request:
-    branches: [main]
+    branches: [main, chatgpt/fsc-v33-durable-lockout]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -9,6 +9,7 @@ on:
         required: false
         default: ''
   push:
+    branches: [chatgpt/fsc-v33-backup-journal]
     tags: ['v*']
 permissions:
   contents: read

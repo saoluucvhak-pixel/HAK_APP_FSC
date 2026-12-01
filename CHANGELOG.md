@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Bổ sung phân loại nguồn phục hồi và kích hoạt CI cho nhánh backup journal.
+
 - Kiểm tra lại định danh trên snapshot staging và bổ sung test cách ly A-B-C-A.
 
 - Sửa thông báo MST và E2E phân biệt cùng MST khác UUID với snapshot cùng UUID.

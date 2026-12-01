@@ -67,6 +67,17 @@ function assertSnapshot(file) {
   if(fs.existsSync(Manifest.journal(file)))throw Error('Bản sao lưu có journal dang dở.');
   if(/\.sqlite$/i.test(file)){try{const wal=fs.lstatSync(file+'-wal');if(!wal.isFile()||wal.size>0)throw Error('Bản SQLite còn WAL chưa checkpoint; cần xuất snapshot nhất quán từ ứng dụng nguồn.');}catch(e){if(e.code!=='ENOENT')throw e;}}
 }
+// Classification only: a legacy marker is evidence of MST, not proof of UUID.
+function classifyRecovery(target,source) {
+  const product='com.hakgroup.hakqn';
+  if(!target?.databaseId||target.productId!==product||!target.marker)return 'unverified-target';
+  if(source?.productId&&source.productId!==product)return 'foreign-product';
+  if(source?.marker&&source.marker!==target.marker)return 'foreign-company';
+  if(!source?.marker)return 'ambiguous-legacy';
+  if(!source.databaseId)return 'legacy-marker-confirmation-required';
+  if(source.productId!==product)return 'foreign-product';
+  return source.databaseId===target.databaseId?'same-database':'different-uuid-confirmation-required';
+}
 function assertRestoreSource(store,file) {
   assertSnapshot(file);
   const CT=require('./congtygp'), target=CT.docTuDb(store.db);
@@ -264,6 +275,6 @@ function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'over
 }
 
 module.exports = {
-  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource,
+  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, classifyRecovery,
   docBanSqlite, docDuLieuBanSao, docChiTiet, khoiPhucChuRong, khoiPhucLoRungTuBanSao
 };
