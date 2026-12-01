@@ -50,3 +50,35 @@ test('malformed registry fails closed rather than overwriting existing file',asy
   assert.equal((await users.add('admin',credentials,'owner')).ok,false);
   assert.equal(fs.readFileSync(file,'utf8'),'{"version":1,"users":[{}]}');
 });
+
+test('company user lockout and partial failure count survive restart', async t=>{
+  const dir=profile(t);
+  let now=100000;
+  const opts={now:()=>now};
+  const users=new CompanyUsers(dir,opts);
+  assert.equal((await users.add('admin',credentials,'owner')).ok,true);
+  const wrong={user:credentials.user,password:'Wrong-password'};
+  for(let i=0;i<4;i++) assert.equal((await users.authenticate(wrong)).ok,false);
+  const reopened=new CompanyUsers(dir,opts);
+  assert.equal((await reopened.authenticate(wrong)).ok,false);
+  const locked=new CompanyUsers(dir,opts);
+  assert.match((await locked.authenticate(credentials)).error,/30 giây/);
+  now+=30001;
+  assert.equal((await locked.authenticate(credentials)).ok,true);
+  assert.equal((await new CompanyUsers(dir,opts).authenticate(credentials)).ok,true);
+  assert.equal(JSON.stringify(locked.list()).includes('retryAt'),false);
+});
+test('legacy company user registry without lockout remains readable', t=>{
+  const dir=profile(t);
+  fs.writeFileSync(path.join(dir,'company-users.json'),'{"version":1,"users":[]}');
+  assert.deepEqual(new CompanyUsers(dir).list(),{ok:true,users:[]});
+});
+test('malformed persisted lockout fails closed',async t=>{
+  const dir=profile(t), file=path.join(dir,'company-users.json');
+  const raw='{"version":1,"users":[],"lockout":{"failures":-1,"retryAt":0}}';
+  fs.writeFileSync(file,raw);
+  const users=new CompanyUsers(dir);
+  assert.equal(users.list().ok,false);
+  assert.equal((await users.authenticate(credentials)).ok,false);
+  assert.equal(fs.readFileSync(file,'utf8'),raw);
+});
