@@ -28,4 +28,32 @@ function verify(file,binding) {
   if(binding&&(binding.marker!==m.mst||binding.productId!==m.productId||binding.databaseId!==m.databaseId))throw Error('Định danh manifest không khớp SQLite.');
   return m;
 }
-module.exports={digest,write,verify,sidecar};
+// Publish the sidecar before its payload: an interruption yields a detectable
+// mismatch, never a silently accepted replacement. Keep the old pair for rollback.
+function publish(staged,dest,doc) {
+  const token=crypto.randomBytes(8).toString('hex'), meta=sidecar(dest);
+  const old=dest+'.previous-'+token, oldMeta=meta+'.previous-'+token, pending=meta+'.pending-'+token;
+  let moved=false, installed=false;
+  try {
+    if(fs.existsSync(meta)) fs.copyFileSync(meta,oldMeta,fs.constants.COPYFILE_EXCL);
+    if(fs.existsSync(dest)) fs.copyFileSync(dest,old,fs.constants.COPYFILE_EXCL);
+    if(doc) {
+      const updated={...doc,files:[{path:path.basename(dest),...digest(staged)}]};
+      const fd=fs.openSync(pending,'wx',0o600);
+      try {fs.writeFileSync(fd,JSON.stringify(updated,null,2)+'\n');fs.fsyncSync(fd);} finally {fs.closeSync(fd);}
+      fs.renameSync(pending,meta);moved=true;
+    } else if(fs.existsSync(meta)) throw Error('Không thay bản có manifest bằng bản không có manifest.');
+    fs.renameSync(staged,dest);installed=true;
+    if(doc)verify(dest);
+  } catch(e) {
+    // Do not delete recovery copies when rollback itself fails.
+    try {
+      if(installed) {if(fs.existsSync(old))fs.renameSync(old,dest);else fs.rmSync(dest,{force:true});}
+      if(moved) {if(fs.existsSync(oldMeta))fs.renameSync(oldMeta,meta);else fs.rmSync(meta,{force:true});}
+    } catch(rollback) {throw Error(e.message+'; rollback cần xác minh: '+rollback.message);}
+    for(const p of [old,oldMeta,pending])fs.rmSync(p,{force:true});
+    throw e;
+  }
+  for(const p of [old,oldMeta,pending]) {try {fs.rmSync(p,{force:true});}catch(_){}}
+}
+module.exports={digest,write,verify,sidecar,publish};

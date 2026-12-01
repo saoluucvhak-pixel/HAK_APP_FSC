@@ -126,6 +126,7 @@ function xoa(dirs, file, dbFile) {
   const it = timTrongKho(dirs, file);
   if (dbFile && cungFile(it.file, dbFile)) throw new Error('Không xóa cơ sở dữ liệu đang dùng.');
   fs.unlinkSync(it.file);
+  fs.rmSync(Manifest.sidecar(it.file),{force:true});
   for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(it.file + x); } catch (e) { /* không có */ } }
   return {name: it.name, size: it.size};
 }
