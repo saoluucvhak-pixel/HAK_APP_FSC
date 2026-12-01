@@ -89,9 +89,10 @@ class LocalAccount {
     if (this.mode === 'unavailable') return bad('Không đọc được cấu hình tài khoản trên máy. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.');
     if (this.busy) return bad('Đang xử lý tài khoản. Vui lòng đợi.');
     const singleCreate = action === 'create-single' && this.mode === 'setup';
-    const create = singleCreate || (action === 'create' && (this.mode === 'single' || this.mode === 'setup'));
+    const protectedConversion = action === 'create' && this.mode === 'single' && !!this.record?.hash;
+    const create = singleCreate || (action === 'create' && (this.mode === 'setup' || (this.mode === 'single' && !this.record?.hash)));
     const singleVerify = action === 'verify-single' && this.mode === 'single' && !!this.record?.hash;
-    const verify = singleVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
+    const verify = protectedConversion || singleVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
     if (!create && !verify) return bad('Thao tác tài khoản không khả dụng ở chế độ hiện tại.');
     if (verify && this.retryAt > this.now()) return bad('Bạn đã nhập sai nhiều lần. Hãy đợi 30 giây rồi thử lại.');
 
@@ -116,6 +117,7 @@ class LocalAccount {
         this.failures = 0;
         this.retryAt = 0;
         if (action === 'disable') this.persist({...this.record, mode: 'single'});
+        else if (protectedConversion) this.persist({...this.record, mode: 'account'});
         else if (!singleVerify) this.unlocked = true;
       }
       return {ok: true, ...this.status()};
