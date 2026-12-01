@@ -33,7 +33,7 @@ function macDinh(userDir, gp, ds) {
 /* File dữ liệu có sẵn có thuộc công ty của giấy phép không. Trả {ok} hoặc {ok:false, ten, mst}. */
 function cungCongTy(file, gp) {
   let du; try { du = CongTyGp.docDuLieu(file); } catch (e) { return {ok: false, ten: '', mst: '', loiDoc: e.message}; }
-  const r = CongTyGp.doiChieu(gp, du);
+  const r = CongTyGp.doiChieuChuSoHuu(gp, du);
   if (r.ok) return {ok: true};
   const c = du.marker ? {ten: du.markerTen, mst: du.marker} : (du.companies[0] || {});
   return {ok: false, ten: c.ten || '', mst: CongTyGp.hienMst(c.mst) || ''};

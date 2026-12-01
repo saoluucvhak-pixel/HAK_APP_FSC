@@ -205,7 +205,7 @@ function kiemTraCongTy() {
   }
   let r = gp;
   if (gp.ok) {
-    try { r = CongTyGp.doiChieu(gp, CongTyGp.docDuLieu(dbFileHienTai())); }
+    try { r = CongTyGp.doiChieuChuSoHuu(gp, CongTyGp.docDuLieu(dbFileHienTai())); }
     catch (e) { log('WARN', 'Không đọc được dữ liệu để đối chiếu công ty: ' + e.message); r = {ok: true, hanhDong: 'bo-qua'}; }   // lỗi dữ liệu do chính màn mở dữ liệu báo
   }
   if (!r.ok) { license.tuChoi(r.code, r.error); log('WARN', 'Giấy phép không khớp công ty (' + r.code + ')'); return r; }
@@ -217,7 +217,7 @@ function lechCongTyCuaStore(st) {
   if (!license || !license.valid || license.trangThai.bypass) return null;
   const gp = CongTyGp.docCauHinh(license.config);
   if (!gp.ok) return null;
-  const r = CongTyGp.doiChieu(gp, CongTyGp.docTuDb(st.db));
+  const r = CongTyGp.doiChieuChuSoHuu(gp, CongTyGp.docTuDb(st.db));
   return r.ok ? null : r.error;
 }
 /* Bản sao lưu / gói nhập từ bên ngoài có cùng công ty với giấy phép không (lỗi thì trả thông báo, không thì null). */
@@ -973,7 +973,7 @@ function registerIpc() {
       const dir = path.resolve(chon), file = path.join(dir, Settings.DB_NAME);
       if (!fs.existsSync(file)) return {ok: false, code: 'THIEU_FILE', error: 'Thư mục “' + dir + '” không có file dữ liệu ' + Settings.DB_NAME + '. Chọn đúng thư mục chứa dữ liệu của công ty ' + ten + '.'};
       let du; try { du = CongTyGp.docDuLieu(file); } catch (err) { return {ok: false, code: 'DOC_LOI', error: 'Không đọc được dữ liệu ở “' + file + '”: ' + err.message}; }
-      const cungMst = du.marker ? CongTyGp.chuanMst(du.marker) === item.mst : du.companies.some(c => CongTyGp.chuanMst(c && c.mst) === item.mst);
+      const cungMst = du.marker ? CongTyGp.chuanMst(du.marker) === item.mst : du.companies.length > 0 && du.companies.every(c => CongTyGp.chuanMst(c && c.mst) === item.mst);
       if (!cungMst) {
         const c = du.marker ? {ten: du.markerTen, mst: du.marker} : (du.companies[0] || {});
         return {ok: false, code: 'KHAC_CONG_TY', error: 'Thư mục “' + dir + '” chứa dữ liệu của công ty ' + (c.ten ? '“' + c.ten + '” ' : '') + '(MST ' + (CongTyGp.hienMst(c.mst) || 'chưa có') + '), không phải công ty ' + ten + '. Danh sách không đổi.'};
@@ -1647,7 +1647,7 @@ async function nhanGiayPhep(gpMoi, r, xoaTam) {
   let lyDo = '';
   if (!ds.items.length && !ARG_DATA_DIR && (fs.existsSync(loc0.dbFile) || loc0.customData || loc0.lockedByEnv)) {
     let khop;
-    try { khop = CongTyGp.doiChieu(cfg, CongTyGp.docDuLieu(loc0.dbFile)); } catch (e) { xoaTam(); return {ok:false,code:'DOC_LOI',error:'Không xác minh được dữ liệu hiện có: '+e.message}; }
+    try { khop = CongTyGp.doiChieuChuSoHuu(cfg, CongTyGp.docDuLieu(loc0.dbFile)); } catch (e) { xoaTam(); return {ok:false,code:'DOC_LOI',error:'Không xác minh được dữ liệu hiện có: '+e.message}; }
     if (khop.ok) {
       const lf = DsCongTy.tenFileGiayPhep(cfg.mst);
       let ds2 = DsCongTy.them(ds, {mst: cfg.mst, ten: cfg.congTy.ten, dataDir: CongTyChuyen.chuanThuMuc(dir, Settings.load(dir).dataDir), licenseFile: lf});

@@ -57,6 +57,18 @@ function doiChieu(gp, du) {
     cts.slice(0, 3).map(c => hienMst(c.mst) || 'chưa có MST').join(', ') + (cts.length > 3 ? ', …' : '') + '). Cần HAK cấp lại giấy phép đúng công ty của dữ liệu này.');
 }
 
+/* Strict owner check for opening/attaching a database, not for importing partner records.
+ * A partner list is not authoritative when it contains conflicting or missing MSTs.
+ */
+function doiChieuChuSoHuu(gp, du) {
+  const r = doiChieu(gp, du);
+  if (!r.ok || du?.marker) return r;
+  const companies = Array.isArray(du?.companies) ? du.companies : [];
+  if ((!companies.length && du?.coDuLieu) || (companies.length && !companies.every(c => chuanMst(c?.mst) === gp.mst)))
+    return loi('GP_CHUA_RO_CHU_SO_HUU', 'Chưa xác minh được chủ sở hữu dữ liệu cũ. Không tự gắn MST; cần xác minh hồ sơ nguồn.');
+  return r;
+}
+
 /* Đọc từ một kết nối SQLite đang mở (chỉ đọc, không đổi gì). */
 function docTuDb(db) {
   const out = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: true};
@@ -138,4 +150,4 @@ function lechDuLieuNgoai(gp, companies, marker) {
   const khac = marker ? hienMst(marker) : cts.slice(0, 3).map(c => hienMst(c.mst) || 'chưa có MST').join(', ') + (cts.length > 3 ? ', …' : '');
   return 'Không khôi phục/nhập: dữ liệu này thuộc công ty khác (MST ' + khac + ') với giấy phép HAK (MST ' + hienMst(gp.mst) + ' – ' + gp.congTy.ten + '). Dữ liệu hiện tại không bị thay đổi.';
 }
-module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, docTuDb, ganVaoStore, lechDuLieuNgoai};
+module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, doiChieuChuSoHuu, docDuLieu, docTuDb, ganVaoStore, lechDuLieuNgoai};

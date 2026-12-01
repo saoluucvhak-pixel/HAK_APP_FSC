@@ -8,3 +8,7 @@ Trạng thái PARTIAL. CI main 46647882388 đang chạy; CI PR cũ 46650983862 �
 ## Checkpoint registry — baseline PR #122 fc253dd19e3ede13f162750a8e6b1a556e4b1c60
 - Phát hiện registry v1 không kiểm tra duplicate canonical MST, version, tên license hợp lệ nhưng lệch MST hoặc dùng chung legacy license. Bổ sung guard read/write/mutation; semantic conflict trả lỗi thay vì tự dựng lại, giữ file gốc và .bad. Giữ luồng phục hồi JSON lỗi cú pháp hiện hành và chuẩn hóa tên file sai định dạng theo test cũ.
 - Thêm 2 test hồi quy; chưa chạy CI tại SHA mới. TC-03/39 PARTIAL, databaseId và legacy owner migration còn cần làm. Không đổi license protocol hoặc nghiệp vụ.
+
+
+## Checkpoint P0 — legacy ownership & member lockout
+Base candidate: `96a6d01a5a62b55415da30603143a54e03f78bc5`. Thêm kiểm tra owner trước mở/gắn/chọn lại DB: marker đúng ưu tiên; DB cũ có hồ sơ mà thiếu MST hoặc danh mục MST xung đột thì từ chối; không đổi logic nhập danh mục đối tác. Lockout từng thành viên lưu bền; đăng nhập thành viên khác không xóa khóa đích; giữ bucket throttle chung cho tên không tồn tại và trạng thái chung legacy. Thêm 2 test hồi quy. TC-36/39/63 PARTIAL, chưa chạy test đúng candidate SHA. Chưa hoàn tất databaseId, path isolation, full backup identity và E2E; không đổi license/protocol/business/version. CI trước đang queued; run mới cần xác minh.

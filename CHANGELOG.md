@@ -2,6 +2,8 @@
 
 ## Unreleased — HAK V3.3 (chưa nghiệm thu)
 
+- Siết xác minh chủ sở hữu DB legacy khi mở/gắn/chọn lại; lockout riêng thành viên, giữ tương thích throttle legacy.
+
 - Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.
 
 - PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy, chờ CI.

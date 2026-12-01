@@ -39,7 +39,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-33 | Reset mật khẩu A bằng recovery B | Từ chối; không đổi mode | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | TC-34 | Gói backup hỏng/traversal/schema mới | Từ chối trước swap | NOT_RUN | Chưa có bằng chứng đúng SHA. |
 | TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | NOT_RUN | Chưa có bằng chứng đúng SHA. |
-| TC-36 | DB chưa rõ binding | Recovery, không tự gán MST | NOT_RUN | Chưa có bằng chứng đúng SHA. |
+| TC-36 | DB chưa rõ binding | Recovery, không tự gán MST | PARTIAL | Strict legacy owner guard; new regression test pending. |
 | TC-37 | Move qua volume, crash giữa copy | Nguồn còn nguyên; registry nhất quán | NOT_RUN | Chưa có bằng chứng đúng SHA. |
 | TC-38 | Hai tiến trình truy cập cùng DB | Chặn ghi đồng thời ngoài policy | NOT_RUN | Chưa có bằng chứng đúng SHA. |
 | TC-39 | Registry hỏng hoặc lockout file lỗi | Recovery/fail closed, không reset âm thầm | PARTIAL | PR #122 bổ sung lockout bền; chưa nghiệm thu migration/fault toàn diện. |

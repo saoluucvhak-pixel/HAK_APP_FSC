@@ -12,6 +12,8 @@ const validName = v => v.length > 0 && v.length <= 64 && !/[\p{Cc}\p{Cf}\s]/u.te
 const validPassword = v => typeof v === 'string' && v.length >= 8 && Buffer.byteLength(v) <= 256;
 const key = v => name(v).toLowerCase();
 const validRecord = u => u && typeof u.user === 'string' && validName(u.user) && ROLES.has(u.role) && typeof u.disabled === 'boolean' && typeof u.salt === 'string' && typeof u.hash === 'string' && /^[a-f0-9]{64}$/.test(u.salt) && /^[a-f0-9]{64}$/.test(u.hash);
+const validLockout = l => !!l && Number.isInteger(l.failures) && l.failures >= 0 && l.failures <= 4 && Number.isSafeInteger(l.retryAt) && l.retryAt >= 0;
+const clearLockout = () => ({failures:0,retryAt:0});
 const publicUser = ({user,role,disabled}) => ({user,role,disabled});
 class CompanyUsers {
   constructor(dir, {now = Date.now} = {}) {
@@ -24,7 +26,7 @@ class CompanyUsers {
     this.retryAt = 0;
     try {
       const doc = JSON.parse(fs.readFileSync(this.file,'utf8'));
-      if (doc?.version !== 1 || !Array.isArray(doc.users) || !doc.users.every(validRecord) || new Set(doc.users.map(u=>key(u.user))).size !== doc.users.length) throw Error('invalid registry');
+      if (doc?.version !== 1 || !Array.isArray(doc.users) || !doc.users.every(u => validRecord(u) && (u.lockout === undefined || validLockout(u.lockout))) || new Set(doc.users.map(u=>key(u.user))).size !== doc.users.length) throw Error('invalid registry');
       if (doc.lockout !== undefined) {
         const l = doc.lockout;
         if (!l || !Number.isInteger(l.failures) || l.failures < 0 || l.failures > 4 ||
@@ -94,19 +96,24 @@ class CompanyUsers {
     if(!this.available || this.busy) return bad('Không xử lý được tài khoản.');
     if(this.retryAt > this.now()) return bad('Bạn đã nhập sai nhiều lần. Hãy đợi 30 giây rồi thử lại.');
     const target=this.users.find(u=>key(u.user)===key(credentials?.user));
+    if (target?.lockout?.retryAt > this.now()) return bad('Bạn đã nhập sai nhiều lần. Hãy đợi 30 giây rồi thử lại.');
     this.busy=true;
     try {
       const candidate=validPassword(credentials?.password)?credentials.password:'';
       const hash=await derive(candidate,Buffer.from(target?.salt || '0'.repeat(64),'hex'),32,COST);
       const match=timingSafeEqual(hash,Buffer.from(target?.hash || '0'.repeat(64),'hex'));
       if(!target || target.disabled || !validPassword(credentials?.password) || !match) {
-        const failures = this.failures + 1;
+        const failures = (target ? target.lockout?.failures || 0 : this.failures) + 1;
         const lockout = failures >= 5 ? {failures:0,retryAt:this.now()+30000} : {failures,retryAt:0};
-        try { this.persist(this.users, lockout); }
+        try {
+          if (target) this.persist(this.users.map(u => u === target ? {...u,lockout} : u));
+          else this.persist(this.users, lockout);
+        }
         catch (e) { this.available=false; throw e; }
         return bad('Tên đăng nhập hoặc mật khẩu không đúng.');
       }
-      if (this.failures || this.retryAt) this.persist(this.users,{failures:0,retryAt:0});
+      // Successful login clears only the target account's throttle, not other accounts.
+      if (target.lockout?.failures || target.lockout?.retryAt) this.persist(this.users.map(u => u === target ? {...u,lockout:clearLockout()} : u));
       return {ok:true,...publicUser(target)};
     } catch(_) { return bad('Không xác thực được tài khoản.'); }
     finally { this.busy=false; }

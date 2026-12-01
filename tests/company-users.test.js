@@ -89,3 +89,16 @@ test('failed login cannot remain available when throttling state fails to persis
   assert.equal((await users.authenticate(credentials)).ok,false);
   assert.equal(users.list().ok,false);
 });
+
+test('known company member lockout is isolated, durable and not cleared by another member',async t=>{
+  const dir=profile(t); let now=100000; const opts={now:()=>now};
+  const a=new CompanyUsers(dir,opts), other={...credentials,user:'OtherMember'};
+  assert.equal((await a.add('admin',credentials,'owner')).ok,true);
+  assert.equal((await a.add('admin',other,'owner')).ok,true);
+  for(let i=0;i<5;i++) assert.equal((await a.authenticate({...credentials,password:'Wrong-password'})).ok,false);
+  const b=new CompanyUsers(dir,opts);
+  assert.equal((await b.authenticate(other)).ok,true);
+  assert.match((await b.authenticate(credentials)).error,/30 giây/);
+  now+=30001;
+  assert.equal((await new CompanyUsers(dir,opts).authenticate(credentials)).ok,true);
+});

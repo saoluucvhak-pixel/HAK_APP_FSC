@@ -156,3 +156,12 @@ test('docDuLieu: không coi file rỗng hoặc đường dẫn thư mục là d�
   assert.throws(() => CT.docDuLieu(d), /không hợp lệ/);
   assert.equal(fs.statSync(f).size, 0);
 });
+
+test('strict legacy owner verification rejects ambiguous or unbound populated databases',()=>{
+  const gp=CT.docCauHinh(CAUHINH), matching={mst:gp.mst}, foreign={mst:'0309999999'};
+  for(const du of [{companies:[],coDuLieu:true},{companies:[matching,foreign],coDuLieu:true},{companies:[matching,{mst:''}],coDuLieu:true}])
+    assert.equal(CT.doiChieuChuSoHuu(gp,du).code,'GP_CHUA_RO_CHU_SO_HUU');
+  assert.equal(CT.doiChieuChuSoHuu(gp,{companies:[],coDuLieu:false}).ok,true);
+  assert.equal(CT.doiChieuChuSoHuu(gp,{companies:[matching],coDuLieu:true}).ok,true);
+  assert.equal(CT.doiChieuChuSoHuu(gp,{marker:gp.mst,companies:[matching,foreign],coDuLieu:true}).ok,true);
+});

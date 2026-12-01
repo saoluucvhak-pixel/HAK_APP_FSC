@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-durable-lockout",
-    "headSha": "fc253dd19e3ede13f162750a8e6b1a556e4b1c60",
+    "headSha": "96a6d01a5a62b55415da30603143a54e03f78bc5",
     "pullRequest": 122,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
@@ -81,7 +81,7 @@
     ],
     "installAdmin": "internal account",
     "kdf": "scrypt N=131072, r=8, p=1, maxmem=192 MiB",
-    "lockout": "CompanyUsers and LocalAccount candidate persisted state; full tests pending"
+    "lockout": "Persistent LocalAccount + per-member CompanyUsers; legacy/unknown-name shared throttle; CI pending"
   },
   "migration": {
     "supportedSources": [],
@@ -149,6 +149,11 @@
         "id": 46652472015,
         "sha": "fc253dd19e3ede13f162750a8e6b1a556e4b1c60",
         "status": "queued at pre-update verification"
+      },
+      {
+        "id": 46653029134,
+        "sha": "96a6d01a5a62b55415da30603143a54e03f78bc5",
+        "status": "queued at verification"
       }
     ],
     "independentTests": "NOT_RUN"
