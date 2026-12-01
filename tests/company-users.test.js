@@ -82,3 +82,10 @@ test('malformed persisted lockout fails closed',async t=>{
   assert.equal((await users.authenticate(credentials)).ok,false);
   assert.equal(fs.readFileSync(file,'utf8'),raw);
 });
+
+test('failed login cannot remain available when throttling state fails to persist',async t=>{
+  const users=new CompanyUsers(profile(t));
+  users.persist=()=>{throw Error('write failed');};
+  assert.equal((await users.authenticate(credentials)).ok,false);
+  assert.equal(users.list().ok,false);
+});
