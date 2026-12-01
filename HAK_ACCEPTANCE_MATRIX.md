@@ -214,3 +214,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | RC-58 | Production artifact | Không bypass hoặc khóa test | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-59 | Nâng cấp từ bản production trước | Credential/license/dữ liệu giữ nguyên | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | Bằng chứng đúng SHA | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
+
+
+## P0 manual backup integrity — parent 47ed42a55b211061615a86188efc9a95ec256008
+Added per-file versioned .hakmanifest for bound full manual JSON/SQLite backups (MST, product, databaseId, schema/app version, UTC, size, SHA-256); verify on backup inspection and SQLite staging. Always derive successful paired JSON from SQLite snapshot; second-drive copy checks SHA-256. Added 2 regression tests. Unbound legacy backup compatibility preserved; manifest absence is not proof of origin. Limitations: automatic/pre-migration backup manifests, external import sidecar preservation, trusted JSON restore authorization, same-MST different-UUID confirmation, recovery, fault/E2E/Windows upgrade remain incomplete. Hash is not authentication. No tests executed at candidate; CI pending. No key/protocol/version/business change.

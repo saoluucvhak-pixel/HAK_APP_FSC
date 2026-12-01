@@ -16,6 +16,7 @@
  * Bản chụp của các lần chốt trước (bảng chot_goi) trong bản sao lưu được chép thêm cho các lô còn tồn tại, trong cùng giao dịch đó. Bản tra cứu Google Sheets của máy giữ nguyên. */
 const fs = require('fs'), path = require('path'), os = require('os');
 const DM = require('./datamove');
+const Manifest = require('./backup-manifest');
 
 const LOAI = [
   {ma: 'tudong', ten: 'Tự động hằng ngày', re: /^tu-dong-\d{4}-\d{2}-\d{2}\.sqlite$/},
@@ -62,6 +63,8 @@ const demHoSo = db => { const c = {owners: 0, forests: 0, nc: 0, dx: 0, pc: 0}; 
  *  - .json:   đọc được, đúng định dạng sao lưu toàn bộ; kèm số chủ rừng / lô / nhân công / xe / phiếu cân.
  * Trả {ok, dinhDang, version?, counts, size, mtime, error}. */
 function kiemTra(file, supportedVersion) {
+  try { Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
+  catch(e) { return {ok:false,dinhDang:/\.json$/i.test(file)?'json':'sqlite',counts:{},size:0,mtime:null,error:e.message}; }
   if (/\.json$/i.test(file)) {
     try {
       const st = fs.statSync(file), o = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -82,6 +85,9 @@ function docBanSqlite(file, o) {
   let s = null;
   try {
     fs.copyFileSync(file, tmp);
+    const a=Manifest.digest(file), b=Manifest.digest(tmp);
+    if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao staging không khớp SHA-256.');
+    Manifest.verify(file,fs.existsSync(Manifest.sidecar(file))?require('./congtygp').docDuLieu(tmp):undefined);
     s = new Store(tmp, {backupDir: path.join(tmpDir, 'bk')});
     const data = s.load({kemGoi: true});
     const goi = s._coBangGoi() ? s.db.prepare('SELECT forest_id, phien_ban, hash, at, data FROM chot_goi').all() : [];

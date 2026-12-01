@@ -9,6 +9,8 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Settings = require('./settings');
 const DM = require('./datamove');
+const Manifest = require('./backup-manifest');
+const CT = require('./congtygp');
 
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -65,7 +67,10 @@ function chepSangOThuHai(dir2, parts, io) {
     const to = path.join(dir2, path.basename(p.file)), tmp = to + '.tmp-' + process.pid;
     try {
       if (io.existsSync(to)) throw new Error('file đã tồn tại ở thư mục thứ hai (không ghi đè)');
-      (io.copyFileSync || fs.copyFileSync)(p.file, tmp); io.renameSync(tmp, to); out.files.push(to);
+      (io.copyFileSync || fs.copyFileSync)(p.file, tmp);
+      const a=Manifest.digest(p.file), b=Manifest.digest(tmp);
+      if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao ở ổ thứ hai không khớp SHA-256.');
+      io.renameSync(tmp, to); out.files.push(to);
     } catch (e) {
       try { io.unlinkSync(tmp); } catch (er) { /* chưa tạo */ }
       out.ok = false; out.error += (out.error ? '; ' : '') + path.basename(p.file) + ': ' + Settings.describeError(e, to);
@@ -124,24 +129,35 @@ async function backupAll(o) {
     io.renameSync(sqlTmp, sqlFile);
     res.sqlite = {ok: true, file: sqlFile, error: ''};
     /* lô 6 (T-08): nếu có thao tác lưu chen vào giữa lúc db.backup đang chạy, đồng bộ lại file .json từ chính bản .sqlite vừa sao lưu để hai file cùng một mốc */
-    if (!khopTruoc && khopSau && res.json.ok) {
+    if (res.json.ok) {
       try {
         const KSL = require('./khosaoluu'), snap = KSL.docBanSqlite(sqlFile);
         const snapData = Object.assign({}, snap.data, snap.goi && snap.goi.length ? {goiLichSu: snap.goi} : {});
         writeFileVerified(jsonFile, JSON.stringify(snapData, null, 2), io, undefined, true);
-      } catch (_) { /* giữ nguyên bản JSON đã ghi */ }
+      } catch (e) { res.json.ok=false; res.json.error='Không đồng bộ được snapshot SQLite: '+e.message; }
     }
   } catch (e) {
     if (sqlTmp) for (const x of ['', '-wal', '-shm', '-journal']) { try { io.unlinkSync(sqlTmp + x); } catch (er) { /* không có */ } }
     res.sqlite = {ok: false, file: sqlFile, error: Settings.describeError(e, sqlFile || o.outDir)};
   }
-  res.ok = res.json.ok && res.sqlite.ok;
+  res.manifests=[];
+  if(res.sqlite.ok) {
+    try {
+      const binding=CT.docDuLieu(sqlFile);
+      if(binding.databaseId) {
+        const version=DM.inspect(sqlFile).version, appVersion=require('../package.json').version;
+        res.manifests.push({ok:true,file:Manifest.write(sqlFile,binding,version,now.toISOString(),appVersion)});
+        if(res.json.ok) res.manifests.push({ok:true,file:Manifest.write(jsonFile,binding,version,now.toISOString(),appVersion)});
+      }
+    } catch(e) {res.manifestError=e.message;}
+  }
+  res.ok = res.json.ok && res.sqlite.ok && !res.manifestError;
   /* BK-01: có thư mục sao lưu thứ hai (USB/ổ ngoài) thì chép các file đã qua kiểm tra sang đó. Lỗi ổ thứ hai KHÔNG làm hỏng kết quả chính, chỉ báo riêng. */
-  res.copy2 = chepSangOThuHai(o.outDir2, [res.json, res.sqlite], io);
+  res.copy2 = chepSangOThuHai(o.outDir2, [res.json, res.sqlite, ...res.manifests], io);
   if (res.ok) res.message = 'Đã sao lưu: ' + jsonFile + ' và ' + sqlFile + (res.copy2.skipped ? '' : res.copy2.ok ? '. Đã chép thêm sang thư mục thứ hai: ' + res.copy2.dir : '. CẢNH BÁO: chưa chép được sang thư mục thứ hai (' + res.copy2.error + '); bản sao lưu chính vẫn đầy đủ.');
   else {
     const usable = [res.json.ok ? 'JSON (' + jsonFile + ')' : '', res.sqlite.ok ? 'SQLite (' + sqlFile + ')' : ''].filter(Boolean);
-    res.message = 'Sao lưu KHÔNG đầy đủ. ' + (res.json.ok ? '' : 'Lỗi file JSON: ' + res.json.error + '. ') + (res.sqlite.ok ? '' : 'Lỗi file SQLite: ' + res.sqlite.error + '. ') +
+    res.message = 'Sao lưu KHÔNG đầy đủ. ' + (res.manifestError ? 'Lỗi manifest: '+res.manifestError+'. ' : '') + (res.json.ok ? '' : 'Lỗi file JSON: ' + res.json.error + '. ') + (res.sqlite.ok ? '' : 'Lỗi file SQLite: ' + res.sqlite.error + '. ') +
       (usable.length ? 'File dùng được: ' + usable.join('; ') + '. ' : 'Không có file nào dùng được. ') + 'Kiểm tra kết nối ổ, quyền ghi và dung lượng của thư mục bị lỗi, hoặc chọn thư mục khác rồi sao lưu lại.';
   }
   return res;

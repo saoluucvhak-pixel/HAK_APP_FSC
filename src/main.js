@@ -1195,6 +1195,8 @@ function registerIpc() {
       const d = new Date(), pad = n => String(n).padStart(2, '0'), stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
       let dest = path.join(dir, 'nhap-ngoai-' + stamp + '.sqlite'); for (let n = 2; fs.existsSync(dest); n++) dest = path.join(dir, 'nhap-ngoai-' + stamp + '_' + n + '.sqlite');
       const tmp = dest + '.tmp-' + process.pid; fs.copyFileSync(p, tmp);
+      const manifest=require('./backup-manifest'), sourceHash=manifest.digest(p), destHash=manifest.digest(tmp);
+      if(sourceHash.size!==destHash.size||sourceHash.sha256!==destHash.sha256){fs.rmSync(tmp,{force:true});throw Error('Bản sao staging không khớp SHA-256.');}
       const k2 = KhoSaoLuu.kiemTra(tmp, SCHEMA_VERSION); if (!k2.ok) { try { fs.unlinkSync(tmp); } catch (er) { /* bỏ qua */ } throw new Error('Bản chép vào kho không qua kiểm tra: ' + k2.error); }
       fs.renameSync(tmp, dest); log('INFO', 'Chép bản sao lưu ngoài vào kho: ' + path.basename(dest));
       return {ok: true, dinhDang: 'sqlite', name: path.basename(dest), file: dest, nguon: path.basename(p)};
