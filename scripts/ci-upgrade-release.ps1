@@ -60,6 +60,19 @@ if ($OldVersion -eq '3.8.0') {
     $oldSetup = $qaSetups[0].FullName
     Write-Host "Migration baseline: v3.8.0 QA from $oldSha (not the official installer)"
   } finally { Pop-Location }
+  # Exercise the real v3.8 activation and v3.9 startup using the same Windows
+  # account and DPAPI, with an ephemeral test issuer (not the production key).
+  # Restore the historical source's enforcing policy before starting it.
+  Push-Location $oldSrc
+  try {
+    node scripts/license-policy.js official
+    if ($LASTEXITCODE -ne 0) { throw 'Restore baseline license policy failed' }
+  } finally { Pop-Location }
+  $env:HAKQN_BASELINE_SOURCE = $oldSrc
+  try {
+    node scripts/ci-license-upgrade.js
+    if ($LASTEXITCODE -ne 0) { throw 'DPAPI license upgrade regression failed' }
+  } finally { Remove-Item Env:HAKQN_BASELINE_SOURCE -ErrorAction SilentlyContinue }
 }
 $dir = Join-Path $env:RUNNER_TEMP "HAKQN-upgrade${short}"; $ud = Join-Path $env:RUNNER_TEMP "hakqn-upgrade${short}-userdata"
 $ec = Install-Setup -Setup $oldSetup -Dir $dir -Tag "upgrade-v${short}-old"
