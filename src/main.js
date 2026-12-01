@@ -1841,8 +1841,14 @@ async function doiCongTy() {
     log('INFO', 'Đổi công ty: đã đóng dữ liệu, khởi động lại tiến trình');
     relaunchingCompany = true;
     xong = true;
-    app.relaunch();
-    setImmediate(()=>app.quit());
+    // Playwright must own the replacement process in source-only E2E.
+    // All production shutdown, database close and session clearing above still run.
+    if (!app.isPackaged && process.env.HAKQN_TEST_RELAUNCH === 'manual') {
+      setImmediate(()=>app.quit());
+    } else {
+      app.relaunch();
+      setImmediate(()=>app.quit());
+    }
     return {ok: true};
   } finally {
     dangDoi = false;
