@@ -2,6 +2,8 @@
 
 ## Unreleased — HAK V3.3 (chưa nghiệm thu)
 
+- Bảo vệ định danh tại tầng di chuyển/restore SQLite, kiểm tra vùng đường dẫn dành riêng; bổ sung test snapshot và UUID.
+
 - Registry: giữ databaseId, kiểm tra định danh trước mở/chọn lại/di chuyển/restore SQLite; chưa có luồng xác nhận thay thế databaseId.
 
 - SQLite: UUID và Product ID trong marker; kiểm tra dữ liệu trước Store, chặn tạo DB trắng cho hồ sơ đã đăng ký.

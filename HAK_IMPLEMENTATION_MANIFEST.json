@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-durable-lockout",
-    "headSha": "73aa2022957cb262c1786ce354be64a6be253479",
+    "headSha": "3378adc14b13a466796454f1f0ca6557f763282f",
     "pullRequest": 122,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
@@ -164,6 +164,11 @@
         "id": 46654319569,
         "sha": "73aa2022957cb262c1786ce354be64a6be253479",
         "status": "queued at verification"
+      },
+      {
+        "id": 46654849438,
+        "sha": "3378adc14b13a466796454f1f0ca6557f763282f",
+        "status": "queued at pre-update verification"
       }
     ],
     "independentTests": "NOT_RUN"
@@ -177,7 +182,7 @@
       "Journal hiện có snapshot và checksum; kiểm tra crash thật, replay, license renewal, move, restore; không coi checksum là xác thực chống sửa chủ động.",
       "PR #120 so app.asar QA/production, báo 1056 pass/1 lỗi do xlsx thay thế; chạy lại với dependency đúng, CI Windows và upgrade từ bộ cài 3.8.0."
     ],
-    "notes": "Registry guards added in next commit; current exact SHA from PR #122. Tests NOT_RUN at candidate. headSha is the verified pre-update checkpoint; actual candidate head is PR #122 current HEAD. Source standards 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. No conformance PASS claimed."
+    "notes": "Storage guard and path checks added; candidate tests NOT_RUN. Registry guards added in next commit; current exact SHA from PR #122. Tests NOT_RUN at candidate. headSha is the verified pre-update checkpoint; actual candidate head is PR #122 current HEAD. Source standards 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. No conformance PASS claimed."
   },
   "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted."
 }

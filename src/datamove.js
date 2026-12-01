@@ -12,6 +12,13 @@
 const fs = require('fs'), path = require('path');
 const Database = require('better-sqlite3');
 const Settings = require('./settings');
+const CT = require('./congtygp');
+function assertSameBinding(source, target) {
+  // Unbound legacy/test databases retain old behavior only when both are unbound.
+  if (!source.marker && !target.marker) return;
+  if (!source.marker || source.marker !== target.marker || source.productId !== target.productId || source.databaseId !== target.databaseId)
+    throw new RelocError('DB_ID_MISMATCH','Định danh dữ liệu nguồn và đích không khớp; không thay thế dữ liệu.');
+}
 
 const REQUIRED_TABLES = ['meta', 'owners', 'forests'];
 const MAGIC = 'SQLite format 3\0';
@@ -114,6 +121,14 @@ async function relocate(o) {
     for (const s of recoverInterrupted(o.destDir, log)) log('INFO', 'Dọn lần đổi trước: ' + s);
     if (same(dest, o.srcFile)) throw new RelocError('SAME', 'Đó đang là cơ sở dữ liệu hiện tại.');
     const exists = fs.existsSync(dest);
+    const sourceBinding = CT.docTuDb(o.srcDb);
+    if (exists && sourceBinding.marker) assertSameBinding(sourceBinding, CT.docDuLieu(dest));
+    else if (exists) {
+      // Reject a bound target even if the source has no binding; let existing inspection handle unreadable legacy targets.
+      let targetBinding;
+      try { targetBinding = CT.docDuLieu(dest); } catch (_) {}
+      if (targetBinding?.marker) assertSameBinding(sourceBinding,targetBinding);
+    }
     let choice = o.choice;
     if (exists && !choice) throw new RelocError('NEED_CHOICE', 'Thư mục đích đã có cơ sở dữ liệu.');
     if (!exists) { if (choice === 'use') throw new RelocError('MISSING', 'Thư mục đích chưa có ' + Settings.DB_NAME + ' để dùng.'); choice = 'copy'; }
@@ -168,6 +183,8 @@ async function relocate(o) {
       const ti = inspect(tmp, o.supportedVersion, {cleanSidecars: true});
       if (!ti.ok) throw new RelocError('COPY_INVALID', 'Bản sao dữ liệu ở thư mục đích không qua kiểm tra (' + ti.error + '); dữ liệu cũ không bị ảnh hưởng.');
       if (JSON.stringify(ti.counts) !== JSON.stringify(fpSrc.counts) || ti.version !== fpSrc.version) throw new RelocError('COPY_INVALID', 'Bản sao không khớp số bản ghi với dữ liệu đang dùng; dữ liệu cũ không bị ảnh hưởng.');
+      assertSameBinding(sourceBinding, CT.docDuLieu(tmp));
+      if (exists && sourceBinding.marker) assertSameBinding(sourceBinding, CT.docDuLieu(dest));
       // thay file đích (nếu có) bằng bản đã kiểm tra: đổi tên file cũ sang tên tạm để hoàn tác được
       const replaced = [];
       if (exists) {
@@ -185,6 +202,7 @@ async function relocate(o) {
 
     /* ---- Mở và dùng thử cơ sở dữ liệu mới, rồi mới lưu đường dẫn ---- */
     try {
+      assertSameBinding(sourceBinding, CT.docDuLieu(dest));
       newStore = o.openNew(dest);
       newStore.load();   // đọc thử
       const ic = newStore.db.pragma('integrity_check').map(r => r.integrity_check);
@@ -208,4 +226,4 @@ async function relocate(o) {
   }
 }
 
-module.exports = {inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, recoverInterrupted, RelocError, REQUIRED_TABLES};
+module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, recoverInterrupted, RelocError, REQUIRED_TABLES};

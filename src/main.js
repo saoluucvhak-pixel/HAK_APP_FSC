@@ -157,7 +157,7 @@ function chayThuThuMucDuLieu(userDir, want) {
   const ds = DsCongTy.docDs(userDir);
   if (ds.loi) return {ok: false, code: 'DS_LOI', error: DsCongTy.moTaLoiDoc(userDir, ds) + ' Chưa đổi thư mục dữ liệu.'};
   if (ds.hong || !DsCongTy.tim(ds, congTyDangDung)) return null;
-  try { DsCongTy.capNhat(ds, congTyDangDung, {dataDir: CongTyChuyen.chuanThuMuc(userDir, want), chuaRoThuMuc: false}); return null; }
+  try { DsCongTy.kiemTraVungDuLieu(ds,userDir,congTyDangDung,want); DsCongTy.capNhat(ds, congTyDangDung, {dataDir: CongTyChuyen.chuanThuMuc(userDir, want), chuaRoThuMuc: false}); return null; }
   catch (er) {
     if (er.code === 'TRUNG_THU_MUC') return {ok: false, code: er.code, error: er.message + ' Mỗi công ty cần một thư mục dữ liệu riêng; không chuyển gì cả. Hãy chọn thư mục khác.'};
     throw er;
@@ -270,6 +270,7 @@ function openStore() {
         if (ds.loi || ds.hong) throw Error('Danh sách công ty không hợp lệ.');
         const item = DsCongTy.tim(ds, congTyDangDung);
         if (!item || item.removed) throw Error('Không xác minh được hồ sơ công ty.');
+        DsCongTy.kiemTraVungDuLieu(ds,dir,item.mst,path.dirname(loc.dbFile));
         DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(loc.dbFile));
       }
       const insp = DM.inspect(loc.dbFile, SCHEMA_VERSION);
@@ -1009,7 +1010,7 @@ function registerIpc() {
       }
       DsCongTy.kiemTraDatabaseId(item, du);
       let ds2;
-      try { ds2 = DsCongTy.capNhat(ds, item.mst, {dataDir: CongTyChuyen.chuanThuMuc(ud, dir), chuaRoThuMuc: false}); }
+      try { DsCongTy.kiemTraVungDuLieu(ds,ud,item.mst,dir); ds2 = DsCongTy.capNhat(ds, item.mst, {dataDir: CongTyChuyen.chuanThuMuc(ud, dir), chuaRoThuMuc: false}); }
       catch (err) { return {ok: false, code: err.code || 'LOI', error: err.message + (err.code === 'TRUNG_THU_MUC' ? ' Mỗi công ty cần một thư mục dữ liệu riêng; chọn thư mục khác.' : '')}; }
       DsCongTy.ghiDs(ud, ds2);
       log('INFO', 'Đổi thư mục dữ liệu của một công ty trong danh sách');

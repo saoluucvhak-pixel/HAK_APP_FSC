@@ -173,6 +173,29 @@ function kiemTraDatabaseId(item, du) {
   if (!du || du.marker !== item.mst || du.productId !== 'com.hakgroup.hakqn' || du.databaseId !== item.databaseId)
     throw loi('DB_ID_MISMATCH', 'Cơ sở dữ liệu không khớp định danh đã đăng ký. Giữ nguyên dữ liệu; cần xác minh khôi phục.');
 }
+// The legacy default DB occupies userData/hakqn.sqlite, not every child of userData.
+function kiemTraVungDuLieu(ds, userDir, mst, dataDir) {
+  const root = khoaThuMuc(userDir), target = khoaThuMuc(dataDir || userDir);
+  const reserved = ['company-accounts','company-auth','install-admin','license','logs','cache','temp','backups'];
+  if (target !== root && reserved.some(n => chongLan(target,path.join(root,n))))
+    throw loi('PATH_RESERVED','Thư mục dữ liệu chồng lấn vùng dành riêng của ứng dụng.');
+  if (target !== root && chongLan(target,root) && path.dirname(target) !== root)
+    throw loi('PATH_RESERVED','Không dùng thư mục cha hoặc thư mục lồng sâu trong vùng cài đặt.');
+  for (const it of ds.items) {
+    if (it.mst === mst || it.chuaRoThuMuc) continue;
+    const other = khoaThuMuc(it.dataDir || userDir);
+    // Preserve the existing direct-child MST layout beside a legacy default DB.
+    const legacyPair = (other === root && target === khoaThuMuc(path.join(root,mst))) ||
+      (target === root && other === khoaThuMuc(path.join(root,it.mst)));
+    if (!legacyPair && chongLan(target,other)) throw loi('TRUNG_THU_MUC','Thư mục dữ liệu chồng lấn công ty khác.');
+    const backup = it.caiDat || {};
+    for (const dir of [backup.backupDirSql,backup.backupDirJson,backup.backupDir2,path.join(other,'backups')].filter(Boolean)) {
+      // The default root may contain its own backups, but must not claim another company's backup.
+      if (chongLan(target,dir) && !(legacyPair && target === root && khoaThuMuc(dir) === khoaThuMuc(path.join(other,'backups'))))
+        throw loi('TRUNG_THU_MUC','Thư mục dữ liệu chồng lấn vùng sao lưu công ty khác.');
+    }
+  }
+}
 function trangThai(item, dir) {
   const dl = item.dataDir || dir;
   let thuMuc = 'ok';
@@ -184,4 +207,4 @@ function trangThai(item, dir) {
   return {thuMuc, giayPhep: item.licenseFile && fs.existsSync(path.join(dir, item.licenseFile)) ? 'ok' : 'THIEU'};
 }
 
-module.exports = {kiemTraDatabaseId, khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, goCongTy, ketNoiLai, trangThai};
+module.exports = {kiemTraVungDuLieu, kiemTraDatabaseId, khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, goCongTy, ketNoiLai, trangThai};

@@ -105,6 +105,9 @@ function khoiPhuc(store, file, supportedVersion) {
   const kt = kiemTra(file, supportedVersion);
   if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error + ' Dữ liệu trên máy chưa bị thay đổi.'), {code: 'BAN_HONG'});
   if (store.file !== ':memory:' && cungFile(store.file, file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
+  const CT = require('./congtygp');
+  const DM = require('./datamove');
+  DM.assertSameBinding(CT.docTuDb(store.db), CT.docDuLieu(file));
   const b = docBanSqlite(file);
   /* kiểm toàn vẹn lô đã chốt → sao lưu truoc-khoi-phuc → ghi hồ sơ VÀ lịch sử bản chụp của các lần chốt trước trong MỘT giao dịch (Store.save goiLichSu):
    * lỗi ở bất kỳ bước ghi nào thì hoàn tác tất cả, dữ liệu đang dùng và các bản chụp của nó còn nguyên. */

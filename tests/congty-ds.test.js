@@ -225,3 +225,13 @@ test('registry database identity is persistent, unique and immutable once pinned
   loiCode(()=>DS.them(ds,muc('0309999999','/b',{databaseId:id})),'DS_IDENTITY');
   assert.equal(DS.capNhat(ds,a.mst,{ten:'Updated'}).items[0].databaseId,id);
 });
+
+test('legacy default layout permits separate MST child but rejects reserved and foreign backup paths',t=>{
+  const root=tmp(t), a='0401234567', b='0309999999';
+  const ds=DS.them({v:1,active:'',items:[]},muc(a,''));
+  assert.doesNotThrow(()=>DS.kiemTraVungDuLieu(ds,root,b,path.join(root,b)));
+  for(const name of ['company-accounts','company-auth','install-admin','license','logs','backups'])
+    loiCode(()=>DS.kiemTraVungDuLieu(ds,root,b,path.join(root,name,b)),'PATH_RESERVED');
+  loiCode(()=>DS.kiemTraVungDuLieu(ds,root,b,path.join(root,'other')),'TRUNG_THU_MUC');
+  loiCode(()=>DS.kiemTraVungDuLieu(ds,root,b,root),'TRUNG_THU_MUC');
+});
