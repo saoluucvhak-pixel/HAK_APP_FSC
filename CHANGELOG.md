@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Journal backup ghi trước thay thế, kiểm tra hash và phục hồi giao dịch dang dở.
+
 
 - Manifest sao lưu tự động, kiểm tra định danh và hash khi làm mới/chép sang ổ thứ hai; bảo toàn manifest nhập SQLite ngoài.
 

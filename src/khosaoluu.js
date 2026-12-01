@@ -63,7 +63,7 @@ const demHoSo = db => { const c = {owners: 0, forests: 0, nc: 0, dx: 0, pc: 0}; 
  *  - .json:   đọc được, đúng định dạng sao lưu toàn bộ; kèm số chủ rừng / lô / nhân công / xe / phiếu cân.
  * Trả {ok, dinhDang, version?, counts, size, mtime, error}. */
 function kiemTra(file, supportedVersion) {
-  try { Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
+  try { if(fs.existsSync(Manifest.journal(file)))throw Error('Bản sao lưu có giao dịch dang dở; cần phục hồi journal trước khi sử dụng.'); Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
   catch(e) { return {ok:false,dinhDang:/\.json$/i.test(file)?'json':'sqlite',counts:{},size:0,mtime:null,error:e.message}; }
   if (/\.json$/i.test(file)) {
     try {
@@ -125,6 +125,7 @@ function khoiPhuc(store, file, supportedVersion) {
 function xoa(dirs, file, dbFile) {
   const it = timTrongKho(dirs, file);
   if (dbFile && cungFile(it.file, dbFile)) throw new Error('Không xóa cơ sở dữ liệu đang dùng.');
+  if(fs.existsSync(Manifest.journal(it.file)))throw Error('Không xóa bản sao lưu có journal dang dở.');
   fs.unlinkSync(it.file);
   fs.rmSync(Manifest.sidecar(it.file),{force:true});
   for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(it.file + x); } catch (e) { /* không có */ } }

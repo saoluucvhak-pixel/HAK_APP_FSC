@@ -46,7 +46,7 @@ function list(dir, chuKy) {
 /* chỉ xóa bản tự động CÙNG chu kỳ, vượt quá `keep` bản; không đụng bản chu kỳ khác hay các bản "trước …" */
 function prune(dir, keep, chuKy) {
   const removed = [];
-  list(dir, chuKy).slice(keep).forEach(b => { try { fs.unlinkSync(b.file); fs.rmSync(Manifest.sidecar(b.file),{force:true}); removed.push(b.name); } catch (e) { /* để lần sau */ } });
+  list(dir, chuKy).slice(keep).forEach(b => { try { if(fs.existsSync(Manifest.journal(b.file)))return; fs.unlinkSync(b.file); fs.rmSync(Manifest.sidecar(b.file),{force:true}); removed.push(b.name); } catch (e) { /* để lần sau */ } });
   return removed;
 }
 /* lô 6 (T-10): dọn các file tạm *.tmp-<pid> mồ côi cũ hơn 1 ngày trong thư mục sao lưu */
@@ -72,6 +72,7 @@ async function tuDong(store, opts = {}) {
   try {
     if (!store || !store.db || store.file === ':memory:') return {ok: true, skipped: true, reason: 'memory', removed: []};
     if (store.isEmpty()) return {ok: true, skipped: true, reason: 'empty', removed: []};
+    Manifest.recover(out);
     const coRoi = fs.existsSync(out);
     const binding=CT.docTuDb(store.db);
     if(coRoi && !opts.refresh) {
@@ -111,6 +112,7 @@ function copyTo(file, dir2, keep, opts = {}) {
     if (path.resolve(out) === path.resolve(file)) return {ok: true, file: out, skipped: true, removed: []};
     fs.mkdirSync(dir2, {recursive: true});
     /* overwrite: bản của hôm nay vừa được làm mới thì bản ở thư mục thứ hai cũng thay theo */
+    Manifest.recover(file); Manifest.recover(out);
     const binding=CT.docDuLieu(file), doc=Manifest.verify(file,binding);
     require('./datamove').cleanSidecars(file);
     if(binding.databaseId && !doc) throw Error('Bản tự động thiếu manifest.');
