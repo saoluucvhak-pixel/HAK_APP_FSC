@@ -7,15 +7,21 @@ const fs = require('fs'), crypto = require('crypto');
 const asar = require('@electron/asar');
 const ALLOWED = new Set(['src/license-policy.json']);
 const norm = f => f.replace(/\\/g, '/').replace(/^\/+/, '');
-const dir = (p, f) => { try { return asar.statFile(p, f).files !== undefined; } catch (e) { return false; } };
-
+/* Thư mục: asar 3.x ném lỗi "found a directory or link" khi đọc, asar 4.x trả đối tượng có .files qua statFile. File lỗi khác thì ném tiếp. */
+function docFile(pkg, f) {
+  try { return asar.extractFile(pkg, f); } catch (e) {
+    if (/directory or link/.test(String(e.message))) return null;
+    try { if (asar.statFile(pkg, f).files !== undefined) return null; } catch (e2) { /* không phải thư mục */ }
+    throw e;
+  }
+}
 function digest(pkg) {
   const out = new Map();
   for (const raw of asar.listPackage(pkg)) {
-    const f = norm(raw);
-    if (dir(pkg, f)) continue;
-    out.set(f, crypto.createHash('sha256').update(asar.extractFile(pkg, f)).digest('hex'));
+    const f = norm(raw), buf = docFile(pkg, f);
+    if (buf) out.set(f, crypto.createHash('sha256').update(buf).digest('hex'));
   }
+  if (!out.size) throw new Error('Không đọc được file nào trong ' + pkg + ' (không thể kết luận khớp)');
   return out;
 }
 function so(qa, rel) {
