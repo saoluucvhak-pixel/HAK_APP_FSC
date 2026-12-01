@@ -48,6 +48,11 @@ if ($OldVersion -eq '3.8.0') {
     if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 HTML build failed' }
     node scripts/license-policy.js qa
     if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 QA policy setup failed' }
+    # Worktree .git is a pointer file; electron-builder cannot infer repository metadata.
+    # Set it only in this disposable historical QA checkout; never publish from it.
+    $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+    $pkg | Add-Member -NotePropertyName repository -NotePropertyValue ([ordered]@{type='git'; url="https://github.com/$env:GITHUB_REPOSITORY.git"}) -Force
+    $pkg | ConvertTo-Json -Depth 100 | Set-Content package.json -Encoding utf8
     npm run dist
     if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 QA installer build failed' }
     $qaSetups = @(Get-ChildItem dist -Filter '*Setup*.exe')
