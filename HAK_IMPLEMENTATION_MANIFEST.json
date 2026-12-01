@@ -6,9 +6,9 @@
     "url": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC",
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
-    "workBranch": "chatgpt/fsc-v33-durable-lockout",
-    "headSha": "cab7f07bac5b2c050fd1f5f91d882cba7a85b607",
-    "pullRequest": 122,
+    "workBranch": "chatgpt/fsc-v33-backup-journal",
+    "headSha": "18a2237e9e64bd99f075e90d7c8d33e9f22558db",
+    "pullRequest": 123,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
     "targetVersion": "3.9.0",
@@ -185,6 +185,28 @@
           "pass": 1069,
           "fail": 10,
           "skip": 1
+        }
+      },
+      {
+        "id": 46664547051,
+        "sha": "0b9eea74ac0ab81366d399312ab3451ec4ce39b8",
+        "status": "failure",
+        "windows": {
+          "tests": 1080,
+          "pass": 1077,
+          "fail": 0,
+          "skip": 3
+        },
+        "linux": {
+          "tests": 1080,
+          "pass": 1079,
+          "fail": 0,
+          "skip": 1
+        },
+        "e2e": {
+          "suites": 155,
+          "failedSuites": 1,
+          "failedChecks": 2
         }
       }
     ],
