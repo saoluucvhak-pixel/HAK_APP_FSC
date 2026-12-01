@@ -1,62 +1,6 @@
 'use strict';
 const {contextBridge, ipcRenderer} = require('electron');
 
-// The isolated preload owns the credential dialog. Never return credentials to
-// the page, persist them, or retry an operation after cancellation.
-let stepUpBusy = false;
-async function invokeProtected(channel, ...args) {
-  const result = await ipcRenderer.invoke(channel, ...args);
-  if (result?.code !== 'STEP_UP_REQUIRED' || stepUpBusy) return result;
-  stepUpBusy = true;
-  try {
-    const credentials = await requestAdministrator();
-    if (!credentials) return {ok:false,code:'CANCELLED',error:'Đã hủy xác thực quản trị.'};
-    const approved = await ipcRenderer.invoke('account:stepUp', credentials);
-    credentials.password = '';
-    if (!approved.ok) return approved;
-    return await ipcRenderer.invoke(channel, ...args);
-  } finally { stepUpBusy = false; }
-}
-function requestAdministrator() {
-  return new Promise(resolve => {
-    const dialog = document.createElement('dialog');
-    const form = document.createElement('form');
-    form.method = 'dialog';
-    const heading = document.createElement('h2');
-    heading.textContent = 'Xác thực quản trị';
-    const hint = document.createElement('p');
-    hint.textContent = 'Nhập tài khoản quản trị công ty để tiếp tục thao tác nhạy cảm.';
-    const userLabel = document.createElement('label');
-    userLabel.textContent = 'Tên đăng nhập';
-    const user = document.createElement('input');
-    user.type='text'; user.required=true; user.maxLength=64; user.autocomplete='username';
-    userLabel.append(document.createElement('br'),user);
-    const passwordLabel = document.createElement('label');
-    passwordLabel.textContent = 'Mật khẩu';
-    const password = document.createElement('input');
-    password.type='password'; password.required=true; password.maxLength=256; password.autocomplete='current-password';
-    passwordLabel.append(document.createElement('br'),password);
-    const submit = document.createElement('button');
-    submit.type='submit'; submit.textContent='Xác thực';
-    const cancel = document.createElement('button');
-    cancel.type='button'; cancel.textContent='Hủy';
-    form.append(heading,hint,userLabel,document.createElement('p'),passwordLabel,document.createElement('p'),submit,cancel);
-    dialog.append(form);
-    let finished=false;
-    const finish=value=>{
-      if(finished) return;
-      finished=true; password.value=''; user.value=''; dialog.remove(); resolve(value);
-    };
-    form.addEventListener('submit',e=>{e.preventDefault();finish({user:user.value,password:password.value});});
-    cancel.addEventListener('click',()=>finish(null));
-    dialog.addEventListener('cancel',e=>{e.preventDefault();finish(null);});
-    dialog.addEventListener('close',()=>finish(null));
-    if(!document.body) return finish(null);
-    document.body.append(dialog);
-    try {dialog.showModal();user.focus();} catch (_) {finish(null);}
-  });
-}
-
 contextBridge.exposeInMainWorld('hak', {
   desktop: true,
   renewal: {
@@ -74,10 +18,9 @@ contextBridge.exposeInMainWorld('hak', {
   account: {
     status: () => ipcRenderer.invoke('account:status'),
     login: credentials => ipcRenderer.invoke('account:login', credentials),
-    create: credentials => invokeProtected('account:create', credentials),
+    create: credentials => ipcRenderer.invoke('account:create', credentials),
     configureSingle: credentials => ipcRenderer.invoke('account:configureSingle', credentials),
-    stepUp: credentials => ipcRenderer.invoke('account:stepUp', credentials),
-    disable: credentials => invokeProtected('account:disable', credentials),
+    disable: credentials => ipcRenderer.invoke('account:disable', credentials),
     resetBack: () => ipcRenderer.invoke('account:resetBack'),
     resetRequest: () => ipcRenderer.invoke('account:resetRequest'),
     resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
@@ -132,67 +75,67 @@ contextBridge.exposeInMainWorld('hak', {
     list: () => ipcRenderer.invoke('owners:list'),
     get: id => ipcRenderer.invoke('owners:get', id),
     remove: id => ipcRenderer.invoke('owners:remove', id),
-    purgeUnlisted: ids => invokeProtected('owners:purgeUnlisted', ids)
+    purgeUnlisted: ids => ipcRenderer.invoke('owners:purgeUnlisted', ids)
   },
   importPreview: (db, opts) => ipcRenderer.invoke('import:preview', db, opts),
-  importApply: (db, strategy, opts) => invokeProtected('import:apply', db, strategy, opts),
+  importApply: (db, strategy, opts) => ipcRenderer.invoke('import:apply', db, strategy, opts),
   backupTo: () => ipcRenderer.invoke('backup:to'),
   backupSaveAs: () => ipcRenderer.invoke('backup:saveAs'),
   lotRemove: (oid, fid) => ipcRenderer.invoke('lot:remove', oid, fid),
   lotSave: pkg => ipcRenderer.invoke('lot:save', pkg),
   lotOpen: p => ipcRenderer.invoke('lot:open', p),
-  lotApply: (pkg, action) => invokeProtected('lot:apply', pkg, action),
+  lotApply: (pkg, action) => ipcRenderer.invoke('lot:apply', pkg, action),
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
-    setData: reset => invokeProtected('settings:setData', !!reset),
-    setBackup2: reset => invokeProtected('settings:setBackup2', !!reset),
-    setBackup: reset => invokeProtected('settings:setBackup', !!reset),
+    setData: reset => ipcRenderer.invoke('settings:setData', !!reset),
+    setBackup2: reset => ipcRenderer.invoke('settings:setBackup2', !!reset),
+    setBackup: reset => ipcRenderer.invoke('settings:setBackup', !!reset),
     setRemind: d => ipcRenderer.invoke('settings:setRemind', d),
-    setAutoKeep: n => invokeProtected('settings:setAutoKeep', n),
-    setAutoChuKy: c => invokeProtected('settings:setAutoChuKy', c),   // phiếu #13a
-    setBackupJson: reset => invokeProtected('settings:setBackupJson', !!reset),
+    setAutoKeep: n => ipcRenderer.invoke('settings:setAutoKeep', n),
+    setAutoChuKy: c => ipcRenderer.invoke('settings:setAutoChuKy', c),   // phiếu #13a
+    setBackupJson: reset => ipcRenderer.invoke('settings:setBackupJson', !!reset),
     openBackupJson: () => ipcRenderer.invoke('settings:openBackupJson'),
     openBackup: () => ipcRenderer.invoke('settings:openBackup'),
     detectTargets: () => ipcRenderer.invoke('settings:detectTargets'),
-    setBackup2Dir: dir => invokeProtected('settings:setBackup2Dir', dir)
+    setBackup2Dir: dir => ipcRenderer.invoke('settings:setBackup2Dir', dir)
   },
   data: {
     status: () => ipcRenderer.invoke('data:status'),
     retry: () => ipcRenderer.invoke('data:retry'),
-    pickOther: () => invokeProtected('data:pickOther'),
-    useDefault: () => invokeProtected('data:useDefault')
+    pickOther: () => ipcRenderer.invoke('data:pickOther'),
+    useDefault: () => ipcRenderer.invoke('data:useDefault')
   },
-  restorePick: () => invokeProtected('restore:pick'),   // phiếu #13a: khôi phục toàn bộ từ .json / .sqlite ở bất kỳ đâu
+  restorePick: () => ipcRenderer.invoke('restore:pick'),   // phiếu #13a: khôi phục toàn bộ từ .json / .sqlite ở bất kỳ đâu
   saoLuu: {
     list: () => ipcRenderer.invoke('bk:list'),
     verify: f => ipcRenderer.invoke('bk:verify', f),
     preview: f => ipcRenderer.invoke('bk:preview', f),
-    restore: f => invokeProtected('bk:restore', f),
+    restore: f => ipcRenderer.invoke('bk:restore', f),
     readJson: f => ipcRenderer.invoke('bk:readJson', f),
-    remove: f => invokeProtected('bk:delete', f),
+    remove: f => ipcRenderer.invoke('bk:delete', f),
     autoNow: () => ipcRenderer.invoke('bk:autoNow'),
     truocSheets: () => ipcRenderer.invoke('bk:truocSheets'),   // PR D bước 2: sao lưu file hiện tại trước lần lưu đầu sau khi áp dữ liệu từ Google Sheets
     inspectDetail: f => ipcRenderer.invoke('bk:inspectDetail', f),
-    restoreOwner: (f, oid, s) => invokeProtected('bk:restoreOwner', f, oid, s),
-    restoreForest: (f, oid, fid, s) => invokeProtected('bk:restoreForest', f, oid, fid, s)
+    restoreOwner: (f, oid, s) => ipcRenderer.invoke('bk:restoreOwner', f, oid, s),
+    restoreForest: (f, oid, fid, s) => ipcRenderer.invoke('bk:restoreForest', f, oid, fid, s)
   },
   openDataFolder: () => ipcRenderer.invoke('app:openData'),
   phieuCan: (rows, company) => ipcRenderer.invoke('phieucan:open', rows, company),
   phieuCanNhung: (rows, company, dark) => ipcRenderer.invoke('phieucan:nhung', rows, company, dark),
   google: {
     status: () => ipcRenderer.invoke('google:status'),
-    login: () => invokeProtected('google:login'),
-    logout: () => invokeProtected('google:logout')
+    login: () => ipcRenderer.invoke('google:login'),
+    logout: () => ipcRenderer.invoke('google:logout')
   },
   lookup: {
     status: () => ipcRenderer.invoke('lookup:status'),
     audit: () => ipcRenderer.invoke('lookup:audit'),
-    setSheet: link => invokeProtected('lookup:setSheet', link),
+    setSheet: link => ipcRenderer.invoke('lookup:setSheet', link),
     sync: () => ipcRenderer.invoke('lookup:sync'),
-    confirmTabs: choices => invokeProtected('lookup:confirmTabs', choices),
+    confirmTabs: choices => ipcRenderer.invoke('lookup:confirmTabs', choices),
     template: () => ipcRenderer.invoke('lookup:template'),
     cancelTabs: () => ipcRenderer.invoke('lookup:cancelTabs'),
-    importExcel: p => invokeProtected('lookup:importExcel', p),
+    importExcel: p => ipcRenderer.invoke('lookup:importExcel', p),
     search: (q, tab, opts) => ipcRenderer.invoke('lookup:search', q, tab, opts),
     candidates: (tab, row) => ipcRenderer.invoke('lookup:candidates', tab, row),
     build: (cccd, hd) => ipcRenderer.invoke('lookup:build', cccd, hd),
