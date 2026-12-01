@@ -347,7 +347,14 @@ function registerIpc() {
   let activationBusy = false;
   const activationChannels = new Set(['license:request','license:copy','license:submit','license:quit','congty:veDs','congty:taoMoi','congty:thuMucMoi','congty:huyMoi']);
   const recoveryChannels = new Set(['account:status','account:resetRequest','account:resetCopy','account:resetVerify','account:resetSet','account:resetBack']);
-  const singleSensitive = new Set(['account:create','account:disable','settings:setData','data:pickOther','data:useDefault','restore:pick','bk:restore','bk:restoreOwner','bk:restoreForest','bk:delete','owners:purgeUnlisted','import:apply']);
+  const singleSensitive = new Set([
+    'account:create','account:disable','settings:setData','data:pickOther','data:useDefault',
+    'restore:pick','bk:restore','bk:restoreOwner','bk:restoreForest','bk:delete',
+    'owners:purgeUnlisted','import:apply','lot:apply',
+    'settings:setBackup','settings:setBackupJson','settings:setBackup2','settings:setBackup2Dir',
+    'settings:setAutoKeep','settings:setAutoChuKy',
+    'lookup:setSheet','lookup:importExcel','lookup:confirmTabs','google:login','google:logout'
+  ]);
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (recoveryOnly) {
