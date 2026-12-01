@@ -12,3 +12,7 @@ Trạng thái PARTIAL. CI main 46647882388 đang chạy; CI PR cũ 46650983862 �
 
 ## Checkpoint P0 — legacy ownership & member lockout
 Base candidate: `96a6d01a5a62b55415da30603143a54e03f78bc5`. Thêm kiểm tra owner trước mở/gắn/chọn lại DB: marker đúng ưu tiên; DB cũ có hồ sơ mà thiếu MST hoặc danh mục MST xung đột thì từ chối; không đổi logic nhập danh mục đối tác. Lockout từng thành viên lưu bền; đăng nhập thành viên khác không xóa khóa đích; giữ bucket throttle chung cho tên không tồn tại và trạng thái chung legacy. Thêm 2 test hồi quy. TC-36/39/63 PARTIAL, chưa chạy test đúng candidate SHA. Chưa hoàn tất databaseId, path isolation, full backup identity và E2E; không đổi license/protocol/business/version. CI trước đang queued; run mới cần xác minh.
+
+
+## P0 database identity / preflight
+Base `0f89ec2f0dd0699c1e6817a576a9a18d565facbe`. Bổ sung UUID v4 và Product ID vào marker SQLite hiện hữu; giữ UUID khi cập nhật giấy phép cùng MST, từ chối marker sai/incomplete; legacy marker vẫn đọc được. Trước openStore kiểm tra DB chỉ đọc qua DM.inspect + owner guard, không tạo DB trắng cho hồ sơ đã đăng ký. 1 regression test mới, chưa chạy. TC-35/36/57 PARTIAL: chưa ràng buộc registry databaseId, restore manifest, relocation và toàn bộ paths; không coi đây là hoàn tất. Không đổi giao thức hoặc key. CI trước queued; cần test đúng HEAD mới.

@@ -2,6 +2,8 @@
 
 ## Unreleased — HAK V3.3 (chưa nghiệm thu)
 
+- SQLite: UUID và Product ID trong marker; kiểm tra dữ liệu trước Store, chặn tạo DB trắng cho hồ sơ đã đăng ký.
+
 - Siết xác minh chủ sở hữu DB legacy khi mở/gắn/chọn lại; lockout riêng thành viên, giữ tương thích throttle legacy.
 
 - Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.

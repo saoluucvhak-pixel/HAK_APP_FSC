@@ -165,3 +165,19 @@ test('strict legacy owner verification rejects ambiguous or unbound populated da
   assert.equal(CT.doiChieuChuSoHuu(gp,{companies:[matching],coDuLieu:true}).ok,true);
   assert.equal(CT.doiChieuChuSoHuu(gp,{marker:gp.mst,companies:[matching,foreign],coDuLieu:true}).ok,true);
 });
+
+test('database identity persists across same-MST license updates and rejects invalid product binding',t=>{
+  const file=path.join(tmp(t),'hakqn.sqlite'), st=new Store(file), gp=CT.docCauHinh(CAUHINH);
+  try {
+    CT.ganVaoStore(st,gp);
+    const first=CT.docTuDb(st.db);
+    assert.match(first.databaseId,/^[0-9a-f-]{36}$/);
+    assert.equal(first.productId,'com.hakgroup.hakqn');
+    CT.ganVaoStore(st,CT.docCauHinh({...CAUHINH,TenCty:'Test update'}));
+    assert.equal(CT.docTuDb(st.db).databaseId,first.databaseId);
+    const raw=JSON.parse(st.db.prepare('SELECT value FROM meta WHERE key=?').get(CT.KEY).value);
+    st.db.prepare('UPDATE meta SET value=? WHERE key=?').run(JSON.stringify({...raw,productId:'other.product'}),CT.KEY);
+    assert.throws(()=>CT.docTuDb(st.db),/MST gốc/);
+    assert.throws(()=>CT.ganVaoStore(st,gp),/định danh/);
+  } finally { st.close(); }
+});

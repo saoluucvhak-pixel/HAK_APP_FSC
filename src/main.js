@@ -262,6 +262,19 @@ function openStore() {
   const chk = Settings.checkConfigured(dir, process.env);
   if (chk.state !== 'ok') { dataIssue = chk; lookup = null; log('ERROR', 'Không truy cập được dữ liệu đã cấu hình (' + chk.code + ')'); return false; }
   try {
+    // Verify the existing database before Store can create or migrate it.
+    if (congTyDangDung && !fs.existsSync(loc.dbFile)) throw Error('Không tìm thấy dữ liệu công ty đã đăng ký; không tạo cơ sở dữ liệu trắng.');
+    if (fs.existsSync(loc.dbFile)) {
+      const insp = DM.inspect(loc.dbFile, SCHEMA_VERSION);
+      if (!insp.ok) throw Error(insp.error);
+      if (license?.valid && !license.trangThai.bypass) {
+        const gp = CongTyGp.docCauHinh(license.config);
+        if (gp.ok) {
+          const checked = CongTyGp.doiChieuChuSoHuu(gp, CongTyGp.docDuLieu(loc.dbFile));
+          if (!checked.ok) throw Error(checked.error);
+        }
+      }
+    }
     fs.mkdirSync(path.dirname(loc.dbFile), {recursive: true});
     store = new Store(loc.dbFile, {log, backupDir: loc.backupDir});
     const lech = lechCongTyCuaStore(store);
