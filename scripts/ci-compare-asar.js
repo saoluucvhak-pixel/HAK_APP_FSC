@@ -6,22 +6,26 @@
 const fs = require('fs'), crypto = require('crypto');
 const asar = require('@electron/asar');
 const ALLOWED = new Set(['src/license-policy.json']);
-const norm = f => f.replace(/\\/g, '/').replace(/^\/+/, '');
-/* Thư mục: asar 3.x ném lỗi "found a directory or link" khi đọc, asar 4.x trả đối tượng có .files qua statFile. File lỗi khác thì ném tiếp. */
-function docFile(pkg, f) {
-  try { return asar.extractFile(pkg, f); } catch (e) {
-    if (/directory or link/.test(String(e.message))) return null;
-    try { if (asar.statFile(pkg, f).files !== undefined) return null; } catch (e2) { /* không phải thư mục */ }
-    throw e;
-  }
-}
+const os = require('os'), path = require('path');
+const norm = f => f.split(path.sep).join('/');
+
+/* Giải nén ra thư mục tạm rồi băm từng file: dùng extractAll (đường chính của asar) thay vì tự dò từng mục,
+   vì cách tự dò cho kết quả khác nhau giữa các môi trường (lần CI đầu thấy 0 file). */
 function digest(pkg) {
-  const out = new Map();
-  for (const raw of asar.listPackage(pkg)) {
-    const f = norm(raw), buf = docFile(pkg, f);
-    if (buf) out.set(f, crypto.createHash('sha256').update(buf).digest('hex'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asar-cmp-')), out = new Map();
+  try {
+    asar.extractAll(pkg, tmp);
+    const walk = d => { for (const e of fs.readdirSync(d, {withFileTypes: true})) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else out.set(norm(path.relative(tmp, full)), crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex'));
+    } };
+    walk(tmp);
+  } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
+  if (!out.size) {
+    let ds = '?'; try { ds = JSON.stringify(asar.listPackage(pkg).slice(0, 5)) + ' size=' + fs.statSync(pkg).size; } catch (e) { ds = String(e.message); }
+    throw new Error('Không đọc được file nào trong ' + pkg + ' (không thể kết luận khớp). Chẩn đoán: ' + ds);
   }
-  if (!out.size) throw new Error('Không đọc được file nào trong ' + pkg + ' (không thể kết luận khớp)');
   return out;
 }
 function so(qa, rel) {
