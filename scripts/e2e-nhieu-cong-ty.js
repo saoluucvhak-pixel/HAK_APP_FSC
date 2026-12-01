@@ -19,7 +19,7 @@ const CT2 = {TenCty: 'CÔNG TY TNHH LÂM SẢN ĐÀ NẴNG', DiaChi: 'Đà Nẵn
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const launch = (ud, args = [], e = {}) => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox', ...args],
-  env: {...process.env, HAKQN_USERDATA: ud, HAKQN_CLOSE: 'discard', HAKQN_LICENSE_ENFORCE: '1', HAKQN_LICENSE_ISSUER: KHOA.publicKey, HAKQN_LICENSE_PLAIN: '1', HAKQN_LICENSE_MACHINE: MAY, ...e}});
+  env: {...process.env, HAKQN_USERDATA: ud, HAKQN_CLOSE: 'discard', HAKQN_TEST_RELAUNCH: 'manual', HAKQN_LICENSE_ENFORCE: '1', HAKQN_LICENSE_ISSUER: KHOA.publicKey, HAKQN_LICENSE_PLAIN: '1', HAKQN_LICENSE_MACHINE: MAY, ...e}});
 const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000}); return w.inputValue('#requestCode'); };
 const guiGiayPhep = async (w, cfg) => {
   const wire = await layMa(w);
@@ -147,6 +147,24 @@ const loginInstall = async w => {
   const tenNc = async w => { const db = (await w.evaluate(() => window.hak.loadSync())).db; const o = db && db.rs && db.rs.own1; return o && o.forests.fa ? o.forests.fa.nc.map(r => r.ten) : []; };
   const doiCongTyMenu = a => a.evaluate(({Menu}) => { const m = Menu.getApplicationMenu().getMenuItemById('doiCongTy'); m.click(); return m.label; });
   const manChon = async w => { await w.waitForSelector('#dsCongTy .muc', {timeout: 30000}); await w.waitForFunction(() => !document.querySelector('#dsCongTy').dataset.dangTai, null, {timeout: 30000}); };
+  const restartLauncher = async (oldApp, trigger) => {
+    const p=oldApp.process();
+    const exited=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Old Electron process did not exit')),30000);
+      const done=code=>{clearTimeout(timer);resolve(code);};
+      if(p.exitCode!==null) done(p.exitCode);
+      else p.once('exit',done);
+    });
+    await trigger();
+    const code=await exited;
+    ok('Tiến trình Electron cũ thoát an toàn',code===0,String(code));
+    app=await launch(ud,[],{HAKQN_PICK_DIR:D2});
+    w=boc(await app.firstWindow());
+    w.on('pageerror',e=>errs.push(e.message));
+    w.on('dialog',d=>d.accept());
+    await manChon(w);
+    ok('Tiến trình mới có PID khác và không đọc được hồ sơ cũ',app.process().pid!==p.pid && !(await w.evaluate(()=>window.hak.owners.list())).ok);
+  };
   const caiDat = ud => JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'));
   app = await launch(ud, [], {HAKQN_PICK_DIR: D2}); w = boc(await app.firstWindow()); w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept());
   await manChon(w);
@@ -159,9 +177,9 @@ const loginInstall = async w => {
   ok('công ty A: đặt thư mục sao lưu SQLite riêng', !!sb && sb.ok && caiDat(ud).backupDirSql === BKA, JSON.stringify(sb).slice(0, 200));
   await draft(w, 'NGUYỄN ĐỔI CÔNG TY', '049090000041');
   await app.evaluate(() => { process.env.HAKQN_CLOSE = 'save'; });
-  const nhan = await doiCongTyMenu(app);
+  let nhan;
+  await restartLauncher(app,async()=>{nhan=await doiCongTyMenu(app);});
   ok('menu Tệp có mục "Đổi công ty…"', nhan === 'Đổi công ty…', nhan);
-  await manChon(w);
   await app.evaluate(() => { process.env.HAKQN_CLOSE = 'discard'; });
   ok('Đổi công ty khi có lô chưa lưu (Lưu): mở màn chọn công ty với 1 dòng công ty A', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc').length) === 1 && (await w.innerText('#dsCongTy')).includes(CT1.TenCty), await w.innerText('#dsCongTy'));
   const dsKenh = await w.evaluate(() => window.hak.congTy.ds());
@@ -169,6 +187,7 @@ const loginInstall = async w => {
   ok('ở màn chọn công ty: kênh hồ sơ không trả dữ liệu (đã đóng dữ liệu công ty A)', (await w.evaluate(() => window.hak.owners.list())).ok === false);
   ok('đổi công ty: thư mục sao lưu của A được lưu vào mục A trong companies.json', docDs(ud).items[0].caiDat.backupDirSql === BKA, JSON.stringify(docDs(ud)));
   // Thêm công ty → màn kích hoạt → quay lại danh sách: không đổi gì
+  await loginInstall(w);
   await w.click('#themBtn'); await w.waitForSelector('#requestCode'); await layMa(w);
   ok('Thêm công ty: mở màn kích hoạt, có nút quay lại danh sách công ty', await w.isVisible('#veDsBtn'));
   await w.click('#veDsBtn'); await manChon(w);
@@ -208,12 +227,12 @@ const loginInstall = async w => {
   const rBack = await w.evaluate(() => window.hak.congTy.doi());
   ok('Đổi công ty + Quay lại chỉnh sửa: vẫn ở công ty A, lô chưa lưu còn', rBack.ok === false && rBack.canceled === true && await w.evaluate(() => !!document.getElementById('side') && !document.getElementById('dsCongTy') && (window.__stDirty ? window.__stDirty().length : 0) > 0) && docDs(ud).active === '4001234567', JSON.stringify(rBack));
   await app.evaluate(() => { process.env.HAKQN_CLOSE = 'discard'; });
-  await doiCongTyMenu(app); await manChon(w);
+  await restartLauncher(app,()=>doiCongTyMenu(app));
   await w.click('#dsCongTy .muc[data-mst="4001234567"] .ten'); await w.click('#moBtn'); await loginCompany(w,false);
   ok('Bỏ thay đổi khi đổi công ty: lô chưa lưu không được ghi', !(await tenNc(w)).includes('LÊ QUAY LẠI'));
   await w.click('#navSet'); await w.waitForSelector('#doiCongTyBtn', {timeout: 20000});
   ok('Cài đặt hệ thống có nút "Đổi công ty…"', /Đổi công ty/.test(await w.innerText('#doiCongTyBtn')));
-  await w.click('#doiCongTyBtn'); await manChon(w);
+  await restartLauncher(app,()=>w.click('#doiCongTyBtn'));
   ok('nút Đổi công ty ở Cài đặt: mở màn chọn công ty (2 dòng), active vẫn A', await w.evaluate(() => document.querySelectorAll('#dsCongTy .muc').length) === 2 && docDs(ud).active === '4001234567');
   await app.close();
   // (d)/(f) thư mục D2 bị đổi tên: màn chọn báo thiếu thư mục; chọn B báo lỗi, active vẫn A, không tạo gì
