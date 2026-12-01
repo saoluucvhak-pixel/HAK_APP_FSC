@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Chặn restore sai định danh từng phần, kiểm tra WAL và nguồn JSON theo phiên.
+
 - Xác thực lại quản trị khi restore và manifest snapshot trước migration; đóng SQLite khi migration lỗi.
 
 - Kiểm thử journal: thư mục biến mất, bản rollback thiếu và phục hồi lại khi có bản đúng.

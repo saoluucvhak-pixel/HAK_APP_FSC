@@ -730,8 +730,21 @@ function registerIpc() {
   on('db:lichSuGoi', (e, forestId) => { try { e.returnValue = store ? store.lichSuGoi(forestId) : []; } catch (err) { log('ERROR', err.message); e.returnValue = []; } });   // lịch sử bản chụp của lô (mọi phiên bản chốt còn lưu), mỗi bản đã kiểm
   /* tùy chọn khôi phục từ giao diện chỉ qua LoRung.optsKhoiPhuc (cách xử lý, mã lô mới): tùy chọn nội bộ của tiến trình chính không lấy từ giao diện */
   const optsKhoiPhuc = o => LoRung.optsKhoiPhuc(o);
+  let verifiedJson=null;
+  const jsonHash=db=>require('node:crypto').createHash('sha256').update(JSON.stringify(db)).digest('hex');
+  function readVerifiedJson(file){
+    verifiedJson=null;
+    if(!store)throw Error('Chưa mở cơ sở dữ liệu.');
+    KhoSaoLuu.assertRestoreSource(store,file);
+    const kt=KhoSaoLuu.kiemTra(file,SCHEMA_VERSION);if(!kt.ok)throw Error(kt.error);
+    const st=fs.statSync(file);if(st.size>512*1024*1024)throw Error('File quá lớn.');
+    const text=fs.readFileSync(file,'utf8'), data=JSON.parse(text), manifest=require('./backup-manifest').verify(file);
+    if(manifest && require('node:crypto').createHash('sha256').update(text,'utf8').digest('hex')!==manifest.files[0].sha256)throw Error('JSON đã thay đổi khi đọc.');
+    verifiedJson={store,scope:accountScope,session:memberSession,account:localAccount,hash:jsonHash(data)};
+    return text;
+  }
   handle('import:preview', afterReloc((e, db, opts) => wrap(() => store.previewImport(db, optsKhoiPhuc(opts)))()));
-  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
+  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==store||v.scope!==accountScope||v.session!==memberSession||v.account!==localAccount||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
   handle('backup:to', afterReloc(async () => {
     if (!store) return {ok: false, error: NO_STORE(), unavailable: true};
     if (backingUp) return {ok: false, error: 'Đang sao lưu, vui lòng đợi xong rồi bấm lại.'};
@@ -1209,8 +1222,9 @@ function registerIpc() {
     try {
       let p = process.env.HAKQN_RESTORE_FILE || '';
       if (!p) { const r = await dialog.showOpenDialog(win, {title: 'Chọn file sao lưu để khôi phục toàn bộ', filters: [{name: 'Sao lưu HAKQN (.json, .sqlite)', extensions: ['json', 'sqlite']}], properties: ['openFile']}); if (r.canceled || !r.filePaths[0]) return {ok: true, canceled: true}; p = r.filePaths[0]; }
-      if (/\.json$/i.test(p)) { const st = fs.statSync(p); if (st.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {ok: true, dinhDang: 'json', name: path.basename(p), text: fs.readFileSync(p, 'utf8')}; }
+      if (/\.json$/i.test(p)) { return {ok: true, dinhDang: 'json', name: path.basename(p), text: readVerifiedJson(p)}; }
       if (!/\.sqlite$/i.test(p)) throw new Error('Chỉ khôi phục được file .json hoặc .sqlite.');
+      KhoSaoLuu.assertRestoreSource(store,p);
       const kt = KhoSaoLuu.kiemTra(p, SCHEMA_VERSION); if (!kt.ok) throw new Error('Bản sao lưu không dùng được: ' + kt.error);
       if (store && path.resolve(p) === path.resolve(store.file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
       const dir = loc.backupDirSql; fs.mkdirSync(dir, {recursive: true});
@@ -1240,7 +1254,7 @@ function registerIpc() {
     const r = KhoSaoLuu.khoiPhuc(store, it.file, SCHEMA_VERSION); log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); checkModel('khoiphuc');
     return {...r, name: it.name, db: store.load()};
   })()));
-  handle('bk:readJson', (e, f) => wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, text: fs.readFileSync(it.file, 'utf8')}; }, true)());
+  handle('bk:readJson', (e, f) => wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, text: readVerifiedJson(it.file)}; }, true)());
   handle('bk:delete', (e, f) => wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, loc.dbFile); log('INFO', 'Xóa bản sao lưu ' + r.name); return r; }, true)());
   handle('bk:inspectDetail', (e, f) => wrap(() => ({detail: KhoSaoLuu.docChiTiet(bkFile(f).file, SCHEMA_VERSION)}), true)());
   handle('bk:restoreOwner', afterReloc((e, f, ownerId, strategy) => wrap(() => {

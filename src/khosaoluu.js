@@ -42,7 +42,7 @@ function lietKe(dirs) {
     let names; try { names = fs.readdirSync(dir); } catch (e) { if (e.code !== 'ENOENT') loi.push({dir, error: e.message}); return; }
     names.forEach(name => {
       const l = loaiCua(name); if (!l) return;
-      let st; try { st = fs.statSync(path.join(dir, name)); } catch (e) { return; }
+      let st; try { st = fs.lstatSync(path.join(dir, name)); } catch (e) { return; }
       if (!st.isFile()) return;
       items.push({file: path.join(dir, name), name, dir, loai: l.ma, tenLoai: l.ten, dinhDang: name.endsWith('.json') ? 'json' : 'sqlite', size: st.size, mtime: st.mtime.toISOString()});
     });
@@ -62,8 +62,21 @@ const demHoSo = db => { const c = {owners: 0, forests: 0, nc: 0, dx: 0, pc: 0}; 
  *  - .sqlite: đúng file SQLite của HAKQN, qua kiểm tra toàn vẹn, phiên bản cấu trúc không mới hơn ứng dụng; kèm số chủ rừng / lô;
  *  - .json:   đọc được, đúng định dạng sao lưu toàn bộ; kèm số chủ rừng / lô / nhân công / xe / phiếu cân.
  * Trả {ok, dinhDang, version?, counts, size, mtime, error}. */
+function assertSnapshot(file) {
+  const st=fs.lstatSync(file);if(!st.isFile())throw Error('Bản sao lưu không phải file thường.');
+  if(fs.existsSync(Manifest.journal(file)))throw Error('Bản sao lưu có journal dang dở.');
+  if(/\.sqlite$/i.test(file)){try{const wal=fs.lstatSync(file+'-wal');if(!wal.isFile()||wal.size>0)throw Error('Bản SQLite còn WAL chưa checkpoint; cần xuất snapshot nhất quán từ ứng dụng nguồn.');}catch(e){if(e.code!=='ENOENT')throw e;}}
+}
+function assertRestoreSource(store,file) {
+  assertSnapshot(file);
+  const CT=require('./congtygp'), target=CT.docTuDb(store.db);
+  if(/\.sqlite$/i.test(file)) {DM.assertSameBinding(target,CT.docDuLieu(file));return;}
+  const doc=Manifest.verify(file);
+  if(target.databaseId && (!doc || doc.mst!==target.marker || doc.productId!==target.productId || doc.databaseId!==target.databaseId))throw Error('JSON thiếu manifest hoặc định danh không khớp database hiện tại.');
+  if(!target.databaseId && doc)throw Error('Không phục hồi JSON đã định danh vào database chưa xác minh.');
+}
 function kiemTra(file, supportedVersion) {
-  try { if(fs.existsSync(Manifest.journal(file)))throw Error('Bản sao lưu có giao dịch dang dở; cần phục hồi journal trước khi sử dụng.'); Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
+  try { assertSnapshot(file); if(fs.existsSync(Manifest.journal(file)))throw Error('Bản sao lưu có giao dịch dang dở; cần phục hồi journal trước khi sử dụng.'); Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
   catch(e) { return {ok:false,dinhDang:/\.json$/i.test(file)?'json':'sqlite',counts:{},size:0,mtime:null,error:e.message}; }
   if (/\.json$/i.test(file)) {
     try {
@@ -84,7 +97,9 @@ function docBanSqlite(file, o) {
   const tmpDir = fs.mkdtempSync(path.join((o && o.tmpDir) || os.tmpdir(), 'hakqn-kp-')), tmp = path.join(tmpDir, 'ban-sao.sqlite');
   let s = null;
   try {
+    assertSnapshot(file);
     fs.copyFileSync(file, tmp);
+    assertSnapshot(file);
     const a=Manifest.digest(file), b=Manifest.digest(tmp);
     if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao staging không khớp SHA-256.');
     Manifest.verify(file,fs.existsSync(Manifest.sidecar(file))?require('./congtygp').docDuLieu(tmp):undefined);
@@ -113,7 +128,7 @@ function khoiPhuc(store, file, supportedVersion) {
   if (store.file !== ':memory:' && cungFile(store.file, file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
   const CT = require('./congtygp');
   const DM = require('./datamove');
-  DM.assertSameBinding(CT.docTuDb(store.db), CT.docDuLieu(file));
+  assertRestoreSource(store,file);
   const b = docBanSqlite(file);
   /* kiểm toàn vẹn lô đã chốt → sao lưu truoc-khoi-phuc → ghi hồ sơ VÀ lịch sử bản chụp của các lần chốt trước trong MỘT giao dịch (Store.save goiLichSu):
    * lỗi ở bất kỳ bước ghi nào thì hoàn tác tất cả, dữ liệu đang dùng và các bản chụp của nó còn nguyên. */
@@ -187,6 +202,7 @@ function docChiTiet(file, supportedVersion) {
 
 /* Khôi phục trích xuất RIÊNG MỘT chủ rừng từ bản sao lưu (không ảnh hưởng chủ rừng khác) */
 function khoiPhucChuRong(store, file, ownerId, strategy = 'overwrite', supportedVersion) {
+  assertRestoreSource(store,file);
   const b = docDuLieuBanSao(file, supportedVersion);
   const srcO = b.data.rs && b.data.rs[ownerId];
   if (!srcO) throw Object.assign(new Error('Không tìm thấy chủ rừng "' + ownerId + '" trong bản sao lưu.'), {code: 'KHONG_CO'});
@@ -212,6 +228,7 @@ function khoiPhucChuRong(store, file, ownerId, strategy = 'overwrite', supported
 
 /* Khôi phục trích xuất RIÊNG MỘT lô rừng từ bản sao lưu (không ảnh hưởng lô khác) */
 function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'overwrite', supportedVersion) {
+  assertRestoreSource(store,file);
   const b = docDuLieuBanSao(file, supportedVersion);
   const srcO = b.data.rs && b.data.rs[ownerId];
   if (!srcO) throw Object.assign(new Error('Không tìm thấy chủ rừng "' + ownerId + '" trong bản sao lưu.'), {code: 'KHONG_CO'});
@@ -242,6 +259,6 @@ function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'over
 }
 
 module.exports = {
-  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa,
+  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource,
   docBanSqlite, docDuLieuBanSao, docChiTiet, khoiPhucChuRong, khoiPhucLoRungTuBanSao
 };

@@ -176,3 +176,19 @@ test('bản tự tạo trước khi khôi phục chỉ giữ 20 bản gần nh�
   assert.ok(['truoc-khoi-phuc-lo-2020-01-01T00-00-00-000Z.sqlite', 'truoc-nang-cap-v1-len-v2-2020-01-01T00-00-00-000Z.sqlite', 'tu-dong-2020-01-01.sqlite'].every(n => ns.includes(n)));
   s.close();
 });
+
+test('partial restore rejects foreign database UUID and unverified JSON',async t=>{
+ const d=tmp(), CT=require('../src/congtygp'), M=require('../src/backup-manifest'), a=new Store(path.join(d,'a.sqlite')), b=new Store(path.join(d,'b.sqlite'));
+ t.after(()=>{a.close();b.close();fs.rmSync(d,{recursive:true,force:true});});
+ const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'});
+ a.save(duLieu());b.save(duLieu());CT.ganVaoStore(a,gp);CT.ganVaoStore(b,gp);
+ const snap=await AB.daily(b,{dir:path.join(d,'other'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
+ const before=a.load();assert.throws(()=>K.khoiPhucChuRong(a,snap.file,'o1','overwrite',SCHEMA_VERSION));assert.throws(()=>K.khoiPhucLoRungTuBanSao(a,snap.file,'o1','f1','overwrite',SCHEMA_VERSION));
+ const j=path.join(d,'HoSoKhaiThac_SaoLuu_1.json');fs.writeFileSync(j,JSON.stringify(a.load()));assert.throws(()=>K.khoiPhucChuRong(a,j,'o1','overwrite',SCHEMA_VERSION),/manifest/);
+ M.write(j,CT.docTuDb(a.db),SCHEMA_VERSION,new Date().toISOString(),'3.9.0');assert.doesNotThrow(()=>K.assertRestoreSource(a,j));assert.deepStrictEqual(a.load(),before);
+});
+test('raw snapshot rejects nonempty WAL and symlink',t=>{
+ const d=tmp();t.after(()=>fs.rmSync(d,{recursive:true,force:true}));const f=path.join(d,'backup.sqlite');fs.writeFileSync(f,'fixture');fs.writeFileSync(f+'-wal','uncheckpointed');assert.throws(()=>K.assertSnapshot(f),/WAL/);
+ fs.unlinkSync(f+'-wal');assert.doesNotThrow(()=>K.assertSnapshot(f));
+ if(process.platform!=='win32'){const link=path.join(d,'link.sqlite');fs.symlinkSync(f,link);assert.throws(()=>K.assertSnapshot(link),/file thường/);}
+});
