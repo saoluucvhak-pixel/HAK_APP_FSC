@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Sửa thông báo MST và E2E phân biệt cùng MST khác UUID với snapshot cùng UUID.
+
 
 - Manifest sao lưu tự động, kiểm tra định danh và hash khi làm mới/chép sang ổ thứ hai; bảo toàn manifest nhập SQLite ngoài.
 

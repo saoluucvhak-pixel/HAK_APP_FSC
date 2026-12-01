@@ -170,6 +170,7 @@ function ketNoiLai(ds, mst, verifiedMst) {
 }
 function kiemTraDatabaseId(item, du) {
   if (!item || !item.databaseId) return;
+  if (du?.marker && du.marker !== item.mst) throw loi('DB_ID_MISMATCH', 'Cơ sở dữ liệu có mã số thuế (MST) '+du.marker+' khác mã số thuế đã đăng ký '+item.mst+'. Giữ nguyên dữ liệu.');
   if (!du || du.marker !== item.mst || du.productId !== 'com.hakgroup.hakqn' || du.databaseId !== item.databaseId)
     throw loi('DB_ID_MISMATCH', 'Cơ sở dữ liệu không khớp định danh đã đăng ký. Giữ nguyên dữ liệu; cần xác minh khôi phục.');
 }
