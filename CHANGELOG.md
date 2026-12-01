@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Phục hồi đặc biệt SQLite qua xác nhận riêng và xác thực quản trị, giữ UUID đích.
+
 - Chặn phục hồi từ database đang mở hoặc hard link của nó trước khi kiểm tra WAL.
 
 - Khắc phục lỗi cú pháp snapshotFile, loại bỏ mã Store bị lặp và kiểm tra journal trước tái sử dụng snapshot.

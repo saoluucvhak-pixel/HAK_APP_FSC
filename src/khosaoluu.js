@@ -124,17 +124,41 @@ function docBanSqlite(file, o) {
     assertSnapshot(file);
     const a=Manifest.digest(file), b=Manifest.digest(tmp);
     if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao staging không khớp SHA-256.');
-    Manifest.verify(file,fs.existsSync(Manifest.sidecar(file))?require('./congtygp').docDuLieu(tmp):undefined);
     const binding=require('./congtygp').docDuLieu(tmp);
+    const manifest=Manifest.verify(file,binding);
+    if(manifest && manifest.files[0].sha256!==b.sha256)throw Error('Manifest không khớp staging.');
     if(o?.targetBinding)require('./datamove').assertSameBinding(o.targetBinding,binding);
     s = new Store(tmp, {backupDir: path.join(tmpDir, 'bk')});
     const data = s.load({kemGoi: true});
     const goi = s._coBangGoi() ? s.db.prepare('SELECT forest_id, phien_ban, hash, at, data FROM chot_goi').all() : [];
-    return {data, goi, version: s.db.pragma('user_version', {simple: true})};
+    return {data, goi, binding, manifest, sha256:b.sha256, version: s.db.pragma('user_version', {simple: true})};
   } finally {
     if (s) { try { s.close(); } catch (e) { /* đã đóng */ } }
     try { fs.rmSync(tmpDir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); } catch (e) { /* để hệ điều hành dọn thư mục tạm */ }
   }
+}
+
+// Exceptional recovery imports business data only, never replaces the target UUID.
+const recoveryPlans=new WeakMap();
+function prepareRecovery(store,file,supportedVersion){
+  assertNotActiveDatabase(store,file);
+  const kt=kiemTra(file,supportedVersion);if(!kt.ok)throw Error(kt.error);
+  const CT=require('./congtygp'), target=CT.docTuDb(store.db), b=docBanSqlite(file);
+  const kind=classifyRecovery(target,b.binding);
+  if(!['legacy-marker-confirmation-required','different-uuid-confirmation-required'].includes(kind))throw Error('Nguồn phục hồi không đủ điều kiện: '+kind);
+  if(kind==='different-uuid-confirmation-required'&&!b.manifest)throw Error('Database khác UUID cần manifest hợp lệ.');
+  // A legacy company row alone is insufficient; require original marker and no conflicting MST.
+  if(kind==='legacy-marker-confirmation-required'&&(!b.binding.companies.some(c=>CT.chuanMst(c.mst)===target.marker)||b.binding.companies.some(c=>CT.chuanMst(c.mst)!==target.marker)))throw Error('Không xác minh được nguồn legacy nhất quán.');
+  const plan=Object.freeze({kind,mst:target.marker,sourceId:b.binding.databaseId||null,targetId:target.databaseId,sha256:b.sha256,counts:require('./store').Store.counts(b.data)});
+  recoveryPlans.set(plan,{store,rev:store.rev,b,expires:Date.now()+120000});
+  return plan;
+}
+function commitRecovery(store,plan){
+  const state=recoveryPlans.get(plan);recoveryPlans.delete(plan);
+  if(!state||state.store!==store||state.rev!==store.rev||Date.now()>state.expires)throw Error('Xác nhận phục hồi hết hạn hoặc dữ liệu đã thay đổi.');
+  const target=require('./congtygp').docTuDb(store.db);
+  if(target.marker!==plan.mst||target.databaseId!==plan.targetId||target.productId!=='com.hakgroup.hakqn')throw Error('Định danh đích đã thay đổi.');
+  return store.applyImport(state.b.data,'replace',{goiLichSu:state.b.goi});
 }
 
 /* Xem trước khi khôi phục từ bản .sqlite: số liệu trong bản sao lưu và đang có trên máy. Không ghi gì. */
@@ -286,6 +310,6 @@ function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'over
 }
 
 module.exports = {
-  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, classifyRecovery,
+  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, classifyRecovery, prepareRecovery, commitRecovery,
   docBanSqlite, docDuLieuBanSao, docChiTiet, khoiPhucChuRong, khoiPhucLoRungTuBanSao
 };

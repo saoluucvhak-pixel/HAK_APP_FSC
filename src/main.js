@@ -1243,7 +1243,31 @@ function registerIpc() {
       return {ok: true, dinhDang: 'sqlite', name: path.basename(dest), file: dest, nguon: path.basename(p)};
     } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message}; }
   }));
-  handle('bk:restore', afterReloc((e, f) => wrap(() => {
+  handle('bk:restore', afterReloc(async (e, f) => {
+    try {
+      const it=bkFile(f), current=store, target=CongTyGp.docTuDb(current.db);
+      if(it.dinhDang==='sqlite' && target.databaseId){
+        KhoSaoLuu.assertSnapshot(it.file);
+        const kind=KhoSaoLuu.classifyRecovery(target,CongTyGp.docDuLieu(it.file));
+        if(['legacy-marker-confirmation-required','different-uuid-confirmation-required'].includes(kind)){
+          const scope=accountScope, account=localAccount, member=memberSession, parent=win;
+          const valid=()=>fromMainFrame(e)&&store===current&&scope===accountScope&&scope===congTyDangDung&&account===localAccount&&member===memberSession&&parent===win&&licenseOk()&&sessionUnlocked()&&sessionRole()==='admin'&&!relocating&&!drainingCompany&&!relaunchingCompany;
+          if(!valid())return forbidden();
+          const ds=DsCongTy.docDs(app.getPath('userData')), item=DsCongTy.tim(ds,scope);
+          if(ds.loi||ds.hong||!item)throw Error('Không xác minh được hồ sơ công ty.');
+          DsCongTy.kiemTraDatabaseId(item,target);
+          const plan=KhoSaoLuu.prepareRecovery(current,it.file,SCHEMA_VERSION);
+          const answer=await dialog.showMessageBox(parent,{type:'warning',title:TITLE,message:'Phục hồi đặc biệt: thay toàn bộ hồ sơ nghiệp vụ?',detail:'MST: '+plan.mst+'\\nUUID nguồn: '+(plan.sourceId||'Legacy chưa có UUID')+'\\nUUID đích (giữ nguyên): '+plan.targetId+'\\nSHA-256: '+plan.sha256+'\\nNguồn legacy không có chứng thực mật mã. Chỉ tiếp tục nếu đã đối chiếu nguồn gốc. Dữ liệu hiện tại được sao lưu trước khi ghi.',buttons:['Hủy','Xác nhận nguồn và phục hồi'],defaultId:0,cancelId:0,noLink:true});
+          if(answer.response!==1)return {ok:true,canceled:true};
+          if(!valid())return forbidden();
+          const approved=await authorizeRestore(e,'bk:restore');if(!approved.ok)return approved;
+          if(!valid())return forbidden();
+          const result=KhoSaoLuu.commitRecovery(current,plan);log('INFO','RECOVERY_IMPORT '+plan.kind+' '+plan.mst+' '+plan.sha256);checkModel('khoiphuc');
+          return {ok:true,...result,name:it.name,db:current.load()};
+        }
+      }
+    }catch(err){return {ok:false,error:err.message,code:err.code};}
+    return wrap(() => {
     const it = bkFile(f); if (it.dinhDang !== 'sqlite') throw new Error('Bản .json khôi phục qua màn xem trước của “Khôi phục toàn bộ dữ liệu”.');
     { const l = lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
     if (congTyDangDung && license?.valid && !license.trangThai.bypass) {
@@ -1253,7 +1277,7 @@ function registerIpc() {
     }
     const r = KhoSaoLuu.khoiPhuc(store, it.file, SCHEMA_VERSION); log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); checkModel('khoiphuc');
     return {...r, name: it.name, db: store.load()};
-  })()));
+  })(); }));
   handle('bk:readJson', (e, f) => wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, text: readVerifiedJson(it.file)}; }, true)());
   handle('bk:delete', (e, f) => wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, loc.dbFile); log('INFO', 'Xóa bản sao lưu ' + r.name); return r; }, true)());
   handle('bk:inspectDetail', (e, f) => wrap(() => ({detail: KhoSaoLuu.docChiTiet(bkFile(f).file, SCHEMA_VERSION)}), true)());

@@ -222,3 +222,17 @@ test('restore rejects hard-link alias of active database before WAL inspection',
  assert.throws(()=>K.assertRestoreSource(s,alias),/đang dùng/);
  assert.deepStrictEqual(s.load(),before);
 });
+
+test('exceptional recovery is one-shot, keeps target UUID, rolls back failed writes',async t=>{
+ const d=tmp(),CT=require('../src/congtygp'),a=new Store(path.join(d,'a.sqlite'),{backupDir:path.join(d,'before')}),b=new Store(path.join(d,'b.sqlite'));
+ t.after(()=>{a.close();b.close();fs.rmSync(d,{recursive:true,force:true});});
+ const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'});
+ a.save(duLieu());const src=duLieu();src.rs.o1.info.ten='Recovered owner';b.save(src);CT.ganVaoStore(a,gp);CT.ganVaoStore(b,gp);
+ const snap=await AB.daily(b,{dir:path.join(d,'source'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
+ const before=a.load(), id=CT.docTuDb(a.db).databaseId, plan=K.prepareRecovery(a,snap.file,SCHEMA_VERSION);assert.equal(plan.kind,'different-uuid-confirmation-required');
+ assert.throws(()=>K.commitRecovery(a,{...plan}),/hết hạn/);
+ a.db.exec("CREATE TEMP TRIGGER fail_restore BEFORE INSERT ON owners BEGIN SELECT RAISE(ABORT, 'injected restore failure'); END");
+ assert.throws(()=>K.commitRecovery(a,plan),/injected restore failure/);assert.deepStrictEqual(a.load(),before);assert.equal(CT.docTuDb(a.db).databaseId,id);
+ assert.throws(()=>K.commitRecovery(a,plan),/hết hạn/);a.db.exec('DROP TRIGGER fail_restore');
+ K.commitRecovery(a,K.prepareRecovery(a,snap.file,SCHEMA_VERSION));assert.equal(a.load().rs.o1.info.ten,'Recovered owner');assert.equal(CT.docTuDb(a.db).databaseId,id);
+});
