@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-backup-journal",
-    "headSha": "2b4fae643cbf9fdd5d4494d6097d79e9775d70a7",
+    "headSha": "f3020daac1b89ff2e816e869afba500dacb019b5",
     "pullRequest": 123,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
@@ -251,7 +251,7 @@
       "Journal hiện có snapshot và checksum; kiểm tra crash thật, replay, license renewal, move, restore; không coi checksum là xác thực chống sửa chủ động.",
       "PR #120 so app.asar QA/production, báo 1056 pass/1 lỗi do xlsx thay thế; chạy lại với dependency đúng, CI Windows và upgrade từ bộ cài 3.8.0."
     ],
-    "notes": "Exceptional recovery candidate; no new CI evidence. Stacked CI enabled; recovery classification only, tests pending. Restore staging identity fix and A-B-C-A module test pending execution. Restore source validation candidate; tests pending. Restore step-up and migration manifest candidate; tests pending. Local journal filesystem suite 7/7 PASS; full CI and physical failure validation pending. Backup journal candidate, stacked branch, tests pending. Auto backup manifest and external import preservation; CI pending. Manual backup manifest and hash verification candidate; tests pending. Storage guard and path checks added; candidate tests NOT_RUN. Registry guards added in next commit; current exact SHA from PR #122. Tests NOT_RUN at candidate. headSha is the verified pre-update checkpoint; actual candidate head is PR #122 current HEAD. Source standards 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. No conformance PASS claimed."
+    "notes": "External exceptional SQLite staging and Electron A-B-C-A fixture pending CI. Exceptional recovery candidate; no new CI evidence. Stacked CI enabled; recovery classification only, tests pending. Restore staging identity fix and A-B-C-A module test pending execution. Restore source validation candidate; tests pending. Restore step-up and migration manifest candidate; tests pending. Local journal filesystem suite 7/7 PASS; full CI and physical failure validation pending. Backup journal candidate, stacked branch, tests pending. Auto backup manifest and external import preservation; CI pending. Manual backup manifest and hash verification candidate; tests pending. Storage guard and path checks added; candidate tests NOT_RUN. Registry guards added in next commit; current exact SHA from PR #122. Tests NOT_RUN at candidate. headSha is the verified pre-update checkpoint; actual candidate head is PR #122 current HEAD. Source standards 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. No conformance PASS claimed."
   },
   "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted."
 }

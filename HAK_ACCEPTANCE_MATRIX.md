@@ -4,7 +4,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 
 | ID | Tiêu chí | Expected / phạm vi | Trạng thái | Bằng chứng hoặc blocker |
 |---|---|---|---|---|
-| TC-01 | 3 công ty, mở tuần tự | DB, auth, backup, audit, cache riêng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-01 | 3 công ty, mở tuần tự | DB, auth, backup, audit, cache riêng | PARTIAL | Three-company Electron owner/UUID fixture added; CI pending; auth/backup/cache not fully tested. |
 | TC-02 | HAKA4 A nạp B | Từ chối, license cũ nguyên vẹn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-03 | MST 13 số và 10-3 trùng | DUPLICATE_MST; input sai bị từ chối | PARTIAL | Registry guard + regression tests; CI chưa chạy. |
 | TC-04 | License A hết hạn | A bị khóa nghiệp vụ, B/C bình thường | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
@@ -38,8 +38,8 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-32 | Single và chuyển account mode | Step-up; không có đường bypass | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-33 | Reset mật khẩu A bằng recovery B | Từ chối; không đổi mode | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | TC-34 | Gói backup hỏng/traversal/schema mới | Từ chối trước swap | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | PARTIAL | Registry pin and deny mismatched databaseId; admin replacement flow and tests pending. |
-| TC-36 | DB chưa rõ binding | Recovery, không tự gán MST | PARTIAL | Strict legacy owner guard; new regression test pending. |
+| TC-35 | DB cùng MST khác databaseId | Xác nhận admin trước thay thế | PARTIAL | Exceptional SQLite business import with explicit admin confirmation; physical UUID replacement blocked; dialog E2E pending. |
+| TC-36 | DB chưa rõ binding | Recovery, không tự gán MST | PARTIAL | Legacy original MST and consistent rows required; external staging added; ambiguous legacy blocked; provenance attestation only. |
 | TC-37 | Move qua volume, crash giữa copy | Nguồn còn nguyên; registry nhất quán | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-38 | Hai tiến trình truy cập cùng DB | Chặn ghi đồng thời ngoài policy | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-39 | Registry hỏng hoặc lockout file lỗi | Recovery/fail closed, không reset âm thầm | PARTIAL | PR #122 bổ sung lockout bền; chưa nghiệm thu migration/fault toàn diện. |
@@ -68,11 +68,11 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-62 | Backup thành công, lỗi, hàng đợi nhiều tác vụ | Tuần tự; chỉ tail hiện tại xóa busy; thử lại và đổi công ty được | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-63 | Crash trong migration account và lockout | Không clone credential; không tự reset; replay an toàn | PARTIAL | PR #122 bổ sung lockout bền; chưa nghiệm thu migration/fault toàn diện. |
 | TC-64 | Installer chạy đồng thời với app hoặc journal chưa commit | Cùng khóa hoặc từ chối; check-only không mutate | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | A-B-C-A Electron launch fixture added; different roles/token/draft/backup not yet verified. |
 | TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | Dữ liệu, nghiệp vụ, license, account, cấu hình được bảo toàn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-68 | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | Fail closed; không đọc ghi ngoài phạm vi; giữ bằng chứng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | Không PASS; tái chạy đúng SHA, báo cáo đủ bằng chứng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | Không PASS; tái chạy đúng SHA, báo cáo đủ bằng chứng | PARTIAL | Exact candidate CI pending; no new PASS. |
 | TC-70 | Build QA và production | QA không thể phát hành; kiểm tra khóa ghim và không có bypass | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-71 | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | Không tự coi lần đầu; recovery theo policy, nêu giới hạn offline | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-72 | Nghiệp vụ đặc thù và import/export trước/sau nâng cấp | Kết quả, số liệu, template, quy tắc kỳ và định dạng được bảo toàn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
@@ -124,7 +124,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | LC-46 | Renewal thất bại ở từng pha ghi license/metadata — Giữ license cũ, DB và pending nhất quán | Theo checklist nguồn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | LC-47 | Issuer và verifier khác phiên bản — Golden V4 vẫn đạt; capability không hỗ trợ bị chặn | Theo checklist nguồn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | LC-48 | Thiếu/khôi phục clock trên máy đã kích hoạt — Fail closed theo policy; không giả vờ chống snapshot toàn máy tuyệt đối | Theo checklist nguồn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| FSC-01 | Cách ly hồ sơ A/B/C | Tạo dữ liệu riêng, chuyển A→B→C→A; không lẫn rừng, tài khoản hoặc file. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| FSC-01 | Cách ly hồ sơ A/B/C | Tạo dữ liệu riêng, chuyển A→B→C→A; không lẫn rừng, tài khoản hoặc file. | PARTIAL | Distinct owners and UUIDs through Electron A-B-C-A fixture; execution pending. |
 | FSC-02 | Cách ly nguồn Google | Hai công ty có bảng tính và token riêng; callback cũ không ghi chéo. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-03 | Chủ rừng và định danh | Đối chiếu số bản ghi, CCCD/MST đối tác và liên kết trước/sau; không ép MST chủ DB. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-04 | Lô rừng | Diện tích, mã lô và liên kết chủ rừng giữ nguyên. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
@@ -266,3 +266,7 @@ Exact tested SHA `f291ad533b6aa9230ab3b86df05a57793a615f15`: quality PASS; Windo
 
 ## Exceptional recovery candidate
 Parent `2b4fae643cbf9fdd5d4494d6097d79e9775d70a7`: add one-shot staged SQLite business-data recovery for legacy original MST marker with consistent company rows, or same-MST different UUID with verified manifest. Native warning shows source/target UUID and SHA, cancel default; fresh admin authentication and session/registry checks before commit. Target UUID remains unchanged: NOT physical database replacement. Unverified legacy, foreign identities, external exceptional import and legacy JSON remain blocked. Legacy provenance is operator attestation, not signature. Add injected write rollback/one-shot/UUID preservation test; not executed yet. Full Electron A-B-C-A and 210-criteria acceptance pending. No release.
+
+
+## External exceptional SQLite and Electron isolation candidate
+Parent `f3020daac1b89ff2e816e869afba500dacb019b5`: external SQLite pick now permits eligible exceptional sources only into the backup repository after staged digest/identity checks; actual restore still requires native confirmation and fresh admin authentication. No automatic data write. Legacy JSON remains blocked. Add real Electron third-company setup and A-B-C-A launches with distinct owner fixtures and UUID checks; role/token/draft isolation and native dialog cancel/approve tests still pending. New tests not executed. Matrix remains PARTIAL/BLOCKED; no release.

@@ -235,6 +235,29 @@ const openCompany = async (w, setup, mst='4001234567') => {
   ds6=docDs();
   ok('Gia hạn không tạo mục trùng hoặc thư mục CT1 mới', ds6.items.length===2 && ds6.active==='4001234567' && !ds6.items.find(x=>x.mst==='4001234567').dataDir && !fs.existsSync(path.join(DS,'4001234567')),JSON.stringify(ds6));
   ok('Gia hạn giữ MST gốc CT1',duLieu().marker==='4001234567');
+  // Three real licensed company profiles, distinct databases and process launches.
+  const CT3={...CT2,TenCty:'CÔNG TY TEST C',MST:'0312345678'};
+  app=await launch(['--hakqn-data-dir='+DS]);w=await app.firstWindow();
+  await w.waitForSelector('#dsCongTy');
+  const login3=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
+  if(!login3.ok)throw Error(JSON.stringify(login3));
+  const add3=await w.evaluate(()=>window.hak.congTy.them());if(!add3.ok)throw Error(JSON.stringify(add3));
+  await w.waitForSelector('#requestCode');await guiGiayPhep(w,CT3);
+  await w.waitForSelector('#taoPanel:not([hidden])');await w.click('#taoBtn');
+  await openCompany(w,true,CT3.MST);await app.close();
+  const profiles=[{mst:CT1.MST,file:path.join(ud,'hakqn.sqlite')},{mst:CT2.MST,file:path.join(DS,CT2.MST,'hakqn.sqlite')},{mst:CT3.MST,file:path.join(DS,CT3.MST,'hakqn.sqlite')}];
+  const StoreABC=require('../src/store').Store;
+  for(const [i,p] of profiles.entries()){
+    const s=new StoreABC(p.file);try{const d=s.load();d.rs={['abc'+i]:{id:'abc'+i,info:{ma:'ABC'+i,ten:'TEST OWNER '+i,cccd:'04900000000'+i},forests:{}}};s.save(d);p.uuid=CT.docTuDb(s.db).databaseId;}finally{s.close();}
+  }
+  ok('A B C: three distinct database UUIDs',new Set(profiles.map(p=>p.uuid)).size===3);
+  for(const i of [0,1,2,0]){
+    const p=profiles[i];app=await launch();w=await app.firstWindow();await openCompany(w,false,p.mst);
+    const result=await w.evaluate(()=>window.hak.owners.list());
+    ok('A B C A: isolated owner list '+p.mst,result.ok&&result.owners.length===1&&result.owners[0].id==='abc'+i,JSON.stringify(result));
+    await app.close();
+    ok('A B C A: stable UUID '+p.mst,CT.docDuLieu(p.file).databaseId===p.uuid);
+  }
   // ---- 8. dữ liệu có sẵn công ty cùng MST nhưng chưa ghi MST gốc: nhận và báo cho người dùng ----
   fs.rmSync(ud, {recursive: true, force: true}); fs.mkdirSync(ud, {recursive: true});
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load();

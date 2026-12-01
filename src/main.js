@@ -1224,7 +1224,12 @@ function registerIpc() {
       if (!p) { const r = await dialog.showOpenDialog(win, {title: 'Chọn file sao lưu để khôi phục toàn bộ', filters: [{name: 'Sao lưu HAKQN (.json, .sqlite)', extensions: ['json', 'sqlite']}], properties: ['openFile']}); if (r.canceled || !r.filePaths[0]) return {ok: true, canceled: true}; p = r.filePaths[0]; }
       if (/\.json$/i.test(p)) { return {ok: true, dinhDang: 'json', name: path.basename(p), text: readVerifiedJson(p)}; }
       if (!/\.sqlite$/i.test(p)) throw new Error('Chỉ khôi phục được file .json hoặc .sqlite.');
-      KhoSaoLuu.assertRestoreSource(store,p);
+      const current=store, scope=accountScope, target=CongTyGp.docTuDb(current.db);
+      KhoSaoLuu.assertSnapshot(p);
+      const kind=KhoSaoLuu.classifyRecovery(target,CongTyGp.docDuLieu(p));
+      const exceptional=['legacy-marker-confirmation-required','different-uuid-confirmation-required'].includes(kind);
+      const plan=exceptional?KhoSaoLuu.prepareRecovery(current,p,SCHEMA_VERSION):null;
+      if(!exceptional)KhoSaoLuu.assertRestoreSource(current,p);
       const kt = KhoSaoLuu.kiemTra(p, SCHEMA_VERSION); if (!kt.ok) throw new Error('Bản sao lưu không dùng được: ' + kt.error);
       if (store && path.resolve(p) === path.resolve(store.file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
       const dir = loc.backupDirSql; fs.mkdirSync(dir, {recursive: true});
@@ -1237,10 +1242,15 @@ function registerIpc() {
       try {
         const binding=CongTyGp.docDuLieu(tmp), doc=manifest.verify(p,binding);
         if(doc && doc.files[0].sha256!==destHash.sha256)throw Error('Manifest nguồn không khớp staging.');
+        if(store!==current||accountScope!==scope||!sessionUnlocked()||!licenseOk())throw Error('Phiên công ty đã thay đổi.');
+        if(plan){
+          if(plan.sha256!==destHash.sha256||plan.mst!==binding.marker||plan.sourceId!==(binding.databaseId||null))throw Error('Nguồn phục hồi đặc biệt đã thay đổi.');
+          if(plan.kind==='different-uuid-confirmation-required'&&!doc)throw Error('Thiếu manifest nguồn.');
+        }else require('./datamove').assertSameBinding(target,binding);
         manifest.publish(tmp,dest,doc);
       } finally {fs.rmSync(tmp,{force:true});}
       log('INFO', 'Chép bản sao lưu ngoài vào kho: ' + path.basename(dest));
-      return {ok: true, dinhDang: 'sqlite', name: path.basename(dest), file: dest, nguon: path.basename(p)};
+      return {ok: true, dinhDang: 'sqlite', name: path.basename(dest), file: dest, nguon: path.basename(p), exceptionalRecovery: exceptional};
     } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message}; }
   }));
   handle('bk:restore', afterReloc(async (e, f) => {
