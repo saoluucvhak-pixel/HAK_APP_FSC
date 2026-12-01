@@ -50,3 +50,25 @@ test('malformed protected single-user credential fails closed',t=>{
   assert.equal(a.mode,'unavailable');
   assert.equal(a.unlocked,false);
 });
+
+test('protected single-to-multiple conversion cannot overwrite administrator credentials',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'hak-single-convert-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const a=openCompanyAccount(root,'4001234567');
+  assert.equal((await a.configureSingle(credentials)).ok,true);
+  const before=JSON.parse(fs.readFileSync(a.file,'utf8'));
+  const wrong={user:'other-admin',password:'Different-Test-2026!',confirm:'Different-Test-2026!'};
+  assert.equal((await a.request('create',wrong)).ok,false);
+  assert.equal(a.mode,'single');
+  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),before);
+  assert.equal((await a.request('create',credentials)).ok,true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),{...before,mode:'account'});
+  const reopened=openCompanyAccount(root,'4001234567');
+  assert.equal(reopened.mode,'account');
+  assert.equal(reopened.unlocked,false);
+  assert.equal((await reopened.request('login',wrong)).ok,false);
+  assert.equal((await reopened.request('login',credentials)).ok,true);
+  assert.equal((await reopened.request('disable',credentials)).ok,true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),before);
+  assert.equal((await reopened.verifySingle(credentials)).ok,true);
+});
