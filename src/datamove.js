@@ -184,6 +184,7 @@ async function relocate(o) {
       if (!ti.ok) throw new RelocError('COPY_INVALID', 'Bản sao dữ liệu ở thư mục đích không qua kiểm tra (' + ti.error + '); dữ liệu cũ không bị ảnh hưởng.');
       if (JSON.stringify(ti.counts) !== JSON.stringify(fpSrc.counts) || ti.version !== fpSrc.version) throw new RelocError('COPY_INVALID', 'Bản sao không khớp số bản ghi với dữ liệu đang dùng; dữ liệu cũ không bị ảnh hưởng.');
       assertSameBinding(sourceBinding, CT.docDuLieu(tmp));
+      cleanSidecars(tmp);
       if (exists && sourceBinding.marker) assertSameBinding(sourceBinding, CT.docDuLieu(dest));
       // thay file đích (nếu có) bằng bản đã kiểm tra: đổi tên file cũ sang tên tạm để hoàn tác được
       const replaced = [];

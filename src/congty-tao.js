@@ -43,6 +43,9 @@ function cungCongTy(file, gp) {
  * Trả {ok: true, dich, dataDir (chuẩn hóa: '' = mặc định), coSan: đã có dữ liệu cùng công ty} hoặc {ok: false, code, error}. */
 function kiemTraDich({dich, gp, ds, userDir, supportedVersion}) {
   const d = path.resolve(dich), dataDir = chuanThuMuc(userDir, d);
+  // Inspect an existing file read-only before path policy, so damaged data has a precise diagnostic.
+  const existingFile=path.join(d,DB);
+  if(coDb(d)) {const check=DM.inspect(existingFile,supportedVersion);if(!check.ok)return loi('DICH_HONG','Thư mục “'+d+'” đã có file dữ liệu không dùng được: '+check.error+' Không ghi đè.');}
   try { DS.kiemTraVungDuLieu(ds,userDir,gp.mst,dataDir); DS.them(ds, {mst: gp.mst, ten: gp.congTy.ten, dataDir, licenseFile: DS.tenFileGiayPhep(gp.mst)}); }
   catch (e) { return loi(e.code || 'LOI', e.code === 'TRUNG_THU_MUC' ? e.message + ' Mỗi công ty cần một thư mục dữ liệu riêng; chọn thư mục khác.' : e.message); }
   const f = path.join(d, DB);

@@ -187,7 +187,7 @@ function kiemTraVungDuLieu(ds, userDir, mst, dataDir) {
     // Preserve the existing direct-child MST layout beside a legacy default DB.
     const legacyPair = (other === root && target === khoaThuMuc(path.join(root,mst))) ||
       (target === root && other === khoaThuMuc(path.join(root,it.mst)));
-    if (!legacyPair && chongLan(target,other)) throw loi('TRUNG_THU_MUC','Thư mục dữ liệu chồng lấn công ty khác.');
+    if (!legacyPair && chongLan(target,other)) throw loi('TRUNG_THU_MUC','Thư mục dữ liệu chồng lấn công ty '+it.ten+'.');
     const backup = it.caiDat || {};
     for (const dir of [backup.backupDirSql,backup.backupDirJson,backup.backupDir2,path.join(other,'backups')].filter(Boolean)) {
       // The default root may contain its own backups, but must not claim another company's backup.

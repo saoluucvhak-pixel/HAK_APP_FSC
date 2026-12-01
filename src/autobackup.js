@@ -76,6 +76,7 @@ async function tuDong(store, opts = {}) {
     const binding=CT.docTuDb(store.db);
     if(coRoi && !opts.refresh) {
       const existing=CT.docDuLieu(out);
+      require('./datamove').cleanSidecars(out);
       require('./datamove').assertSameBinding(binding,existing);
       const verified=Manifest.verify(out,existing);
       if(!binding.databaseId || verified) return {ok:true,skipped:true,reason:'today',file:out,removed:prune(dir,keep,chuKy)};
@@ -88,9 +89,9 @@ async function tuDong(store, opts = {}) {
     if (res !== 'ok') throw new Error('bản sao không qua kiểm tra (' + res + ')');
     const snapshot=CT.docDuLieu(tmp);
     require('./datamove').assertSameBinding(binding,snapshot);
-    if(coRoi) require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));
+    if(coRoi) {require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));require('./datamove').cleanSidecars(out);}
     if(snapshot.databaseId) {
-      const meta=Manifest.write(tmp,snapshot,require('./datamove').inspect(tmp).version,nowDate.toISOString(),require('../package.json').version);
+      const meta=Manifest.write(tmp,snapshot,require('./datamove').inspect(tmp,undefined,{cleanSidecars:true}).version,nowDate.toISOString(),require('../package.json').version);
       const doc=Manifest.verify(tmp,snapshot);
       try {Manifest.publish(tmp,out,doc);} finally {fs.rmSync(meta,{force:true});}
     } else Manifest.publish(tmp,out,null);
@@ -111,8 +112,9 @@ function copyTo(file, dir2, keep, opts = {}) {
     fs.mkdirSync(dir2, {recursive: true});
     /* overwrite: bản của hôm nay vừa được làm mới thì bản ở thư mục thứ hai cũng thay theo */
     const binding=CT.docDuLieu(file), doc=Manifest.verify(file,binding);
+    require('./datamove').cleanSidecars(file);
     if(binding.databaseId && !doc) throw Error('Bản tự động thiếu manifest.');
-    if(fs.existsSync(out)) require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));
+    if(fs.existsSync(out)) {require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));require('./datamove').cleanSidecars(out);}
     if (opts.overwrite || !fs.existsSync(out)) { try { fs.copyFileSync(file, tmp); const a=Manifest.digest(file),b=Manifest.digest(tmp);if(a.size!==b.size||a.sha256!==b.sha256)throw Error('SHA-256 không khớp.');Manifest.publish(tmp,out,doc); } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* không có file tạm */ } throw e; } }
     else if(doc) {if(!Manifest.verify(out,binding))throw Error('Bản ở ổ thứ hai thiếu manifest.');}
     return {ok: true, file: out, removed: prune(dir2, Math.max(1, Math.min(60, parseInt(keep, 10) || 7)), opts.chuKy)};

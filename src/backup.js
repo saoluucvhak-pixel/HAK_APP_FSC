@@ -144,8 +144,9 @@ async function backupAll(o) {
   if(res.sqlite.ok) {
     try {
       const binding=CT.docDuLieu(sqlFile);
+      DM.cleanSidecars(sqlFile);
       if(binding.databaseId) {
-        const version=DM.inspect(sqlFile).version, appVersion=require('../package.json').version;
+        const version=DM.inspect(sqlFile,undefined,{cleanSidecars:true}).version, appVersion=require('../package.json').version;
         res.manifests.push({ok:true,file:Manifest.write(sqlFile,binding,version,now.toISOString(),appVersion)});
         if(res.json.ok) res.manifests.push({ok:true,file:Manifest.write(jsonFile,binding,version,now.toISOString(),appVersion)});
       }

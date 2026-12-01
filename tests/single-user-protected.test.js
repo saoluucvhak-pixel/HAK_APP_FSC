@@ -60,7 +60,8 @@ test('protected single-to-multiple conversion cannot overwrite administrator cre
   const wrong={user:'other-admin',password:'Different-Test-2026!',confirm:'Different-Test-2026!'};
   assert.equal((await a.request('create',wrong)).ok,false);
   assert.equal(a.mode,'single');
-  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),before);
+  // Credentials/mode unchanged, but a failed verification must persist its throttle.
+  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),{...before,lockout:{failures:1,retryAt:0}});
   assert.equal((await a.request('create',credentials)).ok,true);
   assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),{...before,mode:'account'});
   const reopened=openCompanyAccount(root,'4001234567');

@@ -1,6 +1,9 @@
 # Nhật ký thay đổi
 
-## Unreleased — HAK V3.3 (chưa nghiệm thu)
+## 3.9.0 — Nhiều công ty trên một máy
+
+### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
+
 
 - Manifest sao lưu tự động, kiểm tra định danh và hash khi làm mới/chép sang ổ thứ hai; bảo toàn manifest nhập SQLite ngoài.
 
@@ -19,7 +22,8 @@
 - PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy, chờ CI.
 - Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí; không đổi phiên bản, giao thức cấp phép hoặc công thức FSC.
 
-## 3.9.0 — Nhiều công ty trên một máy
+- Sửa hồi quy CI: dọn sidecar SQLite rỗng của bản sao, giữ mã lỗi đường dẫn và kiểm thử lockout bền.
+
 
 Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.
 

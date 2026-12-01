@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-durable-lockout",
-    "headSha": "d506da76fa028e7aea8fe8888827f9c43ecc6c4b",
+    "headSha": "b6b531a38adab891f172f2a08fcc980acfc63f9d",
     "pullRequest": 122,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
@@ -169,6 +169,23 @@
         "id": 46654849438,
         "sha": "3378adc14b13a466796454f1f0ca6557f763282f",
         "status": "queued at pre-update verification"
+      },
+      {
+        "id": 46657369010,
+        "sha": "b6b531a38adab891f172f2a08fcc980acfc63f9d",
+        "status": "failure",
+        "windows": {
+          "tests": 1080,
+          "pass": 1067,
+          "fail": 10,
+          "skip": 3
+        },
+        "linux": {
+          "tests": 1080,
+          "pass": 1069,
+          "fail": 10,
+          "skip": 1
+        }
       }
     ],
     "independentTests": "NOT_RUN"
