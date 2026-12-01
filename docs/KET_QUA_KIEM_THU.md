@@ -412,3 +412,8 @@ E2E `e2e-luudelta` (Electron thật, 20.000 phiếu): lần lưu đầu sau khi 
 **Chưa làm, cần xác nhận với kế toán/pháp chế:** hạn kiểm định/bảo hiểm/GPLX đang so với ngày hôm nay thay vì ngày vận chuyển; phiếu cân sau ngày kết thúc khai thác chưa được báo; hợp đồng lao động trực tiếp từ đủ 1 tháng có thể thuộc diện BHXH bắt buộc.
 
 **Kết quả (Linux):** `npm test` 312 đạt (1 bỏ qua); e2e 59/59 bộ (`e2e-nghiepvu` mới 28 kiểm tra; `e2e-khoan` cập nhật theo quy tắc mục 5).
+
+
+## Checkpoint V3.3 — PR #122 (01/12/2026)
+
+Baseline 47f3314699f0b133ddee3f78c93b21af2bf778e7; trước đợt sửa 375e0cc5f29b1d62814019d5fc808259247375fc. Chỉ thay xác thực local, không đổi công thức FSC. Regression nghiệp vụ candidate NOT_RUN; đối chiếu FSC-01–30 tại HAK_ACCEPTANCE_MATRIX.md, cần full unit/E2E và golden snapshot. Không dùng kết quả lịch sử làm PASS cho SHA mới.

@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## Unreleased — HAK V3.3 (chưa nghiệm thu)
+
+- PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy, chờ CI.
+- Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí; không đổi phiên bản, giao thức cấp phép hoặc công thức FSC.
+
 ## 3.9.0 — Nhiều công ty trên một máy
 
 Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.

@@ -49,3 +49,37 @@ test('switching to single mode preserves the administrator verifier and requires
   assert.equal(reopened.record.salt, before.salt);
   assert.equal((await reopened.verifySingle(credentials)).ok, true);
 });
+
+test('local administrator failure count and lockout persist across restart', async t => {
+  const dir=profile(t), credentials={user:'admin',password:'Test-password-A',confirm:'Test-password-A'};
+  let now=100000;
+  const opts={requireSetup:true,now:()=>now};
+  const first=new LocalAccount(dir,opts);
+  assert.equal((await first.request('create',credentials)).ok,true);
+  const wrong={...credentials,password:'wrong-password'};
+  const locked=new LocalAccount(dir,opts);
+  for(let i=0;i<4;i++) assert.equal((await locked.request('login',wrong)).ok,false);
+  const reopened=new LocalAccount(dir,opts);
+  assert.equal((await reopened.request('login',wrong)).ok,false);
+  const again=new LocalAccount(dir,opts);
+  assert.match((await again.request('login',credentials)).error,/30 giây/);
+  now+=30001;
+  assert.equal((await again.request('login',credentials)).ok,true);
+  assert.equal((await new LocalAccount(dir,opts).request('login',credentials)).ok,true);
+});
+test('local administrator invalid lockout fails closed without changing registry',t=>{
+  const dir=profile(t), file=path.join(dir,'local-account.json');
+  const raw='{"version":1,"mode":"single","lockout":{"failures":-1,"retryAt":0}}';
+  fs.writeFileSync(file,raw);
+  assert.equal(new LocalAccount(dir).mode,'unavailable');
+  assert.equal(fs.readFileSync(file,'utf8'),raw);
+});
+test('local administrator rejects all auth in instance if failure persistence fails',async t=>{
+  const dir=profile(t), credentials={user:'admin',password:'Test-password-A',confirm:'Test-password-A'};
+  assert.equal((await new LocalAccount(dir).request('create',credentials)).ok,true);
+  const account=new LocalAccount(dir);
+  account.persist=()=>{throw Error('write failed');};
+  assert.equal((await account.request('login',{...credentials,password:'wrong-password'})).ok,false);
+  assert.equal(account.mode,'unavailable');
+  assert.equal((await account.request('login',credentials)).ok,false);
+});
