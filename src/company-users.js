@@ -25,18 +25,27 @@ class CompanyUsers {
     try {
       const doc = JSON.parse(fs.readFileSync(this.file,'utf8'));
       if (doc?.version !== 1 || !Array.isArray(doc.users) || !doc.users.every(validRecord) || new Set(doc.users.map(u=>key(u.user))).size !== doc.users.length) throw Error('invalid registry');
+      if (doc.lockout !== undefined) {
+        const l = doc.lockout;
+        if (!l || !Number.isInteger(l.failures) || l.failures < 0 || l.failures > 4 ||
+            !Number.isSafeInteger(l.retryAt) || l.retryAt < 0) throw Error('invalid lockout');
+        this.failures = l.failures;
+        this.retryAt = l.retryAt;
+      }
       this.users = doc.users;
     } catch(e) { if(e.code !== 'ENOENT') this.available = false; }
   }
   list() { return this.available ? {ok:true,users:this.users.map(publicUser)} : bad('Không đọc được danh sách người dùng.'); }
-  persist(users) {
+  persist(users, lockout = {failures:this.failures,retryAt:this.retryAt}) {
     const tmp = this.file+'.'+randomBytes(8).toString('hex')+'.tmp';
     fs.mkdirSync(path.dirname(this.file),{recursive:true});
     try {
-      fs.writeFileSync(tmp,JSON.stringify({version:1,users})+'\n',{flag:'wx',mode:0o600});
+      fs.writeFileSync(tmp,JSON.stringify({version:1,users,lockout})+'\n',{flag:'wx',mode:0o600});
       fs.renameSync(tmp,this.file);
     } finally { fs.rmSync(tmp,{force:true}); }
     this.users = users;
+    this.failures = lockout.failures;
+    this.retryAt = lockout.retryAt;
   }
   async add(actor, credentials, reservedName) {
     if(actor !== 'admin' || !this.available || this.busy) return bad('Không có quyền hoặc đang xử lý.');
@@ -91,10 +100,11 @@ class CompanyUsers {
       const hash=await derive(candidate,Buffer.from(target?.salt || '0'.repeat(64),'hex'),32,COST);
       const match=timingSafeEqual(hash,Buffer.from(target?.hash || '0'.repeat(64),'hex'));
       if(!target || target.disabled || !validPassword(credentials?.password) || !match) {
-        if(++this.failures >= 5) { this.failures=0; this.retryAt=this.now()+30000; }
+        const failures = this.failures + 1;
+        this.persist(this.users, failures >= 5 ? {failures:0,retryAt:this.now()+30000} : {failures,retryAt:0});
         return bad('Tên đăng nhập hoặc mật khẩu không đúng.');
       }
-      this.failures=0; this.retryAt=0;
+      if (this.failures || this.retryAt) this.persist(this.users,{failures:0,retryAt:0});
       return {ok:true,...publicUser(target)};
     } catch(_) { return bad('Không xác thực được tài khoản.'); }
     finally { this.busy=false; }
