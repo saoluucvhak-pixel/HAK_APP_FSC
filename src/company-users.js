@@ -101,7 +101,9 @@ class CompanyUsers {
       const match=timingSafeEqual(hash,Buffer.from(target?.hash || '0'.repeat(64),'hex'));
       if(!target || target.disabled || !validPassword(credentials?.password) || !match) {
         const failures = this.failures + 1;
-        this.persist(this.users, failures >= 5 ? {failures:0,retryAt:this.now()+30000} : {failures,retryAt:0});
+        const lockout = failures >= 5 ? {failures:0,retryAt:this.now()+30000} : {failures,retryAt:0};
+        try { this.persist(this.users, lockout); }
+        catch (e) { this.available=false; throw e; }
         return bad('Tên đăng nhập hoặc mật khẩu không đúng.');
       }
       if (this.failures || this.retryAt) this.persist(this.users,{failures:0,retryAt:0});
