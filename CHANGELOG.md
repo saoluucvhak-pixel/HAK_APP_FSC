@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Kiểm tra lại định danh trên snapshot staging và bổ sung test cách ly A-B-C-A.
+
 - Sửa thông báo MST và E2E phân biệt cùng MST khác UUID với snapshot cùng UUID.
 
 - Chặn restore sai định danh từng phần, kiểm tra WAL và nguồn JSON theo phiên.

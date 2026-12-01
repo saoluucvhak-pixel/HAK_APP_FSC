@@ -70,7 +70,7 @@ function assertSnapshot(file) {
 function assertRestoreSource(store,file) {
   assertSnapshot(file);
   const CT=require('./congtygp'), target=CT.docTuDb(store.db);
-  if(/\.sqlite$/i.test(file)) {DM.assertSameBinding(target,CT.docDuLieu(file));return;}
+  if(/\.sqlite$/i.test(file)) {require('./datamove').assertSameBinding(target,CT.docDuLieu(file));return;}
   const doc=Manifest.verify(file);
   if(target.databaseId && (!doc || doc.mst!==target.marker || doc.productId!==target.productId || doc.databaseId!==target.databaseId))throw Error('JSON thiếu manifest hoặc định danh không khớp database hiện tại.');
   if(!target.databaseId && doc)throw Error('Không phục hồi JSON đã định danh vào database chưa xác minh.');
@@ -103,6 +103,8 @@ function docBanSqlite(file, o) {
     const a=Manifest.digest(file), b=Manifest.digest(tmp);
     if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao staging không khớp SHA-256.');
     Manifest.verify(file,fs.existsSync(Manifest.sidecar(file))?require('./congtygp').docDuLieu(tmp):undefined);
+    const binding=require('./congtygp').docDuLieu(tmp);
+    if(o?.targetBinding)require('./datamove').assertSameBinding(o.targetBinding,binding);
     s = new Store(tmp, {backupDir: path.join(tmpDir, 'bk')});
     const data = s.load({kemGoi: true});
     const goi = s._coBangGoi() ? s.db.prepare('SELECT forest_id, phien_ban, hash, at, data FROM chot_goi').all() : [];
@@ -129,7 +131,7 @@ function khoiPhuc(store, file, supportedVersion) {
   const CT = require('./congtygp');
   const DM = require('./datamove');
   assertRestoreSource(store,file);
-  const b = docBanSqlite(file);
+  const b = docBanSqlite(file,{targetBinding:CT.docTuDb(store.db)});
   /* kiểm toàn vẹn lô đã chốt → sao lưu truoc-khoi-phuc → ghi hồ sơ VÀ lịch sử bản chụp của các lần chốt trước trong MỘT giao dịch (Store.save goiLichSu):
    * lỗi ở bất kỳ bước ghi nào thì hoàn tác tất cả, dữ liệu đang dùng và các bản chụp của nó còn nguyên. */
   const r = store.applyImport(b.data, 'replace', {goiLichSu: b.goi});
@@ -148,16 +150,19 @@ function xoa(dirs, file, dbFile) {
 }
 
 /* Đọc dữ liệu hồ sơ từ bản sao lưu (.sqlite hoặc .json) */
-function docDuLieuBanSao(file, supportedVersion) {
+function docDuLieuBanSao(file, supportedVersion, targetBinding) {
   if (/\.json$/i.test(file)) {
     const kt = kiemTra(file, supportedVersion);
     if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error), {code: 'BAN_HONG'});
-    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const bytes=fs.readFileSync(file), doc=Manifest.verify(file);
+    if(doc && require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==doc.files[0].sha256)throw Error('JSON thay đổi khi đọc.');
+    if(targetBinding?.databaseId && (!doc||doc.databaseId!==targetBinding.databaseId||doc.mst!==targetBinding.marker||doc.productId!==targetBinding.productId))throw Error('JSON không khớp định danh đích.');
+    const data = JSON.parse(bytes.toString('utf8'));
     return {data, goi: Array.isArray(data.goiLichSu) ? data.goiLichSu : []};
   }
   const kt = kiemTra(file, supportedVersion);
   if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error), {code: 'BAN_HONG'});
-  return docBanSqlite(file);
+  return docBanSqlite(file,{targetBinding});
 }
 
 /* Xem trước chi tiết nội dung danh sách chủ rừng & lô rừng trong bản sao lưu */
@@ -203,7 +208,7 @@ function docChiTiet(file, supportedVersion) {
 /* Khôi phục trích xuất RIÊNG MỘT chủ rừng từ bản sao lưu (không ảnh hưởng chủ rừng khác) */
 function khoiPhucChuRong(store, file, ownerId, strategy = 'overwrite', supportedVersion) {
   assertRestoreSource(store,file);
-  const b = docDuLieuBanSao(file, supportedVersion);
+  const b = docDuLieuBanSao(file, supportedVersion, require('./congtygp').docTuDb(store.db));
   const srcO = b.data.rs && b.data.rs[ownerId];
   if (!srcO) throw Object.assign(new Error('Không tìm thấy chủ rừng "' + ownerId + '" trong bản sao lưu.'), {code: 'KHONG_CO'});
   const usedCtyIds = new Set(Object.values(srcO.forests || {}).map(f => f.info?.muaHang?.congTyId).filter(Boolean));
@@ -229,7 +234,7 @@ function khoiPhucChuRong(store, file, ownerId, strategy = 'overwrite', supported
 /* Khôi phục trích xuất RIÊNG MỘT lô rừng từ bản sao lưu (không ảnh hưởng lô khác) */
 function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'overwrite', supportedVersion) {
   assertRestoreSource(store,file);
-  const b = docDuLieuBanSao(file, supportedVersion);
+  const b = docDuLieuBanSao(file, supportedVersion, require('./congtygp').docTuDb(store.db));
   const srcO = b.data.rs && b.data.rs[ownerId];
   if (!srcO) throw Object.assign(new Error('Không tìm thấy chủ rừng "' + ownerId + '" trong bản sao lưu.'), {code: 'KHONG_CO'});
   const srcF = srcO.forests && srcO.forests[forestId];

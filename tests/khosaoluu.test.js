@@ -192,3 +192,13 @@ test('raw snapshot rejects nonempty WAL and symlink',t=>{
  fs.unlinkSync(f+'-wal');assert.doesNotThrow(()=>K.assertSnapshot(f));
  if(process.platform!=='win32'){const link=path.join(d,'link.sqlite');fs.symlinkSync(f,link);assert.throws(()=>K.assertSnapshot(link),/file thường/);}
 });
+
+test('A B C A: isolated snapshots and rejected cross-company partial restore',async t=>{
+ const root=tmp(),CT=require('../src/congtygp'), ids=['0400000001','0400000002','0400000003'], snapshots=[], expected=[];
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ for(let i=0;i<3;i++){
+  const dir=path.join(root,String(i));fs.mkdirSync(dir);const s=new Store(path.join(dir,'hakqn.sqlite'));
+  try{const data=duLieu();data.rs.o1.info.ten='OWNER '+i;data.congTy.c1.mst=ids[i];s.save(data);CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Company '+i,DiaChi:'Test address',MST:ids[i]}));expected.push(s.load());const b=await AB.daily(s,{dir:path.join(dir,'backups'),now:day(2026,11,14)});assert.ok(b.ok,b.error);snapshots.push(b.file);}finally{s.close();}
+ }
+ for(const i of [0,1,2,0]){const s=new Store(path.join(root,String(i),'hakqn.sqlite'));try{assert.deepStrictEqual(s.load(),expected[i]);K.assertRestoreSource(s,snapshots[i]);for(let j=0;j<3;j++)if(j!==i){assert.throws(()=>K.khoiPhucChuRong(s,snapshots[j],'o1','overwrite',SCHEMA_VERSION));assert.throws(()=>K.khoiPhucLoRungTuBanSao(s,snapshots[j],'o1','f1','overwrite',SCHEMA_VERSION));}assert.deepStrictEqual(s.load(),expected[i]);}finally{s.close();}}
+});
