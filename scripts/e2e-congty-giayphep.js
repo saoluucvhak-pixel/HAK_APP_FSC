@@ -1,12 +1,14 @@
 'use strict';
 /* Công ty trong giấy phép HAK và đối chiếu mã số thuế với dữ liệu trên máy, trong app thật (Electron, mã nguồn):
  * giấy phép thiếu thông tin công ty bị từ chối; kích hoạt ghi công ty và MST gốc vào dữ liệu; mở lại khớp; giấy phép MST khác bị chặn kèm lý do rõ;
- * cùng MST cập nhật tên; --hakqn-license-check thoát mã 2 khi lệch; Setup "cài mới" (--hakqn-install-mode=moi) lấy công ty theo giấy phép.
+ * cùng MST cập nhật tên; --hakqn-license-check thoát mã 2 khi lệch; Setup "cài mới" (--hakqn-install-mode=moi) thêm công ty của giấy phép như công ty mới
+ * (khung tạo dữ liệu, <thư mục Setup>/<MST>), KHÔNG gắn dữ liệu của công ty khác sang giấy phép; MST đã có trong danh sách thì dùng lại mục đó.
  * Khóa THỬ do tests/helpers/hak-issuer.js tạo. Chạy: xvfb-run -a node scripts/e2e-congty-giayphep.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
 const {taoKhoaThu, maPhanHoi, taoFile: taoFileGoc, b64} = require('../tests/helpers/hak-issuer');
 const CT = require('../src/congtygp');
+const CP = require('../src/capphep');
 const root = path.join(__dirname, '..');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-ct-')), ud = path.join(base, 'ud');
 const KHOA = taoKhoaThu(), MAY = b64(crypto.randomBytes(16));
@@ -33,7 +35,35 @@ const guiGiayPhep = async (w, cfg) => {
 };
 const duLieu = () => CT.docDuLieu(path.join(ud, 'hakqn.sqlite'));
 const lic = path.join(ud, 'license.haklic');
+/* Lần mở đầu tiên với giấy phép có công ty, máy chuyển sang danh sách công ty (companies.json, file license-<MST>.haklic, giữ license.haklic.bak).
+ * Các bước dưới giả lập máy một công ty: đọc giấy phép đang dùng, xóa hẳn (cả danh sách), hoặc đặt lại một file license.haklic như bản cũ. */
+const dsFile = path.join(ud, 'companies.json');
+const gpDangDung = () => { try { const ds = JSON.parse(fs.readFileSync(dsFile, 'utf8')); const it = ds.items.find(x => x.mst === ds.active); if (it) return path.join(ud, it.licenseFile); } catch (e) { /* chưa có danh sách */ } return lic; };
+const xoaGiayPhep = () => { fs.rmSync(dsFile, {force: true}); if (fs.existsSync(ud)) fs.readdirSync(ud).filter(n => /^license.*\.haklic(\.bak)?$/.test(n)).forEach(n => fs.rmSync(path.join(ud, n), {force: true})); };
+const datGiayPhep = buf => { xoaGiayPhep(); fs.writeFileSync(lic, buf); };
+/* Nội dung license.haklic (dạng thường vì HAKQN_LICENSE_PLAIN=1) của giấy phép công ty cfg cho máy này */
+const gpCu = cfg => { const s = CP.phienMoi('com.hakgroup.hakqn', MAY); return Buffer.from(JSON.stringify({v: 1, session: {wire: s.wire, secret: s.secret}, authorization: taoFile(s.wire, cfg).toString('base64')})); };
 
+const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
+const install = {user:'install-test-admin',password:'Install-Test-2026!',confirm:'Install-Test-2026!'};
+const openCompany = async (w, setup, mst='4001234567') => {
+  await w.waitForSelector('#dsCongTy, #accountForm:visible, #side', {timeout:30000});
+  if (await w.$('#dsCongTy')) {
+    await w.waitForSelector('#dsCongTy .muc[data-mst="'+mst+'"]',{timeout:30000});
+    ok('Launcher chặn đọc hồ sơ trước xác thực', !(await w.evaluate(()=>window.hak.owners.list())).ok);
+    await w.click('#dsCongTy .muc[data-mst="'+mst+'"]');
+    await w.click('#moBtn');
+  }
+  await w.waitForSelector('#accountForm:visible',{timeout:30000});
+  ok('Tài khoản chưa xác thực: chặn đọc hồ sơ', !(await w.evaluate(()=>window.hak.owners.list())).ok);
+  const status=await w.evaluate(()=>window.hak.account.status());
+  if (setup && status.mode!=='setup') throw Error('Expected setup: '+JSON.stringify(status));
+  await w.fill('#accountUser',admin.user);
+  await w.fill('#accountPassword',admin.password);
+  if(status.mode==='setup') await w.fill('#accountConfirm',admin.confirm);
+  await w.click('#accountForm button[type=submit]');
+  await w.waitForSelector('#side',{timeout:30000});
+};
 (async () => {
   const errs = [];
   // ---- 1. giấy phép chưa có thông tin công ty (HTML chưa nhúng công ty cho app này): chạy như trước, chưa đối chiếu ----
@@ -46,24 +76,25 @@ const lic = path.join(ud, 'license.haklic');
   await w.click('#gpDong');
   await app.close();
   ok('giấy phép chưa có công ty: dữ liệu chưa ghi mã số thuế gốc', duLieu().marker === null);
-  fs.rmSync(lic, {force: true});
+  xoaGiayPhep();
 
   // ---- 2. công ty mới ----
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, {...CT1, MST: '123'}); await sleep(900);
   ok('MST không đúng dạng trong giấy phép: từ chối', (await w.$('#side')) === null && /[Mm]ã số thuế/.test(await w.innerText('#feedback')));
-  await app.close(); fs.rmSync(lic, {force: true});
+  await app.close(); xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, CT1); await w.waitForSelector('#side', {timeout: 30000});
+  await guiGiayPhep(w, CT1); await openCompany(w,true);
   ok('giấy phép đủ công ty: vào giao diện làm việc', true);
+  // Keep this fixture legacy until the explicit Install Admin scenarios below.
   await app.close();
   let du = duLieu();
   ok('dữ liệu ghi MST gốc theo giấy phép và có công ty mua hàng đúng tên, MST', du.marker === '4001234567' && du.companies.length === 1 && du.companies[0].ten === CT1.TenCty && du.companies[0].mst === '4001234567', JSON.stringify(du));
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
-  ok('mở lại: giấy phép khớp dữ liệu, vào thẳng giao diện làm việc', (await w.$('#requestCode')) === null); await app.close();
+  app = await launch(); w = await app.firstWindow(); await openCompany(w,false);
+  ok('mở lại: giấy phép khớp dữ liệu, qua Launcher và đăng nhập', (await w.$('#requestCode')) === null); await app.close();
 
   // ---- 2b. màn Công ty mua hàng: trường trùng với HTML cấp phép lấy theo giấy phép (khóa), các trường còn lại sửa và lưu tay ----
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  app = await launch(); w = await app.firstWindow(); await openCompany(w,false);
   await w.click('#navDm'); await w.waitForSelector('#setTab_cty'); await w.click('#setTab_cty'); await w.waitForSelector('#ctyForm');
   const ro = k => w.$eval('#ctyForm [name=' + k + ']', e => e.readOnly);
   ok('màn công ty: tên, địa chỉ, MST, SĐT lấy từ giấy phép và bị khóa (chỉ đọc)', (await ro('ten')) && (await ro('diaChi')) && (await ro('mst')) && (await ro('sdt')));
@@ -78,35 +109,44 @@ const lic = path.join(ud, 'license.haklic');
   ok('lưu tay các trường còn lại: có trong dữ liệu; các trường theo giấy phép giữ nguyên', ct0.nguoiDaiDien === 'Nguyễn Văn A' && ct0.chucVu === 'Giám đốc' && ct0.email === 'a@example.com' && ct0.ten === CT1.TenCty && ct0.mst === '4001234567' && Array.isArray(ct0.giayPhep), JSON.stringify(ct0));
   // sửa trái phép trực tiếp trong dữ liệu (ngoài giao diện): lần mở sau khôi phục theo giấy phép, trường sửa tay vẫn giữ
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load(); const id = Object.keys(d.congTy)[0]; d.congTy[id].ten = 'TÊN SỬA TRÁI PHÉP'; d.congTy[id].diaChi = 'Địa chỉ sai'; st.save(d); st.close(); }
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000}); await app.close();
+  app = await launch(); w = await app.firstWindow(); await openCompany(w,false); await app.close();
   const ct1 = JSON.parse(require('better-sqlite3')(path.join(ud, 'hakqn.sqlite'), {readonly: true}).prepare('SELECT data FROM companies').get().data);
   ok('sửa trái phép tên/địa chỉ trong dữ liệu: mở lại được khôi phục theo giấy phép, người đại diện sửa tay giữ nguyên', ct1.ten === CT1.TenCty && ct1.diaChi === CT1.DiaChi && ct1.nguoiDaiDien === 'Nguyễn Văn A', JSON.stringify(ct1));
 
   // ---- 3. giấy phép của công ty khác (MST khác) với dữ liệu hiện có ----
-  const luuCt1 = fs.readFileSync(lic); fs.rmSync(lic);
+  const luuCt1 = fs.readFileSync(gpDangDung()); xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, CT2); await sleep(900);
-  const fb = await w.innerText('#feedback');
-  ok('giấy phép MST khác dữ liệu trên máy: không mở app, nêu rõ cả hai MST và đề nghị cấp lại', (await w.$('#side')) === null && /0309999999/.test(fb) && /4001234567/.test(fb) && /cấp lại/.test(fb), fb.slice(0, 300));
+  await guiGiayPhep(w, CT2);
+  // máy chưa có danh sách công ty, dữ liệu trên máy của công ty khác: đề nghị tạo dữ liệu mới cho công ty của giấy phép (hoặc Hủy, nhờ HAK cấp lại)
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000});
+  const fb = await w.innerText('#taoLyDo');
+  ok('giấy phép MST khác dữ liệu trên máy: không mở app, nêu rõ cả hai MST, đề nghị tạo dữ liệu mới hoặc cấp lại', (await w.$('#side')) === null && /0309999999/.test(await w.innerText('#taoPanel')) && /4001234567/.test(fb) && /cấp giấy phép/.test(fb) && /Tạo dữ liệu mới/.test(fb), fb.slice(0, 300));
+  await w.click('#huyTaoBtn'); await w.waitForSelector('#activateForm:visible', {timeout: 10000});
   await app.close();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  ok('mở lại sau đó: vẫn bị chặn và hiện lý do lệch mã số thuế', (await w.$('#side')) === null && /khác mã số thuế/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
+  ok('mở lại sau khi Hủy: vẫn ở màn kích hoạt, không lưu giấy phép của công ty khác', (await w.$('#side')) === null && !fs.readdirSync(ud).some(n => /\.haklic$/.test(n)) && !fs.existsSync(dsFile), fs.readdirSync(ud).join(','));
   await app.close();
   du = duLieu();
   ok('dữ liệu không bị đổi khi giấy phép sai công ty (MST gốc và danh mục công ty giữ nguyên)', du.marker === '4001234567' && du.companies.length === 1);
-  const luuCt2 = fs.readFileSync(lic);
+  const luuCt2 = gpCu(CT2);   // giấy phép CT2 đã lưu kiểu máy một công ty (license.haklic) cho các bước dòng lệnh dưới
+
+  // máy một công ty đã lưu giấy phép của công ty khác (license.haklic, bản cũ): mở app vẫn bị chặn kèm lý do
+  datGiayPhep(luuCt2);
+  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  ok('giấy phép đã lưu của công ty khác: mở app vẫn bị chặn và hiện lý do lệch mã số thuế', (await w.$('#side')) === null && /khác mã số thuế/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
+  await app.close();
 
   // ---- 4. --hakqn-license-check ----
   let c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('--hakqn-license-check (cập nhật) giấy phép khác công ty của dữ liệu: thoát mã 2', c === 2, String(c));
-  fs.writeFileSync(lic, luuCt1);
+  datGiayPhep(luuCt1);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('--hakqn-license-check (cập nhật) giấy phép khớp dữ liệu: thoát mã 0', c === 0, String(c));
 
   // ---- 5. cùng MST, thông tin mới: cập nhật tên công ty ----
-  fs.rmSync(lic);
+  xoaGiayPhep();
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, CT1_MOI); await w.waitForSelector('#side', {timeout: 30000});
+  await guiGiayPhep(w, CT1_MOI); await openCompany(w,false);
   await w.waitForSelector('#dlgBox.on', {timeout: 15000}); const tb = await w.innerText('#dlgBody');
   ok('cùng MST, giấy phép đổi tên: hiện thông báo cho người dùng nêu tên cũ → tên mới (không chỉ ghi nhật ký)', /đã đổi thông tin công ty/.test(tb) && tb.includes(CT1.TenCty) && tb.includes(CT1_MOI.TenCty), tb.slice(0, 300));
   await w.click('#gpDong'); await w.waitForTimeout(300);
@@ -115,59 +155,118 @@ const lic = path.join(ud, 'license.haklic');
   du = duLieu();
   ok('giấy phép cấp lại cùng MST, đổi tên: nhận, cập nhật tên công ty, không thêm công ty trùng', du.companies.length === 1 && du.companies[0].ten === CT1_MOI.TenCty && du.marker === '4001234567', JSON.stringify(du.companies));
 
-  // ---- 6. Setup "cài mới": lấy công ty theo giấy phép, không đối chiếu ----
-  fs.writeFileSync(lic, luuCt2);
+  // ---- 6. Setup "cài mới" (--hakqn-install-mode=moi): công ty của giấy phép được thêm như công ty MỚI, dữ liệu của công ty khác KHÔNG bị gắn sang (không hỏi xác nhận) ----
+  const dbD = path.join(ud, 'hakqn.sqlite'), bamD = () => crypto.createHash('sha256').update(fs.readFileSync(dbD)).digest('hex');
+  const docDs = () => { try { return JSON.parse(fs.readFileSync(dsFile, 'utf8')); } catch (e) { return null; } };
+  const DS = path.join(base, 'setup-du-lieu'); fs.mkdirSync(DS, {recursive: true});
+  // 6a. máy một công ty đã lưu giấy phép của công ty khác (CT2), dữ liệu của CT1, chưa có danh sách: không gắn dữ liệu CT1 sang CT2
+  datGiayPhep(luuCt2);
+  const bam6 = bamD();
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=capnhat']);
   ok('trước khi cài mới: cập nhật vẫn bị chặn (mã 2)', c === 2, String(c));
-  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
-  ok('cài mới, giấy phép khác công ty cũ: cảnh báo, người dùng chọn Hủy → không tiếp tục (thoát mã 2), dữ liệu không đổi', c === 2 && duLieu().marker === '4001234567', String(c) + ' ' + duLieu().marker);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'});
-  ok('--hakqn-license-check cài mới: cảnh báo, người dùng đồng ý → tiếp tục, thoát mã 0', c === 0, String(c));
-  du = duLieu();
-  ok('cài mới: MST gốc theo giấy phép mới, thêm công ty của giấy phép, công ty cũ vẫn còn', du.marker === '0309999999' && du.companies.length === 2 && du.companies.some(x => x.mst === '0309999999' && x.ten === CT2.TenCty), JSON.stringify(du));
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
-  ok('sau cài mới: mở app bình thường với giấy phép mới', (await w.$('#requestCode')) === null); await app.close();
-
-  // ---- 7. Setup chọn cài mới ngay trong màn kích hoạt của bộ cài ----
-  fs.rmSync(lic);
+  ok('--hakqn-license-check cài mới, giấy phép khác công ty của dữ liệu: không hỏi gắn dữ liệu sang công ty khác, thoát mã 2 (Setup chuyển sang màn kích hoạt)', c === 2, String(c));
+  ok('cài mới: dữ liệu của CT1 không bị gắn sang CT2 (MST gốc giữ nguyên, file dữ liệu không đổi một byte), không tạo danh sách', duLieu().marker === '4001234567' && bamD() === bam6 && !fs.existsSync(dsFile), duLieu().marker);
   app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '1'}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  const done = exitCode(app);
-  await guiGiayPhep(w, CT1_MOI);
-  c = await Promise.race([done, sleep(25000).then(() => 'quá giờ')]);
-  du = duLieu();
-  ok('Setup cài mới: kích hoạt xong thoát mã 0 và đặt MST gốc theo giấy phép vừa nhập', c === 0 && du.marker === '4001234567', String(c) + ' ' + du.marker);
+  ok('Setup cài mới mở màn kích hoạt: nêu lý do giấy phép đã lưu khác mã số thuế dữ liệu', /khác mã số thuế/.test(await w.innerText('#reason')), (await w.innerText('#reason')).slice(0, 200));
+  await guiGiayPhep(w, CT2);
+  await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000});
+  const ly6 = await w.innerText('#taoLyDo');
+  ok('Setup cài mới, giấy phép CT2 trên máy có dữ liệu CT1 (không có giấy phép CT1): hiện khung tạo dữ liệu cho công ty mới, dữ liệu cũ giữ nguyên', /0309999999/.test(await w.innerText('#taoPanel')) && /4001234567/.test(ly6) && /Tạo dữ liệu mới/.test(ly6), ly6.slice(0, 300));
+  await app.close();
+  ok('đóng Setup ở khung tạo dữ liệu: dữ liệu CT1 không đổi một byte, không có danh sách', bamD() === bam6 && duLieu().marker === '4001234567' && !fs.existsSync(dsFile));
+  // 6b. giấy phép CT1 hợp lệ (máy cũ): cài mới chuyển máy cũ sang danh sách như thường, không đổi dữ liệu
+  datGiayPhep(luuCt1);
+  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
+  let ds6 = docDs();
+  ok('cài mới, giấy phép khớp dữ liệu: thoát mã 0, máy cũ được chuyển sang danh sách (CT1), dữ liệu không đổi', c === 0 && !!ds6 && ds6.items.length === 1 && ds6.items[0].mst === '4001234567' && bamD() === bam6, String(c) + ' ' + JSON.stringify(ds6));
+  // Finish the legacy fixture, then establish independent installation credentials.
+  app=await launch(); w=await app.firstWindow(); await openCompany(w,false);
+  const createdInstall=await w.evaluate(x=>window.hak.installAdmin.create(x),install);
+  ok('Admin công ty thiết lập quản trị bản cài độc lập',createdInstall.ok,JSON.stringify(createdInstall));
+  await app.close();
+  const afterInstallHash=bamD();
+  // 6c. Setup must not add a second company without installation authorization.
+  fs.writeFileSync(path.join(ud, 'license-4001234567.haklic'), 'hỏng');
+  c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi', '--hakqn-data-dir=' + DS], {HAKQN_CONFIRM_DEFAULT: '1'});
+  ok('--hakqn-license-check cài mới, giấy phép không dùng được: thoát mã 1', c === 1, String(c));
+  app = await launch(['--hakqn-activate-install', '--hakqn-install-mode=moi', '--hakqn-data-dir=' + DS]); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+  const setupWire=await layMa(w);
+  const deniedSetup=await w.evaluate(({reply,file})=>window.hak.license.submit(reply,new Uint8Array(file)),{reply:maPhanHoi(setupWire,KHOA),file:[...taoFile(setupWire,CT2)]});
+  ok('Setup không xác thực Install Admin: từ chối thêm công ty', !deniedSetup.ok && deniedSetup.code==='INSTALL_ADMIN_REQUIRED', JSON.stringify(deniedSetup));
+  await app.close();
+  ok('Setup bị từ chối: danh sách và dữ liệu cũ giữ nguyên',docDs().items.length===1 && !fs.existsSync(path.join(DS,'0309999999')) && bamD()===afterInstallHash);
+  // Authorized addition uses the launcher, not a second installer activation.
+  app=await launch(['--hakqn-data-dir='+DS]); w=await app.firstWindow();
+  await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]',{timeout:30000});
+  const blockedAdd=await w.evaluate(()=>window.hak.congTy.them());
+  ok('Launcher chưa xác thực: không thêm được công ty',!blockedAdd.ok,JSON.stringify(blockedAdd));
+  const installLogin=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
+  if(!installLogin.ok) throw Error('Install Admin: '+JSON.stringify(installLogin));
+  const add=await w.evaluate(()=>window.hak.congTy.them());
+  if(!add.ok) throw Error('Thêm công ty: '+JSON.stringify(add));
+  await w.waitForSelector('#requestCode');
+  await guiGiayPhep(w,CT2);
+  await w.waitForSelector('#taoPanel:not([hidden])',{timeout:20000});
+  ok('Thêm công ty với thư mục chỉ định: đúng <thư mục>/0309999999, không có nút chọn thư mục', (await w.innerText('#taoThuMuc')).includes(path.join(DS,'0309999999')) && !(await w.$('#chonThuMucBtn:visible')),await w.innerText('#taoThuMuc'));
+  await w.click('#taoBtn');
+  await openCompany(w,true,'0309999999');
+  await app.close();
+  ds6=docDs();
+  ok('Thêm công ty đã xác thực: dữ liệu CT2 gắn MST CT2', CT.docDuLieu(path.join(DS,'0309999999','hakqn.sqlite')).marker==='0309999999');
+  ok('Danh sách có CT1 và CT2, CT2 đang dùng đúng thư mục', ds6.items.length===2 && ds6.active==='0309999999' && ds6.items.some(x=>x.mst==='4001234567'&&!x.dataDir) && ds6.items.some(x=>x.mst==='0309999999'&&x.dataDir===path.join(DS,'0309999999')),JSON.stringify(ds6));
+  ok('Dữ liệu CT1 không bị gắn sang CT2 và không đổi byte',duLieu().marker==='4001234567'&&bamD()===afterInstallHash);
+  app=await launch();w=await app.firstWindow();
+  await w.waitForSelector('#dsCongTy .muc[data-mst="0309999999"]',{timeout:30000});
+  ok('Launcher hiển thị cả hai công ty và settings trỏ CT2',!!(await w.$('#dsCongTy .muc[data-mst="4001234567"]')) && JSON.parse(fs.readFileSync(path.join(ud,'settings.json'),'utf8')).dataDir===path.join(DS,'0309999999'));
+  // 7. Renew existing CT1 only after authenticated installation administration.
+  const lockedRenew=await w.evaluate(()=>window.hak.renewal.request('4001234567'));
+  ok('Chưa xác thực: từ chối gia hạn CT1',!lockedRenew.ok);
+  const adminLogin=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
+  if(!adminLogin.ok) throw Error(JSON.stringify(adminLogin));
+  const reqRenew=await w.evaluate(()=>window.hak.renewal.request('4001234567'));
+  if(!reqRenew.ok||!reqRenew.wire) throw Error(JSON.stringify(reqRenew));
+  const sendRenew=cfg=>w.evaluate(({reply,file})=>window.hak.renewal.submit(reply,new Uint8Array(file)),{reply:maPhanHoi(reqRenew.wire,KHOA),file:[...taoFile(reqRenew.wire,cfg)]});
+  const wrongRenew=await sendRenew(CT2);
+  ok('Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè',!wrongRenew.ok && wrongRenew.code==='GP_LECH_MST' && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')==='hỏng',JSON.stringify(wrongRenew));
+  const renewed=await sendRenew(CT1_MOI);
+  ok('Gia hạn CT1 đúng MST sau xác thực thành công',renewed.ok && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')!=='hỏng',JSON.stringify(renewed));
+  await w.reload(); await openCompany(w,false,'4001234567');await app.close();
+  ds6=docDs();
+  ok('Gia hạn không tạo mục trùng hoặc thư mục CT1 mới', ds6.items.length===2 && ds6.active==='4001234567' && !ds6.items.find(x=>x.mst==='4001234567').dataDir && !fs.existsSync(path.join(DS,'4001234567')),JSON.stringify(ds6));
+  ok('Gia hạn giữ MST gốc CT1',duLieu().marker==='4001234567');
   // ---- 8. dữ liệu có sẵn công ty cùng MST nhưng chưa ghi MST gốc: nhận và báo cho người dùng ----
   fs.rmSync(ud, {recursive: true, force: true}); fs.mkdirSync(ud, {recursive: true});
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load();
     d.congTy = {k1: {id: 'k1', ten: 'CTY GHI TAY', mst: '4001234567', diaChi: 'cũ', diaChiGiao: [], lat: null, lng: null}}; st.save(d); st.close(); }
   ok('dữ liệu cũ chưa có MST gốc (có công ty cùng MST)', duLieu().marker === null && duLieu().companies.length === 1);
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
-  await guiGiayPhep(w, CT1); await w.waitForSelector('#side', {timeout: 30000});
+  await guiGiayPhep(w, CT1); await openCompany(w,true);
   await w.waitForSelector('#dlgBox.on', {timeout: 15000}); const tb2 = await w.innerText('#dlgBody');
   ok('lần đầu gắn MST vào dữ liệu có sẵn: hiện thông báo cho người dùng (nêu MST và công ty)', /chưa ghi mã số thuế/.test(tb2) && tb2.includes('4001234567') && /đã đổi thông tin công ty/.test(tb2), tb2.slice(0, 400));
   await app.close();
   ok('sau đó đã ghi MST gốc', duLieu().marker === '4001234567');
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000}); await w.waitForTimeout(800);
+  app = await launch(); w = await app.firstWindow(); await openCompany(w,false); await w.waitForTimeout(800);
   ok('mở lại: thông báo chỉ hiện một lần (không lặp lại)', !(await w.$('#dlgBox.on'))); await app.close();
 
   // ---- 9. giữa phiên chọn thư mục dữ liệu của công ty KHÁC: bị từ chối, không ghi đè mã số thuế gốc của dữ liệu kia, cấu hình cũ giữ nguyên ----
   const Store9 = require('../src/store').Store, lamDuLieu = (dir, cfg) => { fs.mkdirSync(dir, {recursive: true}); const st = new Store9(path.join(dir, 'hakqn.sqlite')); st.save({v: 2, rs: {}}); CT.ganVaoStore(st, CT.docCauHinh(cfg)); st.close(); };
   const khac = path.join(base, 'du-lieu-cong-ty-khac'), cung = path.join(base, 'du-lieu-cung-cong-ty');
   lamDuLieu(khac, CT2); lamDuLieu(cung, CT1);
-  app = await launch([], {HAKQN_PICK_DIR: khac}); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  app = await launch([], {HAKQN_PICK_DIR: khac}); w = await app.firstWindow(); await openCompany(w,false);
   const r9 = await w.evaluate(() => window.hak.data.pickOther());
   ok('chọn thư mục dữ liệu của công ty khác (MST khác giấy phép): từ chối, nêu lý do mã số thuế', r9.ok === false && /mã số thuế/.test(r9.error || ''), JSON.stringify(r9).slice(0, 300));
   await app.close();
   ok('dữ liệu của công ty kia không bị ghi đè mã số thuế gốc', CT.docDuLieu(path.join(khac, 'hakqn.sqlite')).marker === '0309999999');
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  app = await launch(); w = await app.firstWindow(); await openCompany(w,false);
   const st9 = await w.evaluate(() => window.hak.settings.get());
   ok('sau khi bị từ chối: cấu hình về như cũ (vẫn dùng thư mục dữ liệu mặc định), app mở bình thường', st9.ok && !st9.settings.customData, JSON.stringify(st9).slice(0, 200)); await app.close();
-  app = await launch([], {HAKQN_PICK_DIR: cung}); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  app = await launch([], {HAKQN_PICK_DIR: cung}); w = await app.firstWindow(); await openCompany(w,false);
   const r9b = await w.evaluate(() => window.hak.data.pickOther());
   ok('chọn thư mục dữ liệu CÙNG công ty (cùng MST): được phép', r9b.ok === true, JSON.stringify(r9b).slice(0, 300)); await app.close();
 
   // ---- 10. nhập dữ liệu (gói lô / .json) của công ty KHÁC: bị chặn; cùng công ty: được nhận ----
-  app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#side', {timeout: 30000});
+  app = await launch(); w = await app.firstWindow(); await openCompany(w,false);
   await w.evaluate(() => { const d = document.getElementById('dlgBox'); if (d && d.classList.contains('on')) document.getElementById('gpDong') && document.getElementById('gpDong').click(); });
   const nhapKhac = await w.evaluate(() => window.hak.importApply({congTy: {x1: {id: 'x1', ten: 'CÔNG TY KHÁC', mst: '0309999999'}}}, 'giu', {}));
   ok('nhập dữ liệu có công ty khác (MST khác giấy phép): bị chặn, nêu lý do', nhapKhac.ok === false && /công ty khác/.test(nhapKhac.error || ''), JSON.stringify(nhapKhac).slice(0, 250));
@@ -178,7 +277,7 @@ const lic = path.join(ud, 'license.haklic');
   const chinhSach = path.join(root, 'src', 'license-policy.json'), goc = fs.readFileSync(chinhSach, 'utf8');
   try {
     fs.writeFileSync(chinhSach, JSON.stringify({...JSON.parse(goc), batBuocCongTy: true}, null, 2) + '\n');
-    fs.rmSync(lic, {force: true});
+    xoaGiayPhep();
     app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
     await guiGiayPhep(w, {}); await sleep(900);
     ok('chính sách bắt buộc công ty: giấy phép thiếu công ty bị chặn, nêu lý do và đề nghị HAK cấp lại', (await w.$('#side')) === null && /chưa có thông tin công ty/.test(await w.innerText('#feedback')), (await w.innerText('#feedback')).slice(0, 200));

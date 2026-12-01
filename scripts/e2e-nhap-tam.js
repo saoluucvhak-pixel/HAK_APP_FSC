@@ -36,6 +36,15 @@ const open = async w => { await w.click('[data-open=own1]'); await w.click('[dat
   ok('đóng có chủ ý: bản tạm đã xóa không bị bộ hẹn giờ ghi lại dù lô còn thay đổi chưa lưu', await w.evaluate(() => !localStorage.getItem('hakqn.nhapTam.v1') && window.__stDirty().length > 0));
   await app.close(); app = await launch(); w = require('./_hd30').boc(await app.firstWindow()); msgs = []; w.on('dialog', d => { msgs.push(d.message()); d.accept(); }); await w.waitForSelector('#side'); await w.waitForTimeout(1500);
   ok('đóng và chọn bỏ thay đổi: mở lại không hỏi khôi phục', !msgs.some(m => /chưa lưu/.test(m)), msgs.join(' | '));
+  // nhiều công ty trên một máy: bản tạm của công ty KHÁC (trường congTy khác công ty đang mở) không được khôi phục vào dữ liệu này và không bị xóa
+  const tamKhac = await w.evaluate(() => { const f = window.hak.loadSync().db.rs.own1.forests.fa; f.info.diaDiem = 'CỦA CÔNG TY KHÁC';
+    const d = {at: new Date().toISOString(), congTy: '0309999999', lots: {'own1|fa': f}, stages: {}, chu: {}, moi: [], alias: {}, sheets: []}; localStorage.setItem('hakqn.nhapTam.v1', JSON.stringify(d)); return JSON.stringify(d); });
+  msgs.length = 0; await w.reload(); await w.waitForSelector('#side'); await w.waitForTimeout(2500);
+  ok('bản tạm của công ty khác: không hỏi khôi phục, không đưa vào bản nháp', !msgs.some(m => /chưa lưu/.test(m)) && await w.evaluate(() => window.__stDirty().length === 0), msgs.join(' | '));
+  ok('bản tạm của công ty khác: vẫn giữ nguyên (không xóa, không ghi đè)', await w.evaluate(() => localStorage.getItem('hakqn.nhapTam.v1')) === tamKhac);
+  await w.evaluate(() => { const d = JSON.parse(localStorage.getItem('hakqn.nhapTam.v1')); delete d.congTy; localStorage.setItem('hakqn.nhapTam.v1', JSON.stringify(d)); });
+  msgs.length = 0; await w.reload(); await w.waitForSelector('#side'); await w.waitForTimeout(1500);
+  ok('bản tạm cũ không có trường công ty: coi là của công ty đang mở (hỏi khôi phục)', msgs.some(m => /chưa lưu/.test(m) && /R-A/.test(m)), msgs.join(' | '));
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   await app.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -19,3 +19,12 @@ input[type=file]{padding:6px 8px;font-size:13px}
 #feedback.ok{color:#17623a;font-weight:600}
 #feedback:empty{display:none}
 code{background:#eef5fb;padding:1px 5px;border-radius:4px}
+/* Khung "Tạo dữ liệu cho công ty này" (giấy phép của công ty chưa có dữ liệu trên máy) */
+h2{margin:4px 0 6px;font-size:16px}
+.tao .ct{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0;font-size:14px}
+.tao dt{color:#445c70;font-weight:600}
+.tao dd{margin:0;font-weight:600;word-break:break-word}
+.tao dd.path{font:12.5px/1.35 Consolas,"Cascadia Mono",monospace;font-weight:400;background:#eef5fb;padding:3px 6px;border-radius:4px}
+#taoFeedback{margin:8px 0 0;font-size:13.5px;color:#9f271c}
+#taoFeedback.ok{color:#17623a;font-weight:600}
+#taoFeedback:empty{display:none}

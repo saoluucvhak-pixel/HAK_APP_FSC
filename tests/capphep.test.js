@@ -243,3 +243,54 @@ test('mã máy: chuẩn hóa bỏ giá trị giả của nhà sản xuất; máy
     assert.equal(x, y); assert.equal(Buffer.from(x, 'base64url').length, 16);
   }
 });
+
+
+test('renewal: signed candidate must pass company and expiry checks before replacing old license', async t => {
+  const a=gp(t), mst='4001234567', oldEnd=nowS()+86400;
+  const old=await a.taoYeuCau();
+  assert.equal((await a.nhan(maPhanHoi(old.wire,KHOA),taoFile(old.wire,KHOA,{config:{mst},expiresAt:oldEnd}))).ok,true);
+  const bytes=fs.readFileSync(a.file);
+  const next=await a.taoYeuCau(), reply=maPhanHoi(next.wire,KHOA), end=oldEnd+86400;
+  const check=(cfg,expiry)=>cfg.mst!==mst?{ok:false,code:'GP_LECH_MST'}:expiry<oldEnd?{ok:false,code:'GP_NGAN_HON'}:{ok:true};
+  const signed=(config,expiresAt)=>taoFile(next.wire,KHOA,{config,expiresAt});
+  assert.equal((await a.nhan(reply,signed({mst:'0309999999'},end),check)).code,'GP_LECH_MST');
+  assert.equal((await a.nhan(reply,signed({mst},oldEnd-60),check)).code,'GP_NGAN_HON');
+  assert.equal((await a.nhan(maPhanHoi(next.wire,taoKhoaThu()),signed({mst},end),check)).ok,false);
+  assert.deepEqual(fs.readFileSync(a.file),bytes);
+  assert.equal(a.trangThai.expiresAt,oldEnd);
+  const originalProtect=a.protect;
+  a.protect=()=>{throw Error('simulated storage failure');};
+  assert.equal((await a.nhan(reply,signed({mst},end),check)).ok,false);
+  assert.deepEqual(fs.readFileSync(a.file),bytes);
+  a.protect=originalProtect;
+  const candidate=signed({mst},end);
+  assert.equal((await a.nhan(reply,candidate,check)).ok,true);
+  assert.equal((await a.nhan(reply,candidate,check)).ok,false);
+  const reopened=gp(t,{dir:a.dir});
+  assert.equal((await reopened.kiemTra()).valid,true);
+  assert.equal(reopened.trangThai.expiresAt,end);
+  assert.deepEqual(reopened.config,{mst});
+});
+
+
+test('recovery verification is single-use even with concurrent submissions and does not replace license', async t=>{
+  const a=gp(t), initial=await a.taoYeuCau();
+  assert.equal((await a.nhan(maPhanHoi(initial.wire,KHOA),taoFile(initial.wire,KHOA))).ok,true);
+  const before=fs.readFileSync(a.file);
+  const req=await a.taoYeuCauDatLai();
+  const reply=maPhanHoi(req.wire,KHOA),file=taoFile(req.wire,KHOA);
+  const results=await Promise.all([a.xacMinhDatLai(reply,file),a.xacMinhDatLai(reply,file)]);
+  assert.equal(results.filter(x=>x.ok).length,1);
+  assert.equal((await a.xacMinhDatLai(reply,file)).ok,false);
+  assert.deepEqual(fs.readFileSync(a.file),before);
+});
+test('recovery request replaced during verification cannot grant approval',async t=>{
+  const a=gp(t), req=await a.taoYeuCauDatLai();
+  let finish;
+  a.layMaMay=()=>new Promise(resolve=>{finish=resolve;});
+  const result=a.xacMinhDatLai(maPhanHoi(req.wire,KHOA),taoFile(req.wire,KHOA));
+  a.pendingReset=null;
+  finish(MAY);
+  assert.equal((await result).code,'SESSION_CHANGED');
+  assert.equal(fs.existsSync(a.file),false);
+});

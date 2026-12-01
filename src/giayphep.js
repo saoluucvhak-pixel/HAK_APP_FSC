@@ -14,19 +14,26 @@ const {maMay} = require('./mamay');
 
 const FILE_NAME = 'license.haklic';
 const MAX_STORE = CP.MAX_FILE * 2 + 4096;
+/* Tên file giấy phép: chỉ tên file (không có dấu phân cách đường dẫn), kết thúc .haklic. Dùng cho constructor và doiTenFile. */
+function kiemTenFile(fileName) {
+  if (typeof fileName !== 'string' || !/^[^\\/\0]+\.haklic$/.test(fileName) || fileName === '.haklic') throw new Error('Tên file giấy phép không hợp lệ.');
+  return fileName;
+}
 
 class GiayPhep {
-  /* opts: {dir, product, tenHienThi, issuer, protect, unprotect, now, layMaMay, bypass}
+  /* opts: {dir, product, tenHienThi, issuer, protect, unprotect, now, layMaMay, bypass, fileName}
    *   issuer: khóa công khai Ed25519 của HAK (Base64URL, trường x của JWK). now: () => ms. bypass: bỏ qua kiểm tra (chỉ bản QA / chạy từ mã nguồn). */
   constructor(opts) {
     this.dir = opts.dir;
-    this.file = path.join(opts.dir, FILE_NAME);
+    this.fileName = opts.fileName ? kiemTenFile(opts.fileName) : FILE_NAME;
+    this.file = path.join(opts.dir, this.fileName);
     this.product = opts.product;
     this.tenHienThi = opts.tenHienThi;
     this.issuer = opts.issuer;
     this.protect = opts.protect;
     this.unprotect = opts.unprotect;
     this.now = opts.now || Date.now;
+    this.clock = opts.clock || null;
     this.layMaMay = opts.layMaMay || (() => maMay());
     this.bypass = !!opts.bypass;
     this.pending = null;
@@ -34,10 +41,33 @@ class GiayPhep {
     this.trangThai = this.bypass ? {valid: true, bypass: true} : {valid: false, code: 'MISSING', reason: 'Chưa kích hoạt.'};
   }
 
-  get valid() { return this.trangThai.valid === true; }
-  status() {
+  trustedNow(force = false) {
+    if (!this.clock || this.bypass) return this.now();
+    const r = this.clock.check({force});
+    if (!r.ok) throw Object.assign(new Error(r.error), {code:r.code});
+    return r.now;
+  }
+
+  // Recheck the signed expiry on every authorization decision, not only at startup.
+  get valid() {
     const s = this.trangThai;
-    return {valid: s.valid, bypass: !!s.bypass, code: s.code || null, reason: s.reason || null, product: this.product, tenApp: this.tenHienThi,
+    if (s.valid && !s.bypass) {
+      try {
+        const now = this.trustedNow();
+        if (!Number.isSafeInteger(s.expiresAt) || !Number.isFinite(now) || Math.floor(now/1000) >= s.expiresAt)
+          this.trangThai = {...s, valid:false, code:'EXPIRED', reason:'Giấy phép đã hết hạn. Cần HAK cấp lại.'};
+      } catch (e) {
+        this.trangThai = {...s,valid:false,code:e.code || 'CLOCK_UNAVAILABLE',reason:e.message};
+      }
+    }
+    return this.trangThai.valid === true;
+  }
+  status() {
+    const valid = this.valid;
+    const s = this.trangThai;
+    const daysRemaining = Number.isSafeInteger(s.expiresAt) ? Math.max(0, Math.ceil((s.expiresAt*1000-Math.max(this.now(),this.clock?.high || 0))/86400000)) : null;
+    const warningDays = valid && !s.bypass && daysRemaining !== null ? [1,3,7,15,30].find(d=>daysRemaining<=d) || null : null;
+    return {valid, daysRemaining, warningDays, bypass: !!s.bypass, code: s.code || null, reason: s.reason || null, product: this.product, tenApp: this.tenHienThi,
       expiresAt: s.expiresAt ? new Date(s.expiresAt * 1000).toISOString() : null};
   }
 
@@ -63,7 +93,7 @@ class GiayPhep {
     try { machine = await this.layMaMay(); } catch (e) { return lamLoi('MACHINE', 'Không đọc được định danh của máy: ' + e.message); }
     try {
       const r = CP.moFile(Buffer.from(stored.authorization, 'base64'), {issuer: this.issuer, session: stored.session, machine, product: this.product,
-        now: Math.floor(this.now() / 1000)});
+        now: Math.floor(this.trustedNow(true) / 1000)});
       this.trangThai = {valid: true, expiresAt: r.expiresAt, config: r.config};
       return this.trangThai;
     } catch (e) {
@@ -92,7 +122,7 @@ class GiayPhep {
   }
 
   /* Nhận mã phản hồi HAKA4. + nội dung file .haksetup cho phiên đang chờ; đúng cả hai mới lưu và mở khóa. */
-  async nhan(reply, fileBytes) {
+  async nhan(reply, fileBytes, kiemTraThem) {
     const session = this.pending;
     if (!session) return {ok: false, error: 'Chưa có mã yêu cầu của phiên này. Hãy tạo mã yêu cầu rồi gửi HAK.'};
     if (typeof this.protect !== 'function' || typeof this.unprotect !== 'function')
@@ -100,7 +130,12 @@ class GiayPhep {
     try {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
-      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.trustedNow(true) / 1000)});
+      if (this.pending !== session) return {ok:false,code:'SESSION_CHANGED',error:'Phiên yêu cầu đã thay đổi.'};
+      if (typeof kiemTraThem === 'function') {
+        const check = kiemTraThem(r.config, r.expiresAt);
+        if (!check || check.ok !== true) return {ok:false,code:check?.code || 'REJECTED',error:check?.error || 'Giấy phép không đáp ứng điều kiện thay thế.'};
+      }
       this.luu({v: 1, session: {wire: session.wire, secret: session.secret}, authorization: Buffer.from(fileBytes).toString('base64')});
       this.pending = null;
       this.trangThai = {valid: true, expiresAt: r.expiresAt, config: r.config};
@@ -129,7 +164,8 @@ class GiayPhep {
     try {
       CP.kiemTraPhanHoi(reply, this.issuer, session);
       const machine = await this.layMaMay();
-      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.now() / 1000)});
+      const r = CP.moFile(fileBytes, {issuer: this.issuer, session, machine, product: this.product, now: Math.floor(this.trustedNow(true) / 1000)});
+      if (this.pendingReset !== session) return {ok:false,code:'SESSION_CHANGED',error:'Phiên khôi phục đã thay đổi hoặc đã được sử dụng.'};
       if (typeof kiemTraThem === 'function') { const x = kiemTraThem(r.config); if (x && x.ok === false) return {ok: false, error: x.error, code: x.code}; }
       this.pendingReset = null;   // dùng một lần
       return {ok: true, expiresAt: r.expiresAt, config: r.config};
@@ -137,6 +173,18 @@ class GiayPhep {
       if (e instanceof CP.LoiCapPhep) return {ok: false, error: e.message, code: e.code};
       return {ok: false, error: 'Không xác minh được phản hồi: ' + e.message};
     }
+  }
+
+  /* Đổi tên file giấy phép đã lưu (cùng thư mục), ví dụ sau kích hoạt khi đã biết mã số thuế công ty. File đích đã có thì bị thay thế.
+   * Tên chỉ là tên file (không có dấu phân cách đường dẫn) và kết thúc .haklic. Chưa có file nguồn thì chỉ đổi tên sẽ dùng. */
+  doiTenFile(fileName) {
+    kiemTenFile(fileName);
+    const moi = path.join(this.dir, fileName);
+    if (moi !== this.file) {
+      try { fs.renameSync(this.file, moi); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    this.fileName = fileName;
+    this.file = moi;
   }
 
   luu(record) {

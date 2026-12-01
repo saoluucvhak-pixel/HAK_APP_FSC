@@ -11,9 +11,25 @@ async function displayAccount() {
     feedback.textContent = 'Không mở được cấu hình tài khoản. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.';
     return;
   }
+  if (status.recoveryOnly) {
+    title.textContent = 'Khôi phục quản trị · MST ' + status.mst;
+    forgotFlow(status);
+    document.getElementById('forgotBtn').click();
+    return;
+  }
   const setup = status.mode === 'setup';
-  title.textContent = setup ? 'Tạo tài khoản đăng nhập' : 'Đăng nhập HAKQN';
-  submit.textContent = setup ? 'Tạo tài khoản và mở HAKQN' : 'Đăng nhập';
+  const mode = document.getElementById('accountMode');
+  const modeRow = document.getElementById('accountModeRow');
+  // Only scoped company accounts support protected single-user setup.
+  modeRow.hidden = !(setup && status.companyScoped);
+  const updateMode = () => {
+    const single = !modeRow.hidden && mode.value === 'single';
+    title.textContent = setup ? 'Thiết lập chế độ sử dụng' : 'Đăng nhập HAKQN';
+    submit.textContent = setup ? (single ? 'Thiết lập một người dùng và mở HAKQN' : 'Tạo tài khoản và mở HAKQN') : 'Đăng nhập';
+    document.getElementById('accountModeHint').textContent = single ? 'Không cần đăng nhập mỗi phiên. Giữ mật khẩu quản trị để xác thực thao tác quan trọng.' : 'Tạo tài khoản quản trị công ty và quản lý quyền người dùng.';
+  };
+  mode.addEventListener('change', updateMode);
+  updateMode();
   document.getElementById('accountConfirmRow').hidden = !setup;
   form.elements.confirm.required = setup;
   password.autocomplete = setup ? 'new-password' : 'current-password';
@@ -28,7 +44,9 @@ async function displayAccount() {
     feedback.textContent = '';
     try {
       const credentials = Object.fromEntries(new FormData(form));
-      const result = await window.hak.account[setup ? 'create' : 'login'](credentials);
+      const action = setup ? (!modeRow.hidden && mode.value === 'single' ? 'configureSingle' : 'create') : 'login';
+      delete credentials.mode;
+      const result = await window.hak.account[action](credentials);
       form.elements.password.value = '';
       form.elements.confirm.value = '';
       if (result?.ok) return;
@@ -62,10 +80,15 @@ function forgotFlow(status) {
   }
   forgot.addEventListener('click', async () => {
     document.querySelector('main').classList.add('wide');
-    form.hidden = true; forgot.hidden = true; title.textContent = 'Quên mật khẩu quản trị'; $('resetPanel').hidden = false; say('');
+    form.hidden = true; forgot.hidden = true; title.textContent = status.recoveryOnly ? 'Khôi phục quản trị · MST ' + status.mst : 'Quên mật khẩu quản trị'; $('resetPanel').hidden = false; say('');
     await newRequest();
   });
-  $('resetBack').addEventListener('click', () => showLogin(''));
+  if(status.recoveryOnly) $('resetBack').textContent='Về danh sách công ty';
+  $('resetBack').addEventListener('click', async () => {
+    if(!status.recoveryOnly) {showLogin('');return;}
+    try {const r=await window.hak.account.resetBack();if(!r?.ok)say(r?.error||'Chưa quay lại được.');}
+    catch(_){say('Không kết nối được với ứng dụng.');}
+  });
   $('resetCopy').addEventListener('click', async () => {
     const r = await window.hak.account.resetCopy();
     say(r?.ok ? 'Đã sao chép mã yêu cầu. Gửi mã này cho HAK.' : (r?.error || 'Không sao chép được.'), !!r?.ok);
@@ -90,7 +113,13 @@ function forgotFlow(status) {
       const credentials = {password: $('resetNew').value, confirm: $('resetConfirm').value};
       const r = await window.hak.account.resetSet(credentials);
       $('resetNew').value = ''; $('resetConfirm').value = '';
-      if (r?.ok) { showLogin('Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.', true); btn.disabled = false; return; }
+      if (r?.ok) {
+        if(status.recoveryOnly) {
+          $('resetNewForm').hidden=true;
+          say('Đã đặt mật khẩu mới. Giấy phép vẫn hết hạn. Hãy quay về danh sách để gia hạn trước khi đăng nhập.',true);
+        } else showLogin('Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.',true);
+        btn.disabled=false;return;
+      }
       say(r?.error || 'Chưa đặt được mật khẩu mới.');
     } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
     btn.disabled = false;

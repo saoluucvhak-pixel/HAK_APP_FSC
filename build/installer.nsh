@@ -2,6 +2,7 @@
 
 !ifndef BUILD_UNINSTALLER
 !macro customPageAfterChangeDir
+  Page custom HakqnDataDirPage HakqnDataDirLeave
   Page custom HakqnModePage HakqnModeLeave
   Page custom HakqnAccountPage HakqnAccountLeave
 !macroend
@@ -18,9 +19,99 @@ Var HakqnAccountMode
 Var HakqnAccountRadio
 Var HakqnInstallMode
 Var HakqnModeNewRadio
+Var HakqnDataDir
+Var HakqnDataDirText
 
-; Cài mới / Cập nhật. Cài mới: công ty mua hàng lấy theo giấy phép HAK, không đối chiếu dữ liệu cũ. Cập nhật: giữ dữ liệu, đối chiếu mã số thuế của giấy phép
-; với dữ liệu trên máy; không khớp thì đề nghị cấp phép lại. Mặc định: Cập nhật nếu máy đã có HAKQN, ngược lại Cài mới.
+; Thư mục CHA chứa dữ liệu các công ty (mỗi công ty một thư mục con theo mã số thuế, tạo khi kích hoạt). Chỉ hỏi khi cài mới; cập nhật giữ dữ liệu hiện có.
+Function HakqnDataDirPage
+  ${If} ${Silent}
+    Abort
+  ${EndIf}
+  ${If} ${isUpdated}
+  ${OrIf} $hasPerUserInstallation == "1"
+  ${OrIf} $hasPerMachineInstallation == "1"
+    Abort
+  ${EndIf}
+  ${If} $HakqnDataDir == ""
+    ; luôn là thư mục cục bộ của người dùng hiện tại, kể cả khi cài cho mọi người dùng (khi đó $LOCALAPPDATA trỏ C:\ProgramData, ứng dụng không nâng quyền có thể không ghi được)
+    SetShellVarContext current
+    StrCpy $HakqnDataDir "$LOCALAPPDATA\HAKQN\DuLieu"
+    ${If} $installMode == "all"
+      SetShellVarContext all
+    ${EndIf}
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "Thư mục dữ liệu HAKQN" "Chọn nơi lưu dữ liệu của các công ty."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 6u 100% 34u "Dữ liệu của mỗi công ty được lưu trong một thư mục con theo mã số thuế, nằm trong thư mục bên dưới. Có thể chọn ổ khác để dữ liệu không nằm cùng ổ hệ điều hành."
+  Pop $0
+  ${NSD_CreateText} 0 46u 78% 14u "$HakqnDataDir"
+  Pop $HakqnDataDirText
+  ${NSD_CreateButton} 80% 45u 20% 16u "Duyệt..."
+  Pop $0
+  ${NSD_OnClick} $0 HakqnDataDirBrowse
+  nsDialogs::Show
+FunctionEnd
+
+Function HakqnDataDirBrowse
+  Pop $0
+  ${NSD_GetText} $HakqnDataDirText $1
+  nsDialogs::SelectFolderDialog "Chọn thư mục lưu dữ liệu HAKQN" "$1"
+  Pop $0
+  ${If} $0 != error
+    ${NSD_SetText} $HakqnDataDirText $0
+  ${EndIf}
+FunctionEnd
+
+Function HakqnDataDirLeave
+  ${NSD_GetText} $HakqnDataDirText $0
+  ; bỏ dấu \ ở cuối: dấu \ ngay trước dấu nháy kép trong dòng lệnh sẽ nuốt dấu nháy
+  ${Do}
+    StrCpy $1 $0 1 -1
+    ${If} $1 != "\"
+      ${Break}
+    ${EndIf}
+    StrCpy $0 $0 -1
+  ${Loop}
+  StrLen $2 $0
+  ${If} $2 < 3
+    MessageBox MB_ICONEXCLAMATION "Hãy nhập đường dẫn đầy đủ của một thư mục (không dùng gốc ổ đĩa), ví dụ D:\HAKQN\DuLieu."
+    Abort
+  ${EndIf}
+  StrCpy $1 $0 3
+  StrCpy $2 $0 2
+  StrCpy $3 $1 1 1
+  StrCpy $4 $1 1 2
+  StrCpy $5 "0"
+  ${If} $2 == "\\"
+    StrCpy $5 "1"
+  ${ElseIf} $3 == ":"
+  ${AndIf} $4 == "\"
+    StrCpy $5 "1"
+  ${EndIf}
+  ${If} $5 != "1"
+    MessageBox MB_ICONEXCLAMATION "Đường dẫn “$0” chưa đầy đủ. Hãy nhập đường dẫn bắt đầu bằng ký tự ổ đĩa (ví dụ D:\HAKQN\DuLieu) hoặc \\máy\thư-mục."
+    Abort
+  ${EndIf}
+  StrCpy $HakqnDataDir $0
+  ClearErrors
+  CreateDirectory "$HakqnDataDir"
+  ClearErrors
+  FileOpen $3 "$HakqnDataDir\.hakqn-ghi-thu.tmp" w
+  ${If} ${Errors}
+    MessageBox MB_ICONEXCLAMATION "Không ghi được vào thư mục dữ liệu:$\r$\n$HakqnDataDir$\r$\nHãy chọn thư mục khác (đã có và có quyền ghi)."
+    Abort
+  ${EndIf}
+  FileClose $3
+  Delete "$HakqnDataDir\.hakqn-ghi-thu.tmp"
+FunctionEnd
+
+; Cài mới / Cập nhật. Cả hai đối chiếu mã số thuế của giấy phép với dữ liệu trên máy (không gắn dữ liệu sang công ty khác). Cài mới: giấy phép của công ty
+; chưa có trên máy thì ứng dụng thêm công ty mới (dữ liệu riêng). Cập nhật: giữ dữ liệu; không khớp thì đề nghị cấp phép lại. Mặc định: Cập nhật nếu máy đã có HAKQN, ngược lại Cài mới.
 Function HakqnModePage
   ${If} ${Silent}
     Abort
@@ -125,12 +216,20 @@ FunctionEnd
   ${IfNot} ${Silent}
     StrCpy $HakqnLicenseOk "0"
     ${Do}
-      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-license-check --hakqn-install-mode=$HakqnInstallMode' $0
+      ${If} $HakqnDataDir != ""
+        ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-license-check --hakqn-install-mode=$HakqnInstallMode --hakqn-data-dir="$HakqnDataDir"' $0
+      ${Else}
+        ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-license-check --hakqn-install-mode=$HakqnInstallMode' $0
+      ${EndIf}
       ${If} $0 == 0
         StrCpy $HakqnLicenseOk "1"
         ${Break}
       ${EndIf}
-      ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-activate-install --hakqn-install-mode=$HakqnInstallMode' $0
+      ${If} $HakqnDataDir != ""
+        ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-activate-install --hakqn-install-mode=$HakqnInstallMode --hakqn-data-dir="$HakqnDataDir"' $0
+      ${Else}
+        ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-activate-install --hakqn-install-mode=$HakqnInstallMode' $0
+      ${EndIf}
       ${If} $0 == 0
         StrCpy $HakqnLicenseOk "1"
         ${Break}

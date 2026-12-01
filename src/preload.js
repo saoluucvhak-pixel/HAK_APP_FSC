@@ -1,18 +1,56 @@
 'use strict';
 const {contextBridge, ipcRenderer} = require('electron');
+
 contextBridge.exposeInMainWorld('hak', {
   desktop: true,
+  renewal: {
+    request: mst => ipcRenderer.invoke('renew:request', typeof mst === 'string' ? mst : ''),
+    copy: () => ipcRenderer.invoke('renew:copy'),
+    submit: (reply, file) => ipcRenderer.invoke('renew:submit', typeof reply === 'string' ? reply : '', file instanceof Uint8Array ? file : new Uint8Array(0)),
+    cancel: () => ipcRenderer.invoke('renew:cancel')
+  },
+  installAdmin: {
+    status: () => ipcRenderer.invoke('install:status'),
+    login: credentials => ipcRenderer.invoke('install:login', credentials),
+    create: credentials => ipcRenderer.invoke('install:create', credentials),
+    lock: () => ipcRenderer.invoke('install:lock')
+  },
   account: {
     status: () => ipcRenderer.invoke('account:status'),
     login: credentials => ipcRenderer.invoke('account:login', credentials),
     create: credentials => ipcRenderer.invoke('account:create', credentials),
+    configureSingle: credentials => ipcRenderer.invoke('account:configureSingle', credentials),
     disable: credentials => ipcRenderer.invoke('account:disable', credentials),
+    resetBack: () => ipcRenderer.invoke('account:resetBack'),
     resetRequest: () => ipcRenderer.invoke('account:resetRequest'),
     resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
     resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
-    resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials)
+    resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials),
+    users: {
+      list: () => ipcRenderer.invoke('users:list'),
+      add: credentials => ipcRenderer.invoke('users:add', credentials),
+      setDisabled: (user, disabled) => ipcRenderer.invoke('users:setDisabled', user, disabled),
+      setRole: (user, role) => ipcRenderer.invoke('users:setRole', user, role),
+      changePassword: (user, credentials) => ipcRenderer.invoke('users:changePassword', user, credentials)
+    }
   },
-  congTy: {thongBao: () => ipcRenderer.invoke('congty:thongBao')},   // thông báo công ty theo giấy phép (lấy một lần sau khi mở dữ liệu)
+  congTy: {
+    thongBao: () => ipcRenderer.invoke('congty:thongBao'),   // thông báo công ty theo giấy phép (lấy một lần sau khi mở dữ liệu)
+    // màn kích hoạt: tạo dữ liệu cho công ty của giấy phép vừa nhận (chưa có trong danh sách công ty)
+    thuMucMoi: () => ipcRenderer.invoke('congty:thuMucMoi'),
+    taoMoi: dir => ipcRenderer.invoke('congty:taoMoi', typeof dir === 'string' ? dir : ''),
+    huyMoi: () => ipcRenderer.invoke('congty:huyMoi'),
+    // màn chọn công ty (renderer/congty.html) và Tệp → Đổi công ty…
+    ds: () => ipcRenderer.invoke('congty:ds'),
+    chon: mst => ipcRenderer.invoke('congty:chon', typeof mst === 'string' ? mst : ''),
+    them: () => ipcRenderer.invoke('congty:them'),
+    veDs: () => ipcRenderer.invoke('congty:veDs'),
+    doiThuMuc: mst => ipcRenderer.invoke('congty:doiThuMuc', typeof mst === 'string' ? mst : ''),
+    recovery: mst => ipcRenderer.invoke('congty:recovery', typeof mst === 'string' ? mst : ''),
+    go: mst => ipcRenderer.invoke('congty:go', typeof mst === 'string' ? mst : ''),
+    ketNoiLai: mst => ipcRenderer.invoke('congty:ketNoiLai', typeof mst === 'string' ? mst : ''),
+    doi: () => ipcRenderer.invoke('congty:doi')
+  },
   license: {   // màn kích hoạt (renderer/kichhoat.html); các kênh khác bị chặn cho đến khi có giấy phép hợp lệ
     status: () => ipcRenderer.invoke('license:status'),
     request: () => ipcRenderer.invoke('license:request'),

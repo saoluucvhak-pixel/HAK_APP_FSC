@@ -56,6 +56,7 @@ document.addEventListener('click', async e => {
   if (act === 'setOpenBackupJson') return HB.settings.openBackupJson();
   if (act === 'restorePick') return kslRestorePick();
   if (act === 'setOpenData') return HB.openDataFolder();
+  if (act === 'doiCongTy') return settingsDoiCongTy();
   if (act === 'napHoanTac') return nhatKyNapHoanTac(el.dataset.kind);
   if (act === 'tkOpen') return tkMo();
   if (act === 'svbDien') return svbDien();
@@ -95,6 +96,10 @@ document.addEventListener('click', async e => {
     NAV.cur = null; NAV.curF = null; NAV.view = 'setaccount'; render();
     if (HB?.account) {
       setAccount.status = await HB.account.status().catch(() => ({mode: 'unavailable'}));
+      companyUserUi.data = null;
+      installAdminUi.status = null;
+      if (HB.installAdmin && setAccount.status.unlocked && !setAccount.status.role) await loadInstallAdmin();
+      if (HB.account.users && setAccount.status.unlocked && !setAccount.status.role) await loadCompanyUsers();
       if (NAV.view === 'setaccount') render();
     }
     return;

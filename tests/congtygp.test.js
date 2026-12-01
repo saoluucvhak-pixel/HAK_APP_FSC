@@ -43,9 +43,10 @@ test('doiChieu: chưa ghi MST (dữ liệu cũ hoặc mới): có công ty cùng
   assert.equal(CT.doiChieu({ok: false, code: 'GP_THIEU_CONG_TY', error: 'e'}, {companies: []}).code, 'GP_THIEU_CONG_TY');
 });
 
-test('doiChieu: cài mới không đối chiếu', () => {
+test('doiChieu: không còn chế độ "cài mới" bỏ đối chiếu (Setup Cài mới không gắn dữ liệu công ty khác sang giấy phép)', () => {
   const gp = CT.docCauHinh(CAUHINH);
-  assert.equal(CT.doiChieu(gp, {marker: '0309999999', companies: [{id: 'a', mst: '0309999999'}]}, 'moi').hanhDong, 'cai-moi');
+  const r = CT.doiChieu(gp, {marker: '0309999999', companies: [{id: 'a', mst: '0309999999'}]}, 'moi');
+  assert.equal(r.ok, false); assert.equal(r.code, 'GP_LECH_MST');
 });
 
 test('docDuLieu: file không có → dữ liệu mới; ganVaoStore ghi MST và công ty, đọc lại khớp', t => {
@@ -82,19 +83,24 @@ test('ganVaoStore: cập nhật công ty cùng MST (giữ trường khác), gi�
   } finally { s.close(); }
 });
 
-test('ganVaoStore: đánh dấu trường khóa theo giấy phép (SĐT chỉ khóa khi giấy phép có SĐT); đổi sang công ty khác thì công ty cũ hết bị khóa', t => {
+test('ganVaoStore: khóa trường theo giấy phép và từ chối đổi MST gốc ngay tại tầng lưu trữ', t => {
   const f = path.join(tmp(t), 'hakqn.sqlite'), s = new Store(f);
   try {
     assert.deepEqual(CT.truongKhoa(CT.docCauHinh(CAUHINH).congTy), ['ten', 'diaChi', 'mst', 'sdt']);
     assert.deepEqual(CT.truongKhoa(CT.docCauHinh({...CAUHINH, SDT: ''}).congTy), ['ten', 'diaChi', 'mst']);
     const a = CT.ganVaoStore(s, CT.docCauHinh(CAUHINH));
     assert.deepEqual(a.giayPhep, ['ten', 'diaChi', 'mst', 'sdt']);
-    const b = CT.ganVaoStore(s, CT.docCauHinh({...CAUHINH, MST: '0309999999', TenCty: 'CÔNG TY KHÁC', SDT: ''}));
-    assert.deepEqual(b.giayPhep, ['ten', 'diaChi', 'mst']);
-    const db = s.load();
-    assert.equal(db.congTy[a.id].giayPhep, undefined, 'công ty của giấy phép cũ không còn bị khóa');
-    assert.deepEqual(db.congTy[b.id].giayPhep, ['ten', 'diaChi', 'mst']);
-    assert.equal(db.congTy[a.id].ten, CAUHINH.TenCty, 'dữ liệu công ty cũ giữ nguyên');
+    const before = s.load();
+    assert.throws(() => CT.ganVaoStore(s, CT.docCauHinh({...CAUHINH, MST: '0309999999', TenCty: 'CÔNG TY KHÁC'})), /MST gốc/);
+    assert.deepEqual(s.load(), before);
+    assert.equal(CT.docDuLieu(f).marker, '4001234567');
+    s.db.prepare('UPDATE meta SET value=? WHERE key=?').run('bad-json', CT.KEY);
+    assert.throws(() => CT.docDuLieu(f), /MST gốc/);
+    assert.throws(() => CT.ganVaoStore(s, CT.docCauHinh(CAUHINH)), /MST gốc/);
+    for (const marker of ['{}', '{"mst":"abc4001234567"}', '{"mst":""}']) {
+      s.db.prepare('UPDATE meta SET value=? WHERE key=?').run(marker, CT.KEY);
+      assert.throws(() => CT.docDuLieu(f), /MST gốc/);
+    }
   } finally { s.close(); }
 });
 
@@ -131,4 +137,22 @@ test('lechDuLieuNgoai: bản sao lưu/gói nhập cùng công ty hoặc không c
   assert.match(x, /công ty khác/); assert.match(x, /0309999999/); assert.match(x, /Dữ liệu hiện tại không bị thay đổi/);
   assert.match(CT.lechDuLieuNgoai(gp, [], '0309999999'), /0309999999/, 'MST gốc ghi trong file');
   assert.equal(CT.lechDuLieuNgoai(gp, [], '4001234567'), null, 'MST gốc trùng');
+});
+
+
+test('MST: không chấp nhận chữ, dấu phân cách sai hoặc mã chi nhánh thiếu số', () => {
+  for (const mst of ['abc4001234567', '4001234567xyz', '400-1234567', '4001234567-01', '4001234567/001']) {
+    assert.equal(CT.docCauHinh({...CAUHINH, MST: mst}).ok, false, mst);
+  }
+  assert.equal(CT.chuanMst('4001234567001'), '4001234567001');
+  assert.equal(CT.chuanMst('4001234567-001'), '4001234567001');
+  assert.equal(CT.chuanMst('400.123.4567'), '4001234567');
+});
+
+test('docDuLieu: không coi file rỗng hoặc đường dẫn thư mục là dữ liệu mới', t => {
+  const d = tmp(t), f = path.join(d, 'hakqn.sqlite');
+  fs.writeFileSync(f, '');
+  assert.throws(() => CT.docDuLieu(f), /không hợp lệ/);
+  assert.throws(() => CT.docDuLieu(d), /không hợp lệ/);
+  assert.equal(fs.statSync(f).size, 0);
 });

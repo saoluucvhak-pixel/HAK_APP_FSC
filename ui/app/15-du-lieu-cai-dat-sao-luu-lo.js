@@ -92,6 +92,8 @@ function settingsPaint() {
     (s.lockedByEnv ? '<div class="msg warn">Vị trí dữ liệu đang được cố định bởi biến môi trường HAKQN_DB nên không đổi được ở đây.</div>' : '') +
     row('Thư mục dữ liệu', 'Nơi lưu cơ sở dữ liệu hồ sơ (hakqn.sqlite). Khi đổi, ứng dụng <b>sao chép</b> dữ liệu sang thư mục mới và dùng từ đó; bản cũ được giữ nguyên, không xóa. Nên chọn thư mục trên ổ cứng của máy này (không chọn ổ mạng hoặc thư mục đang đồng bộ đám mây, dễ làm hỏng file).',
     s.dbFile, s.customData, s.defaultDataDir, 'setData', 'setDataDefault', '<button class="btn ghost" data-act="setOpenData">Mở thư mục chứa dữ liệu</button>') +
+    (HB.congTy && HB.congTy.doi ? '<div class="card" style="margin:10px 0" id="congTyDoi"><h3 style="margin:0 0 4px">Công ty</h3><p class="mut" style="margin:0 0 8px">Máy này có thể dùng cho nhiều công ty, mỗi công ty có thư mục dữ liệu và giấy phép riêng. Đổi công ty sẽ hỏi lưu các lô chưa lưu, đóng dữ liệu đang mở rồi mở màn chọn công ty (như Tệp → Đổi công ty…).</p>' +
+    '<button class="btn" data-act="doiCongTy" id="doiCongTyBtn">Đổi công ty…</button></div>' : '') +
     '<p class="mut" style="margin:10px 0 0">Thư mục sao lưu SQLite, thư mục sao lưu JSON, tự sao lưu định kỳ, nhắc sao lưu và kho các bản sao lưu nằm ở tab <b>Sao lưu và khôi phục</b>. <button class="btn ghost sm" data-act="openSetBk" id="moKhoSaoLuu">Mở Sao lưu và khôi phục</button></p>';
 }
 /* Tự sao lưu hằng ngày (src/autobackup.js): mỗi ngày một bản trong thư mục sao lưu, xoay vòng giữ N bản gần nhất */
@@ -120,6 +122,11 @@ async function settingsData(reset) {
   }
   if (r.same) { setg.msg = ['Đó đang là thư mục dữ liệu hiện tại.', 'warn']; return render(); }
   // chương trình chính tự tải lại cửa sổ từ cơ sở dữ liệu mới và hiện thông báo kết quả sau khi tải
+}
+/* Đổi công ty (cùng luồng với menu Tệp → Đổi công ty…): thành công thì cửa sổ chuyển sang màn chọn công ty; chọn Quay lại chỉnh sửa thì giữ nguyên, không báo lỗi */
+async function settingsDoiCongTy() {
+  const r = await HB.congTy.doi();
+  if (r && !r.ok && !r.canceled) { setg.msg = ['Chưa đổi được công ty: ' + (r.error || 'không rõ nguyên nhân'), 'err']; render(); }
 }
 async function settingsBackup2(reset) {
   const r = await HB.settings.setBackup2(reset); if (r.canceled) return;

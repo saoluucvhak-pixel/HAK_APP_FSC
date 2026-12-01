@@ -20,7 +20,7 @@ class LocalAccount {
     try {
       const r = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (r?.version !== 1 || !['single', 'account'].includes(r.mode) ||
-          (r.mode === 'account' && (!userName(r.user) || typeof r.salt !== 'string' || typeof r.hash !== 'string' ||
+          ((r.mode === 'account' || (r.mode === 'single' && (r.user !== undefined || r.salt !== undefined || r.hash !== undefined))) && (!userName(r.user) || typeof r.salt !== 'string' || typeof r.hash !== 'string' ||
             !/^[\da-f]{64}$/.test(r.salt) || !/^[\da-f]{64}$/.test(r.hash)))) throw new Error('invalid account');
       this.record = r;
       this.mode = r.mode;
@@ -32,7 +32,8 @@ class LocalAccount {
 
   status() {
     return {mode: this.mode, unlocked: this.unlocked,
-      ...(this.mode === 'account' && this.unlocked && {user: this.record.user})};
+      ...(this.mode === 'account' && this.unlocked && {user: this.record.user}),
+      ...(this.mode === 'single' && {protectedSingle: !!this.record?.hash})};
   }
 
   persist(record, {unlock = true} = {}) {
@@ -72,11 +73,26 @@ class LocalAccount {
     }
   }
 
+  // Protected single-user mode retains the administrator verifier for step-up.
+  // This primitive does not grant any IPC privilege; the caller must scope authorization.
+  async configureSingle(credentials) {
+    if (this.mode !== 'setup') return bad('Chỉ chọn chế độ một người dùng khi thiết lập lần đầu.');
+    return this.request('create-single', credentials);
+  }
+
+  async verifySingle(credentials) {
+    if (this.mode !== 'single' || !this.record?.hash) return bad('Chưa thiết lập mật khẩu quản trị một người dùng.');
+    return this.request('verify-single', credentials);
+  }
+
   async request(action, credentials) {
     if (this.mode === 'unavailable') return bad('Không đọc được cấu hình tài khoản trên máy. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.');
     if (this.busy) return bad('Đang xử lý tài khoản. Vui lòng đợi.');
-    const create = action === 'create' && (this.mode === 'single' || this.mode === 'setup');
-    const verify = this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked);
+    const singleCreate = action === 'create-single' && this.mode === 'setup';
+    const protectedConversion = action === 'create' && this.mode === 'single' && !!this.record?.hash;
+    const create = singleCreate || (action === 'create' && (this.mode === 'setup' || (this.mode === 'single' && !this.record?.hash)));
+    const singleVerify = action === 'verify-single' && this.mode === 'single' && !!this.record?.hash;
+    const verify = protectedConversion || singleVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
     if (!create && !verify) return bad('Thao tác tài khoản không khả dụng ở chế độ hiện tại.');
     if (verify && this.retryAt > this.now()) return bad('Bạn đã nhập sai nhiều lần. Hãy đợi 30 giây rồi thử lại.');
 
@@ -90,7 +106,7 @@ class LocalAccount {
       if (create) {
         const salt = randomBytes(32).toString('hex');
         const hash = (await derive(password, Buffer.from(salt, 'hex'), 32, COST)).toString('hex');
-        this.persist({version: 1, mode: 'account', user, salt, hash});
+        this.persist({version: 1, mode: singleCreate ? 'single' : 'account', user, salt, hash});
       } else {
         const candidate = validPassword(password) ? password : '';
         const hash = await derive(candidate, Buffer.from(this.record.salt, 'hex'), 32, COST);
@@ -100,8 +116,9 @@ class LocalAccount {
         }
         this.failures = 0;
         this.retryAt = 0;
-        if (action === 'disable') this.persist({version: 1, mode: 'single'});
-        else this.unlocked = true;
+        if (action === 'disable') this.persist({...this.record, mode: 'single'});
+        else if (protectedConversion) this.persist({...this.record, mode: 'account'});
+        else if (!singleVerify) this.unlocked = true;
       }
       return {ok: true, ...this.status()};
     } catch (_) {
