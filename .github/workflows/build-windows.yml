@@ -442,10 +442,12 @@ jobs:
       - name: Đóng gói lại bản PHÁT HÀNH (khóa HAK chính thức, bắt buộc cấp phép)
         shell: pwsh
         run: |
+          Copy-Item dist/win-unpacked/resources "$env:RUNNER_TEMP/qa-resources" -Recurse   # gói QA đã cài thử (kèm app.asar.unpacked), để so với bản phát hành
           node scripts/license-policy.js official
           node scripts/license-policy.js check
           npm run dist
           node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
+          node scripts/ci-compare-asar.js "$env:RUNNER_TEMP/qa-resources/app.asar" dist/win-unpacked/resources/app.asar   # chặn nếu khác bản đã cài thử ngoài src/license-policy.json
           $exe = Get-ChildItem dist -Filter '*Setup*.exe'
           if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }
           if ($exe.Length -lt 50MB) { throw "Bộ cài nhỏ bất thường: $($exe.Length) byte" }
