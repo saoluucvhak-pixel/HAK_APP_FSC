@@ -28,13 +28,14 @@ function digest(pkg) {
   }
   return out;
 }
-function so(qa, rel) {
-  const a = digest(qa), b = digest(rel), khac = [];
+function compare(a, b) {
+  const khac = [];
   for (const [f, h] of a) { if (!b.has(f)) khac.push('thiếu ở bản phát hành: ' + f); else if (b.get(f) !== h && !ALLOWED.has(f)) khac.push('khác nội dung: ' + f); }
   for (const f of b.keys()) if (!a.has(f)) khac.push('thừa ở bản phát hành: ' + f);
-  return {khac, soFile: a.size};
+  return khac;
 }
-module.exports = {so};
+function so(qa, rel) { const a = digest(qa), b = digest(rel); return {khac: compare(a, b), soFile: a.size}; }
+module.exports = {so, compare};
 if (require.main === module) {
   const [qa, rel] = process.argv.slice(2);
   if (!qa || !rel || !fs.existsSync(qa) || !fs.existsSync(rel)) { console.error('Dùng: node scripts/ci-compare-asar.js <qa.asar> <release.asar>'); process.exit(2); }
