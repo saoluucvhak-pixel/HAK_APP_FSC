@@ -518,3 +518,16 @@ test('tính năng 3.7.2: preserveMissingOwners không xóa chủ rừng ngoài d
 
   s.close();
 });
+
+test('bound migration failure retains verified snapshot and original logical data',()=>{
+ const CT=require('../src/congtygp'), M=require('../src/backup-manifest'), d=tmp(), file=path.join(d,'m.sqlite'), bk=path.join(d,'backups');
+ let st=new Store(file);
+ try {
+  st.save(sample());CT.ganVaoStore(st,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
+  const before=st.load(),binding=CT.docTuDb(st.db);st.close();st=null;
+  assert.throws(()=>new Store(file,{migrations:[...MIGRATIONS,db=>{db.exec('DELETE FROM owners');throw Error('migration injected failure');}]}),/migration injected failure/);
+  st=new Store(file);assert.deepStrictEqual(st.load(),before);assert.strictEqual(CT.docTuDb(st.db).databaseId,binding.databaseId);
+  const files=fs.readdirSync(bk).filter(n=>n.startsWith('truoc-nang-cap-')&&n.endsWith('.sqlite'));assert.strictEqual(files.length,1);
+  assert.ok(M.verify(path.join(bk,files[0]),binding));
+ }finally{if(st)st.close();fs.rmSync(d,{recursive:true,force:true});}
+});

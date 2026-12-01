@@ -93,6 +93,11 @@ class LocalAccount {
     return this.request('verify-single', credentials);
   }
 
+  async verifyAdmin(credentials) {
+    if (this.mode !== 'account' || !this.unlocked || !this.record?.hash) return bad('Cần đăng nhập quản trị trước khi xác thực lại.');
+    return this.request('verify-admin', credentials);
+  }
+
   async request(action, credentials) {
     if (this.mode === 'unavailable') return bad('Không đọc được cấu hình tài khoản trên máy. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.');
     if (this.busy) return bad('Đang xử lý tài khoản. Vui lòng đợi.');
@@ -100,7 +105,8 @@ class LocalAccount {
     const protectedConversion = action === 'create' && this.mode === 'single' && !!this.record?.hash;
     const create = singleCreate || (action === 'create' && (this.mode === 'setup' || (this.mode === 'single' && !this.record?.hash)));
     const singleVerify = action === 'verify-single' && this.mode === 'single' && !!this.record?.hash;
-    const verify = protectedConversion || singleVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
+    const adminVerify = action === 'verify-admin' && this.mode === 'account' && this.unlocked && !!this.record?.hash;
+    const verify = protectedConversion || singleVerify || adminVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
     if (!create && !verify) return bad('Thao tác tài khoản không khả dụng ở chế độ hiện tại.');
     if (verify && this.retryAt > this.now()) return bad('Bạn đã nhập sai nhiều lần. Hãy đợi 30 giây rồi thử lại.');
 
@@ -121,7 +127,7 @@ class LocalAccount {
         if (!timingSafeEqual(hash, Buffer.from(this.record.hash, 'hex')) || user !== this.record.user) {
           const failures = this.failures + 1;
           const lockout = failures >= 5 ? {failures: 0, retryAt: this.now() + 30000} : {failures, retryAt: 0};
-          try { this.persist(this.record, {unlock: false, lockout}); }
+          try { this.persist(this.record, {unlock: adminVerify && this.unlocked, lockout}); }
           catch (e) { this.mode = 'unavailable'; this.unlocked = false; throw e; }
           return bad('Tên đăng nhập hoặc mật khẩu không đúng.');
         }

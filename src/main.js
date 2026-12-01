@@ -400,6 +400,24 @@ function registerIpc() {
       return approved.ok ? {ok:true} : approved;
     } finally {adminPromptBusy = false;}
   }
+  const restoreSensitive = new Set(['restore:pick','bk:restore','bk:restoreOwner','bk:restoreForest','import:apply','bk:delete']);
+  async function authorizeRestore(e,channel) {
+    const account=localAccount, users=companyUsers, member=memberSession, scope=accountScope, parent=win, currentStore=store;
+    const valid=()=>fromMainFrame(e)&&parent===win&&account===localAccount&&users===companyUsers&&member===memberSession&&scope===accountScope&&scope===congTyDangDung&&!!scope&&currentStore===store&&licenseOk()&&sessionUnlocked()&&sessionRole()==='admin'&&!manChon&&!themCongTy&&!recoveryOnly&&!dangDoi&&!drainingCompany&&!relaunchingCompany&&!relocating;
+    if(!valid())return forbidden();
+    if(adminPromptBusy)return {ok:false,code:'DANG_BAN',error:'Đang xác thực quản trị.'};
+    adminPromptBusy=true;
+    try{
+      const approved=await requestAdmin(parent,async credentials=>{
+        if(!valid())return forbidden();
+        if(!member)return account.verifyAdmin(credentials);
+        const result=await users.authenticate(credentials);
+        return result.ok&&result.role==='admin'&&result.user===member.user?{ok:true}:forbidden();
+      },channel);
+      if(!valid())return locked();
+      return approved.ok?{ok:true}:approved;
+    }finally{adminPromptBusy=false;}
+  }
   const handle = (channel, fn) => ipcMain.handle(channel, async (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (recoveryOnly) {
@@ -443,6 +461,10 @@ function registerIpc() {
       if (!approved.ok) return approved;
     }
     if (memberSession && !allows(sessionRole(), channel)) return forbidden();
+    if (accountScope && localAccount.mode !== 'single' && restoreSensitive.has(channel)) {
+      const approved=await authorizeRestore(e,channel);
+      if(!approved.ok)return approved;
+    }
     if (drainingCompany || relaunchingCompany) return {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
     if (channel === 'congty:doi') return fn(e,...args);
     businessInFlight++;
