@@ -15,6 +15,7 @@ const {LocalAccount} = require('./local-account');
 const CompanyAccount = require('./company-account');
 const {CompanyUsers} = require('./company-users');
 const {allows} = require('./account-permissions');
+const {requestAdmin} = require('./admin-prompt');
 const {GiayPhep, FILE_NAME} = require('./giayphep');
 const {LicenseClock} = require('./license-clock');
 const CompanyJournal = require('./company-journal');
@@ -92,12 +93,10 @@ let localAccount = null, accountScope = null, requireAccountSetup = false;
 let companyUsers = null, memberSession = null, installAdmin = null, renewal = null, recoveryOnly = null;
 const installAuthorized = () => !!installAdmin && installAdmin.mode === 'account' && installAdmin.unlocked;
 const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized()} : {mode:'unavailable',unlocked:false};
-let singleStepUpUntil = 0;
-const singleStepUp = () => singleStepUpUntil > require('node:perf_hooks').performance.now();
+let adminPromptBusy = false;
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
 const sessionUnlocked = () => !!sessionRole();
 function clearAccountSession() {
-  singleStepUpUntil = 0;
   localAccount = null; accountScope = null; resetAuthAt = 0; companyUsers = null; memberSession = null;
   if (license) license.pendingReset = null;
 }
@@ -355,7 +354,24 @@ function registerIpc() {
     'settings:setAutoKeep','settings:setAutoChuKy',
     'lookup:setSheet','lookup:importExcel','lookup:confirmTabs','google:login','google:logout'
   ]);
-  const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
+  // Authorization belongs to this pending IPC invocation, never a reusable global token.
+  async function authorizeSingle(e, channel) {
+    const account = localAccount, scope = accountScope, parent = win;
+    const valid = () => fromMainFrame(e) && parent === win && account === localAccount &&
+      scope === accountScope && scope === congTyDangDung && !!scope && licenseOk() &&
+      account?.mode === 'single' && account.unlocked && !memberSession &&
+      !manChon && !themCongTy && !recoveryOnly && !dangDoi && !drainingCompany && !relaunchingCompany;
+    if (!valid()) return forbidden();
+    if (adminPromptBusy) return {ok:false,code:'DANG_BAN',error:'Đang xác thực quản trị.'};
+    if (!account.status().protectedSingle) return {ok:false,code:'STEP_UP_REQUIRED',error:'Chưa thiết lập mật khẩu quản trị.'};
+    adminPromptBusy = true;
+    try {
+      const approved = await requestAdmin(parent, credentials => account.verifySingle(credentials), channel);
+      if (!valid()) return locked();
+      return approved.ok ? {ok:true} : approved;
+    } finally {adminPromptBusy = false;}
+  }
+  const handle = (channel, fn) => ipcMain.handle(channel, async (e, ...args) => {
     if (!fromMainFrame(e)) return denied();
     if (recoveryOnly) {
       if (!recoveryChannels.has(channel)) return forbidden();
@@ -368,7 +384,13 @@ function registerIpc() {
       if (themCongTy && !installAuthorized()) return forbidden();
     }
     if (channel === 'congty:ds' && !manChon) return forbidden();
-    if (installChannels.has(channel)) return fn(e, ...args);
+    if (installChannels.has(channel)) {
+      if (channel === 'install:create' && localAccount?.mode === 'single') {
+        const approved = await authorizeSingle(e, channel);
+        if (!approved.ok) return approved;
+      }
+      return fn(e, ...args);
+    }
     if (installMutations.has(channel)) {
       const ds = DsCongTy.docDs(app.getPath('userData'));
       if (ds.loi || ds.hong || ds.items.length || installAdmin?.mode !== 'setup') {
@@ -388,8 +410,8 @@ function registerIpc() {
     if (!localAccount || manChon || themCongTy || accountScope !== congTyDangDung) return locked();
     if (!sessionUnlocked() && !accountChannels.has(channel)) return locked();
     if (localAccount.mode === 'single' && accountScope && singleSensitive.has(channel)) {
-      if (!singleStepUp()) return {ok:false,code:'STEP_UP_REQUIRED',error:'Cần xác thực quản trị trước thao tác này.'};
-      singleStepUpUntil=0; // one sensitive operation per approval
+      const approved = await authorizeSingle(e, channel);
+      if (!approved.ok) return approved;
     }
     if (memberSession && !allows(sessionRole(), channel)) return forbidden();
     if (drainingCompany || relaunchingCompany) return {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
@@ -418,8 +440,7 @@ function registerIpc() {
     return {ok:true,...installStatus()};
   });
   handle('install:create', async (e, credentials) => {
-    if (!installAdmin || installAdmin.mode !== 'setup' || !licenseOk() || manChon || themCongTy || dangDoi || memberSession || !localAccount || (localAccount.mode !== 'account' && !(localAccount.mode === 'single' && singleStepUp())) || !localAccount.unlocked || accountScope !== congTyDangDung) return forbidden();
-    singleStepUpUntil=0;
+    if (!installAdmin || installAdmin.mode !== 'setup' || !licenseOk() || manChon || themCongTy || dangDoi || memberSession || !localAccount || !['account','single'].includes(localAccount.mode) || !localAccount.unlocked || accountScope !== congTyDangDung) return forbidden();
     const result = await installAdmin.request('create', credentials);
     if (result.ok) installAdmin.unlocked = false;
     return result.ok ? {ok:true,...installStatus()} : result;
@@ -549,15 +570,6 @@ function registerIpc() {
     const result=await account.configureSingle(credentials);
     if (account!==localAccount || scope!==accountScope || !licenseOk()) return locked();
     if(result.ok) setImmediate(()=>{if(account===localAccount && scope===accountScope && licenseOk()) openWorkspace();});
-    return result;
-  });
-  handle('account:stepUp', async (e, credentials) => {
-    const account=localAccount, scope=accountScope;
-    singleStepUpUntil=0;
-    if (!scope || account.mode!=='single' || memberSession) return forbidden();
-    const result=await account.verifySingle(credentials);
-    if (account!==localAccount || scope!==accountScope || !licenseOk()) return locked();
-    if(result.ok) singleStepUpUntil=require('node:perf_hooks').performance.now()+60000;
     return result;
   });
   handle('account:status', () => recoveryOnly ? {mode:'account',unlocked:false,recoveryOnly:true,mst:recoveryOnly.mst} : memberSession ? {mode: 'account', unlocked: true, user: memberSession.user, role: memberSession.role} : {...localAccount.status(),companyScoped:!!accountScope});
