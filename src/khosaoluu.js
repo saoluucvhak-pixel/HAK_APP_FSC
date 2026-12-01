@@ -78,7 +78,18 @@ function classifyRecovery(target,source) {
   if(source.productId!==product)return 'foreign-product';
   return source.databaseId===target.databaseId?'same-database':'different-uuid-confirmation-required';
 }
+function assertNotActiveDatabase(store,file) {
+  if(store.file === ':memory:')return;
+  if(cungFile(store.file,file))throw Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
+  // Detect aliases before opening the source, including hard links and junctions.
+  let source, active;
+  try {source=fs.statSync(file);active=fs.statSync(store.file);}
+  catch(e){if(e.code==='ENOENT')return;throw e;}
+  if(source.ino && active.ino && source.dev===active.dev && source.ino===active.ino)
+    throw Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
+}
 function assertRestoreSource(store,file) {
+  assertNotActiveDatabase(store,file);
   assertSnapshot(file);
   const CT=require('./congtygp'), target=CT.docTuDb(store.db);
   if(/\.sqlite$/i.test(file)) {require('./datamove').assertSameBinding(target,CT.docDuLieu(file));return;}
@@ -136,9 +147,9 @@ function xemTruoc(store, file, supportedVersion) {
 
 /* Khôi phục TOÀN BỘ hồ sơ từ bản .sqlite (xem ghi chú đầu file). Trả {backup: file sao lưu trước khi ghi, counts, goiCu: số bản chụp cũ đã chép thêm}. */
 function khoiPhuc(store, file, supportedVersion) {
+  assertNotActiveDatabase(store,file);
   const kt = kiemTra(file, supportedVersion);
   if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error + ' Dữ liệu trên máy chưa bị thay đổi.'), {code: 'BAN_HONG'});
-  if (store.file !== ':memory:' && cungFile(store.file, file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
   const CT = require('./congtygp');
   const DM = require('./datamove');
   assertRestoreSource(store,file);

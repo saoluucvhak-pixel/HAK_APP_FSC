@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-backup-journal",
-    "headSha": "5f25e3bfab4df73c2d6175be71974f588fc463fc",
+    "headSha": "f291ad533b6aa9230ab3b86df05a57793a615f15",
     "pullRequest": 123,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.8.0",
@@ -220,6 +220,24 @@
           "skip": 1
         },
         "rootCause": "store.js syntax error"
+      },
+      {
+        "id": 46694610738,
+        "sha": "f291ad533b6aa9230ab3b86df05a57793a615f15",
+        "status": "failure",
+        "windows": {
+          "tests": 1093,
+          "pass": 1089,
+          "fail": 1,
+          "skip": 3
+        },
+        "linux": {
+          "tests": 1093,
+          "pass": 1091,
+          "fail": 1,
+          "skip": 1
+        },
+        "rootCause": "active DB guard order"
       }
     ],
     "independentTests": "NOT_RUN"

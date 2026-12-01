@@ -213,3 +213,12 @@ test('recovery classification never equates legacy MST with database UUID',()=>{
  assert.equal(K.classifyRecovery(a,{...a,productId:'other'}),'foreign-product');
  assert.equal(K.classifyRecovery({},a),'unverified-target');
 });
+
+test('restore rejects hard-link alias of active database before WAL inspection',t=>{
+ const d=tmp(),s=new Store(path.join(d,'active.sqlite')),alias=path.join(d,'alias.sqlite');
+ t.after(()=>{s.close();fs.rmSync(d,{recursive:true,force:true});});
+ s.save(duLieu());const before=s.load();fs.linkSync(s.file,alias);
+ assert.throws(()=>K.khoiPhuc(s,alias,SCHEMA_VERSION),/đang dùng/);
+ assert.throws(()=>K.assertRestoreSource(s,alias),/đang dùng/);
+ assert.deepStrictEqual(s.load(),before);
+});
