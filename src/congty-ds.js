@@ -19,6 +19,21 @@ function tenFileGiayPhep(mst) {
 
 /* Tên file giấy phép trong danh sách chỉ được là license-<MST 10/13 số>.haklic hoặc tên cũ license.haklic (không có đường dẫn); sai dạng → tên theo MST. */
 const RE_GIAY_PHEP = /^license(-\d{10}|-\d{13})?\.haklic$/;
+function kiemTraDinhDanh(j) {
+  if (!j || j.v !== 1 || !Array.isArray(j.items)) throw loi('DS_SCHEMA', 'Phiên bản hoặc cấu trúc danh sách công ty không được hỗ trợ.');
+  const seen = new Set(), licenses = new Set();
+  for (const it of j.items) {
+    const mst = chuanMst(it?.mst);
+    if (!hopLe(mst) || seen.has(mst)) throw loi('DS_IDENTITY', 'Danh sách có MST không hợp lệ hoặc trùng nhau.');
+    seen.add(mst);
+    const lf = str(it.licenseFile);
+    if (RE_GIAY_PHEP.test(lf)) {
+      if (lf !== 'license.haklic' && lf !== tenFileGiayPhep(mst)) throw loi('DS_IDENTITY', 'Tên giấy phép không khớp MST.');
+      if (licenses.has(lf)) throw loi('DS_IDENTITY', 'Nhiều hồ sơ cùng tham chiếu một giấy phép.');
+      licenses.add(lf);
+    }
+  }
+}
 function chuanMuc(it) {
   const mst = chuanMst(it.mst), lf = str(it.licenseFile);
   return {mst, ten: str(it.ten), dataDir: str(it.dataDir), licenseFile: RE_GIAY_PHEP.test(lf) ? lf : hopLe(mst) ? 'license-' + mst + '.haklic' : '',
@@ -41,18 +56,24 @@ function docDs(dir) {
   try { txt = fs.readFileSync(f, 'utf8'); } catch (e) { return e.code === 'ENOENT' ? rong() : {...rong(), loi: e.code || 'EIO'}; }
   try {
     const j = JSON.parse(txt);
-    if (!j || typeof j !== 'object' || !Array.isArray(j.items)) throw new Error('sai cấu trúc');
-    const items = j.items.filter(it => it && typeof it === 'object').map(chuanMuc);
+    kiemTraDinhDanh(j);
+    const items = j.items.map(chuanMuc);
     const active = chuanMst(j.active);
     return {v: 1, active: items.some(it => it.mst === active && !it.removed) ? active : '', items, hong: false};
   } catch (e) {
     try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (_) {}
+    // Semantic conflicts must not trigger automatic reconstruction (which may discard tombstones/settings).
+    if (e.code === 'DS_SCHEMA' || e.code === 'DS_IDENTITY') return {...rong(), loi: e.code};
     return {...rong(), hong: true};
   }
 }
 
 function ghiDs(dir, ds) {
   if (ds && ds.loi) throw loi('DS_LOI', moTaLoiDoc(dir, ds));
+  kiemTraDinhDanh(ds);
+  // Also protect an existing conflicting registry from direct write callers.
+  const existing = docDs(dir);
+  if (existing.loi) throw loi('DS_LOI', moTaLoiDoc(dir, existing));
   fs.mkdirSync(dir, {recursive: true});
   const f = path.join(dir, FILE), tmp = f + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify({v: 1, active: ds.active || '', items: ds.items}, null, 2));
@@ -104,7 +125,9 @@ function them(ds, item) {
   if (!hopLe(it.mst)) throw loi('MST_SAI', 'Mã số thuế “' + item.mst + '” không đúng dạng (10 hoặc 13 chữ số).');
   if (tim(ds, it.mst)) throw loi('TRUNG_MST', 'Công ty có mã số thuế ' + it.mst + ' đã có trong danh sách.');
   kiemTraThuMuc(ds.items, it.mst, it.dataDir, it.chuaRoThuMuc);
-  return {...ds, items: [...ds.items, it]};
+  const next = {...ds, items: [...ds.items, it]};
+  kiemTraDinhDanh(next);
+  return next;
 }
 
 function capNhat(ds, mst, patch) {
@@ -112,7 +135,9 @@ function capNhat(ds, mst, patch) {
   if (!cu) throw loi('KHONG_CO', 'Không có công ty có mã số thuế ' + mst + '.');
   const moi = chuanMuc({...cu, ...patch, mst: m});
   kiemTraThuMuc(ds.items, m, moi.dataDir, moi.chuaRoThuMuc);
-  return {...ds, items: ds.items.map(x => x.mst === m ? moi : x)};
+  const next = {...ds, items: ds.items.map(x => x.mst === m ? moi : x)};
+  kiemTraDinhDanh(next);
+  return next;
 }
 
 function datHoatDong(ds, mst, nowIso) {

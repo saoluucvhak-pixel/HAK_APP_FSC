@@ -2,6 +2,8 @@
 
 ## Unreleased — HAK V3.3 (chưa nghiệm thu)
 
+- Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.
+
 - PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy, chờ CI.
 - Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí; không đổi phiên bản, giao thức cấp phép hoặc công thức FSC.
 

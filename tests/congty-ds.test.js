@@ -182,3 +182,31 @@ test('detach and reattach preserve database, license, accounts and reserved path
   DS.ghiDs(root,attached);
   assert.equal(DS.tim(DS.docDs(root),B).removed,undefined);
 });
+
+test('registry semantic conflicts fail closed and preserve original bytes', t => {
+  const d=tmp(t), f=path.join(d,DS.FILE);
+  const a=muc('0401234567001','/a'), b=muc('0401234567002','/b');
+  for (const [doc,code] of [
+    [{v:2,active:'',items:[a]},'DS_SCHEMA'],
+    [{v:1,active:'',items:[a,{...a,mst:'0401234567-001',removed:true}]},'DS_IDENTITY'],
+    [{v:1,active:'',items:[{...a,licenseFile:b.licenseFile}]},'DS_IDENTITY'],
+    [{v:1,active:'',items:[{...a,licenseFile:'license.haklic'},{...b,licenseFile:'license.haklic'}]},'DS_IDENTITY'],
+    [{v:1,active:'',items:[null]},'DS_IDENTITY']
+  ]) {
+    const raw=JSON.stringify(doc);
+    fs.writeFileSync(f,raw);
+    const result=DS.docDs(d);
+    assert.equal(result.loi,code);
+    assert.equal(result.hong,false);
+    loiCode(()=>DS.ghiDs(d,{v:1,active:'',items:[a]}),'DS_LOI');
+    assert.equal(fs.readFileSync(f,'utf8'),raw);
+  }
+});
+test('registry mutations reject a valid filename belonging to another MST',t=>{
+  const d=tmp(t), a=muc('0401234567001','/a'), b=muc('0401234567002','/b');
+  const ds=DS.them({v:1,active:'',items:[]},a);
+  loiCode(()=>DS.them(ds,{...b,licenseFile:a.licenseFile}),'DS_IDENTITY');
+  loiCode(()=>DS.capNhat(ds,a.mst,{licenseFile:b.licenseFile}),'DS_IDENTITY');
+  DS.ghiDs(d,DS.them(ds,b));
+  assert.deepEqual(DS.docDs(d).items.map(i=>i.mst),[a.mst,b.mst]);
+});

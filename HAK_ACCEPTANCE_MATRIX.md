@@ -6,7 +6,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 |---|---|---|---|---|
 | TC-01 | 3 công ty, mở tuần tự | DB, auth, backup, audit, cache riêng | NOT_RUN | Chưa có bằng chứng đúng SHA. |
 | TC-02 | HAKA4 A nạp B | Từ chối, license cũ nguyên vẹn | NOT_RUN | Chưa có bằng chứng đúng SHA. |
-| TC-03 | MST 13 số và 10-3 trùng | DUPLICATE_MST; input sai bị từ chối | NOT_RUN | Chưa có bằng chứng đúng SHA. |
+| TC-03 | MST 13 số và 10-3 trùng | DUPLICATE_MST; input sai bị từ chối | PARTIAL | Registry guard + regression tests; CI chưa chạy. |
 | TC-04 | License A hết hạn | A bị khóa nghiệp vụ, B/C bình thường | NOT_RUN | Chưa có bằng chứng đúng SHA. |
 | TC-05 | Lùi clock A rồi mở B; migration clock | Phát hiện theo policy, không reset mốc | NOT_RUN | Chưa có bằng chứng đúng SHA. |
 | TC-06 | Gia hạn khác MST/product | Từ chối trước ghi | NOT_RUN | Chưa có bằng chứng đúng SHA. |
