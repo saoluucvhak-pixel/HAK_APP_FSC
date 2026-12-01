@@ -86,8 +86,7 @@ const openCompany = async (w, setup, mst='4001234567') => {
   app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, CT1); await openCompany(w,true);
   ok('giấy phép đủ công ty: vào giao diện làm việc', true);
-  const createdInstall=await w.evaluate(x=>window.hak.installAdmin.create(x),install);
-  ok('Admin công ty thiết lập quản trị bản cài độc lập',createdInstall.ok,JSON.stringify(createdInstall));
+  // Keep this fixture legacy until the explicit Install Admin scenarios below.
   await app.close();
   let du = duLieu();
   ok('dữ liệu ghi MST gốc theo giấy phép và có công ty mua hàng đúng tên, MST', du.marker === '4001234567' && du.companies.length === 1 && du.companies[0].ten === CT1.TenCty && du.companies[0].mst === '4001234567', JSON.stringify(du));
@@ -181,6 +180,12 @@ const openCompany = async (w, setup, mst='4001234567') => {
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
   let ds6 = docDs();
   ok('cài mới, giấy phép khớp dữ liệu: thoát mã 0, máy cũ được chuyển sang danh sách (CT1), dữ liệu không đổi', c === 0 && !!ds6 && ds6.items.length === 1 && ds6.items[0].mst === '4001234567' && bamD() === bam6, String(c) + ' ' + JSON.stringify(ds6));
+  // Finish the legacy fixture, then establish independent installation credentials.
+  app=await launch(); w=await app.firstWindow(); await openCompany(w,false);
+  const createdInstall=await w.evaluate(x=>window.hak.installAdmin.create(x),install);
+  ok('Admin công ty thiết lập quản trị bản cài độc lập',createdInstall.ok,JSON.stringify(createdInstall));
+  await app.close();
+  const afterInstallHash=bamD();
   // 6c. Setup must not add a second company without installation authorization.
   fs.writeFileSync(path.join(ud, 'license-4001234567.haklic'), 'hỏng');
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi', '--hakqn-data-dir=' + DS], {HAKQN_CONFIRM_DEFAULT: '1'});
@@ -190,7 +195,7 @@ const openCompany = async (w, setup, mst='4001234567') => {
   const deniedSetup=await w.evaluate(({reply,file})=>window.hak.license.submit(reply,new Uint8Array(file)),{reply:maPhanHoi(setupWire,KHOA),file:[...taoFile(setupWire,CT2)]});
   ok('Setup không xác thực Install Admin: từ chối thêm công ty', !deniedSetup.ok && deniedSetup.code==='INSTALL_ADMIN_REQUIRED', JSON.stringify(deniedSetup));
   await app.close();
-  ok('Setup bị từ chối: danh sách và dữ liệu cũ giữ nguyên',docDs().items.length===1 && !fs.existsSync(path.join(DS,'0309999999')) && bamD()===bam6);
+  ok('Setup bị từ chối: danh sách và dữ liệu cũ giữ nguyên',docDs().items.length===1 && !fs.existsSync(path.join(DS,'0309999999')) && bamD()===afterInstallHash);
   // Authorized addition uses the launcher, not a second installer activation.
   app=await launch(['--hakqn-data-dir='+DS]); w=await app.firstWindow();
   await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]',{timeout:30000});
@@ -210,7 +215,7 @@ const openCompany = async (w, setup, mst='4001234567') => {
   ds6=docDs();
   ok('Thêm công ty đã xác thực: dữ liệu CT2 gắn MST CT2', CT.docDuLieu(path.join(DS,'0309999999','hakqn.sqlite')).marker==='0309999999');
   ok('Danh sách có CT1 và CT2, CT2 đang dùng đúng thư mục', ds6.items.length===2 && ds6.active==='0309999999' && ds6.items.some(x=>x.mst==='4001234567'&&!x.dataDir) && ds6.items.some(x=>x.mst==='0309999999'&&x.dataDir===path.join(DS,'0309999999')),JSON.stringify(ds6));
-  ok('Dữ liệu CT1 không bị gắn sang CT2 và không đổi byte',duLieu().marker==='4001234567'&&bamD()===bam6);
+  ok('Dữ liệu CT1 không bị gắn sang CT2 và không đổi byte',duLieu().marker==='4001234567'&&bamD()===afterInstallHash);
   app=await launch();w=await app.firstWindow();
   await w.waitForSelector('#dsCongTy .muc[data-mst="0309999999"]',{timeout:30000});
   ok('Launcher hiển thị cả hai công ty và settings trỏ CT2',!!(await w.$('#dsCongTy .muc[data-mst="4001234567"]')) && JSON.parse(fs.readFileSync(path.join(ud,'settings.json'),'utf8')).dataDir===path.join(DS,'0309999999'));
@@ -226,7 +231,7 @@ const openCompany = async (w, setup, mst='4001234567') => {
   ok('Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè',!wrongRenew.ok && wrongRenew.code==='GP_LECH_MST' && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')==='hỏng',JSON.stringify(wrongRenew));
   const renewed=await sendRenew(CT1_MOI);
   ok('Gia hạn CT1 đúng MST sau xác thực thành công',renewed.ok && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')!=='hỏng',JSON.stringify(renewed));
-  await openCompany(w,false,'4001234567');await app.close();
+  await w.reload(); await openCompany(w,false,'4001234567');await app.close();
   ds6=docDs();
   ok('Gia hạn không tạo mục trùng hoặc thư mục CT1 mới', ds6.items.length===2 && ds6.active==='4001234567' && !ds6.items.find(x=>x.mst==='4001234567').dataDir && !fs.existsSync(path.join(DS,'4001234567')),JSON.stringify(ds6));
   ok('Gia hạn giữ MST gốc CT1',duLieu().marker==='4001234567');
