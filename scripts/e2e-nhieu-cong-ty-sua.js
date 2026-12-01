@@ -43,8 +43,13 @@ const loginCompany = async (w, setup) => {
   await w.waitForSelector('#side',{timeout:30000});
 };
 const loginInstall = async w => {
-  const result=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
-  if(!result.ok) throw Error('Install Admin: '+JSON.stringify(result));
+  await w.waitForSelector('#installLogin:visible',{timeout:30000});
+  await w.fill('#installUser',install.user);
+  await w.fill('#installPassword',install.password);
+  await w.click('#installLogin button[type=submit]');
+  await w.waitForSelector('#installLock:visible',{timeout:30000});
+  const result=await w.evaluate(()=>window.hak.installAdmin.status());
+  if(!result.unlocked) throw Error('Install Admin: '+JSON.stringify(result));
 };
 const taoCongTy = async (w, cfg, thuMuc) => {   // nhập giấy phép → khung "Tạo dữ liệu" → Chọn thư mục (HAKQN_PICK_DIR) → Tạo dữ liệu → hồ sơ
   await guiGiayPhep(w, cfg); await khung(w);
