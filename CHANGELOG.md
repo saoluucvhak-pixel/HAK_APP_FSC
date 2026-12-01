@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Kiểm thử journal: thư mục biến mất, bản rollback thiếu và phục hồi lại khi có bản đúng.
+
 - Journal backup ghi trước thay thế, kiểm tra hash và phục hồi giao dịch dang dở.
 
 

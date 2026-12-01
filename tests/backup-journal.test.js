@@ -34,3 +34,25 @@ test('journal recovery refuses unrelated destination modification',t=>{
  assert.equal(fs.readFileSync(dest,'utf8'),'unrelated');
  assert.ok(fs.existsSync(M.journal(dest)));
 });
+
+test('directory unavailable during publication: keep journal and recover after reconnect',t=>{
+ const {dest,stage,doc}=fixture(t),dir=path.dirname(dest),offline=dir+'-offline';
+ try {
+  assert.throws(()=>M.publish(stage,dest,doc,{step:n=>{if(n==='manifest'){fs.renameSync(dir,offline);throw Object.assign(Error('device unavailable'),{code:'EIO'});}}}),/device unavailable/);
+  assert.equal(fs.existsSync(dir),false);
+  assert.ok(fs.existsSync(path.join(offline,path.basename(M.journal(dest)))));
+ } finally {if(fs.existsSync(offline))fs.renameSync(offline,dir);}
+ assert.equal(M.recover(dest).committed,false);
+ assert.equal(fs.readFileSync(dest,'utf8'),'old snapshot');assert.ok(M.verify(dest,binding));
+});
+test('missing rollback copy blocks recovery without discarding journal',t=>{
+ const {dest,stage,doc}=fixture(t);
+ assert.throws(()=>M.publish(stage,dest,doc,{step:n=>{if(n==='manifest')throw Object.assign(Error('crash'),{simulateCrash:true});}}));
+ const j=JSON.parse(fs.readFileSync(M.journal(dest),'utf8'));
+ const saved=M.sidecar(dest)+'.previous-'+j.token,bytes=fs.readFileSync(saved);
+ fs.unlinkSync(saved);
+ assert.throws(()=>M.recover(dest),/SHA-256/);
+ assert.ok(fs.existsSync(M.journal(dest)));assert.equal(fs.readFileSync(dest,'utf8'),'old snapshot');
+ fs.writeFileSync(saved,bytes);
+ assert.equal(M.recover(dest).committed,false);assert.ok(M.verify(dest,binding));
+});
