@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL_SURVEY",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC",
+    "baseBranch": "main",
+    "baseSha": "9b3995e6568ac12c8439c236d3429503b23facb8",
+    "workBranch": "claude/focused-shannon-n8z1j2",
+    "headSha": "ab72ead6e2a779a9bc88426edb288f496ccd1fe5",
+    "pullRequest": 120,
+    "sourceVersion": "3.9.0",
+    "latestPublishedRelease": "3.8.0",
+    "targetVersion": "3.10.0",
+    "targetApproved": false
+  },
+  "permissions": {
+    "commit": false,
+    "push": false,
+    "pullRequest": false,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": "Hồ sơ khai thác FSC",
+    "productId": "com.hakgroup.hakqn",
+    "appId": "vn.hakgroup.hakqn.hosokhaithac",
+    "databaseIdStrategy": null
+  },
+  "runtime": {
+    "stack": "SQLite (better-sqlite3) + Electron",
+    "versions": {
+      "electron": "^45.3.2"
+    }
+  },
+  "storage": {
+    "dbEngine": "SQLite (better-sqlite3)",
+    "schemaVersions": [],
+    "modules": [
+      "src/store.js",
+      "src/congty-ds.js",
+      "src/company-account.js",
+      "src/company-users.js",
+      "src/company-journal.js",
+      "src/license-clock.js",
+      "src/local-account.js",
+      "src/account-permissions.js",
+      "src/giayphep.js",
+      "src/main.js",
+      "src/google-auth.js",
+      "src/backup.js",
+      "src/khosaoluu.js",
+      "src/phanbophieu.js",
+      "src/nhatkytruyxuat.js",
+      "src/bannhap.js",
+      "src/bieumau.js"
+    ],
+    "registry": "src/congty-ds.js (v1)",
+    "accountStore": "src/company-account.js, src/company-users.js, src/local-account.js",
+    "backup": [
+      "src/backup.js",
+      "src/khosaoluu.js"
+    ],
+    "dataRoots": []
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup",
+    "recovery": "legacy V4; HAKR1 DRAFT/BLOCKED pending approved spec",
+    "issuerPublicFingerprint": null,
+    "lockedFields": [],
+    "clockPolicy": "src/license-clock.js"
+  },
+  "auth": {
+    "roles": [
+      "admin",
+      "entry",
+      "view"
+    ],
+    "installAdmin": "internal account",
+    "kdf": "scrypt; verify exact params",
+    "lockout": null
+  },
+  "migration": {
+    "supportedSources": [],
+    "previousProductionInstaller": null,
+    "journal": null,
+    "rollback": null
+  },
+  "build": {
+    "commands": {
+      "test": "npm test",
+      "e2e": "npm run test:e2e",
+      "dist": "npm run dist"
+    },
+    "ciWorkflows": [
+      ".github/workflows/build-windows.yml"
+    ]
+  },
+  "business": {
+    "appSpecificTests": [
+      "FSC-01",
+      "FSC-02",
+      "FSC-03",
+      "FSC-04",
+      "FSC-05",
+      "FSC-06",
+      "FSC-07",
+      "FSC-08",
+      "FSC-09",
+      "FSC-10",
+      "FSC-11",
+      "FSC-12",
+      "FSC-13",
+      "FSC-14",
+      "FSC-15",
+      "FSC-16",
+      "FSC-17",
+      "FSC-18",
+      "FSC-19",
+      "FSC-20",
+      "FSC-21",
+      "FSC-22",
+      "FSC-23",
+      "FSC-24",
+      "FSC-25",
+      "FSC-26",
+      "FSC-27",
+      "FSC-28",
+      "FSC-29",
+      "FSC-30"
+    ]
+  },
+  "evidence": {
+    "ciRuns": [
+      {
+        "id": 46630764114,
+        "sha": "ab72ead6e2a779a9bc88426edb288f496ccd1fe5",
+        "status": "in_progress tại thời điểm khảo sát; chưa xác minh CI main đúng SHA",
+        "url": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/46630764114"
+      }
+    ],
+    "independentTests": "NOT_RUN"
+  },
+  "progress": {
+    "blockers": [
+      "Recovery hiện dùng CP.phienMoi V4; chưa có purpose/account binding đã ký; giữ RC BLOCKED cho tới khi giao thức chính thức được duyệt.",
+      "Có Install Admin nội bộ; tách credential và scope recovery; không cấp quyền nghiệp vụ khi phục hồi bản cài.",
+      "Registry v1 đã có chống MST trùng và chồng lấn; bổ sung databaseId, schema, LKG, canonical paths và journal các thao tác còn thiếu; giữ migration tài khoản chỉ cho MST đã xác minh.",
+      "Kiểm tra last-admin, lockout bền, session/step-up từng IPC và khóa ghi khi license hết hạn; chưa kết luận các cơ chế này thiếu hay đạt hoàn toàn.",
+      "Journal hiện có snapshot và checksum; kiểm tra crash thật, replay, license renewal, move, restore; không coi checksum là xác thực chống sửa chủ động.",
+      "PR #120 so app.asar QA/production, báo 1056 pass/1 lỗi do xlsx thay thế; chạy lại với dependency đúng, CI Windows và upgrade từ bộ cài 3.8.0."
+    ],
+    "notes": "Các gap cần xác minh lại, không đồng nghĩa tất cả đều FAIL. null hoặc [] là chưa xác minh, không tự coi N/A."
+  },
+  "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted."
+}
