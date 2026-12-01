@@ -3,7 +3,7 @@ const {BrowserWindow,ipcMain}=require('electron');
 const path=require('node:path');
 
 // One dedicated, sandboxed window. Only its top frame may submit credentials.
-function requestAdmin(parent,verify) {
+function requestAdmin(parent,verify,operation) {
   return new Promise(resolve=>{
     let done=false,busy=false,child;
     const channel='admin-prompt:submit';
@@ -15,9 +15,10 @@ function requestAdmin(parent,verify) {
       resolve(result);
     };
     const onSubmit=async(e,credentials)=>{
-      if(done||busy||!child||child.isDestroyed()||e.sender!==child.webContents||
+      if(done||!child||child.isDestroyed()||e.sender!==child.webContents||
          e.senderFrame!==child.webContents.mainFrame)return;
       if(credentials===null){finish({ok:false,code:'CANCELLED',error:'Đã hủy xác thực quản trị.'});return;}
+      if(busy)return;
       if(typeof credentials?.user!=='string'||typeof credentials?.password!=='string'||
          credentials.user.length>64||credentials.password.length>256)return;
       busy=true;
