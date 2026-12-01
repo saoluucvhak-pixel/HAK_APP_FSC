@@ -258,6 +258,25 @@ const openCompany = async (w, setup, mst='4001234567') => {
     await app.close();
     ok('A B C A: stable UUID '+p.mst,CT.docDuLieu(p.file).databaseId===p.uuid);
   }
+  // Exercise actual IPC and credential windows. Stub only the OS-native dialog response.
+  const ext=path.join(base,'legacy-external.sqlite');
+  {const s=new StoreABC(ext);try{const d=s.load();d.rs={recovered:{id:'recovered',info:{ma:'REC',ten:'RECOVERED TEST',cccd:'049000000009'},forests:{}}};s.save(d);CT.ganVaoStore(s,CT.docCauHinh(CT1));s.db.prepare('UPDATE meta SET value=? WHERE key=?').run(JSON.stringify({mst:CT1.MST,ten:CT1.TenCty}),CT.KEY);}finally{s.close();}}
+  app=await launch([], {HAKQN_RESTORE_FILE:ext});w=await app.firstWindow();await openCompany(w,false,CT1.MST);
+  const authenticatePrompt=async(pending)=>{
+    const prompt=await app.waitForEvent('window',{timeout:20000});
+    await prompt.waitForSelector('#adminUser');await prompt.fill('#adminUser',admin.user);await prompt.fill('#adminPassword',admin.password);await prompt.click('#adminSubmit');
+  };
+  const pickPromise=w.evaluate(()=>window.hak.restorePick());await authenticatePrompt(pickPromise);const picked=await pickPromise;
+  ok('external legacy staged, not applied',picked.ok&&picked.exceptionalRecovery===true,JSON.stringify(picked));
+  if(!picked.ok)throw Error(JSON.stringify(picked));
+  const originalOwners=await w.evaluate(()=>window.hak.owners.list());
+  await app.evaluate(({dialog})=>{const orig=dialog.showMessageBox;dialog.showMessageBox=async(...args)=>{const opts=args[args.length-1];if(opts.message?.startsWith('Phục hồi đặc biệt:')){global.__recoveryDialog=opts;return {response:0};}return orig.apply(dialog,args);};});
+  const cancelPromise=w.evaluate(f=>window.hak.saoLuu.restore(f),picked.file);await authenticatePrompt(cancelPromise);const canceled=await cancelPromise;
+  const shown=await app.evaluate(()=>global.__recoveryDialog);
+  ok('native recovery confirmation defaults to cancel and shows identity/hash',shown?.defaultId===0&&shown?.cancelId===0&&shown.detail.includes(CT1.MST)&&shown.detail.includes(profiles[0].uuid)&&/SHA-256/.test(shown.detail));
+  ok('cancel exceptional restore leaves owners unchanged',canceled.ok&&canceled.canceled&&JSON.stringify(await w.evaluate(()=>window.hak.owners.list()))===JSON.stringify(originalOwners),JSON.stringify(canceled));
+  await app.close();
+  ok('cancel exceptional restore preserves UUID',CT.docDuLieu(profiles[0].file).databaseId===profiles[0].uuid);
   // ---- 8. dữ liệu có sẵn công ty cùng MST nhưng chưa ghi MST gốc: nhận và báo cho người dùng ----
   fs.rmSync(ud, {recursive: true, force: true}); fs.mkdirSync(ud, {recursive: true});
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load();
