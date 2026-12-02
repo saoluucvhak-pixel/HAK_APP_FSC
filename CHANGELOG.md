@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Chặn đổi công ty khi xác thực quản trị, ràng buộc JSON theo UUID và thời hạn, bổ sung E2E cách ly backup.
+
 - Kiểm thử xác nhận phục hồi, hủy xác thực, sai mật khẩu; kiểm tra lại Registry trước ghi.
 
 - Bổ sung E2E hủy xác nhận phục hồi legacy ngoài kho, đối chiếu UUID và dữ liệu.

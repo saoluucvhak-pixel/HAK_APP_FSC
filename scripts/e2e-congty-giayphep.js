@@ -251,10 +251,23 @@ const openCompany = async (w, setup, mst='4001234567') => {
     const s=new StoreABC(p.file);try{const d=s.load();d.rs={['abc'+i]:{id:'abc'+i,info:{ma:'ABC'+i,ten:'TEST OWNER '+i,cccd:'04900000000'+i},forests:{}}};s.save(d);p.uuid=CT.docTuDb(s.db).databaseId;}finally{s.close();}
   }
   ok('A B C: three distinct database UUIDs',new Set(profiles.map(p=>p.uuid)).size===3);
+  const backupByCompany=new Map();
   for(const i of [0,1,2,0]){
     const p=profiles[i];app=await launch();w=await app.firstWindow();await openCompany(w,false,p.mst);
     const result=await w.evaluate(()=>window.hak.owners.list());
     ok('A B C A: isolated owner list '+p.mst,result.ok&&result.owners.length===1&&result.owners[0].id==='abc'+i,JSON.stringify(result));
+    const made=await w.evaluate(()=>window.hak.saoLuu.autoNow());
+    ok('A B C A: auto backup '+p.mst,made.ok,JSON.stringify(made));
+    const listed=await w.evaluate(()=>window.hak.saoLuu.list());
+    ok('A B C A: own backup list '+p.mst,listed.ok&&Array.isArray(listed.items)&&listed.items.length>0,JSON.stringify(listed).slice(0,300));
+    if(!listed.ok||!listed.items?.length)throw Error('Missing backup fixture');
+    const ownFiles=new Set(listed.items.map(x=>x.file));
+    for(const [other,files] of backupByCompany)if(other!==p.mst){
+      ok('A B C A: no foreign backup paths '+p.mst+' / '+other,files.every(file=>!ownFiles.has(file)));
+      const denied=await w.evaluate(file=>window.hak.saoLuu.verify(file),files[0]);
+      ok('A B C A: foreign backup IPC denied '+p.mst+' / '+other,!denied.ok);
+    }
+    backupByCompany.set(p.mst,[...ownFiles]);
     await app.close();
     ok('A B C A: stable UUID '+p.mst,CT.docDuLieu(p.file).databaseId===p.uuid);
   }
@@ -288,6 +301,14 @@ const openCompany = async (w, setup, mst='4001234567') => {
     await authenticatePrompt(second,mode);
     return pending;
   };
+  // During the first credential prompt, a competing switch request must fail closed.
+  const busyWindow=nextPrompt(),busyRestore=w.evaluate(f=>window.hak.saoLuu.restore(f),picked.file);
+  const busyPrompt=await busyWindow;await busyPrompt.waitForSelector('#adminUser');
+  const switchAttempt=await w.evaluate(()=>window.hak.congTy.doi());
+  ok('company switch blocked while recovery authentication pending',!switchAttempt.ok&&switchAttempt.code==='DANG_BAN',JSON.stringify(switchAttempt));
+  await authenticatePrompt(Promise.resolve(busyPrompt),'cancel');
+  const busyResult=await busyRestore;
+  ok('blocked switch and canceled authentication leave owners unchanged',!busyResult.ok&&await sameOwners());
   const aborted=await restoreWith('cancel');
   ok('cancel second admin prompt leaves data unchanged',!aborted.ok&&await sameOwners(),JSON.stringify(aborted));
   const rejected=await restoreWith('wrong');

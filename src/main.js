@@ -740,11 +740,14 @@ function registerIpc() {
     const st=fs.statSync(file);if(st.size>512*1024*1024)throw Error('File quá lớn.');
     const text=fs.readFileSync(file,'utf8'), data=JSON.parse(text), manifest=require('./backup-manifest').verify(file);
     if(manifest && require('node:crypto').createHash('sha256').update(text,'utf8').digest('hex')!==manifest.files[0].sha256)throw Error('JSON đã thay đổi khi đọc.');
-    verifiedJson={store,scope:accountScope,session:memberSession,account:localAccount,hash:jsonHash(data)};
+    const target=CongTyGp.docTuDb(store.db);
+    if(target.databaseId&&(!manifest||manifest.mst!==target.marker||manifest.productId!==target.productId||manifest.databaseId!==target.databaseId))throw Error('Định danh JSON đã thay đổi trong lúc đọc.');
+    if(!target.databaseId&&manifest)throw Error('Database đích chưa xác minh.');
+    verifiedJson={store,scope:accountScope,session:memberSession,account:localAccount,hash:jsonHash(data),databaseId:target.databaseId,expires:Date.now()+120000};
     return text;
   }
   handle('import:preview', afterReloc((e, db, opts) => wrap(() => store.previewImport(db, optsKhoiPhuc(opts)))()));
-  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==store||v.scope!==accountScope||v.session!==memberSession||v.account!==localAccount||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
+  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==store||v.scope!==accountScope||v.session!==memberSession||v.account!==localAccount||v.databaseId!==CongTyGp.docTuDb(store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
   handle('backup:to', afterReloc(async () => {
     if (!store) return {ok: false, error: NO_STORE(), unavailable: true};
     if (backingUp) return {ok: false, error: 'Đang sao lưu, vui lòng đợi xong rồi bấm lại.'};
@@ -1261,7 +1264,7 @@ function registerIpc() {
         const kind=KhoSaoLuu.classifyRecovery(target,CongTyGp.docDuLieu(it.file));
         if(['legacy-marker-confirmation-required','different-uuid-confirmation-required'].includes(kind)){
           const scope=accountScope, account=localAccount, member=memberSession, parent=win;
-          const valid=()=>fromMainFrame(e)&&store===current&&scope===accountScope&&scope===congTyDangDung&&account===localAccount&&member===memberSession&&parent===win&&licenseOk()&&sessionUnlocked()&&sessionRole()==='admin'&&!relocating&&!drainingCompany&&!relaunchingCompany;
+          const valid=()=>fromMainFrame(e)&&store===current&&scope===accountScope&&scope===congTyDangDung&&account===localAccount&&member===memberSession&&parent===win&&licenseOk()&&sessionUnlocked()&&sessionRole()==='admin'&&!manChon&&!themCongTy&&!recoveryOnly&&!dangDoi&&!relocating&&!drainingCompany&&!relaunchingCompany;
           if(!valid())return forbidden();
           const ds=DsCongTy.docDs(app.getPath('userData')), item=DsCongTy.tim(ds,scope);
           if(ds.loi||ds.hong||!item)throw Error('Không xác minh được hồ sơ công ty.');
@@ -1949,7 +1952,7 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
 }
 /* Tệp → Đổi công ty… (kênh congty:doi): hỏi lưu lô chưa lưu, lưu thư mục sao lưu của công ty đang dùng vào danh sách, đóng dữ liệu, mở màn chọn công ty.
  * Đang đổi thư mục dữ liệu / đang sao lưu: chặn (không đóng dữ liệu giữa chừng). Lỗi ở bước nào cũng giữ công ty đang dùng. */
-const CHAN_DOI = () => businessInFlight ? 'Đang xử lý nghiệp vụ, chưa thể đổi công ty.' : (installAdmin && installAdmin.busy) || (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
+const CHAN_DOI = () => adminPromptBusy ? 'Đang xác thực quản trị, chưa thể đổi công ty.' : businessInFlight ? 'Đang xử lý nghiệp vụ, chưa thể đổi công ty.' : (installAdmin && installAdmin.busy) || (localAccount && localAccount.busy) || (companyUsers && companyUsers.busy) ? 'Đang xử lý tài khoản, chưa thể đổi công ty.' : googleBusy ? 'Đang xử lý Google Sheets, vui lòng đợi xong rồi mới đổi công ty.' : relocating ? 'Đang đổi thư mục dữ liệu, vui lòng đợi xong rồi mới đổi công ty.' : backingUp ? 'Đang sao lưu, vui lòng đợi xong rồi mới đổi công ty.' : '';
 async function doiCongTy() {
   if (!win || win.isDestroyed()) return {ok: false, error: 'Không có cửa sổ ứng dụng.'};
   if (manChon) return {ok: true, daO: true};
