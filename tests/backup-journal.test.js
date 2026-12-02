@@ -71,3 +71,28 @@ for(const phase of ['journal','manifest','payload'])test('backup abrupt process 
  assert.ok(M.verify(dest,binding));
  assert.deepEqual(M.recover(dest),{recovered:false});
 });
+
+for(const phase of ['journal','manifest','payload'])test('backup external kill at '+phase,{timeout:30000},async t=>{
+ const {dest,stage,doc}=fixture(t);
+ const {spawn}=require('node:child_process');
+ const child=spawn(process.execPath,['-e',
+  "const M=require(process.argv[1]);const [stage,dest,doc,phase]=process.argv.slice(2);M.publish(stage,dest,JSON.parse(doc),{step:n=>{if(n===phase){require('node:fs').writeSync(1,'READY\\n');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);}}});",
+  require.resolve('../src/backup-manifest'),stage,dest,JSON.stringify(doc),phase],{stdio:['ignore','pipe','pipe']});
+ let output='',errors='';
+ const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
+ t.after(async()=>{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');await closed.catch(()=>{});});
+ child.stderr.on('data',b=>{errors+=b;});
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Child did not reach phase '+phase+': '+errors)),10000);
+  child.stdout.on('data',b=>{output+=b;if(output.includes('READY')){clearTimeout(timer);resolve();}});
+  closed.then(()=>{clearTimeout(timer);reject(Error('Child exited before kill: '+errors));},e=>{clearTimeout(timer);reject(e);});
+ });
+ assert.equal(child.kill('SIGKILL'),true);
+ const result=await closed;
+ assert.equal(result.signal,'SIGKILL');
+ assert.ok(fs.existsSync(M.journal(dest)));
+ assert.equal(M.recover(dest).committed,phase==='payload');
+ assert.equal(fs.readFileSync(dest,'utf8'),phase==='payload'?'new snapshot':'old snapshot');
+ assert.ok(M.verify(dest,binding));
+ assert.deepEqual(M.recover(dest),{recovered:false});
+});
