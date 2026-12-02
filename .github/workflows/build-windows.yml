@@ -186,6 +186,9 @@ jobs:
             if ($pr.ExitCode -ne 0) { throw "Pha ${ph}: kiểm tra khói thất bại (mã thoát $($pr.ExitCode))" }
           }
           Copy-Item (Join-Path $env:RUNNER_TEMP 'smoke-*.json') dist/
+      - name: Chặn Setup khi APP đang mở, khi có journal hoặc khi Setup khác đang chạy
+        shell: pwsh
+        run: ./scripts/ci-installer-fence.ps1
       - name: Kiểm tra check-only của ứng dụng Windows đã cài khi còn journal
         shell: pwsh
         run: |
@@ -468,8 +471,14 @@ jobs:
           if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }
           if ($exe.Length -lt 50MB) { throw "Bộ cài nhỏ bất thường: $($exe.Length) byte" }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
-          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          "commit=$env:TESTED_SHA`nversion=$ver`nfile=$($exe.Name)`nsize=$($exe.Length)`nsha256=$hash`ncapphep=HAK v4, khoa cong khai chinh thuc d30874bf..., qa=false" | Set-Content dist/BUILD_INFO.txt
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $policy = Get-Content src/license-policy.json -Raw | ConvertFrom-Json
+          "commit=$env:TESTED_SHA`nversion=$($pkg.version)`nfile=$($exe.Name)`nsize=$($exe.Length)`nsha256=$hash`ncapphep=HAK v4, khoa cong khai chinh thuc d30874bf..., qa=false" | Set-Content dist/BUILD_INFO.txt
+          [ordered]@{commit=$env:TESTED_SHA; version=$pkg.version; file=$exe.Name; size=$exe.Length;
+            sha256=$hash.ToLowerInvariant(); productId='com.hakgroup.hakqn'; appId=$pkg.build.appId;
+            platform='win32'; arch='x64'; licenseProtocol='HAK V4'; qa=$policy.qa; licensePublicKeySha256=$policy.publicKeySha256;
+            ciRun=$env:GITHUB_RUN_ID; ciAttempt=$env:GITHUB_RUN_ATTEMPT} | ConvertTo-Json | Set-Content dist/BUILD_INFO.json
+          "$($hash.ToLowerInvariant())  $($exe.Name)" | Set-Content dist/SHA256SUMS.txt
           Get-Content dist/BUILD_INFO.txt
       - name: Cài đè production FSC 3.9.0 bằng artifact chính thức và kiểm tra hồ sơ thiếu giấy phép
         shell: pwsh
@@ -491,6 +500,8 @@ jobs:
           path: |
             dist/*Setup*.exe
             dist/BUILD_INFO.txt
+            dist/BUILD_INFO.json
+            dist/SHA256SUMS.txt
             dist/smoke-*.json
           if-no-files-found: error
   release:

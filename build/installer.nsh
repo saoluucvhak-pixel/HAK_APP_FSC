@@ -1,5 +1,42 @@
 !include "nsDialogs.nsh"
 
+; Called by electron-builder before uninstalling the previous version or
+; extracting the payload. Its default hook may forcibly stop the application.
+!macro customCheckAppRunning
+  ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
+  ${nsProcess::Unload}
+  ; 602 is the documented “process not found” result. Any failure to check stops Setup.
+  ${If} $R0 != 602
+    MessageBox MB_ICONSTOP "Không thể xác nhận HAKQN đã đóng. Đóng toàn bộ phiên HAKQN rồi chạy lại trình cài đặt." /SD IDOK
+    SetErrorLevel 3
+    Quit
+  ${EndIf}
+  !ifndef BUILD_UNINSTALLER
+    ; Respect the profile selected by the application, including CI's isolated profile.
+    ReadEnvStr $R1 "HAKQN_USERDATA"
+    ${If} $R1 == ""
+      SetShellVarContext current
+      StrCpy $R1 "$APPDATA\HAKQN - Hồ sơ khai thác và vận chuyển gỗ keo"
+      StrCpy $R2 "$APPDATA\${APP_PACKAGE_NAME}"
+      ${If} $installMode == "all"
+        SetShellVarContext all
+      ${EndIf}
+    ${Else}
+      StrCpy $R2 $R1
+    ${EndIf}
+    ${If} ${FileExists} "$R1\company-switch-journal.json"
+    ${OrIf} ${FileExists} "$R2\company-switch-journal.json"
+    ${OrIf} ${FileExists} "$R1\recovery-journal\recovery-journal.json"
+    ${OrIf} ${FileExists} "$R2\recovery-journal\recovery-journal.json"
+    ${OrIf} ${FileExists} "$R1\hakqn.sqlite.hakreplace-journal"
+    ${OrIf} ${FileExists} "$R2\hakqn.sqlite.hakreplace-journal"
+      MessageBox MB_ICONSTOP "HAKQN còn giao dịch chưa hoàn tất. Mở ứng dụng để xử lý giao dịch rồi chạy lại Setup." /SD IDOK
+      SetErrorLevel 3
+      Quit
+    ${EndIf}
+  !endif
+!macroend
+
 !ifndef BUILD_UNINSTALLER
 !macro customPageAfterChangeDir
   Page custom HakqnDataDirPage HakqnDataDirLeave
