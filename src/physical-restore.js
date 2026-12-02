@@ -12,17 +12,22 @@ function recover(file) {
   try { fs.lstatSync(Manifest.journal(file)); }
   catch(e) { if(e.code==='ENOENT')return false; throw e; }
   const lease=Lease.acquire(file);
-  try { return Manifest.recover(file).recovered; }
+  try { return Manifest.recover(lease.target).recovered; }
   finally { lease.release(); }
 }
 
 // Replace a registered SQLite file only with a verified snapshot of the same UUID.
 // The registry path and identity remain unchanged; the live file has its own write-ahead journal.
 function replace(store,source,{binding,schema,open,onOpen,validate,step,freeBytes}) {
-  const file=store.file, K=require('./khosaoluu');
+  const K=require('./khosaoluu');
+  // Use the same canonical path as the existing writer lease. Windows may
+  // expand short directory names even when the registered file is regular.
+  const file=store.writerLease?.target;
+  if(!binding?.databaseId||!file)throw Error('Cần đường dẫn SQLite chính của hồ sơ đã đăng ký.');
+  const active=fs.lstatSync(store.file);
+  if(!active.isFile()||active.nlink!==1||fs.realpathSync.native(store.file)!==file)
+    throw Error('Tệp SQLite đang dùng không còn khớp khóa ghi.');
   K.assertRestoreSource(store,source);
-  const key=value=>process.platform==='win32'?value.toLowerCase():value;
-  if(!binding?.databaseId||file===':memory:'||key(fs.realpathSync.native(file))!==key(path.resolve(file)))throw Error('Cần đường dẫn SQLite chính của hồ sơ đã đăng ký.');
   const doc=Manifest.verify(source,binding);
   if(doc?.backupFormatVersion!==2||doc.schemaVersion!==schema)throw Error('Cần snapshot Manifest V2 cùng phiên bản cấu trúc.');
   const snapshot=K.docBanSqlite(source,{targetBinding:binding});
