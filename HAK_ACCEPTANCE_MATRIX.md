@@ -1,6 +1,6 @@
 # HAK Acceptance Matrix — FSC 3.9.0
 
-Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 47f3314699f0b133ddee3f78c93b21af2bf778e7. Checkpoint trước đợt này: 375e0cc5f29b1d62814019d5fc808259247375fc. Mọi kết quả dưới đây là trạng thái khảo sát, chưa có PASS tại SHA mới. CI phải xác nhận đúng HEAD PR #122. Recovery phụ thuộc HAKR1 chưa phê duyệt.
+Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 47f3314699f0b133ddee3f78c93b21af2bf778e7. Checkpoint trước đợt này: 375e0cc5f29b1d62814019d5fc808259247375fc. Checkpoint CI xanh: 0e8778c23f3049951d5065be32d804e43a31cdaf, run 46795785671 (3 job kiểm thử thành công; release skipped). PR #123 là candidate tiếp theo. Không chuyển PASS hàng loạt; CI của 0bd8e29 đang chạy. Recovery phụ thuộc HAKR1 chưa phê duyệt.
 
 | ID | Tiêu chí | Expected / phạm vi | Trạng thái | Bằng chứng hoặc blocker |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-45 | Khác MST đối tác trên phiếu cân | Nhập hợp lệ trong context; không nhầm owner binding | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-46 | Backup auth/clock/license từ gói nghiệp vụ | Không ghi đè trạng thái bảo mật | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-47 | License hết hạn giữa phiên | Dừng ghi mới và đóng giao dịch an toàn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | PARTIAL | Journal backup có fault injection và kiểm thử process.exit (c48c3f0), SIGKILL từ tiến trình cha (0bd8e29) tại journal/manifest/payload; CI mới chưa xác nhận; registry commit/audit và mất điện vật lý chưa nghiệm thu. |
 | TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | TC-50 | Quên mật khẩu quản trị bản cài | Recovery đúng phạm vi; không cấp quyền nghiệp vụ công ty | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | TC-51 | Recovery sai product/install/request/tài khoản hoặc phạm vi | Từ chối, không thay đổi auth | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
@@ -72,7 +72,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | Dữ liệu, nghiệp vụ, license, account, cấu hình được bảo toàn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-68 | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | Fail closed; không đọc ghi ngoài phạm vi; giữ bằng chứng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | Không PASS; tái chạy đúng SHA, báo cáo đủ bằng chứng | PARTIAL | Exact candidate CI pending; no new PASS. |
+| TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | Không PASS; tái chạy đúng SHA, báo cáo đủ bằng chứng | PARTIAL | Run 46795785671 xanh tại 0e8778c; run 46808789395 đang chạy tại 0bd8e29; chưa nghiệm thu SHA cuối. |
 | TC-70 | Build QA và production | QA không thể phát hành; kiểm tra khóa ghim và không có bypass | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-71 | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | Không tự coi lần đầu; recovery theo policy, nêu giới hạn offline | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-72 | Nghiệp vụ đặc thù và import/export trước/sau nâng cấp | Kết quả, số liệu, template, quy tắc kỳ và định dạng được bảo toàn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
