@@ -7,11 +7,11 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-backup-journal",
-    "headSha": "c9b541301f76192a35553e19ab5d32df7cb613ac",
+    "headSha": "4eecabc4946d89daad954a6581781c1555609dc6",
     "pullRequest": 123,
     "sourceVersion": "3.9.0",
-    "latestPublishedRelease": "3.8.0",
-    "targetVersion": "3.9.0",
+    "latestPublishedRelease": "3.9.0",
+    "targetVersion": "3.9.1",
     "targetApproved": false
   },
   "permissions": {
@@ -253,5 +253,45 @@
     ],
     "notes": "Legacy JSON counterpart verification and member isolation E2E pending CI. Session and backup isolation checkpoint; E2E pending. Recovery approval/negative authentication E2E pending CI. Native recovery cancellation E2E added; execution pending. External exceptional SQLite staging and Electron A-B-C-A fixture pending CI. Exceptional recovery candidate; no new CI evidence. Stacked CI enabled; recovery classification only, tests pending. Restore staging identity fix and A-B-C-A module test pending execution. Restore source validation candidate; tests pending. Restore step-up and migration manifest candidate; tests pending. Local journal filesystem suite 7/7 PASS; full CI and physical failure validation pending. Backup journal candidate, stacked branch, tests pending. Auto backup manifest and external import preservation; CI pending. Manual backup manifest and hash verification candidate; tests pending. Storage guard and path checks added; candidate tests NOT_RUN. Registry guards added in next commit; current exact SHA from PR #122. Tests NOT_RUN at candidate. headSha is the verified pre-update checkpoint; actual candidate head is PR #122 current HEAD. Source standards 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. No conformance PASS claimed."
   },
-  "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted."
+  "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted.",
+  "acceptanceCheckpoint": {
+    "date": "2026-12-02",
+    "verifiedIncomingHead": "4eecabc4946d89daad954a6581781c1555609dc6",
+    "incomingWorkflow": 46883376897,
+    "matrix": {
+      "PASS": 0,
+      "PARTIAL": 147,
+      "BLOCKED": 63
+    },
+    "qaWireReference": {
+      "repository": "saoluucvhak-pixel/HAK_BAOCAONGAY",
+      "sha": "e36f43bfd0702f64100d131dfba3322cc40f3438",
+      "profile": "HAK Recovery Protocol V1.0"
+    },
+    "knownProtocolVariance": {
+      "repository": "saoluucvhak-pixel/HAK_XUATHANG_APP",
+      "sha": "98edcdb12ca1746ff1cb80660e93bec54a1598f9"
+    },
+    "restore": "QA-only same database UUID and schema; Registry binding retained",
+    "productionUpgradeBaseline": {
+      "tag": "v3.9.0",
+      "sha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
+      "sha256": "F87D999076DD090B8421B5E478DD221882A579E68891BAD384CCE92A3E4ABFA1"
+    },
+    "independentKcs": "NOT_RUN",
+    "productionRelease": "NOT_APPROVED",
+    "localTests": {
+      "unit": {
+        "pass": 1144,
+        "fail": 0,
+        "skip": 1
+      },
+      "electronLinux": {
+        "suite": "e2e-congty-giayphep",
+        "pass": 190,
+        "fail": 0,
+        "skip": 0
+      }
+    }
+  }
 }

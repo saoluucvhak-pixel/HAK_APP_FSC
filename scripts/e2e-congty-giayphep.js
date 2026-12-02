@@ -407,12 +407,127 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   ok('JSON cùng MST nhưng chưa xác minh nguồn: bị chặn', nhapCung.ok === false && /chưa được xác minh/.test(nhapCung.error || ''), JSON.stringify(nhapCung).slice(0, 250));
   ok('hai lần nhập bị từ chối không đổi hồ sơ', JSON.stringify(await w.evaluate(() => window.hak.owners.list())) === JSON.stringify(beforeImport));
   await app.close();
+  // QA-only O04 recovery through the actual Launcher, account UI and trusted IPC.
+  const recoveryKey=taoKhoaThu();
+  app=await launch([], {HAKQN_RECOVERY_QA:'1',HAKQN_RECOVERY_QA_KEY:recoveryKey.publicKey});w=await app.firstWindow();
+  await w.click('#dsCongTy .muc[data-mst="4001234567"]');
+  ok('chọn công ty đã đăng ký không cần mở khóa Install Admin',!(await w.evaluate(()=>window.hak.installAdmin.status())).unlocked);
+  await w.click('#moBtn');
+  await w.click('#forgotBtn');
+  await w.waitForFunction(()=>document.getElementById('resetRequest').value.startsWith('HAKR1.'));
+  const request=await w.inputValue('#resetRequest');
+  const issueO04=require('../tests/helpers/o04-issuer').issue;
+  const reply=issueO04(request,recoveryKey.privateKey);
+  ok('O04 QA: không cần file .haksetup cho phản hồi HAKRA1',!(await w.isVisible('#resetFile')));
+  await w.fill('#resetReply',reply);await w.click('#resetVerifyBtn');
+  await w.waitForSelector('#resetNewForm:visible');
+  const changed='O04-QA-Password-2026!';
+  await w.fill('#resetNew',changed);await w.fill('#resetConfirm',changed);await w.click('#resetSaveBtn');
+  await w.waitForSelector('#accountForm:visible');
+  const replay=await w.evaluate(code=>window.hak.account.resetVerify(code),reply);
+  ok('O04 QA: phản hồi đã dùng bị từ chối và hồ sơ vẫn khóa',!replay.ok&&!(await w.evaluate(()=>window.hak.owners.list())).ok);
+  await w.fill('#accountUser',admin.user);await w.fill('#accountPassword',changed);
+  await w.click('#accountForm button[type=submit]');await w.waitForSelector('#side');
+  ok('O04 QA: đăng nhập mới mở đúng hồ sơ',JSON.stringify(await w.evaluate(()=>window.hak.owners.list()))===JSON.stringify(beforeImport));
+  const profile=await w.evaluate(async()=>({file:window.hak.loadSync().file,backupDir:(await window.hak.settings.get()).settings.backupDir}));
+  await app.close();
+  const fixtureStore=new StoreABC(profile.file,{backupDir:profile.backupDir});
+  let physicalBackup;
+  try {
+    const stagedFixture=fixtureStore.load();
+    stagedFixture.rs.restoreFixture={id:'restoreFixture',info:{ma:'QA-PHYSICAL',ten:'HỒ SƠ TRONG SNAPSHOT',cccd:'049000000011'},forests:{}};
+    fixtureStore.save(stagedFixture);
+    physicalBackup=fixtureStore.snapshotFile('truoc-khoi-phuc');
+    const updated=fixtureStore.load();
+    updated.rs.restoreFixture.info.ten='ĐÃ ĐỔI TRƯỚC KHÔI PHỤC QA';
+    fixtureStore.save(updated);
+  } finally { fixtureStore.close(); }
+  app=await launch([], {HAKQN_PHYSICAL_RESTORE_QA:'1'});w=await app.firstWindow();
+  w.on('dialog',d=>d.accept());
+  await openCompany(w,false,'4001234567',{user:admin.user,password:changed});
+  const registryBefore=fs.readFileSync(dsFile);
+  await w.click('#bkChip');
+  await w.click('#sbTab_ban');
+  const row=w.locator('#kslBang tr').filter({hasText:path.basename(physicalBackup)});
+  await row.locator('[data-act=kslKhoiPhuc]').click();
+  await w.waitForSelector('#kslGoBtn');
+  ok('QA physical restore preview explains file replacement',/QA sẽ thay tệp SQLite/.test(await w.innerText('#impBody')));
+  const physicalPrompt=nextPrompt();
+  await w.click('#kslGoBtn');
+  const physicalPromptWindow=await physicalPrompt;
+  await physicalPromptWindow.fill('#adminUser',admin.user);
+  await physicalPromptWindow.fill('#adminPassword',changed);
+  await physicalPromptWindow.click('#adminSubmit');
+  await w.waitForFunction(()=>document.getElementById('kslMsg')?.innerText.includes('Đã khôi phục'));
+  ok('QA physical restore preserves Registry and restores snapshot data',
+    registryBefore.equals(fs.readFileSync(dsFile))&&await w.evaluate(()=>window.hak.loadSync().db.rs.restoreFixture?.info.ten==='HỒ SƠ TRONG SNAPSHOT'));
+  const installSetup=await w.evaluate(credentials=>window.hak.installAdmin.create(credentials),install);
+  if(!installSetup.ok)throw Error('Install Admin QA fixture: '+installSetup.error);
+  await app.close();
+  const companyCredential=path.join(require('../src/company-account').accountDir(ud,'4001234567'),'local-account.json');
+  const companyCredentialBefore=fs.readFileSync(companyCredential);
+  app=await launch([], {HAKQN_RECOVERY_QA:'1',HAKQN_RECOVERY_QA_KEY:recoveryKey.publicKey});w=await app.firstWindow();
+  await w.click('#installRecoveryQa');
+  await w.waitForFunction(()=>document.getElementById('resetRequest')?.value.startsWith('HAKR1.'));
+  const installRequest=await w.inputValue('#resetRequest');
+  const parsedInstallRequest=require('../src/recovery-o04-qa').readRequestWire(installRequest);
+  ok('O04 QA: Launcher tạo đúng yêu cầu INSTALL_ADMIN',parsedInstallRequest.request.scope.kind==='INSTALL_ADMIN');
+  const crossGrant=await w.evaluate(code=>window.hak.account.resetVerify(code),reply);
+  ok('O04 QA: INSTALL_ADMIN từ chối phản hồi COMPANY_ADMIN',!crossGrant.ok);
+  await w.fill('#resetReply',issueO04(installRequest,recoveryKey.privateKey));await w.click('#resetVerifyBtn');
+  await w.waitForSelector('#resetNewForm:visible');
+  const newInstallPassword='O04-Install-QA-2026!';
+  await w.fill('#resetNew',newInstallPassword);await w.fill('#resetConfirm',newInstallPassword);
+  await w.click('#resetSaveBtn');
+  await w.waitForFunction(()=>document.getElementById('accountFeedback')?.innerText.includes('Đã đặt mật khẩu mới'));
+  ok('O04 QA: đặt lại Install Admin không mở dữ liệu hay thay tài khoản công ty',
+    !(await w.evaluate(()=>window.hak.owners.list())).ok&&companyCredentialBefore.equals(fs.readFileSync(companyCredential)));
+  await w.click('#resetBack');
+  await w.fill('#installUser',install.user);
+  await w.fill('#installPassword',newInstallPassword);
+  await w.click('#installLogin button[type=submit]');
+  await w.waitForSelector('#installLock:visible');
+  ok('O04 QA: xác thực mật khẩu Install Admin mới tại Launcher, dữ liệu vẫn khóa',
+    (await w.evaluate(()=>window.hak.installAdmin.status())).unlocked&&!(await w.evaluate(()=>window.hak.owners.list())).ok);
+  await app.close();
+  const legacySource=require('../src/khosaoluu').docBanSqlite(physicalBackup);
+  const legacyData={...legacySource.data,...(legacySource.goi.length?{goiLichSu:legacySource.goi}:{})};
+  const legacyJson=physicalBackup.replace(/\.sqlite$/i,'.json');
+  fs.writeFileSync(legacyJson,JSON.stringify(Object.fromEntries(Object.entries(legacyData).reverse())));
+  const updateFixture=new StoreABC(profile.file,{backupDir:profile.backupDir});
+  try {
+    const updated=updateFixture.load();
+    updated.rs.restoreFixture.info.ten='ĐÃ ĐỔI TRƯỚC KHÔI PHỤC JSON';
+    updateFixture.save(updated);
+  } finally { updateFixture.close(); }
+  app=await launch([],{HAKQN_RESTORE_FILE:legacyJson});w=await app.firstWindow();
+  w.on('dialog',d=>d.accept());
+  await openCompany(w,false,'4001234567',{user:admin.user,password:changed});
+  const legacyRegistryBefore=fs.readFileSync(dsFile);
+  await w.click('#bkChip');
+  const pickLegacy=nextPrompt();
+  await w.click('#restorePickBtn');
+  async function approveLegacy(prompt) {
+    const dialog=await prompt;
+    await dialog.fill('#adminUser',admin.user);
+    await dialog.fill('#adminPassword',changed);
+    await dialog.click('#adminSubmit');
+  }
+  await approveLegacy(pickLegacy);
+  await w.waitForSelector('[data-act=impGo]:visible');
+  await w.check('input[name=impStrat][value=replace]');
+  const applyLegacy=nextPrompt();
+  await w.click('[data-act=impGo]');
+  await approveLegacy(applyLegacy);
+  await w.waitForFunction(()=>window.hak.loadSync().db?.rs.restoreFixture?.info.ten==='HỒ SƠ TRONG SNAPSHOT');
+  ok('JSON legacy khớp SQLite đối chứng được khôi phục qua UI và giữ Registry',
+    legacyRegistryBefore.equals(fs.readFileSync(dsFile)));
+  await app.close();
   // ---- 11. chính sách bắt buộc công ty: giấy phép không có công ty bị chặn kèm lý do; trả lại chính sách sau kiểm thử ----
   const chinhSach = path.join(root, 'src', 'license-policy.json'), goc = fs.readFileSync(chinhSach, 'utf8');
   try {
     fs.writeFileSync(chinhSach, JSON.stringify({...JSON.parse(goc), batBuocCongTy: true}, null, 2) + '\n');
-    xoaGiayPhep();
-    app = await launch(); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
+    app = await launch([], {HAKQN_USERDATA:path.join(base,'policy-ud')}); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
     await guiGiayPhep(w, {}); await sleep(900);
     ok('chính sách bắt buộc công ty: giấy phép thiếu công ty bị chặn, nêu lý do và đề nghị HAK cấp lại', (await w.$('#side')) === null && /chưa có thông tin công ty/.test(await w.innerText('#feedback')), (await w.innerText('#feedback')).slice(0, 200));
     await app.close();

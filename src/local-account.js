@@ -22,6 +22,9 @@ class LocalAccount {
       if (r?.version !== 1 || !['single', 'account'].includes(r.mode) ||
           ((r.mode === 'account' || (r.mode === 'single' && (r.user !== undefined || r.salt !== undefined || r.hash !== undefined))) && (!userName(r.user) || typeof r.salt !== 'string' || typeof r.hash !== 'string' ||
             !/^[\da-f]{64}$/.test(r.salt) || !/^[\da-f]{64}$/.test(r.hash)))) throw new Error('invalid account');
+      if(r.accountId!==undefined&&(typeof r.accountId!=='string'||!/^[a-f0-9]{32}$/.test(r.accountId)))throw Error('invalid account identity');
+      if(r.recoveryReceipts!==undefined&&(!Array.isArray(r.recoveryReceipts)||r.recoveryReceipts.some(x=>
+        !x||typeof x.id!=='string'||!/^[A-Za-z0-9_-]{22}$/.test(x.id)||!Number.isSafeInteger(x.expiresAt))))throw Error('invalid recovery receipts');
       if (r.lockout !== undefined) {
         const l = r.lockout;
         if (!l || !Number.isInteger(l.failures) || l.failures < 0 || l.failures > 4 ||
@@ -44,11 +47,14 @@ class LocalAccount {
   }
 
   persist(record, {unlock = true, lockout = {failures: this.failures, retryAt: this.retryAt}} = {}) {
+    if(record.user===this.record?.user&&this.record?.accountId) record={...record,accountId:this.record.accountId};
+    if(record.accountId===this.record?.accountId&&this.record?.recoveryReceipts&&!record.recoveryReceipts)
+      record={...record,recoveryReceipts:this.record.recoveryReceipts};
     record = {...record, lockout};
     const temp = this.file + '.' + randomBytes(8).toString('hex') + '.tmp';
     try {
       fs.mkdirSync(path.dirname(this.file), {recursive: true});
-      fs.writeFileSync(temp, JSON.stringify(record) + '\n', {mode: 0o600, flag: 'wx'});
+      fs.writeFileSync(temp, JSON.stringify(record) + '\n', {mode: 0o600, flag: 'wx', flush:true});
       fs.renameSync(temp, this.file);
     } finally {
       try { fs.rmSync(temp, {force: true}); } catch (_) { /* không ghi đè cấu hình đang dùng */ }
@@ -60,9 +66,15 @@ class LocalAccount {
     if (unlock) this.unlocked = true;
   }
 
+  ensureRecoveryId() {
+    if(this.mode!=='account'||this.unlocked||this.busy)throw Error('Không xác minh được tài khoản đích.');
+    if(!this.record.accountId)this.persist({...this.record,accountId:randomBytes(16).toString('hex')},{unlock:false});
+    return this.record.accountId;
+  }
+
   /* Đặt lại mật khẩu quản trị khi quên (CHỈ gọi sau khi HAK đã cấp phép bằng giấy phép: src/main.js, kênh account:resetSet).
    * Giữ nguyên tên đăng nhập và dữ liệu; chỉ đổi muối và bản băm. KHÔNG tự đăng nhập: người dùng đăng nhập lại bằng mật khẩu mới. */
-  async resetPassword(credentials) {
+  async resetPassword(credentials, recoveryReceipt) {
     if (this.mode !== 'account' || this.unlocked || !this.record) return bad('Không đặt lại được mật khẩu ở chế độ hiện tại.');
     if (this.busy) return bad('Đang xử lý tài khoản. Vui lòng đợi.');
     const password = credentials?.password;
@@ -72,7 +84,10 @@ class LocalAccount {
     try {
       const salt = randomBytes(32).toString('hex');
       const hash = (await derive(password, Buffer.from(salt, 'hex'), 32, COST)).toString('hex');
-      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash}, {unlock: false, lockout: {failures: 0, retryAt: 0}});
+      const receipts = recoveryReceipt && [...(this.record.recoveryReceipts||[]).filter(r=>r.expiresAt>=recoveryReceipt.now),
+        {id:recoveryReceipt.id,expiresAt:recoveryReceipt.expiresAt}];
+      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash,
+        ...(receipts && {recoveryReceipts:receipts})}, {unlock: false, lockout: {failures: 0, retryAt: 0}});
       return {ok: true, user: this.record.user};
     } catch (_) {
       return bad('Không lưu được mật khẩu mới. Kiểm tra quyền ghi và dung lượng rồi thử lại.');

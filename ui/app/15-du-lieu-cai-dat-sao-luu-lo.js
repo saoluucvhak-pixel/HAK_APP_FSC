@@ -224,12 +224,15 @@ async function lotGo() {
   NAV.cur = r.ownerId; NAV.curF = r.forestId; NAV.view = 'owner'; NAV.tab = 'rung'; NAV.ftab = 'finfo'; render();
   note('Đã khôi phục lô ' + r.plan.maLo + ' (' + lotCnt(r.plan.incoming) + '). Bản sao lưu trước khi ghi: ' + r.backup, 'ok');
 }
-async function restoreAll(file) {
+async function restoreAll(file,{verified=false}={}) {
   try {
     let o; try { o = JSON.parse(await file.text()); } catch (e) { if (e instanceof SyntaxError) throw new Error('File JSON bị hỏng hoặc bị cắt dở, không đọc được nội dung.'); throw e; }
     if (o && o.loai === HAKLoRung.KIND) throw new Error('Đây là gói sao lưu MỘT lô rừng. Dùng “Khôi phục lô rừng…” ở Cài đặt → Sao lưu và khôi phục.');
     const k = HAKLoRung.kiemSaoLuu(o);   // lô 2 (T-11): kiểm cấu trúc và phiên bản TRƯỚC mọi bước; file thiếu "v" mà đã có rừng là v2, không chuyển như v1
     if (!k.ok) throw new Error(k.error);
+    // A verified SQLite counterpart already reflects Store migrations. Preserve the exact
+    // parsed payload so the trusted process can match it to the selected backup.
+    if (HB && verified) return importWithPreview(o);
     const o2 = k.v1 ? migrateV1(o) : Object.assign({}, o, {v: 2});
     if (HB) return importWithPreview(withDefaults(o2));
     if (!confirm('Khôi phục sẽ thay toàn bộ dữ liệu hiện có trên trình duyệt này. Tiếp tục?')) return;

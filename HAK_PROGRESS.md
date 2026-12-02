@@ -1,3 +1,15 @@
+# PR #123 — checkpoint 02/12/2026
+
+- Tiếp tục trên nhánh `chatgpt/fsc-v33-backup-journal` của PR #123, kế thừa PR #122. SHA đầu lượt `4eecabc4946d89daad954a6581781c1555609dc6`, CI [46883376897](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/46883376897).
+- Recovery QA đã gắn vào Launcher, màn quên mật khẩu, trusted IPC, kho credential và nhật ký. Cả `COMPANY_ADMIN` và `INSTALL_ADMIN` dùng khóa Ed25519 thử, phạm vi riêng, cấp quyền ngắn hạn trong bộ nhớ và ghi nhận mã đã dùng cùng credential. QA chỉ bật ở app chạy từ mã nguồn.
+- Khôi phục vật lý QA kiểm Manifest V2, SHA-256, schema, UUID, toàn vẹn SQLite và gói FSC đã chốt. Khóa writer giữ xuyên suốt staging, snapshot trước phục hồi, journal và mở lại. Registry giữ nguyên khi UUID không đổi. Có ca hết dung lượng, tranh chấp, lỗi mở lại và dừng tiến trình ở ba pha.
+- Khôi phục JSON đối chứng giữ nguyên payload đã xác minh từ hộp thoại chọn file đến IPC ghi. JSON cùng UUID cần trùng nội dung với SQLite và manifest đối chứng. So sánh sâu chấp nhận khác thứ tự thuộc tính JSON. Bằng chứng cục bộ này xác minh tính khớp và toàn vẹn; chưa có chữ ký chứng thực nguồn bên ngoài.
+- Refresh token Google tách theo sản phẩm, công ty, UUID và tài khoản hoặc chế độ một người. Khi đổi phiên, callback đang chờ và lựa chọn tab tạm bị hủy. Hồ sơ từng dùng token theo MST sẽ phải đăng nhập Google lại.
+- Kiểm thử tại máy: 1144 unit đạt, 1 bỏ qua; Electron Linux `e2e-congty-giayphep` 190 đạt, 0 lỗi. CI candidate và artifact Windows là bằng chứng riêng.
+- Production hiện hành là 3.9.0. Candidate là 3.9.1. Còn xác minh hợp đồng chung với Xuất hàng/License Center, thay SQLite khác UUID kèm commit Registry, cách ly toàn bộ cache và tệp tạm, ngắt ổ thật, nâng cấp Windows với giấy phép production hợp lệ và KCS độc lập. Kết quả SIGKILL chỉ áp dụng cho dừng tiến trình.
+
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.

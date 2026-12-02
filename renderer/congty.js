@@ -9,6 +9,8 @@ function paintInstall() {
   $('installPanel').hidden = false;
   $('installLogin').hidden = installState?.mode !== 'account' || !!installState.unlocked;
   $('installLock').hidden = !installState?.unlocked;
+  $('installRecoveryQa').hidden = !installState?.recoveryQa || installState.mode !== 'account' || installState.unlocked;
+  $('installRecoveryQa').disabled = renewOpen || renewBusy || dangMo || installBusy;
   $('installHint').textContent = installState?.unlocked ? 'Đã mở quyền quản trị bản cài.' : installState?.mode === 'setup' ? 'Chưa thiết lập quản trị bản cài. Mở công ty và vào Cài đặt → Tài khoản để thiết lập.' : installState?.mode === 'account' ? 'Đăng nhập để thêm công ty hoặc đổi thư mục.' : 'Không đọc được cấu hình quản trị bản cài.';
   themBtn.disabled = dangMo || installBusy || renewOpen || !canManage();
   moBtn.disabled = dangMo || installBusy || renewOpen || !chon;
@@ -155,6 +157,15 @@ $('installLogin').addEventListener('submit', async ev => {
     await taiDs();
   } catch(_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
   finally { form.reset();button.disabled=false;installBusy=false;paintInstall(); }
+});
+$('installRecoveryQa').addEventListener('click',async()=>{
+  if (installBusy || dangMo || renewOpen) return;
+  installBusy=true; paintInstall();
+  try {
+    const result=await window.hak.installAdmin.recoveryQa();
+    if(!result?.ok)$('installFeedback').textContent=result?.error||'Chưa mở được màn khôi phục QA.';
+  } catch (_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
+  finally { installBusy=false; paintInstall(); }
 });
 $('installLock').addEventListener('click',async()=>{
   if(dangMo||installBusy||renewOpen)return;

@@ -1,3 +1,19 @@
+# PR #123 — đối chiếu nghiệm thu 02/12/2026
+
+| Phạm vi | Bằng chứng | Đánh giá |
+| --- | --- | --- |
+| O04 wire và credential QA | `tests/recovery-o04-qa.test.js` đối chiếu vector Báo cáo ngày V1.0, chữ ký sai, credential mới/cũ và replay sau khởi động lại. `scripts/e2e-congty-giayphep.js` kiểm hai vai trò qua Launcher, biểu mẫu và IPC. | QA theo một dialect được ghim. Xuất hàng đang dùng miền chữ ký, giới hạn mã và dung sai thời gian khác. Chưa có xác nhận issuer License Center cho FSC. |
+| Restore | `tests/physical-restore.test.js` kiểm staging, quyền ghi độc quyền, rollback, ENOSPC và ba pha dừng tiến trình. UI kiểm SQLite cùng UUID và JSON đối chứng. | PARTIAL. Registry giữ nguyên khi UUID trùng. Còn UUID thay thế, mất nguồn hoặc ngắt ổ thật và nguồn JSON không có đối chứng được xác minh. |
+| Cách ly | `tests/google-auth.test.js` kiểm bản sao token chéo scope và callback khi kết thúc phiên. Electron kiểm Launcher, quyền và chuyển công ty với dữ liệu giả lập. | PARTIAL. Còn chuyển A→B→C→A với OAuth thực, cache dùng chung và tệp tạm. |
+| Nghiệp vụ và Word/PDF | Artifact `e2e-pdf-report-4eecabc4946d89daad954a6581781c1555609dc6` của run 46883376897 có `e2e-pdf/summary.json`: 6 bộ, 159 kiểm tra đạt, 0 lỗi. PDF/DOCX lưu trong artifact gồm BM-08, BM-09, BM-10, BM-14. | Bằng chứng lịch sử của SHA đầu lượt. FSC-23/FSC-24 còn đối chiếu đủ từng biểu mẫu và kết quả đúng candidate. |
+| Windows/KCS | Baseline production từ Release v3.9.0, SHA cài đặt `F87D999076DD090B8421B5E478DD221882A579E68891BAD384CCE92A3E4ABFA1`. CI có cài v3.9.0 và nâng cấp silent bằng artifact chính thức trên hồ sơ thiếu giấy phép, cùng bộ QA để kiểm dữ liệu. | Còn nâng cấp tương tác và silent của hồ sơ có giấy phép production hợp lệ, xác minh artifact cuối và KCS độc lập. |
+
+Nguồn O04 QA: [Báo cáo ngày](https://github.com/saoluucvhak-pixel/HAK_BAOCAONGAY/tree/e36f43bfd0702f64100d131dfba3322cc40f3438) và [Xuất hàng](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/tree/98edcdb12ca1746ff1cb80660e93bec54a1598f9).
+
+Ma trận đọc tại SHA đầu lượt có 0 PASS, 143 PARTIAL và 67 BLOCKED. Bốn tiêu chí O04 có triển khai QA đã chuyển sang PARTIAL để theo dõi bằng chứng. Các ghi chú theo từng phạm vi nằm trong `HAK_ACCEPTANCE_MATRIX.md`.
+
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.

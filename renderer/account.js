@@ -11,8 +11,8 @@ async function displayAccount() {
     feedback.textContent = 'Không mở được cấu hình tài khoản. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.';
     return;
   }
-  if (status.recoveryOnly) {
-    title.textContent = 'Khôi phục quản trị · MST ' + status.mst;
+  if (status.recoveryOnly || status.installRecovery) {
+    title.textContent = status.installRecovery?'Khôi phục quản trị bản cài (QA)':'Khôi phục quản trị · MST ' + status.mst;
     forgotFlow(status);
     document.getElementById('forgotBtn').click();
     return;
@@ -65,6 +65,14 @@ const $ = id => document.getElementById(id);
 const say = (text, ok) => { feedback.textContent = text || ''; feedback.className = ok ? 'ok' : ''; };
 function forgotFlow(status) {
   const loginTitle = title.textContent, forgot = $('forgotBtn');
+  if(status.recoveryQa) {
+    $('resetStepResponse').textContent='Dùng issuer thử nghiệm để cấp mã phản hồi HAKRA1.';
+    $('resetStepVerify').textContent='Dán mã, bấm Xác minh rồi đặt mật khẩu mới.';
+    $('resetReplyLabel').textContent='Mã phản hồi QA (HAKRA1.…)';
+    $('resetReply').placeholder='HAKRA1.…';
+    $('resetFileLabel').hidden=true;
+    $('resetFile').hidden=true;
+  }
   forgot.hidden = false;
   async function newRequest() {
     $('resetRequestBox').hidden = false; $('resetVerifyBox').hidden = false; $('resetNewForm').hidden = true; $('resetReply').value = ''; $('resetFile').value = '';
@@ -80,13 +88,15 @@ function forgotFlow(status) {
   }
   forgot.addEventListener('click', async () => {
     document.querySelector('main').classList.add('wide');
-    form.hidden = true; forgot.hidden = true; title.textContent = status.recoveryOnly ? 'Khôi phục quản trị · MST ' + status.mst : 'Quên mật khẩu quản trị'; $('resetPanel').hidden = false; say('');
+    form.hidden = true; forgot.hidden = true;
+    title.textContent = status.installRecovery?'Khôi phục quản trị bản cài (QA)':status.recoveryOnly?'Khôi phục quản trị · MST ' + status.mst:'Quên mật khẩu quản trị';
+    $('resetPanel').hidden = false; say('');
     await newRequest();
   });
-  if(status.recoveryOnly) $('resetBack').textContent='Về danh sách công ty';
+  if(status.recoveryOnly||status.installRecovery) $('resetBack').textContent='Về danh sách công ty';
   $('resetBack').addEventListener('click', async () => {
-    if(!status.recoveryOnly) {showLogin('');return;}
-    try {const r=await window.hak.account.resetBack();if(!r?.ok)say(r?.error||'Chưa quay lại được.');}
+    if(!status.recoveryOnly&&!status.recoveryQa) {showLogin('');return;}
+    try {const r=await window.hak.account.resetBack();if(!r?.ok)say(r?.error||'Chưa quay lại được.'); else if(!status.recoveryOnly&&!status.installRecovery)showLogin('');}
     catch(_){say('Không kết nối được với ứng dụng.');}
   });
   $('resetCopy').addEventListener('click', async () => {
@@ -95,11 +105,12 @@ function forgotFlow(status) {
   });
   $('resetVerifyBtn').addEventListener('click', async () => {
     const file = $('resetFile').files[0], reply = $('resetReply').value;
-    if (!reply.trim() || !file) { say('Cần dán mã phản hồi HAKA4 và chọn file .haksetup do HAK cấp.'); return; }
-    if (file.size === 0 || file.size > 32768) { say('File .haksetup không hợp lệ (rỗng hoặc quá 32 KB).'); return; }
+    if (!reply.trim() || (!status.recoveryQa&&!file)) { say(status.recoveryQa?'Cần dán mã phản hồi HAKRA1.':'Cần dán mã phản hồi HAKA4 và chọn file .haksetup do HAK cấp.'); return; }
+    if (!status.recoveryQa&&(file.size === 0 || file.size > 32768)) { say('File .haksetup không hợp lệ (rỗng hoặc quá 32 KB).'); return; }
     $('resetVerifyBtn').disabled = true; say('Đang kiểm tra…', true);
     try {
-      const r = await window.hak.account.resetVerify(reply, new Uint8Array(await file.arrayBuffer()));
+      const bytes=status.recoveryQa?new Uint8Array(0):new Uint8Array(await file.arrayBuffer());
+      const r = await window.hak.account.resetVerify(reply, bytes);
       if (r?.ok) { $('resetRequestBox').hidden = true; $('resetVerifyBox').hidden = true; $('resetNewForm').hidden = false; say('HAK đã phê duyệt. Đặt mật khẩu quản trị mới.', true); $('resetNew').focus(); return; }
       say(r?.error || 'Chưa xác minh được. Kiểm tra lại mã phản hồi và file.');
     } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
@@ -114,9 +125,9 @@ function forgotFlow(status) {
       const r = await window.hak.account.resetSet(credentials);
       $('resetNew').value = ''; $('resetConfirm').value = '';
       if (r?.ok) {
-        if(status.recoveryOnly) {
+        if(status.recoveryOnly||status.installRecovery) {
           $('resetNewForm').hidden=true;
-          say('Đã đặt mật khẩu mới. Giấy phép vẫn hết hạn. Hãy quay về danh sách để gia hạn trước khi đăng nhập.',true);
+          say(status.installRecovery?'Đã đặt mật khẩu mới. Về danh sách công ty để xác thực quản trị bản cài.':'Đã đặt mật khẩu mới. Giấy phép vẫn hết hạn. Hãy quay về danh sách để gia hạn trước khi đăng nhập.',true);
         } else showLogin('Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới.',true);
         btn.disabled=false;return;
       }

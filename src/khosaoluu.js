@@ -15,6 +15,7 @@
  * kiểm toàn vẹn hồ sơ đã chốt, sao lưu file hiện tại (truoc-khoi-phuc-…) rồi ghi trong MỘT giao dịch. Lỗi ở bước nào dữ liệu đang dùng cũng còn nguyên.
  * Bản chụp của các lần chốt trước (bảng chot_goi) trong bản sao lưu được chép thêm cho các lô còn tồn tại, trong cùng giao dịch đó. Bản tra cứu Google Sheets của máy giữ nguyên. */
 const fs = require('fs'), path = require('path'), os = require('os');
+const {isDeepStrictEqual} = require('node:util');
 const DM = require('./datamove');
 const Manifest = require('./backup-manifest');
 
@@ -168,7 +169,7 @@ function verifyLegacyJson(store,file,data,supportedVersion){
   const b=docBanSqlite(sibling,{targetBinding:target});
   if(!b.manifest)throw Error('SQLite đối chứng thiếu manifest.');
   const expected=Object.assign({},b.data,b.goi.length?{goiLichSu:b.goi}:{});
-  if(JSON.stringify(data)!==JSON.stringify(expected))throw Error('JSON không khớp toàn bộ nội dung SQLite đối chứng.');
+  if(!isDeepStrictEqual(data,expected))throw Error('JSON không khớp toàn bộ nội dung SQLite đối chứng.');
   return {sha256:b.sha256,databaseId:target.databaseId};
 }
 
@@ -209,7 +210,8 @@ function khoiPhuc(store, file, supportedVersion) {
   const kt = kiemTra(file, supportedVersion);
   if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error + ' Dữ liệu trên máy chưa bị thay đổi.'), {code: 'BAN_HONG'});
   const CT = require('./congtygp');
-  const DM = require('./datamove');
+  const {isDeepStrictEqual} = require('node:util');
+const DM = require('./datamove');
   assertRestoreSource(store,file);
   const b = docBanSqlite(file,{targetBinding:CT.docTuDb(store.db)});
   /* kiểm toàn vẹn lô đã chốt → sao lưu truoc-khoi-phuc → ghi hồ sơ VÀ lịch sử bản chụp của các lần chốt trước trong MỘT giao dịch (Store.save goiLichSu):

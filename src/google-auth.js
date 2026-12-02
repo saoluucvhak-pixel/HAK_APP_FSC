@@ -19,6 +19,7 @@ const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(
 
 /* Mã tệp từ liên kết Google Sheets */
 const fileIdOf = link => { const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(link || ''); return m ? m[1] : null; };
+const scopeKey = (...parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 
 class GoogleAuth {
   /* opts: {dir (thư mục dữ liệu), fetch, openExternal(url), safeStorage (tùy chọn), env, now, ...DEFAULTS} */
@@ -26,7 +27,18 @@ class GoogleAuth {
     this.o = Object.assign({}, DEFAULTS, opts);
     this.fetch = this.o.fetch || globalThis.fetch;
     this.mem = null; // {access, exp, refresh?, email?}
+    this.disposed = false;
     this.tokenFile = path.join(this.o.dir, 'google-token.bin');
+  }
+  assertActive() {
+    if (this.disposed || (this.o.isCurrent && !this.o.isCurrent()))
+      throw new GoogleError('session_changed', 'Phiên HAKQN đã thay đổi.');
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.mem = null;
+    this.cancelCallback?.();
   }
 
   config() {
@@ -41,9 +53,24 @@ class GoogleAuth {
   canPersist() { const s = this.o.safeStorage; return !!(s && s.isEncryptionAvailable && s.isEncryptionAvailable()); }
   loadRefresh() {
     if (!this.canPersist()) return null;
-    try { return this.o.safeStorage.decryptString(fs.readFileSync(this.tokenFile)); } catch (e) { return null; }
+    try {
+      const plain=this.o.safeStorage.decryptString(fs.readFileSync(this.tokenFile));
+      if(!this.o.scope) return plain;
+      const saved=JSON.parse(plain);
+      return saved.scope===this.o.scope && typeof saved.token==='string' ? saved.token : null;
+    } catch (e) { return null; }
   }
-  saveRefresh(t) { if (this.canPersist() && t) { fs.mkdirSync(this.o.dir, {recursive: true}); fs.writeFileSync(this.tokenFile, this.o.safeStorage.encryptString(t)); } }
+  saveRefresh(t) {
+    this.assertActive();
+    if (!this.canPersist() || !t) return;
+    fs.mkdirSync(this.o.dir,{recursive:true,mode:0o700});
+    const tmp=this.tokenFile+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';
+    try {
+      const plain=this.o.scope ? JSON.stringify({scope:this.o.scope,token:t}) : t;
+      fs.writeFileSync(tmp,this.o.safeStorage.encryptString(plain),{mode:0o600,flag:'wx'});
+      fs.renameSync(tmp,this.tokenFile);
+    } finally { fs.rmSync(tmp,{force:true}); }
+  }
   clearRefresh() { try { fs.unlinkSync(this.tokenFile); } catch (e) { /* không có */ } }
 
   status() {
@@ -68,12 +95,13 @@ class GoogleAuth {
 
   /* Đăng nhập: mở trình duyệt, chờ mã về 127.0.0.1, đổi lấy token */
   async login(timeoutMs = 180000) {
+    this.assertActive();
     const cfg = this.config();
     if (!cfg) throw new GoogleError('no_config', 'Chưa cấu hình OAuth Google. Cần tạo "OAuth client ID" loại Desktop app và đặt client id/secret (xem docs/GOOGLE_OAUTH.md).');
     const verifier = b64u(crypto.randomBytes(32)), challenge = b64u(crypto.createHash('sha256').update(verifier).digest()), state = b64u(crypto.randomBytes(16));
     const code = await new Promise((resolve, reject) => {
       let done = false;
-      const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); srv.close(); srv.closeAllConnections(); fn(v); };
+      const finish = (fn, v) => { if (done) return; done = true; this.cancelCallback=null; clearTimeout(timer); srv.close(); srv.closeAllConnections(); fn(v); };
       const srv = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://127.0.0.1');
         if (u.pathname !== '/cb') { res.writeHead(404).end(); return; }
@@ -85,6 +113,7 @@ class GoogleAuth {
         else if (c) finish(resolve, c);
       });
       const timer = setTimeout(() => finish(reject, new GoogleError('timeout', 'Hết thời gian chờ đăng nhập Google.')), timeoutMs);
+      this.cancelCallback=()=>finish(reject,new GoogleError('session_changed','Phiên HAKQN đã thay đổi.'));
       srv.on('error', e => finish(reject, new GoogleError('network', 'Không mở được cổng nhận kết quả đăng nhập: ' + e.message)));
       srv.listen(0, '127.0.0.1', () => {
         this.redirect = 'http://127.0.0.1:' + srv.address().port + '/cb';
@@ -93,10 +122,13 @@ class GoogleAuth {
         Promise.resolve(this.o.openExternal(url)).catch(e => finish(reject, new GoogleError('browser', 'Không mở được trình duyệt: ' + e.message)));
       });
     });
+    this.assertActive();
     const t = await this.tokenRequest({grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: this.redirect});
+    this.assertActive();
     this.mem = {access: t.access_token, exp: (this.o.now ? this.o.now() : Date.now()) + (t.expires_in || 3600) * 1000 - 60000, refresh: t.refresh_token || (this.mem && this.mem.refresh), email: ''};
     this.saveRefresh(this.mem.refresh);
     await this.fetchEmail();
+    this.assertActive();
     return this.status();
   }
 
@@ -110,6 +142,7 @@ class GoogleAuth {
   logout() { this.mem = null; this.clearRefresh(); return this.status(); }
 
   async accessToken(force) {
+    this.assertActive();
     const now = this.o.now ? this.o.now() : Date.now();
     if (!force && this.mem && this.mem.access && this.mem.exp > now) return this.mem.access;
     const refresh = (this.mem && this.mem.refresh) || this.loadRefresh();
@@ -117,6 +150,7 @@ class GoogleAuth {
     if (!this.config()) throw new GoogleError('no_config', 'Chưa cấu hình OAuth Google.');
     try {
       const t = await this.tokenRequest({grant_type: 'refresh_token', refresh_token: refresh});
+      this.assertActive();
       this.mem = Object.assign({email: ''}, this.mem, {access: t.access_token, exp: now + (t.expires_in || 3600) * 1000 - 60000, refresh});
     } catch (e) { if (e.code === 'expired') this.logout(); throw e; }
     return this.mem.access;
@@ -139,10 +173,11 @@ class GoogleAuth {
       if (res.status === 404) throw new GoogleError('not_found', 'Không tìm thấy bảng tính hoặc tài khoản đang đăng nhập không có quyền truy cập.');
       if (!res.ok) throw new GoogleError('http', 'Máy chủ Google trả lỗi HTTP ' + res.status);
       const buf = Buffer.from(await res.arrayBuffer());
+      this.assertActive();
       if (buf.slice(0, 2).toString() !== 'PK') throw new GoogleError('format', 'Nội dung tải về không phải bảng tính.');
       return buf;
     }
   }
 }
 
-module.exports = {GoogleAuth, GoogleError, fileIdOf, SCOPE, XLSX_MIME};
+module.exports = {GoogleAuth, GoogleError, fileIdOf, scopeKey, SCOPE, XLSX_MIME};

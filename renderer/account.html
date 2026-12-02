@@ -36,8 +36,8 @@
     <section id="resetPanel" hidden aria-labelledby="accountTitle">
       <ol class="steps">
         <li>Gửi <b>mã yêu cầu</b> bên dưới cho HAK.</li>
-        <li>HAK trả <b>mã phản hồi</b> (bắt đầu bằng <code>HAKA4.</code>) và file <b>.haksetup</b>.</li>
-        <li>Dán mã, chọn file, bấm <b>Xác minh</b>, rồi đặt mật khẩu mới. Tài khoản và dữ liệu được giữ nguyên.</li>
+        <li id="resetStepResponse">HAK trả <b>mã phản hồi</b> (bắt đầu bằng <code>HAKA4.</code>) và file <b>.haksetup</b>.</li>
+        <li id="resetStepVerify">Dán mã, chọn file, bấm <b>Xác minh</b>, rồi đặt mật khẩu mới. Tài khoản và dữ liệu được giữ nguyên.</li>
       </ol>
       <div id="resetRequestBox">
       <label for="resetRequest">Mã yêu cầu của máy này</label>
@@ -46,9 +46,9 @@
       <button id="resetCopy" type="button" class="second">Sao chép mã yêu cầu</button>
       </div>
       <div id="resetVerifyBox">
-        <label for="resetReply">Mã phản hồi (HAKA4.…)</label>
+        <label for="resetReply" id="resetReplyLabel">Mã phản hồi (HAKA4.…)</label>
         <textarea id="resetReply" rows="2" spellcheck="false" autocomplete="off" placeholder="HAKA4.…"></textarea>
-        <label for="resetFile">File phản hồi (.haksetup)</label>
+        <label id="resetFileLabel" for="resetFile">File phản hồi (.haksetup)</label>
         <input id="resetFile" type="file" accept=".haksetup,application/json">
         <button id="resetVerifyBtn" type="button">Xác minh</button>
       </div>

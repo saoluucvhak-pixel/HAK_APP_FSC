@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path');
-const {GoogleAuth, GoogleError, fileIdOf} = require('../src/google-auth');
+const {GoogleAuth, GoogleError, fileIdOf, scopeKey} = require('../src/google-auth');
 const {Store} = require('../src/store');
 const {Lookup} = require('../src/lookup');
 const {build} = require('./fixtures/make-lookup');
@@ -63,6 +63,38 @@ const mk = (g, extra = {}) => {
 test('liên kết -> mã tệp', () => {
   assert.strictEqual(fileIdOf('https://docs.google.com/spreadsheets/d/AbC_123-x/edit?usp=sharing'), 'AbC_123-x');
   assert.strictEqual(fileIdOf('https://example.com/'), null);
+});
+
+test('OAuth credentials stay scoped when returning A → B → C → A', t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'hak-oauth-scope-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const create=(mst,db,principal)=>{
+    const scope=scopeKey('fsc',mst,db,principal);
+    return new GoogleAuth({dir:path.join(root,scope),scope,safeStorage:fakeSafe});
+  };
+  const a=create('4001234567','db-a',['owner','admin']);
+  a.saveRefresh('qa-refresh-a');
+  for(const b of [create('4001234567','db-a',['member','admin']),create('4001234567','db-b',['owner','admin']),create('0309999999','db-c',['owner','admin'])]) {
+    assert.strictEqual(b.loadRefresh(),null);
+    fs.mkdirSync(b.o.dir,{recursive:true});
+    fs.copyFileSync(a.tokenFile,b.tokenFile);
+    assert.strictEqual(b.loadRefresh(),null);
+  }
+  assert.strictEqual(create('4001234567','db-a',['owner','admin']).loadRefresh(),'qa-refresh-a');
+});
+
+test('OAuth callback is canceled when its account session is disposed', async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'hak-oauth-close-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  let opened;
+  const started=new Promise(resolve=>{opened=resolve;});
+  const a=new GoogleAuth({dir:root,scope:'scope-a',safeStorage:fakeSafe,
+    env:{HAKQN_GOOGLE_CLIENT_ID:'fixture'},openExternal:()=>opened()});
+  const login=a.login(10000);
+  await started;
+  a.dispose();
+  await assert.rejects(login,e=>e.code==='session_changed');
+  assert.strictEqual(fs.existsSync(a.tokenFile),false);
 });
 
 test('chưa cấu hình OAuth: báo rõ, không mở trình duyệt', async () => {

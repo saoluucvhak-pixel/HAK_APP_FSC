@@ -13,6 +13,7 @@ function statIfPresent(file) {
 
 function assertIdle(userDir, dbFile) {
   if (statIfPresent(path.join(userDir, companyJournal))) throw Error('Còn giao dịch công ty chưa hoàn tất.');
+  if (statIfPresent(dbFile+'.hakjournal')) throw Error('Còn giao dịch thay thế SQLite chưa hoàn tất.');
   const dir = path.dirname(dbFile);
   if (!statIfPresent(dir)) return;
   checkExisting(dbFile);

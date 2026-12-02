@@ -22,13 +22,13 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-16 | Switch khi backup/OCR/import/sync | Drain/hủy an toàn, không lẫn context | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-17 | Form chưa lưu | Lưu/Bỏ/Hủy đúng lựa chọn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-18 | Rút ổ dữ liệu ngoài | Khóa ghi; không tạo DB trắng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-19 | Hết dung lượng khi backup/move/restore | Giữ nguồn và backup tốt | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-19 | Hết dung lượng khi backup/move/restore | Giữ nguồn và backup tốt | PARTIAL | `physical-restore.test.js` kiểm tra hết dung lượng trước cutover, giữ DB đang mở; còn thử gián đoạn ổ Windows và backup/move. |
 | TC-20 | Path chồng lấn giữa hồ sơ | Từ chối; default backup cùng profile hợp lệ | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-21 | Traversal/junction/symlink/UNC/case | Chặn vượt phạm vi | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-22 | Gỡ hồ sơ nội bộ/ngoài | Dữ liệu, auth, backup được giữ | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-23 | Đăng ký lại tombstone | Đúng identity, không reset auth | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-24 | Browser storage/temp/drafts | Không đọc nhầm hồ sơ | PARTIAL | Bản nháp desktop công ty dùng IPC và tệp riêng dưới hồ sơ cài đặt, gắn product/MST/databaseId/tài khoản. Electron Linux xác minh đổi công ty, phân quyền và bản nháp tạm. Còn cache và tệp tạm khác. |
-| TC-25 | Google Sheets/OAuth | Không sync sai spreadsheet/context | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-24 | Browser storage/temp/drafts | Không đọc nhầm hồ sơ | PARTIAL | IPC bản nháp có khóa product/MST/UUID/tài khoản. OAuth và lựa chọn sheet đang chờ được tách theo phiên; cache bảng tra cứu chung trong DB công ty và vòng đời tệp tạm cần nghiệm thu. |
+| TC-25 | Google Sheets/OAuth | Không sync sai spreadsheet/context | PARTIAL | `google-auth.test.js` xác nhận token không đọc được khi chuyển tài khoản, công ty hoặc UUID; hủy callback khi kết thúc phiên. Còn nghiệm thu kết nối Google thật và cache khi chuyển A→B→C→A. |
 | TC-26 | Excel template A/B | Mapping/default tách biệt nếu áp dụng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-27 | Build NSIS -WX | Không lỗi/cảnh báo nếu dùng NSIS | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-28 | Silent install/argv/log | Không lộ credential, không bypass setup | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
@@ -51,7 +51,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-45 | Khác MST đối tác trên phiếu cân | Nhập hợp lệ trong context; không nhầm owner binding | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-46 | Backup auth/clock/license từ gói nghiệp vụ | Không ghi đè trạng thái bảo mật | PARTIAL | Manifest V2 đánh dấu phạm vi nghiệp vụ; khôi phục vẫn qua Store và không nhập tệp xác thực. Chưa nghiệm thu thay thế SQLite vật lý. |
 | TC-47 | License hết hạn giữa phiên | Dừng ghi mới và đóng giao dịch an toàn | PARTIAL | Đồng hồ giả lập kiểm mốc, hết hạn đúng giây và không tự mở lại khi lùi giờ. IPC chờ chuyển dữ liệu kiểm tra lại phiên và giấy phép. |
-| TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | PARTIAL | Backup journal SIGKILL tại 3 pha đã qua Windows/Linux run 46812677441. `tests/company-journal.test.js` bổ sung 6 điểm dừng Registry/giấy phép/cài đặt và kiểm tra lặp lại ở tiến trình độc lập trên Electron/Linux. Còn audit và mất điện vật lý. |
+| TC-48 | Fault injection registry commit, audit fail | Không mất dữ liệu; journal phục hồi | PARTIAL | Có kiểm thử journal/cạnh tranh writer và SIGKILL khi thay SQLite cùng UUID. Registry được giữ nguyên trong flow này; còn lỗi audit, thay UUID và kiểm tra ổ đĩa vật lý. |
 | TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | Đặt mật khẩu mới không cần mật khẩu cũ; đăng nhập lại, dữ liệu giữ nguyên | PARTIAL | HAKR1 Ed25519 module + LocalAccount reset test, unit suite xanh run 46812677441; IPC/CapPhep chưa tích hợp. |
 | TC-50 | Quên mật khẩu quản trị bản cài | Recovery đúng phạm vi; không cấp quyền nghiệp vụ công ty | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | TC-51 | Recovery sai product/install/request/tài khoản hoặc phạm vi | Từ chối, không thay đổi auth | PARTIAL | HAKR1 scope/product/install/company/database/account mismatch tests; unit suite xanh run 46812677441; IPC chưa tích hợp. |
@@ -68,7 +68,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-62 | Backup thành công, lỗi, hàng đợi nhiều tác vụ | Tuần tự; chỉ tail hiện tại xóa busy; thử lại và đổi công ty được | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-63 | Crash trong migration account và lockout | Không clone credential; không tự reset; replay an toàn | PARTIAL | PR #122 bổ sung lockout bền; chưa nghiệm thu migration/fault toàn diện. |
 | TC-64 | Installer chạy đồng thời với app hoặc journal chưa commit | Cùng khóa hoặc từ chối; check-only không mutate | PARTIAL | `src/installer-preflight.js`, `src/main.js` và `build/installer.nsh`: check-only từ chối nếu hồ sơ đang mở, khóa ghi tồn tại hoặc còn journal/cutover chưa xử lý. `tests/installer-preflight.test.js` và `e2e-capphep` trên Linux xác minh khóa, mã thoát 3 và các tệp cấu hình giữ nguyên. Còn kiểm thử tương tác Setup thật trên Windows. |
-| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | `e2e-congty-giayphep` trên Electron/Linux kiểm tra A→B→C→A, UUID, quyền admin/entry/view, bản nháp và bản sao lưu. Còn kiểm thử token và callback trong lúc chuyển phiên. |
+| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | Electron kiểm tra chuyển công ty, vai trò và bản nháp. Token có kiểm thử phạm vi riêng; chưa đủ nghiệm thu luồng A→B→C→A với Google và cache/tệp tạm. |
 | TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | Dữ liệu, nghiệp vụ, license, account, cấu hình được bảo toàn | PARTIAL | Đã ghim bản FSC production v3.9.0 tại 47f3314 và SHA-256 bộ cài. Windows CI tách kiểm tra bộ cài thật khỏi nâng cấp dữ liệu bằng QA cùng nguồn; chờ kết quả và giấy phép production hợp lệ. |
 | TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-68 | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | Fail closed; không đọc ghi ngoài phạm vi; giữ bằng chứng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
@@ -146,17 +146,17 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | FSC-20 | Hồ sơ giấy tờ | Tệp đính kèm và hash khớp, không ghi chéo công ty. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-21 | Bản nháp | Giữ đúng nhãn và điều kiện xuất chính thức. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-22 | Hồ sơ đã chốt | Không sửa ngầm số liệu hoặc biểu mẫu lịch sử. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| FSC-23 | BM-01–BM-10 | So dữ liệu và bố cục từng biểu mẫu thực tế. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| FSC-24 | BM-11–BM-20 | So dữ liệu và bố cục từng biểu mẫu, gồm BM-20 giao khoán. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| FSC-23 | BM-01–BM-10 | So dữ liệu và bố cục từng biểu mẫu thực tế. | PARTIAL | Run 46883376897 SHA 4eecabc4946d89daad954a6581781c1555609dc6 có Word/PDF BM-08/-09/-10 theo artifact e2e-pdf; còn đủ từng BM-01–10 và HEAD mới. |
+| FSC-24 | BM-11–BM-20 | So dữ liệu và bố cục từng biểu mẫu, gồm BM-20 giao khoán. | PARTIAL | Run 46883376897 SHA 4eecabc4946d89daad954a6581781c1555609dc6 có PDF BM-14; còn đối chiếu toàn bộ BM-11–20 và HEAD mới. |
 | FSC-25 | Xuất ZIP biểu mẫu | Đúng danh mục file và điều kiện xuất; không thiếu hoặc trùng. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-26 | In và xuất tài liệu | Readback và kiểm tra trang, số liệu, chữ ký; theo định dạng hiện hữu. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-27 | Đồng bộ hợp đồng | Chỉ đồng bộ nguồn đúng hợp đồng; lỗi mạng không ghi đè. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| FSC-28 | Backup/restore hồ sơ | Khôi phục đúng DB và tài liệu; đối chiếu hash và tổng. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| FSC-28 | Backup/restore hồ sơ | Khôi phục đúng DB và tài liệu; đối chiếu hash và tổng. | PARTIAL | Electron kiểm khôi phục SQLite cùng UUID và JSON đối chứng. Tests physical restore kiểm nguồn và journal; chưa đối chiếu hash tài liệu đính kèm trên artifact. |
 | FSC-29 | Migration legacy HTML/SQLite | Giữ nguồn, idempotent, không mất dữ liệu. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | FSC-30 | Đối chiếu tổng thể | Snapshot trước/sau nâng cấp bằng fixture đại diện, mọi sai lệch phải giải trình. | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| RC-01 | Request hợp lệ | Parse thành công | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
-| RC-02 | Response hợp lệ | Xác minh thành công | PARTIAL | QA ký và xác minh Ed25519 qua adapter thử. Còn đối chiếu encoding và test vectors liên ứng dụng của O04. |
-| RC-03 | Sai chữ ký | Từ chối | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
+| RC-01 | Request hợp lệ | Parse thành công | PARTIAL | Adapter QA đọc được yêu cầu HAKR1 do FSC phát sinh; `recovery-o04-qa.test.js`. Cần bằng chứng CI của HEAD mới. |
+| RC-02 | Response hợp lệ | Xác minh thành công | PARTIAL | Adapter QA đối chiếu chữ ký Ed25519 với bộ vector Báo cáo ngày V1.0. Chưa liên thông biến thể Xuất hàng và License Center cho FSC. |
+| RC-03 | Sai chữ ký | Từ chối | PARTIAL | `recovery-o04-qa.test.js` thay một bit chữ ký mẫu và kiểm mã từ chối SIGNATURE. Cần bằng chứng CI của HEAD mới. |
 | RC-04 | Sai khóa ghim | Từ chối | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-05 | Sai signature domain | Từ chối | PARTIAL | QA từ chối chữ ký trên domain yêu cầu khi xác minh response. Còn xác nhận domain của codec chung O04. |
 | RC-06 | Sửa purpose | Từ chối | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
@@ -184,8 +184,8 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | RC-28 | Khởi động lại trong phiên recovery | Không tự gia hạn | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-29 | Hủy recovery | Không cấp quyền | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-30 | Response cho tài khoản đã xóa | Từ chối | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
-| RC-31 | Reset admin hợp lệ | Mật khẩu mới hoạt động | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
-| RC-32 | Mật khẩu cũ sau reset | Không còn hoạt động | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
+| RC-31 | Reset admin hợp lệ | Mật khẩu mới hoạt động | PARTIAL | `recovery-o04-qa.test.js` kiểm đăng nhập bằng mật khẩu mới cho hai phạm vi QA sau khi mở lại kho credential. Cần bằng chứng CI của HEAD mới. |
+| RC-32 | Mật khẩu cũ sau reset | Không còn hoạt động | PARTIAL | `recovery-o04-qa.test.js` từ chối mật khẩu cũ cho hai phạm vi QA. Cần bằng chứng CI của HEAD mới. |
 | RC-33 | Mật khẩu mới không hợp lệ | Không commit | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-34 | Xác nhận mật khẩu không khớp | Không commit | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
 | RC-35 | Crash trước commit | Credential cũ được bảo toàn | BLOCKED | Chưa có đặc tả và phê duyệt HAKR1; không triển khai production. |
