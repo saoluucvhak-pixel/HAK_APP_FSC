@@ -63,3 +63,18 @@ test('cutover reference survives Store close until rollback finishes',t=>{
  }finally{held.release();}
  const next=acquire(file);next.release();
 });
+
+test('preflight does not create a lock and independent databases remain available',t=>{
+ const {checkExisting}=require('../src/database-lease');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hak-preflight-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const a=path.join(dir,'a.sqlite'),b=path.join(dir,'b.sqlite');
+ checkExisting(a);assert.deepEqual(fs.readdirSync(dir),[]);
+ const first=acquire(a);
+ try{
+  assert.throws(()=>checkExisting(a),{code:'SQLITE_BUSY'});
+  const second=acquire(b);second.release();
+  checkExisting(b);
+ }finally{first.release();}
+ checkExisting(a);
+});
