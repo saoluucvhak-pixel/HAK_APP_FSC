@@ -90,6 +90,12 @@ const unique = (dir, base, ext) => { let n = 0, f; do { f = path.join(dir, base 
 
 /* Dọn dấu vết lần đổi trước bị ngắt giữa chừng (app đóng, mất điện): khôi phục file đích đã đổi tên tạm nếu thiếu, xóa file tạm của chính ta. */
 function recoverInterrupted(destDir, log = () => {}) {
+  const held = require('./database-lease').acquire(path.join(destDir, Settings.DB_NAME));
+  try { return recoverInterruptedLocked(destDir, log); }
+  finally { held.release(); }
+}
+
+function recoverInterruptedLocked(destDir, log) {
   const done = [];
   let names = []; try { names = fs.readdirSync(destDir); } catch (e) { return done; }
   const dest = path.join(destDir, Settings.DB_NAME);
@@ -128,7 +134,7 @@ async function relocate(o) {
     Settings.checkFolder(o.destDir);
     if (same(dest, o.srcFile)) throw new RelocError('SAME', 'Đó đang là cơ sở dữ liệu hiện tại.');
     try { destLease = Lease.acquire(dest); } catch(e) { if(e.code==='DATABASE_IN_USE') throw new RelocError('IN_USE',e.message); throw e; }
-    for (const s of recoverInterrupted(o.destDir, log)) log('INFO', 'Dọn lần đổi trước: ' + s);
+    for (const s of recoverInterruptedLocked(o.destDir, log)) log('INFO', 'Dọn lần đổi trước: ' + s);
     const exists = fs.existsSync(dest);
     const sourceBinding = CT.docTuDb(o.srcDb);
     if (exists && sourceBinding.marker) assertSameBinding(sourceBinding, CT.docDuLieu(dest));
