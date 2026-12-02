@@ -28,11 +28,11 @@ function atomic(file,bytes) {
 }
 function digest(s){return crypto.createHash('sha256').update(s).digest('hex');}
 function namesFor(mst,includeLicense) { return includeLicense ? [...NAMES,'license-'+mst+'.haklic'] : NAMES; }
-function begin(dir,mst,{includeLicense=false}={}) {
+function begin(dir,mst,{includeLicense=false,databaseReplacement=false}={}) {
   if(!/^\d{10}(?:\d{3})?$/.test(mst))throw Error('Invalid target MST');
   const file=path.join(dir,FILE);
   if(fs.existsSync(file))throw Error('Unresolved company transaction');
-  const body=JSON.stringify({version:2,mst,includeLicense:!!includeLicense,before:namesFor(mst,includeLicense).map(n=>readSnapshot(dir,n))});
+  const body=JSON.stringify({version:2,mst,includeLicense:!!includeLicense,...(databaseReplacement&&{databaseReplacement:true}),before:namesFor(mst,includeLicense).map(n=>readSnapshot(dir,n))});
   atomic(file,JSON.stringify({body,sha256:digest(body)}));
 }
 function read(dir) {
@@ -44,12 +44,18 @@ function read(dir) {
   if(typeof env.body!=='string'||digest(env.body)!==env.sha256)throw Error('Journal checksum mismatch');
   const d=JSON.parse(env.body);
   if(![1,2].includes(d.version)||!/^\d{10}(?:\d{3})?$/.test(d.mst)||(d.version===2&&typeof d.includeLicense!=='boolean')||!Array.isArray(d.before)||d.before.length!==namesFor(d.mst,d.version===2&&d.includeLicense).length)throw Error('Invalid company journal');
+  if(d.databaseReplacement!==undefined&&(d.version!==2||d.databaseReplacement!==true||d.includeLicense))throw Error('Invalid database replacement journal');
   for(const b of d.before)if(b!==null&&(typeof b!=='string'||Buffer.from(b,'base64').length>MAX||Buffer.from(b,'base64').toString('base64')!==b))throw Error('Invalid journal snapshot');
   return d;
 }
-function rollback(dir) {
+function assertReplacementOwner(d, databaseReplacement) {
+  if(d?.databaseReplacement&&!databaseReplacement)
+    throw Object.assign(Error('Cần phục hồi giao dịch SQLite trước khi xử lý Registry.'),{code:'DATABASE_REPLACE_RECOVERY_REQUIRED'});
+}
+function rollback(dir,{databaseReplacement=false}={}) {
   const d=read(dir);
   if(!d)return false;
+  assertReplacementOwner(d,databaseReplacement);
   namesFor(d.mst,d.version===2&&d.includeLicense).forEach((n,i)=>{
     const file=path.join(dir,n),b=d.before[i];
     if(b===null)fs.rmSync(file,{force:true});
@@ -58,8 +64,10 @@ function rollback(dir) {
   fs.unlinkSync(path.join(dir,FILE));
   return true;
 }
-function commit(dir) {
-  if(!read(dir))throw Error('Missing company journal');
+function commit(dir,{databaseReplacement=false}={}) {
+  const d=read(dir);
+  if(!d)throw Error('Missing company journal');
+  assertReplacementOwner(d,databaseReplacement);
   fs.unlinkSync(path.join(dir,FILE));
 }
 module.exports={FILE,begin,rollback,commit};

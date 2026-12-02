@@ -198,7 +198,7 @@ function recoverReplaceJournal(destDir, log, userDir) {
         binding.productId !== 'com.hakgroup.hakqn' || !inspect(dest).ok) {
       throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Database chưa khớp định danh đã commit.');
     }
-    if (reg) reg.commit(userDir);
+    if (reg) reg.commit(userDir,{databaseReplacement:true});
     for (const rel of j.retired) remove(path.join(destDir, rel));
     done.push('hoàn tất commit thay thế database');
   } else {
@@ -223,7 +223,7 @@ function recoverReplaceJournal(destDir, log, userDir) {
       fs.renameSync(rp, orig);
       done.push('khôi phục ' + path.basename(orig));
     }
-    if (reg) reg.rollback(userDir);
+    if (reg) reg.rollback(userDir,{databaseReplacement:true});
     done.push('hoàn tất rollback thay thế database');
   }
   remove(path.join(destDir, j.stage));
@@ -445,7 +445,7 @@ async function replaceDatabase(o) {
         if (!companyJournalSha256 || !regularFile(owned) || Manifest.digest(owned).sha256 !== companyJournalSha256) {
           throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Không xác minh được quyền sở hữu nhật ký Registry.');
         }
-        CompanyJournal.rollback(o.userDir);
+        CompanyJournal.rollback(o.userDir,{databaseReplacement:true});
         companyJournalOpen = false;
       }
       cleanupTemp();
@@ -574,7 +574,7 @@ async function replaceDatabase(o) {
       .filter(suffix => regularFile(o.targetFile + suffix))
       .map(suffix => path.basename(o.targetFile + suffix) + '.thay-' + token);
     if (databaseIdChanged && o.userDir) {
-      CompanyJournal.begin(o.userDir, o.mst);
+      CompanyJournal.begin(o.userDir,o.mst,{databaseReplacement:true});
       companyJournalOpen = true;
       companyJournalSha256 = Manifest.digest(path.join(o.userDir, CompanyJournal.FILE)).sha256;
     }
@@ -652,7 +652,7 @@ async function replaceDatabase(o) {
     await step('after-commit');
     if (companyJournalOpen && o.userDir) {
       const reg = verifyRegistryRecovery(o.userDir, {...journal, committed: true}, destDir);
-      if (reg) reg.commit(o.userDir);
+      if (reg) reg.commit(o.userDir,{databaseReplacement:true});
       companyJournalOpen = false;
     }
     for (const [, r] of retired) { if (regularFile(r)) fs.unlinkSync(r); }

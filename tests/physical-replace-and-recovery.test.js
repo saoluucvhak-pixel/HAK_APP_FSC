@@ -170,6 +170,18 @@ test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán v�
       assert.throws(() => DM.recoverInterrupted(targetDir), {code: 'REGISTRY_CONTEXT_REQUIRED'});
       const journalPath = targetFile + '.hakreplace-journal';
       assert.ok(fs.existsSync(journalPath));
+      if (phase==='after-commit') {
+        const registryFile=path.join(userDir,DsCongTy.FILE), registry=fs.readFileSync(registryFile);
+        const companyJournal=path.join(userDir,CompanyJournal.FILE), journalBytes=fs.readFileSync(companyJournal);
+        fs.writeFileSync(registryFile,'{corrupt registry');
+        assert.throws(()=>DM.recoverInterrupted(targetDir,undefined,{userDir}),{code:'REPLACE_RECOVERY_REQUIRED'});
+        assert.throws(()=>CompanyJournal.rollback(userDir),{code:'DATABASE_REPLACE_RECOVERY_REQUIRED'});
+        assert.throws(()=>CompanyJournal.commit(userDir),{code:'DATABASE_REPLACE_RECOVERY_REQUIRED'});
+        assert.deepEqual(fs.readFileSync(companyJournal),journalBytes);
+        assert.equal(CT.docDuLieu(targetFile).databaseId,newB.databaseId);
+        assert.ok(fs.existsSync(journalPath));
+        fs.writeFileSync(registryFile,registry);
+      }
       DM.recoverInterrupted(targetDir, undefined, {userDir});
       DM.recoverInterrupted(targetDir, undefined, {userDir});
       assert.equal(fs.existsSync(journalPath), false);
