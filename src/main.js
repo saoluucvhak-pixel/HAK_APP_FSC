@@ -332,7 +332,7 @@ function openStore() {
       }
     }
     fs.mkdirSync(path.dirname(loc.dbFile), {recursive: true});
-    store = setupLock?.dbLease && path.resolve(loc.dbFile) === path.resolve(setupLock.dbLease.target)
+    store = setupLock?.matchesDb?.(loc.dbFile)
       ? setupLock.handoffDb(() => new Store(loc.dbFile, {log, backupDir: loc.backupDir}))
       : new Store(loc.dbFile, {log, backupDir: loc.backupDir});
     const lech = lechCongTyCuaStore(store);
@@ -2026,7 +2026,7 @@ async function xongKichHoat(r) {
 }
 function moSauKichHoat() {
   themCongTy = null; manChon = false;   // "Thêm công ty" xong: giấy phép mới đã thay giấy phép của công ty trước
-  if (ARG_ACTIVATE_INSTALL) setTimeout(() => app.exit(0), 1500);   // Setup chờ mã thoát 0; chờ chút để người dùng thấy thông báo
+  if (ARG_ACTIVATE_INSTALL) setTimeout(() => { if (setupLock) { try { setupLock.release(); } catch (_) {} setupLock = null; } app.exit(0); }, 1500);   // Setup chờ mã thoát 0; chờ chút để người dùng thấy thông báo
   else setImmediate(afterLicense);
 }
 
@@ -2117,7 +2117,9 @@ async function taoDuLieuMoi(chon) {
       }
       Settings.checkFolder(v.dich); Settings.checkSpace(v.dich, 0);
       if (fs.existsSync(file)) throw new Error('Thư mục “' + v.dich + '” vừa có file ' + Settings.DB_NAME + '; không ghi đè.');
-      const st = new Store(file, {log, backupDir: path.join(v.dich, 'backups')});
+      const st = setupLock?.matchesDb?.(file)
+        ? setupLock.handoffDb(() => new Store(file, {log, backupDir: path.join(v.dich, 'backups')}))
+        : new Store(file, {log, backupDir: path.join(v.dich, 'backups')});
       try { CongTyGp.ganVaoStore(st, cfg); } finally { st.close(); }
     }
   } catch (e) {

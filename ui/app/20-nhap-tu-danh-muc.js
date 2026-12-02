@@ -175,6 +175,7 @@ function nhapTamGhi() {
     const payload = JSON.stringify({at: new Date().toISOString(), ...(ct ? {congTy: ct} : {}), ...snapshot});
     if (ct) {
       const result = HB.draft.write(payload);
+      if (result?.code === 'FORBIDDEN') { nhapTamTat = true; return; }
       if (!result?.ok) throw Error(result?.error);
     } else localStorage.setItem(NHAP_TAM_KEY, payload);
     nhapTamLastJson = body;

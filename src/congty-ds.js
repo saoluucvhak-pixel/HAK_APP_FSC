@@ -148,6 +148,20 @@ function capNhat(ds, mst, patch) {
   return next;
 }
 
+function thayDatabaseId(ds, mst, expectedOldId, newId, opts = {}) {
+  if (!opts || opts.authorized !== true) throw loi('UNAUTHORIZED', 'Thay đổi databaseId yêu cầu xác thực hợp lệ.');
+  const m = chuanMst(mst), cu = tim(ds, m);
+  if (!cu) throw loi('KHONG_CO', 'Không có công ty có mã số thuế ' + mst + '.');
+  if (cu.databaseId && cu.databaseId !== expectedOldId) throw loi('DB_ID_MISMATCH', 'DatabaseId hiện tại không khớp hợp đồng thay thế.');
+  if (typeof newId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(newId)) {
+    throw loi('DB_ID_INVALID', 'DatabaseId mới không hợp lệ.');
+  }
+  const moi = chuanMuc({...cu, databaseId: newId, mst: m});
+  const next = {...ds, items: ds.items.map(x => x.mst === m ? moi : x)};
+  kiemTraDinhDanh(next);
+  return next;
+}
+
 function datHoatDong(ds, mst, nowIso) {
   const m = chuanMst(mst);
   if (tim(ds, m)?.removed) throw loi('CONG_TY_DA_GO', 'Công ty đã gỡ khỏi danh sách. Cần kết nối lại trước khi mở.');
@@ -210,4 +224,4 @@ function trangThai(item, dir) {
   return {thuMuc, giayPhep: item.licenseFile && fs.existsSync(path.join(dir, item.licenseFile)) ? 'ok' : 'THIEU'};
 }
 
-module.exports = {kiemTraVungDuLieu, kiemTraDatabaseId, khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, goCongTy, ketNoiLai, trangThai};
+module.exports = {kiemTraVungDuLieu, kiemTraDatabaseId, khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, thayDatabaseId, datHoatDong, goCongTy, ketNoiLai, trangThai};

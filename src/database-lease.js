@@ -3,14 +3,32 @@ const fs=require('node:fs'),path=require('node:path');
 const Database=require('better-sqlite3');
 // A separate SQLite transaction holds an OS lock for the lifetime of the writer.
 // Never delete the lease file: unlinking an active lock would split ownership.
+function normalizeCase(p){
+ return process.platform==='win32'?p.toLowerCase():p;
+}
+function canonicalDir(dir){
+ let p=path.resolve(dir),tail=[];
+ for(;;){
+  try{
+   return path.join(fs.realpathSync.native(p),...tail);
+  }catch(e){
+   if(e.code!=='ENOENT'&&e.code!=='ENOTDIR')throw e;
+   const parent=path.dirname(p);
+   if(parent===p)return path.resolve(dir);
+   tail.unshift(path.basename(p));p=parent;
+  }
+ }
+}
 function canonical(file){
  const absolute=path.resolve(file);
- if(lstatIfPresent(absolute)){
-  const stat=fs.statSync(absolute);
+ const lst=lstatIfPresent(absolute);
+ if(lst){
+  let stat;
+  try{stat=fs.statSync(absolute);}catch(e){if(e.code==='ENOENT')throw Error('Database path is not a unique regular file');throw e;}
   if(!stat.isFile()||stat.nlink!==1)throw Error('Database path is not a unique regular file');
-  return fs.realpathSync.native(absolute);
+  return normalizeCase(fs.realpathSync.native(absolute));
  }
- return path.join(fs.realpathSync.native(path.dirname(absolute)),path.basename(absolute));
+ return normalizeCase(path.join(canonicalDir(path.dirname(absolute)),path.basename(absolute)));
 }
 function lstatIfPresent(file) {
  try { return fs.lstatSync(file); }
@@ -36,12 +54,14 @@ function acquire(file){
  let refs=0;
  function retain(){
   refs++;let released=false;
-  return {target,retain(){if(released)throw Error('Lease released');return retain();},release(){if(released)return;if(refs===1)db.close();refs--;released=true;}};
+  return {target,isReleased(){return released;},retain(){if(released)throw Error('Lease released');return retain();},release(){if(released)return;if(refs===1)db.close();refs--;released=true;}};
  }
  return retain();
 }
 // Synchronous handoff only: no other event-loop task can claim this lease.
 function handoff(held,open){
+ if(!held||!held.target)throw Error('Invalid lease for handoff');
+ if(held.isReleased&&held.isReleased())throw Error('Lease released');
  if(transfers.has(held.target))throw Error('Duplicate lease handoff');
  transfers.set(held.target,held);
  try{return open();}finally{transfers.delete(held.target);}
@@ -57,4 +77,4 @@ function checkExisting(file) {
  try { db.exec('BEGIN IMMEDIATE; ROLLBACK'); }
  finally { db.close(); }
 }
-module.exports={acquire,handoff,checkExisting};
+module.exports={acquire,handoff,checkExisting,canonical};

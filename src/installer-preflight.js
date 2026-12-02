@@ -3,8 +3,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {FILE: companyJournal} = require('./company-journal');
-const {checkExisting} = require('./database-lease');
+const {acquire, canonical, checkExisting, handoff} = require('./database-lease');
 const {docDuLieu} = require('./congtygp');
+
+const SETUP_LOCK_NAME = 'hakqn-setup';
+const comparable = name => process.platform === 'win32' ? name.toLowerCase() : name;
 
 function statIfPresent(file) {
   try { return fs.lstatSync(file); }
@@ -13,18 +16,54 @@ function statIfPresent(file) {
 
 function assertIdle(userDir, dbFile) {
   if (statIfPresent(path.join(userDir, companyJournal))) throw Error('Còn giao dịch công ty chưa hoàn tất.');
+  if (statIfPresent(userDir)) checkExisting(path.join(userDir, SETUP_LOCK_NAME));
   const dir = path.dirname(dbFile);
   if (!statIfPresent(dir)) return;
   checkExisting(dbFile);
-  const comparable = name => process.platform === 'win32' ? name.toLowerCase() : name;
   const prefix = comparable(path.basename(dbFile));
   const pending = fs.readdirSync(dir).some(name => {
     const candidate = comparable(name);
-    return candidate.startsWith(prefix) && /^(?:\.tmp-\d+-\d+|(?:-wal|-shm)?\.thay-.+)$/.test(candidate.slice(prefix.length));
+    return candidate.startsWith(prefix) && /^(?:\.tmp-\d+-\d+|(?:-wal|-shm)?\.thay-.+|\.hakreplace-journal|\.replace-stage-.+)$/.test(candidate.slice(prefix.length));
   });
   if (pending) {
     throw Error('Còn giao dịch chuyển dữ liệu chưa hoàn tất.');
   }
+}
+
+function acquireSetupLock(userDir, dbFile) {
+  assertIdle(userDir, dbFile);
+  fs.mkdirSync(userDir, {recursive: true});
+  const setupLease = acquire(path.join(userDir, SETUP_LOCK_NAME));
+  let dbLease = null;
+  try {
+    const dir = path.dirname(dbFile);
+    if (statIfPresent(dir)) dbLease = acquire(dbFile);
+  } catch (e) {
+    setupLease.release();
+    throw e;
+  }
+  let released = false;
+  return {
+    dbLease,
+    matchesDb(file) {
+      if (!dbLease || !file || released) return false;
+      const target = comparable(dbLease.target);
+      try { return comparable(canonical(file)) === target; }
+      catch (_) { return comparable(path.resolve(file)) === target; }
+    },
+    handoffDb(open) {
+      return dbLease ? handoff(dbLease, open) : open();
+    },
+    release() {
+      if (released) return;
+      released = true;
+      try { if (dbLease) dbLease.release(); } finally { setupLease.release(); }
+    }
+  };
+}
+
+function assertNoSetupRunning(userDir) {
+  if (statIfPresent(userDir)) checkExisting(path.join(userDir, SETUP_LOCK_NAME));
 }
 
 function assertSettledSqlite(file) {
@@ -53,4 +92,4 @@ function readBinding(dbFile) {
   } finally { fs.rmSync(dir, {recursive: true, force: true, maxRetries: 3}); }
 }
 
-module.exports = {assertIdle, readBinding, statIfPresent};
+module.exports = {assertIdle, assertNoSetupRunning, acquireSetupLock, readBinding, statIfPresent, SETUP_LOCK_NAME};

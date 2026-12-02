@@ -95,8 +95,60 @@ function recoverInterrupted(destDir, log = () => {}) {
   finally { held.release(); }
 }
 
-function recoverInterruptedLocked(destDir, log) {
+function recoverReplaceJournal(destDir, log = () => {}) {
   const done = [];
+  const dest = path.join(destDir, Settings.DB_NAME);
+  const jFile = dest + '.hakreplace-journal';
+  if (!fs.existsSync(jFile)) return done;
+  let j;
+  try {
+    const raw = fs.readFileSync(jFile, 'utf8');
+    j = JSON.parse(raw);
+    if (!j || j.v !== 1 || typeof j.token !== 'string' || !/^[a-f0-9]{16}$/.test(j.token)) throw new Error('Journal thay thế database không hợp lệ.');
+  } catch (e) {
+    throw new RelocError('CORRUPT_JOURNAL', 'Journal thay thế database bị hỏng; không tự động phục hồi: ' + e.message);
+  }
+  const stageFile = path.join(destDir, j.stage || '');
+  if (j.committed) {
+    for (const rel of (j.retired || [])) {
+      const rp = path.join(destDir, rel);
+      if (fs.existsSync(rp)) { try { fs.unlinkSync(rp); done.push('xóa bản cũ ' + rel); } catch (_) {} }
+    }
+    if (j.stage && fs.existsSync(stageFile)) { try { fs.unlinkSync(stageFile); } catch (_) {} }
+    fs.unlinkSync(jFile);
+    done.push('hoàn tất dọn journal');
+    return done;
+  }
+  // Not committed: restore retired files if dest is missing or matches stage, then remove stage & journal.
+  const Manifest = require('./backup-manifest');
+  const destExists = fs.existsSync(dest);
+  const destIsStage = destExists && j.stageSha256 && (() => { try { return Manifest.digest(dest).sha256 === j.stageSha256; } catch (_) { return false; } })();
+  if (destIsStage || !destExists) {
+    if (destExists) {
+      for (const x of ['', '-wal', '-shm']) { try { fs.unlinkSync(dest + x); } catch (_) {} }
+    }
+    for (const rel of (j.retired || []).slice().reverse()) {
+      const rp = path.join(destDir, rel);
+      const orig = path.join(destDir, rel.replace(/\.thay-[a-f0-9]+$/, ''));
+      if (fs.existsSync(rp) && !fs.existsSync(orig)) {
+        fs.renameSync(rp, orig);
+        done.push('khôi phục ' + path.basename(orig));
+      }
+    }
+  }
+  if (j.userDir && fs.existsSync(path.join(j.userDir, require('./company-journal').FILE))) {
+    require('./company-journal').rollback(j.userDir);
+    done.push('hoàn tác registry');
+  }
+  if (j.stage && fs.existsSync(stageFile)) { try { fs.unlinkSync(stageFile); done.push('xóa staging'); } catch (_) {} }
+  fs.unlinkSync(jFile);
+  done.push('hoàn tất rollback thay thế database');
+  log('WARN', 'Đã phục hồi giao dịch thay thế database bị gián đoạn.');
+  return done;
+}
+
+function recoverInterruptedLocked(destDir, log) {
+  const done = recoverReplaceJournal(destDir, log);
   let names = []; try { names = fs.readdirSync(destDir); } catch (e) { return done; }
   const dest = path.join(destDir, Settings.DB_NAME);
   for (const n of names) {
@@ -104,7 +156,7 @@ function recoverInterruptedLocked(destDir, log) {
     if (m && !fs.existsSync(dest + (m[1] || ''))) { try { fs.renameSync(path.join(destDir, n), dest + (m[1] || '')); done.push('khôi phục ' + n); log('WARN', 'Khôi phục file đích bị đổi tên dở: ' + n); } catch (e) { /* để lần sau */ } }
   }
   for (const n of names) {
-    if (/^hakqn\.sqlite\.tmp-\d+-\d+$/.test(n)) { try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tạm ' + n); } catch (e) { /* bỏ qua */ } }
+    if (/^hakqn\.sqlite\.(?:tmp-\d+-\d+|replace-stage-[a-f0-9]+)$/.test(n)) { try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tạm ' + n); } catch (e) { /* bỏ qua */ } }
   }
   return done;
 }
@@ -259,4 +311,236 @@ async function relocate(o) {
   } finally { if(destLease) destLease.release(); }
 }
 
-module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, recoverInterrupted, RelocError, REQUIRED_TABLES};
+/* Thay thế file SQLite vật lý theo giao dịch: PRECHECK -> STAGE -> VERIFY -> SNAPSHOT -> COMMIT -> POSTCHECK -> CLEANUP/ROLLBACK.
+ * Phân biệt với restore dữ liệu nghiệp vụ (applyImport): hàm này thay thế file vật lý, đóng Store trước cutover,
+ * đồng bộ Registry (nếu đổi databaseId hợp lệ có xác thực) và mở lại Store. */
+async function replaceDatabase(o) {
+  const crypto = require('node:crypto');
+  const Lease = require('./database-lease');
+  const Manifest = require('./backup-manifest');
+  const CompanyJournal = require('./company-journal');
+  const DsCongTy = require('./congty-ds');
+  const log = o.log || (() => {});
+  const step = name => { if (o.hooks && o.hooks.step) return o.hooks.step(name); };
+  const nowFn = o.now || (() => new Date());
+  const stamp = stampOf(nowFn());
+  const token = crypto.randomBytes(8).toString('hex');
+  const destDir = path.dirname(o.targetFile);
+  const stageFile = o.targetFile + '.replace-stage-' + token;
+  const journalFile = o.targetFile + '.hakreplace-journal';
+  const syncFile = f => { const fd = fs.openSync(f, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
+  const syncDir = d => { if (process.platform === 'win32') return; const fd = fs.openSync(d, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
+
+  let lease = null, newStore = null, committed = false, companyJournalOpen = false;
+  const retired = [];
+  let published = false;
+  const cleanupTemp = () => {
+    for (const x of ['', '-wal', '-shm', '-journal']) { try { fs.unlinkSync(stageFile + x); } catch (_) {} }
+  };
+  const rollback = () => {
+    let ok = true;
+    try {
+      if (newStore) { try { newStore.close(); } catch (_) {} newStore = null; }
+      if (published) {
+        for (const x of ['', '-wal', '-shm']) {
+          try { fs.unlinkSync(o.targetFile + x); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        }
+      }
+      for (const [orig, ret] of retired.slice().reverse()) {
+        if (fs.existsSync(ret)) fs.renameSync(ret, orig);
+      }
+      if (companyJournalOpen && o.userDir) { CompanyJournal.rollback(o.userDir); companyJournalOpen = false; }
+      cleanupTemp();
+      if (fs.existsSync(journalFile)) fs.unlinkSync(journalFile);
+    } catch (e) {
+      ok = false;
+      log('ERROR', 'Rollback thay thế database lỗi: ' + e.message);
+    }
+    return ok;
+  };
+
+  try {
+    // 1. PRECHECK
+    Settings.checkFolder(destDir);
+    if (!o.sourceFile || !fs.existsSync(o.sourceFile)) throw new RelocError('MISSING_SOURCE', 'File nguồn thay thế không tồn tại.');
+    if (same(o.sourceFile, o.targetFile)) throw new RelocError('SAME', 'File nguồn trùng với database đích.');
+    if (o.requireExistingTarget && !fs.existsSync(o.targetFile)) throw new RelocError('MISSING_TARGET', 'Database đích không tồn tại; không tạo database trắng.');
+    if (fs.existsSync(Manifest.journal(o.sourceFile))) throw new RelocError('SOURCE_BUSY', 'Bản sao lưu nguồn còn journal dang dở.');
+    try {
+      const wal = fs.lstatSync(o.sourceFile + '-wal');
+      if (!wal.isFile() || wal.size > 0) throw new RelocError('SOURCE_WAL', 'File nguồn còn WAL chưa checkpoint.');
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }
+
+    const srcInsp = inspect(o.sourceFile, o.supportedVersion, {cleanSidecars: false});
+    if (!srcInsp.ok) throw new RelocError(srcInsp.code || 'INVALID_SOURCE', 'File nguồn không hợp lệ: ' + srcInsp.error);
+    const srcBinding = CT.docDuLieu(o.sourceFile);
+    if (!srcBinding.marker || srcBinding.productId !== 'com.hakgroup.hakqn' || !srcBinding.databaseId) {
+      throw new RelocError('UNBOUND_SOURCE', 'File nguồn thiếu định danh MST/Product/databaseId hợp lệ.');
+    }
+    const srcManifest = Manifest.verify(o.sourceFile, srcBinding);
+    if (!srcManifest && o.requireManifest !== false) throw new RelocError('MISSING_MANIFEST', 'File nguồn thiếu manifest đã xác minh.');
+    if (srcManifest && srcManifest.schemaVersion !== srcInsp.version) throw new RelocError('SCHEMA_MISMATCH', 'Schema trong manifest không khớp SQLite nguồn.');
+
+    const targetBinding = o.targetStore ? CT.docTuDb(o.targetStore.db) : (fs.existsSync(o.targetFile) ? CT.docDuLieu(o.targetFile) : null);
+    let databaseIdChanged = false;
+    if (targetBinding?.marker) {
+      if (targetBinding.marker !== srcBinding.marker) throw new RelocError('MST_MISMATCH', 'Không được thay đổi MST của dữ liệu.');
+      if (targetBinding.productId && targetBinding.productId !== srcBinding.productId) throw new RelocError('PRODUCT_MISMATCH', 'Product ID nguồn và đích không khớp.');
+      if (targetBinding.databaseId && targetBinding.databaseId !== srcBinding.databaseId) {
+        if (o.allowDatabaseIdChange !== true || o.authorized !== true || !o.userDir || !o.mst || CT.chuanMst(o.mst) !== targetBinding.marker) {
+          throw new RelocError('DB_ID_MISMATCH', 'Thay đổi databaseId yêu cầu quy trình được xác thực và hợp đồng Registry.');
+        }
+        databaseIdChanged = true;
+      }
+    }
+
+    lease = o.targetStore
+      ? Lease.handoff(o.targetStore.writerLease, () => Lease.acquire(o.targetFile))
+      : Lease.acquire(o.targetFile);
+
+    for (const s of recoverInterruptedLocked(destDir, log)) log('INFO', 'Dọn giao dịch trước: ' + s);
+    const needSpace = sizeWithWal(o.sourceFile) + (fs.existsSync(o.targetFile) ? sizeWithWal(o.targetFile) : 0);
+    Settings.checkFree(destDir, needSpace, null, 'Ổ đích');
+    if (o.backupDir) { fs.mkdirSync(o.backupDir, {recursive: true}); Settings.checkFree(o.backupDir, needSpace, null, 'Ổ sao lưu'); }
+    await step('precheck');
+
+    // 2. STAGE
+    fs.copyFileSync(o.sourceFile, stageFile, fs.constants.COPYFILE_EXCL);
+    syncFile(stageFile);
+    await step('stage');
+    const srcDig = Manifest.digest(o.sourceFile), stageDig = Manifest.digest(stageFile);
+    if (srcDig.size !== stageDig.size || srcDig.sha256 !== stageDig.sha256) throw new RelocError('STAGE_HASH_MISMATCH', 'File staging không khớp SHA-256 nguồn.');
+    const stageInsp = inspect(stageFile, o.supportedVersion, {cleanSidecars: true});
+    if (!stageInsp.ok) throw new RelocError(stageInsp.code || 'STAGE_INVALID', 'File staging không qua kiểm tra: ' + stageInsp.error);
+    const stageBinding = CT.docDuLieu(stageFile);
+    if (stageBinding.marker !== srcBinding.marker || stageBinding.productId !== srcBinding.productId || stageBinding.databaseId !== srcBinding.databaseId) {
+      throw new RelocError('STAGE_BINDING_MISMATCH', 'Định danh file staging thay đổi.');
+    }
+    cleanSidecars(stageFile);
+
+    // 3. VERIFY
+    if (o.targetStore) {
+      const [cp] = o.targetStore.db.pragma('wal_checkpoint(TRUNCATE)');
+      if (cp && cp.busy) throw new RelocError('WAL_BUSY', 'SQLite đích đang bận checkpoint WAL.');
+    }
+    await step('verify');
+
+    // 4. SNAPSHOT (nguồn + đích)
+    let destBackup = null, srcBackup = null;
+    if (o.backupDir) {
+      fs.mkdirSync(o.backupDir, {recursive: true});
+      const pkgVer = require('../package.json').version;
+      if (fs.existsSync(o.targetFile)) {
+        destBackup = unique(o.backupDir, 'truoc-thay-the-' + stamp, '.sqlite');
+        const tmpDestBk = destBackup + '.tmp-' + process.pid;
+        try {
+          if (o.targetStore) { await o.targetStore.db.backup(tmpDestBk); }
+          else { const t = openExclusive(o.targetFile); try { await t.backup(tmpDestBk); } finally { t.close(); } }
+          const dbi = inspect(tmpDestBk, undefined, {cleanSidecars: true});
+          if (!dbi.ok && dbi.code !== 'NEWER_VERSION') throw new Error('Snapshot đích không hợp lệ: ' + dbi.error);
+          cleanSidecars(tmpDestBk);
+          const dbBind = CT.docDuLieu(tmpDestBk);
+          const dDoc = dbBind.databaseId ? Manifest.create(tmpDestBk, dbBind, dbi.version, nowFn().toISOString(), pkgVer, 'safety') : null;
+          Manifest.publish(tmpDestBk, destBackup, dDoc, {replace: false});
+        } catch (e) { try { fs.unlinkSync(tmpDestBk); } catch (_) {} throw new RelocError('SNAPSHOT_DEST_FAILED', e.message); }
+      }
+      srcBackup = unique(o.backupDir, 'nguon-thay-the-' + stamp, '.sqlite');
+      const tmpSrcBk = srcBackup + '.tmp-' + process.pid;
+      try {
+        fs.copyFileSync(stageFile, tmpSrcBk, fs.constants.COPYFILE_EXCL);
+        syncFile(tmpSrcBk);
+        const sDoc = Manifest.create(tmpSrcBk, stageBinding, stageInsp.version, nowFn().toISOString(), pkgVer, 'safety');
+        Manifest.publish(tmpSrcBk, srcBackup, sDoc, {replace: false});
+      } catch (e) { try { fs.unlinkSync(tmpSrcBk); } catch (_) {} throw new RelocError('SNAPSHOT_SRC_FAILED', e.message); }
+    }
+    await step('snapshot');
+    await step('before-journal');
+
+    const retiredNames = [];
+    for (const x of ['', '-wal', '-shm']) {
+      if (fs.existsSync(o.targetFile + x)) retiredNames.push(path.basename(o.targetFile + x) + '.thay-' + token);
+    }
+    const jFd = fs.openSync(journalFile, 'wx', 0o600);
+    try {
+      fs.writeFileSync(jFd, JSON.stringify({
+        v: 1, token, target: path.basename(o.targetFile), stage: path.basename(stageFile),
+        stageSha256: stageDig.sha256, retired: retiredNames, destBackup, srcBackup,
+        oldDatabaseId: targetBinding?.databaseId || null, newDatabaseId: srcBinding.databaseId,
+        databaseIdChanged, userDir: databaseIdChanged ? o.userDir : null, mst: srcBinding.marker, committed: false
+      }));
+      fs.fsyncSync(jFd);
+    } finally { fs.closeSync(jFd); }
+    syncDir(destDir);
+    if (databaseIdChanged && o.userDir) {
+      CompanyJournal.begin(o.userDir, o.mst);
+      companyJournalOpen = true;
+    }
+    await step('after-journal');
+
+    // 5. COMMIT
+    await step('before-close');
+    if (o.targetStore) o.targetStore.close();
+
+    for (const x of ['', '-wal', '-shm']) {
+      const f = o.targetFile + x;
+      if (!fs.existsSync(f)) continue;
+      const r = f + '.thay-' + token;
+      fs.renameSync(f, r);
+      retired.push([f, r]);
+      await step('after-retire' + (x || '-main'));
+    }
+    fs.renameSync(stageFile, o.targetFile);
+    published = true;
+    syncDir(destDir);
+    await step('after-replace');
+
+    if (databaseIdChanged && o.userDir) {
+      const ds = DsCongTy.docDs(o.userDir);
+      if (ds.loi || ds.hong) throw new RelocError('REGISTRY_UNREADABLE', 'Không đọc được Registry công ty.');
+      const nextDs = DsCongTy.thayDatabaseId(ds, o.mst, targetBinding.databaseId, srcBinding.databaseId, {authorized: true});
+      DsCongTy.ghiDs(o.userDir, nextDs);
+      await step('after-registry');
+    }
+
+    // 6. POSTCHECK
+    newStore = Lease.handoff(lease, () => o.openNew(o.targetFile));
+    newStore.load();
+    const ic = newStore.db.pragma('integrity_check').map(r => r.integrity_check);
+    if (!(ic.length === 1 && ic[0] === 'ok')) throw new RelocError('POSTCHECK_CORRUPT', 'Hậu kiểm integrity_check thất bại: ' + ic.join('; '));
+    const newBinding = CT.docTuDb(newStore.db);
+    if (newBinding.marker !== srcBinding.marker || newBinding.productId !== srcBinding.productId || newBinding.databaseId !== srcBinding.databaseId) {
+      throw new RelocError('POSTCHECK_BINDING', 'Hậu kiểm định danh database sau thay thế không khớp.');
+    }
+    const postFp = fingerprint(newStore.db);
+    if (JSON.stringify(postFp.counts) !== JSON.stringify(stageInsp.counts)) {
+      throw new RelocError('POSTCHECK_COUNTS', 'Hậu kiểm số lượng bản ghi nghiệp vụ không khớp.');
+    }
+    if (databaseIdChanged && o.userDir) {
+      const regItem = DsCongTy.tim(DsCongTy.docDs(o.userDir), o.mst);
+      if (!regItem || regItem.databaseId !== srcBinding.databaseId) throw new RelocError('POSTCHECK_REGISTRY', 'Registry chưa đồng bộ databaseId mới.');
+    }
+    await step('postcheck');
+
+    // 7. CLEANUP
+    committed = true;
+    await step('before-cleanup');
+    const tmpJ = journalFile + '.done-' + token;
+    fs.writeFileSync(tmpJ, JSON.stringify({v: 1, token, stage: path.basename(stageFile), retired: retiredNames, committed: true}));
+    syncFile(tmpJ);
+    fs.renameSync(tmpJ, journalFile);
+    if (companyJournalOpen && o.userDir) { CompanyJournal.commit(o.userDir); companyJournalOpen = false; }
+    for (const [, r] of retired) { try { fs.unlinkSync(r); } catch (_) {} }
+    try { fs.unlinkSync(journalFile); } catch (_) {}
+    return {ok: true, newStore, destBackup, srcBackup, counts: stageInsp.counts, databaseIdChanged};
+  } catch (e) {
+    let rolledBack = false;
+    if (!committed && !e.simulateCrash) rolledBack = rollback();
+    else if (newStore) { try { newStore.close(); } catch (_) {} }
+    if (e instanceof RelocError) { e.rolledBack = rolledBack; throw e; }
+    throw new RelocError(e.code || 'REPLACE_FAILED', 'Thay thế database thất bại: ' + (e.message || e), {rolledBack});
+  } finally {
+    if (lease) lease.release();
+  }
+}
+
+module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, replaceDatabase, recoverInterrupted, RelocError, REQUIRED_TABLES};

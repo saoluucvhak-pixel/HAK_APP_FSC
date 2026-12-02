@@ -174,6 +174,39 @@ function verifyLegacyJson(store,file,data,supportedVersion){
 
 // Exceptional recovery imports business data only, never replaces the target UUID.
 const recoveryPlans=new WeakMap();
+function classifyJsonRecovery(target,file,data,provenance){
+  const product='com.hakgroup.hakqn';
+  if(!target?.databaseId||target.productId!==product||!target.marker)return 'unverified-target';
+  const manifest=Manifest.verify(file);
+  if(manifest){
+    if(manifest.productId!==product)return 'foreign-product';
+    if(manifest.mst!==target.marker)return 'foreign-company';
+    return manifest.databaseId===target.databaseId?'same-database':'different-uuid-confirmation-required';
+  }
+  const CT=require('./congtygp');
+  const companies=Object.values(data?.congTy||{});
+  if(companies.some(c=>c?.mst&&CT.chuanMst(c.mst)!==target.marker))return 'foreign-company';
+  if(provenance&&provenance.trusted===true&&CT.chuanMst(provenance.mst)===target.marker){
+    if(companies.length&&!companies.every(c=>CT.chuanMst(c?.mst)===target.marker))return 'foreign-company';
+    return 'legacy-json-provenance-confirmation-required';
+  }
+  return 'ambiguous-legacy';
+}
+function prepareLegacyJsonRecovery(store,file,supportedVersion,provenance){
+  assertNotActiveDatabase(store,file);
+  assertSnapshot(file);
+  if(!/\.json$/i.test(file)||Manifest.verify(file))throw Error('Không phải JSON legacy độc lập.');
+  const kt=kiemTra(file,supportedVersion);if(!kt.ok)throw Error(kt.error);
+  const bytes=fs.readFileSync(file), data=JSON.parse(bytes.toString('utf8'));
+  const target=require('./congtygp').docTuDb(store.db);
+  const kind=classifyJsonRecovery(target,file,data,provenance);
+  if(kind!=='legacy-json-provenance-confirmation-required')throw Error('Nguồn JSON legacy không đủ điều kiện: '+kind);
+  const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  const goi=Array.isArray(data.goiLichSu)?data.goiLichSu:[];
+  const plan=Object.freeze({kind,mst:target.marker,sourceId:null,targetId:target.databaseId,sha256,counts:require('./store').Store.counts(data)});
+  recoveryPlans.set(plan,{store,rev:store.rev,b:{data,goi},expires:Date.now()+120000});
+  return plan;
+}
 function prepareRecovery(store,file,supportedVersion){
   assertNotActiveDatabase(store,file);
   const kt=kiemTra(file,supportedVersion);if(!kt.ok)throw Error(kt.error);
@@ -348,6 +381,6 @@ function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'over
 }
 
 module.exports = {
-  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, verifyLegacyJson, classifyRecovery, prepareRecovery, commitRecovery,
+  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, verifyLegacyJson, classifyRecovery, classifyJsonRecovery, prepareLegacyJsonRecovery, prepareRecovery, commitRecovery,
   docBanSqlite, docDuLieuBanSao, docChiTiet, khoiPhucChuRong, khoiPhucLoRungTuBanSao
 };
