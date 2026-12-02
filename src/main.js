@@ -1230,11 +1230,11 @@ function registerIpc() {
       if (!/\.sqlite$/i.test(p)) throw new Error('Chỉ khôi phục được file .json hoặc .sqlite.');
       const current=store, scope=accountScope, target=CongTyGp.docTuDb(current.db);
       KhoSaoLuu.assertSnapshot(p);
+      const kt = KhoSaoLuu.kiemTra(p, SCHEMA_VERSION); if (!kt.ok) throw new Error('Bản sao lưu SQLite không dùng được: ' + kt.error);
       const kind=KhoSaoLuu.classifyRecovery(target,CongTyGp.docDuLieu(p));
       const exceptional=['legacy-marker-confirmation-required','different-uuid-confirmation-required'].includes(kind);
       const plan=exceptional?KhoSaoLuu.prepareRecovery(current,p,SCHEMA_VERSION):null;
       if(!exceptional)KhoSaoLuu.assertRestoreSource(current,p);
-      const kt = KhoSaoLuu.kiemTra(p, SCHEMA_VERSION); if (!kt.ok) throw new Error('Bản sao lưu không dùng được: ' + kt.error);
       if (store && path.resolve(p) === path.resolve(store.file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
       const dir = loc.backupDirSql; fs.mkdirSync(dir, {recursive: true});
       const d = new Date(), pad = n => String(n).padStart(2, '0'), stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
