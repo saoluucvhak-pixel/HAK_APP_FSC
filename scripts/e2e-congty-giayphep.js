@@ -239,7 +239,26 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   ok('Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè',!wrongRenew.ok && wrongRenew.code==='GP_LECH_MST' && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')==='hỏng',JSON.stringify(wrongRenew));
   const renewed=await sendRenew(CT1_MOI);
   ok('Gia hạn CT1 đúng MST sau xác thực thành công',renewed.ok && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')!=='hỏng',JSON.stringify(renewed));
-  await w.reload(); await openCompany(w,false,'4001234567');await app.close();
+  const ct2License=path.join(ud,'license-'+CT2.MST+'.haklic');
+  const ct2LicenseBefore=fs.readFileSync(ct2License), ct2RegistryBefore=fs.readFileSync(dsFile);
+  const requestRenewal=mst=>w.evaluate(value=>window.hak.renewal.request(value),mst);
+  const responseA=await requestRenewal(CT1.MST), requestB=await requestRenewal(CT2.MST);
+  const submitSigned=({wire},config)=>w.evaluate(({reply,file})=>window.hak.renewal.submit(reply,new Uint8Array(file)),
+    {reply:maPhanHoi(wire,KHOA),file:[...taoFile(wire,config)]});
+  if(!responseA.ok||!requestB.ok)throw Error('Không tạo được yêu cầu QA đã ký cho A/B.');
+  const wrongSession=await submitSigned(responseA,CT1_MOI);
+  ok('TC-02: phản hồi HAKA4 đã ký của A không dùng được với yêu cầu B',!wrongSession.ok);
+  const freshB=await requestRenewal(CT2.MST);
+  if(!freshB.ok)throw Error('Không tạo được yêu cầu QA mới cho B.');
+  const wrongCompany=await submitSigned(freshB,CT1_MOI);
+  ok('TC-02: payload đã ký ghi MST A bị từ chối; giữ từng byte giấy phép B và Registry',
+    !wrongCompany.ok&&wrongCompany.code==='GP_LECH_MST'&&
+    ct2LicenseBefore.equals(fs.readFileSync(ct2License))&&ct2RegistryBefore.equals(fs.readFileSync(dsFile)));
+  await w.reload(); await openCompany(w,false,CT2.MST);
+  ok('TC-02: giấy phép B trước đó vẫn mở được hồ sơ B',await w.isVisible('#side'));
+  await app.close();
+  app=await launch();w=await app.firstWindow();
+  await openCompany(w,false,CT1.MST);await app.close();
   const dsAfterRenewal = docDs();
   ok('Gia hạn không tạo mục trùng hoặc thư mục CT1 mới', dsAfterRenewal.items.length===2 && dsAfterRenewal.active==='4001234567' && !dsAfterRenewal.items.find(x=>x.mst==='4001234567').dataDir && !fs.existsSync(path.join(DS,'4001234567')),JSON.stringify(dsAfterRenewal));
   ok('Gia hạn giữ MST gốc CT1',duLieu().marker==='4001234567');
