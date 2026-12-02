@@ -48,24 +48,46 @@ function exportUrl(link) {
 }
 let gauth = null;
 let googleBusy = 0;
+let pendingTabs = null;
+function workspaceSession() {
+  const currentStore = store, currentLookup = lookup, account = localAccount, member = memberSession, gp = license;
+  const scope = accountScope, mode = account?.mode, role = sessionRole(), parent = win;
+  return () => !!role && !!currentStore && !!currentLookup && parent === win && !parent?.isDestroyed() &&
+    currentStore === store && currentLookup === lookup && account === localAccount && member === memberSession &&
+    gp === license && scope === accountScope && scope === congTyDangDung && mode === account?.mode && role === sessionRole() &&
+    !manChon && !themCongTy && !dangDoi && !relocating && !drainingCompany && !relaunchingCompany && licenseOk();
+}
+function clearLookupSession() {
+  gauth?.abort();
+  gauth = null;
+  pendingTabs = null;
+}
+function googleForWorkspace(current) {
+  if (!current()) return null;
+  if (!gauth?.isCurrent()) buildGoogleAuth(app.getPath('userData'), store, current);
+  return gauth;
+}
+function lookupSessionChanged() {
+  const error = 'Phiên công ty đã thay đổi. Hãy thực hiện lại thao tác.';
+  return {ok: false, code: 'SESSION_CHANGED', error, errors: [error]};
+}
 async function googleTask(fn) {
-  if (dangDoi || manChon || drainingCompany || relaunchingCompany || !gauth || !lookup) return {ok: false, code: 'DANG_BAN', error: 'Chưa mở công ty hoặc đang chuyển công ty.'};
-  const auth = gauth, st = store, lk = lookup, scope = accountScope;
+  const current = workspaceSession();
+  if (googleBusy || !current()) return {ok: false, code: 'DANG_BAN', error: 'Chưa mở công ty hoặc đang xử lý một thao tác Google.'};
+  const auth = googleForWorkspace(current);
+  if (!auth) return lookupSessionChanged();
+  const activeTask = () => current() && gauth === auth;
   googleBusy++;
   try {
-    const res = await fn();
-    if (gauth !== auth || store !== st || lookup !== lk || accountScope !== scope || drainingCompany || relaunchingCompany) {
-      return {ok: false, code: 'SESSION_CHANGED', error: 'Phiên công ty đã thay đổi.'};
-    }
-    return res;
+    const result = await fn(auth, activeTask);
+    return activeTask() ? result : lookupSessionChanged();
   } finally { googleBusy--; }
 }
-/* Nạp bản tra cứu. Tab tên khác chuẩn / nhiều tab phù hợp: giữ bản tải về trong bộ nhớ chờ người dùng xác nhận hoặc chọn (lookup:confirmTabs),
- * KHÔNG đổi bản tra cứu đang dùng cho đến khi cả ba vai trò đã xác định và kiểm tra thành công. sheetKey = định danh bảng tính (ID Google / excel:tên file). */
-let pendingTabs = null;
-function loadLookup(buf, source, detail, sheetKey) {
+/* Giữ bảng tải về trong phiên đã đọc dữ liệu cho tới lúc người dùng chọn đủ ba tab. */
+function loadLookup(buf, source, detail, sheetKey, current) {
+  if (!current()) return lookupSessionChanged();
   const r = lookup.load(buf, source, detail, {sheetKey});
-  pendingTabs = r.pending ? {buf, source, detail, sheetKey} : null;
+  pendingTabs = r.pending ? {buf, source, detail, sheetKey, current} : null;
   return r;
 }
 const sheetKeyOf = link => 'google:' + (fileIdOf(link) || link);
@@ -78,30 +100,26 @@ const fetchPublic = async (url, signal) => {
 };
 /* Đồng bộ: đã đăng nhập Google -> tải qua Drive API (chỉ đọc); không thì (hoặc API lỗi quyền) tải qua liên kết công khai.
  * Bản tra cứu chỉ được thay khi lookup.load đọc và kiểm tra đủ 3 tab; mọi lỗi đều giữ bản cũ. */
-async function syncSheets() {
-  const targetLookup = lookup, targetScope = accountScope, targetAuth = gauth;
+async function syncSheets(targetAuth, current) {
+  const targetLookup = lookup;
   const link = targetLookup.getMeta('sheetUrl') || DEFAULT_SHEET, url = exportUrl(link);
   if (!url) return targetLookup.failAttempt('google', link, 'Liên kết Google Sheets không hợp lệ');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
-  const fail = (msg) => targetLookup.failAttempt('google', link, msg + '. Bản tra cứu cũ vẫn được dùng.');
-  const stale = () => lookup !== targetLookup || accountScope !== targetScope || gauth !== targetAuth || drainingCompany || relaunchingCompany;
+  const fail = msg => current() ? targetLookup.failAttempt('google', link, msg + '. Bản tra cứu cũ vẫn được dùng.') : lookupSessionChanged();
   try {
     let apiErr = null;
     if (targetAuth.status().signedIn && !process.env.HAKQN_SHEET_URL) {
       try {
         const buf = await targetAuth.exportXlsx(fileIdOf(link), ctl.signal);
-        if (stale()) return {ok: false, code: 'SESSION_CHANGED', error: 'Phiên công ty đã thay đổi.'};
-        return loadLookup(buf, 'google', link + ' (tài khoản Google)', sheetKeyOf(link));
+        return loadLookup(buf, 'google', link + ' (tài khoản Google)', sheetKeyOf(link), current);
       }
-      catch (e) { apiErr = e; if (e.code === 'aborted' || stale()) return {ok: false, code: 'SESSION_CHANGED', error: 'Phiên công ty đã thay đổi.'}; if (e.code === 'network' || e.code === 'timeout') return fail(e.message); }
+      catch (e) { apiErr = e; if (e.code === 'aborted' || !current()) return lookupSessionChanged(); if (e.code === 'network' || e.code === 'timeout') return fail(e.message); }
     }
     try {
       const buf = await fetchPublic(url, ctl.signal);
-      if (stale()) return {ok: false, code: 'SESSION_CHANGED', error: 'Phiên công ty đã thay đổi.'};
-      return loadLookup(buf, 'google', link, sheetKeyOf(link));
+      return loadLookup(buf, 'google', link, sheetKeyOf(link), current);
     }
     catch (e) {
-      if (stale()) return {ok: false, code: 'SESSION_CHANGED', error: 'Phiên công ty đã thay đổi.'};
       const why = e.name === 'AbortError' ? 'Hết thời gian chờ kết nối' : e.http ? e.message : 'Không kết nối được (' + e.message + ')';
       return fail(apiErr ? 'Đăng nhập Google: ' + apiErr.message + ' · Liên kết công khai: ' + why : why);
     }
@@ -118,7 +136,7 @@ let adminPromptBusy = false;
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
 const sessionUnlocked = () => !!sessionRole();
 function clearAccountSession() {
-  if (gauth) { try { gauth.abort(); } catch (_) {} gauth = null; }
+  clearLookupSession();
   localAccount = null; accountScope = null; resetAuthAt = 0; companyUsers = null; memberSession = null;
   if (license) license.pendingReset = null;
 }
@@ -273,7 +291,7 @@ function log(level, msg) {
   } catch (e) { /* bỏ qua */ }
 }
 
-function buildGoogleAuth(dir, currentStore) {
+function buildGoogleAuth(dir, currentStore, current) {
   if (gauth) { try { gauth.abort(); } catch (_) {} gauth = null; }
   const googleDir = congTyDangDung ? path.join(dir, 'company-auth', congTyDangDung) : dir;
   let databaseId = '';
@@ -286,15 +304,17 @@ function buildGoogleAuth(dir, currentStore) {
     product: LICENSE_PRODUCT,
     installation: path.resolve(dir),
     companyId: congTyDangDung || '',
-    databaseId,
+    databaseId: databaseId || currentStore.writerLease?.target || path.resolve(currentStore.file),
     accountId
   };
-  gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage});
+  gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage});
   if (congTyDangDung && currentStore?.db && !memberSession && localAccount?.mode !== 'setup') {
     try {
       const ds = DsCongTy.docDs(dir);
       const binding = CongTyGp.docTuDb(currentStore.db);
-      const verifiedOwner = !ds.loi && !ds.hong && ds.items.length === 1 && ds.items[0].mst === congTyDangDung && binding.marker === congTyDangDung;
+      const entry = ds.items[0];
+      const verifiedOwner = !ds.loi && !ds.hong && ds.items.length === 1 && !entry.removed && entry.mst === congTyDangDung &&
+        !!databaseId && entry.databaseId === databaseId && binding.marker === congTyDangDung && binding.productId === LICENSE_PRODUCT;
       if (verifiedOwner) GoogleAuth.migrateLegacyToken({legacyDir: dir, targetAuth: gauth, verifiedOwner: true});
     } catch (_) { /* không di chuyển nếu chưa xác minh */ }
   }
@@ -302,7 +322,7 @@ function buildGoogleAuth(dir, currentStore) {
 
 function openStore() {
   const dir = app.getPath('userData'); fs.mkdirSync(dir, {recursive: true});
-  if (gauth) { try { gauth.abort(); } catch (_) {} gauth = null; }
+  clearLookupSession();
   if (store) { try { store.db.close(); } catch (e) { /* đã đóng */ } store = null; }
   autoBkRev = null;
   loc = Settings.resolve(dir, process.env);
@@ -352,7 +372,6 @@ function openStore() {
       if (!item.databaseId) DsCongTy.ghiDs(dir, DsCongTy.capNhat(ds, item.mst, {databaseId: binding.databaseId}));
     }
     lookup = new Lookup(store); dataIssue = null;
-    buildGoogleAuth(dir, store);
   } catch (e) {
     if (gauth) { try { gauth.abort(); } catch (_) {} gauth = null; }
     if (store) {
@@ -1116,8 +1135,10 @@ function registerIpc() {
   handle('lookup:audit', () => wrap(() => ({audit: lookup.audit()}))());
   handle('lookup:status', () => wrap(() => ({...lookup.status(), sheetUrl: lookup.getMeta('sheetUrl') || DEFAULT_SHEET}))());
   handle('lookup:setSheet', afterReloc((e, link) => wrap(() => { if (!exportUrl(link)) throw new Error('Liên kết không phải Google Sheets'); lookup.setMeta('sheetUrl', link); return {}; })()));
-  handle('lookup:sync', afterReloc(async () => { try { return await googleTask(syncSheets); } catch (e) { log('ERROR', e.message); return {ok: false, errors: [e.message]}; } }));
-  handle('lookup:importExcel', afterReloc(async (e, filePath) => {
+  handle('lookup:sync', async () => { try { return await googleTask(syncSheets); } catch (e) { log('ERROR', e.message); return {ok: false, errors: [e.message]}; } });
+  handle('lookup:importExcel', async (e, filePath) => {
+    const current = workspaceSession();
+    if (!current()) return lookupSessionChanged();
     try {
       let p = rendererPath(filePath);
       if (!p) {
@@ -1125,23 +1146,34 @@ function registerIpc() {
         if (r.canceled || !r.filePaths[0]) return {ok: true, canceled: true};
         p = r.filePaths[0];
       }
-      return loadLookup(fs.readFileSync(p), 'excel', path.basename(p), 'excel:' + path.basename(p));
+      if (!current()) return lookupSessionChanged();
+      return loadLookup(fs.readFileSync(p), 'excel', path.basename(p), 'excel:' + path.basename(p), current);
     } catch (err) { log('ERROR', err.message); return {ok: false, errors: [err.message]}; }
-  }));
-  handle('lookup:confirmTabs', afterReloc((e, choices) => {
+  });
+  handle('lookup:confirmTabs', (e, choices) => {
     try {
       if (!lookup) throw new Error(NO_STORE());
       if (!pendingTabs) return {ok: false, errors: ['Không còn bản tải về đang chờ xác nhận tab. Hãy đồng bộ hoặc nhập file lại.']};
-      const p = pendingTabs, r = lookup.load(p.buf, p.source, p.detail, {sheetKey: p.sheetKey, choices: choices || {}});
+      const p = pendingTabs;
+      if (!p.current()) { pendingTabs = null; return lookupSessionChanged(); }
+      const r = lookup.load(p.buf, p.source, p.detail, {sheetKey: p.sheetKey, choices: choices || {}});
       if (r.ok) pendingTabs = null;           // thành công: đã kiểm tra cấu trúc và ghi nhớ ánh xạ
       return r;                                // lỗi (ví dụ chọn tab thiếu cột): giữ bản chờ để người dùng chọn lại
     } catch (err) { log('ERROR', err.message); return {ok: false, errors: [err.message]}; }
-  }));
+  });
   handle('lookup:template', () => { try { return {ok: true, file: 'HAK_Mau_TraCuu.xlsx', bytes: require('./lookup').buildTemplate(app.getVersion())}; } catch (err) { return {ok: false, error: err.message}; } });
   handle('lookup:cancelTabs', () => { pendingTabs = null; return {ok: true}; });
-  handle('google:status', () => gauth ? gauth.status() : {configured: false, signedIn: false});
-  handle('google:login', () => googleTask(async () => { const auth = gauth; try { return {ok: true, status: await auth.login()}; } catch (e) { log('ERROR', 'google login: ' + e.code); return {ok: false, code: e.code, error: e.message, status: auth.status()}; } }));
-  handle('google:logout', () => googleTask(() => ({ok: true, status: gauth.logout()})));
+  handle('google:status', () => googleForWorkspace(workspaceSession())?.status() || {configured: false, signedIn: false});
+  handle('google:login', () => googleTask(async auth => { try { return {ok: true, status: await auth.login()}; } catch (e) { log('ERROR', 'google login: ' + e.code); return {ok: false, code: e.code, error: e.message, status: auth.status()}; } }));
+  handle('google:logout', () => {
+    const auth = googleForWorkspace(workspaceSession());
+    if (!auth) return lookupSessionChanged();
+    const status = auth.logout();
+    auth.abort();
+    gauth = null;
+    if (pendingTabs?.source === 'google') pendingTabs = null;
+    return {ok: true, status};
+  });
   handle('lookup:search', (e, q, tab, opts) => checkQuery(q) || wrap(() => lookup.search(q || '', tab || '', cleanSearchOpts(opts)))());
   handle('lookup:candidates', (e, tab, row) => { try { return lookup.candidates(tab, row); } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message}; } });
   handle('lookup:build', (e, cccd, hd) => wrap(() => lookup.build(cccd, hd, ''))());
@@ -1800,7 +1832,7 @@ function openWorkspace() {
   if (!win || win.isDestroyed()) return;
   manChon = false;
   const daMo = moTuManChon && !!store; moTuManChon = false;   // màn chọn công ty vừa mở và kiểm tra dữ liệu: không mở lại lần nữa
-  try { if (!daMo) openStore(); else if (store) buildGoogleAuth(app.getPath('userData'), store); } catch (e) {
+  try { if (!daMo) openStore(); } catch (e) {
     log('ERROR', e.message);
     dialog.showErrorBox(TITLE, 'Không khởi động được: ' + e.message);
     app.quit();

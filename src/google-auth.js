@@ -98,8 +98,11 @@ class GoogleAuth {
   }
 
   canPersist() { const s = this.o.safeStorage; return !!(s && s.isEncryptionAvailable && s.isEncryptionAvailable()); }
+  isCurrent(gen = this.generation) {
+    return !this.aborted && gen === this.generation && (!this.o.isCurrent || this.o.isCurrent());
+  }
   loadRefresh() {
-    if (this.aborted || !this.canPersist()) return null;
+    if (!this.isCurrent() || !this.canPersist()) return null;
     try {
       const plain = this.o.safeStorage.decryptString(fs.readFileSync(this.tokenFile));
       if (!this.context) return plain || null;
@@ -109,7 +112,7 @@ class GoogleAuth {
     } catch (e) { return null; }
   }
   saveRefresh(t) {
-    if (this.aborted || !this.canPersist() || !t) return false;
+    if (!this.isCurrent() || !this.canPersist() || !t) return false;
     const payload = this.context ? JSON.stringify({v: 1, context: this.context, refresh: t}) : t;
     atomicWrite(this.tokenFile, this.o.safeStorage.encryptString(payload));
     return true;
@@ -136,7 +139,7 @@ class GoogleAuth {
   }
 
   status() {
-    if (this.aborted) return {configured: false, signedIn: false, email: '', persistent: this.canPersist(), scope: SCOPE};
+    if (!this.isCurrent()) return {configured: false, signedIn: false, email: '', persistent: this.canPersist(), scope: SCOPE};
     const cfg = this.config();
     const refresh = (this.mem && this.mem.refresh) || this.loadRefresh();
     return {configured: !!cfg, signedIn: !!(this.mem && this.mem.access) || !!refresh, email: (this.mem && this.mem.email) || '', persistent: this.canPersist(), scope: SCOPE};
@@ -160,7 +163,7 @@ class GoogleAuth {
 
   /* Đăng nhập: mở trình duyệt, chờ mã về 127.0.0.1, đổi lấy token */
   async login(timeoutMs = 180000) {
-    if (this.aborted) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
+    if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
     this._assertEndpoints();
     const cfg = this.config();
     if (!cfg) throw new GoogleError('no_config', 'Chưa cấu hình OAuth Google. Cần tạo "OAuth client ID" loại Desktop app và đặt client id/secret (xem docs/GOOGLE_OAUTH.md).');
@@ -179,7 +182,7 @@ class GoogleAuth {
       const srv = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://127.0.0.1');
         if (u.pathname !== '/cb') { res.writeHead(404).end(); return; }
-        if (this.aborted || gen !== this.generation) {
+        if (!this.isCurrent(gen)) {
           res.writeHead(410, {'content-type': 'text/html; charset=utf-8'}).end('<p>Phiên đăng nhập không còn hiệu lực.</p>');
           finish(reject, new GoogleError('aborted', 'Phiên đăng nhập Google đã bị hủy do đổi công ty hoặc đóng phiên.'));
           return;
@@ -195,7 +198,7 @@ class GoogleAuth {
       this._activeLogin = {finish, abort: () => finish(reject, new GoogleError('aborted', 'Phiên đăng nhập Google đã bị hủy.'))};
       srv.on('error', e => finish(reject, new GoogleError('network', 'Không mở được cổng nhận kết quả đăng nhập: ' + e.message)));
       srv.listen(0, '127.0.0.1', () => {
-        if (this.aborted || gen !== this.generation) {
+        if (!this.isCurrent(gen)) {
           finish(reject, new GoogleError('aborted', 'Phiên đăng nhập Google đã bị hủy.'));
           return;
         }
@@ -205,21 +208,23 @@ class GoogleAuth {
         Promise.resolve(this.o.openExternal(url)).catch(e => finish(reject, new GoogleError('browser', 'Không mở được trình duyệt: ' + e.message)));
       });
     });
-    if (this.aborted || gen !== this.generation) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi; hủy lưu token.');
+    if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi; hủy lưu token.');
     const t = await this.tokenRequest({grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: this.redirect});
-    if (this.aborted || gen !== this.generation) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi; hủy lưu token.');
+    if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi; hủy lưu token.');
     this.mem = {access: t.access_token, exp: (this.o.now ? this.o.now() : Date.now()) + (t.expires_in || 3600) * 1000 - 60000, refresh: t.refresh_token || (this.mem && this.mem.refresh), email: ''};
     this.saveRefresh(this.mem.refresh);
     await this.fetchEmail(gen);
-    if (this.aborted || gen !== this.generation) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
+    if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
     return this.status();
   }
 
   async fetchEmail(gen = this.generation) {
     try {
-      if (this.aborted || gen !== this.generation || !this.mem) return;
+      if (!this.isCurrent(gen) || !this.mem) return;
       const r = await this.fetch(this.o.driveBase + '/about?fields=user(emailAddress)', {headers: {authorization: 'Bearer ' + this.mem.access}, redirect: 'manual'});
-      if (r.ok && !this.aborted && gen === this.generation && this.mem) this.mem.email = ((await r.json()).user || {}).emailAddress || '';
+      if (!r.ok) return;
+      const body = await r.json();
+      if (this.isCurrent(gen) && this.mem) this.mem.email = body.user?.emailAddress || '';
     } catch (e) { /* không bắt buộc */ }
   }
 
@@ -232,7 +237,7 @@ class GoogleAuth {
   }
 
   async accessToken(force) {
-    if (this.aborted) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
+    if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
     this._assertEndpoints();
     const gen = this.generation;
     const now = this.o.now ? this.o.now() : Date.now();
@@ -242,26 +247,26 @@ class GoogleAuth {
     if (!this.config()) throw new GoogleError('no_config', 'Chưa cấu hình OAuth Google.');
     try {
       const t = await this.tokenRequest({grant_type: 'refresh_token', refresh_token: refresh});
-      if (this.aborted || gen !== this.generation) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
+      if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
       this.mem = Object.assign({email: ''}, this.mem, {access: t.access_token, exp: now + (t.expires_in || 3600) * 1000 - 60000, refresh});
-    } catch (e) { if (e.code === 'expired') this.logout(); throw e; }
+    } catch (e) { if (e.code === 'expired' && this.isCurrent(gen)) this.logout(); throw e; }
     return this.mem.access;
   }
 
   /* Tải bảng tính dạng .xlsx qua Drive API (chỉ đọc). Trả về Buffer. */
   async exportXlsx(fileId, signal) {
-    if (this.aborted) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
+    if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
     this._assertEndpoints();
     if (!fileId) throw new GoogleError('bad_link', 'Liên kết Google Sheets không hợp lệ');
     const gen = this.generation;
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.accessToken(attempt > 0);
-      if (this.aborted || gen !== this.generation) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
+      if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
       let res;
       const targetUrl = this.o.driveBase + '/files/' + encodeURIComponent(fileId) + '/export?mimeType=' + encodeURIComponent(XLSX_MIME);
       try { res = await this.fetch(targetUrl, {headers: {authorization: 'Bearer ' + token}, redirect: 'manual', signal}); }
       catch (e) { throw new GoogleError(e.name === 'AbortError' ? 'timeout' : 'network', e.name === 'AbortError' ? 'Hết thời gian chờ kết nối' : 'Không kết nối được (' + e.message + ')'); }
-      if (this.aborted || gen !== this.generation) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
+      if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : '';
         if (!loc || !isTrustedEndpoint(loc, !!this.o.allowUntrustedEndpoints)) {
@@ -270,6 +275,7 @@ class GoogleAuth {
         try { res = await this.fetch(loc, {headers: {authorization: 'Bearer ' + token}, redirect: 'manual', signal}); }
         catch (e) { throw new GoogleError(e.name === 'AbortError' ? 'timeout' : 'network', e.name === 'AbortError' ? 'Hết thời gian chờ kết nối' : 'Không kết nối được (' + e.message + ')'); }
       }
+      if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
       if (res.status === 401 && attempt === 0) continue; // token hết hạn giữa chừng: làm mới rồi thử lại một lần
       if (res.status === 401) throw new GoogleError('expired', 'Phiên đăng nhập Google không còn hiệu lực. Hãy đăng nhập lại.');
       if (res.status === 403) {
@@ -279,6 +285,7 @@ class GoogleAuth {
       if (res.status === 404) throw new GoogleError('not_found', 'Không tìm thấy bảng tính hoặc tài khoản đang đăng nhập không có quyền truy cập.');
       if (!res.ok) throw new GoogleError('http', 'Máy chủ Google trả lỗi HTTP ' + res.status);
       const buf = Buffer.from(await res.arrayBuffer());
+      if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
       if (buf.slice(0, 2).toString() !== 'PK') throw new GoogleError('format', 'Nội dung tải về không phải bảng tính.');
       return buf;
     }
@@ -294,20 +301,20 @@ GoogleAuth.migrateLegacyToken = function ({legacyDir, targetAuth, verifiedOwner}
   let claimed;
   try { claimed = JSON.parse(fs.readFileSync(marker, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (claimed && (claimed.v !== 1 || !sameContext(claimed.context, targetAuth.context))) {
-    return {migrated: false, reason: 'claimed_other'};
+  if (claimed) {
+    const same = claimed.v === 1 && sameContext(claimed.context, targetAuth.context);
+    return {migrated: false, reason: same ? 'already_claimed' : 'claimed_other'};
   }
   if (fs.existsSync(targetAuth.tokenFile)) return {migrated: false, reason: 'exists'};
   let refresh;
   try { refresh = targetAuth.o.safeStorage.decryptString(fs.readFileSync(legacyFile)); }
   catch (_) { return {migrated: false, reason: 'decrypt_failed'}; }
   if (!refresh) return {migrated: false, reason: 'empty'};
-  if (!claimed) {
-    fs.mkdirSync(path.dirname(marker), {recursive: true, mode: 0o700});
-    fs.writeFileSync(marker, JSON.stringify({v: 1, context: targetAuth.context}) + '\n', {flag: 'wx', mode: 0o600});
-  }
-  targetAuth.saveRefresh(refresh);
-  return {migrated: true};
+  // A claim is single-use, including after logout or invalid_grant removes the scoped copy.
+  // If saving the scoped copy fails, keep the legacy file and require a new Google login.
+  fs.mkdirSync(path.dirname(marker), {recursive: true, mode: 0o700});
+  fs.writeFileSync(marker, JSON.stringify({v: 1, context: targetAuth.context}) + '\n', {flag: 'wx', mode: 0o600});
+  return targetAuth.saveRefresh(refresh) ? {migrated: true} : {migrated: false, reason: 'inactive'};
 };
 
 module.exports = {GoogleAuth, GoogleError, fileIdOf, isTrustedEndpoint, SCOPE, XLSX_MIME};

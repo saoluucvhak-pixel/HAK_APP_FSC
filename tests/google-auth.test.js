@@ -206,6 +206,33 @@ test('abort() hủy OAuth đang chờ, thu hồi RAM và chặn callback cũ sau
   assert.strictEqual(fs.existsSync(auth.tokenFile), false);
 });
 
+test('không lưu đăng nhập Google nếu phiên mất hiệu lực khi đang đổi mã PKCE', async t => {
+  const g = await fakeGoogle();
+  t.after(() => g.close());
+  const {a, dir} = mk(g);
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  let live = true, finishExchange, startedExchange;
+  const exchangeStarted = new Promise(resolve => { startedExchange = resolve; });
+  a.o.isCurrent = () => live;
+  a.fetch = async (url, options) => {
+    const response = await fetch(url, options);
+    if (url !== g.base + '/token') return response;
+    return new Promise(resolve => {
+      finishExchange = () => resolve(response);
+      startedExchange(true);
+    });
+  };
+  const login = a.login(5000);
+  const started = await Promise.race([exchangeStarted, login.then(() => false)]);
+  assert.strictEqual(started, true);
+  live = false;
+  finishExchange();
+  await assert.rejects(login, e => e.code === 'aborted');
+  assert.strictEqual(a.mem, null);
+  assert.strictEqual(a.status().signedIn, false);
+  assert.strictEqual(fs.existsSync(a.tokenFile), false);
+});
+
 test('từ chối endpoint không đáng tin cậy', async () => {
   const auth = new GoogleAuth({
     dir: os.tmpdir(), safeStorage: fakeSafe,
@@ -230,4 +257,9 @@ test('di chuyển token legacy chỉ cho chủ sở hữu đã xác minh và kh�
   assert.strictEqual(authA.loadRefresh(), 'legacy-refresh-token');
   assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authB, verifiedOwner: true}), {migrated: false, reason: 'claimed_other'});
   assert.strictEqual(authB.loadRefresh(), null);
+  authA.logout();
+  const reopenedA = new GoogleAuth({dir: path.dirname(path.dirname(authA.tokenFile)), context: ctxA, safeStorage: fakeSafe});
+  assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: reopenedA, verifiedOwner: true}), {migrated: false, reason: 'already_claimed'});
+  assert.strictEqual(reopenedA.loadRefresh(), null);
+  assert.ok(fs.existsSync(path.join(root, 'google-token.bin')));
 });
