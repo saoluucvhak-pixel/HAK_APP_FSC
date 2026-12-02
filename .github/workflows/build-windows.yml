@@ -455,17 +455,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci-upgrade-release.ps1 -OldVersion 3.9.0 -Sha256 F87D999076DD090B8421B5E478DD221882A579E68891BAD384CCE92A3E4ABFA1
-      - name: Thu thập chẩn đoán cài đặt (chỉ khi một bước ở trên thất bại)
-        if: failure()
-        shell: pwsh
-        run: ./scripts/ci-collect-diag.ps1
-      - name: Tải chẩn đoán cài đặt lên artifact (mã thoát, phiên bản, commit, nhật ký sự cố Windows)
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
-        with:
-          name: install-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}-run${{ github.run_id }}
-          path: diag/
-          if-no-files-found: warn
       - name: Đóng gói lại bản PHÁT HÀNH (khóa HAK chính thức, bắt buộc cấp phép)
         shell: pwsh
         run: |
@@ -482,6 +471,20 @@ jobs:
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
           "commit=$env:TESTED_SHA`nversion=$ver`nfile=$($exe.Name)`nsize=$($exe.Length)`nsha256=$hash`ncapphep=HAK v4, khoa cong khai chinh thuc d30874bf..., qa=false" | Set-Content dist/BUILD_INFO.txt
           Get-Content dist/BUILD_INFO.txt
+      - name: Cài đè production FSC 3.9.0 bằng artifact chính thức và kiểm tra hồ sơ thiếu giấy phép
+        shell: pwsh
+        run: ./scripts/ci-production-install-check.ps1
+      - name: Thu thập chẩn đoán cài đặt (chỉ khi một bước ở trên thất bại)
+        if: failure()
+        shell: pwsh
+        run: ./scripts/ci-collect-diag.ps1
+      - name: Tải chẩn đoán cài đặt lên artifact (mã thoát, phiên bản, commit, nhật ký sự cố Windows)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: install-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}-run${{ github.run_id }}
+          path: diag/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: HAKQN-Setup-${{ github.event.pull_request.head.sha || github.sha }}
