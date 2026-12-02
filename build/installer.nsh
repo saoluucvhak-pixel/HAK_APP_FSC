@@ -225,6 +225,11 @@ FunctionEnd
         StrCpy $HakqnLicenseOk "1"
         ${Break}
       ${EndIf}
+      ${If} $0 == 3
+        MessageBox MB_ICONSTOP "HAKQN đang chạy hoặc còn dữ liệu cần kiểm tra/phục hồi. Đóng toàn bộ phiên HAKQN hoặc mở ứng dụng để xử lý giao dịch đang dở, rồi chạy lại Setup."
+        SetErrorLevel 3
+        Abort
+      ${EndIf}
       ${If} $HakqnDataDir != ""
         ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hakqn-activate-install --hakqn-install-mode=$HakqnInstallMode --hakqn-data-dir="$HakqnDataDir"' $0
       ${Else}
@@ -233,6 +238,11 @@ FunctionEnd
       ${If} $0 == 0
         StrCpy $HakqnLicenseOk "1"
         ${Break}
+      ${EndIf}
+      ${If} $0 == 3
+        MessageBox MB_ICONSTOP "Không thể kích hoạt trong lúc HAKQN đang chạy hoặc dữ liệu đang cần phục hồi."
+        SetErrorLevel 3
+        Abort
       ${EndIf}
       ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Chưa kích hoạt HAKQN.$\r$\nBấm Thử lại để nhập mã phản hồi và file .haksetup do HAK cấp, hoặc Hủy để dừng cài đặt." IDRETRY`
         ${Break}

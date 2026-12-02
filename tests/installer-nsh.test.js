@@ -51,6 +51,13 @@ test('mỗi Var và Function trong installer.nsh chỉ định nghĩa một lầ
   assert.ok(/^Var HakqnDataDir$/m.test(nsh));
 });
 
+test('Setup dừng khi preflight báo mã 3, trước khi chạy kích hoạt', () => {
+  const install = nsh.match(/!macro customInstall\r?\n([\s\S]*?)!macroend/)[1];
+  const check = install.lastIndexOf('--hakqn-license-check');
+  const activate = install.indexOf('--hakqn-activate-install', check);
+  assert.match(install.slice(check, activate), /\$\{If\} \$0 == 3[\s\S]*SetErrorLevel 3\s+Abort/);
+});
+
 test('Leave: vòng bỏ dấu \\ cuối, từ chối quá ngắn/gốc ổ đĩa, từ chối đường dẫn không tuyệt đối nêu đúng chuỗi đã nhập', () => {
   const l = fn('HakqnDataDirLeave');
   assert.match(l, /\$\{Do\}[\s\S]*StrCpy \$1 \$0 1 -1[\s\S]*\$1 != "\\"[\s\S]*StrCpy \$0 \$0 -1[\s\S]*\$\{Loop\}/);

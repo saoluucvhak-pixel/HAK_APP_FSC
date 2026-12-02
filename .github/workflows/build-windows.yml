@@ -183,6 +183,24 @@ jobs:
             if ($pr.ExitCode -ne 0) { throw "Pha ${ph}: kiểm tra khói thất bại (mã thoát $($pr.ExitCode))" }
           }
           Copy-Item (Join-Path $env:RUNNER_TEMP 'smoke-*.json') dist/
+      - name: Kiểm tra check-only của ứng dụng Windows đã cài khi còn journal
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'HAKQN-installed'
+          $app = Get-ChildItem $dir -Filter '*.exe' | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          if (-not $app) { throw 'Không thấy file chạy sau khi cài' }
+          $env:HAKQN_USERDATA = Join-Path $env:RUNNER_TEMP 'hakqn-setup-check'
+          New-Item -ItemType Directory -Path $env:HAKQN_USERDATA -Force | Out-Null
+          $journal = Join-Path $env:HAKQN_USERDATA 'company-switch-journal.json'
+          Set-Content -Path $journal -Value 'pending installer check'
+          $before = (Get-FileHash -Path $journal -Algorithm SHA256).Hash
+          $pr = Start-Process -FilePath $app.FullName -ArgumentList '--hakqn-license-check' -PassThru
+          if (-not $pr.WaitForExit(30000)) { $pr.Kill(); throw 'Check-only không thoát trong 30 giây' }
+          if ($pr.ExitCode -ne 3) { throw "Check-only không chặn journal, mã thoát $($pr.ExitCode)" }
+          if ((Get-FileHash -Path $journal -Algorithm SHA256).Hash -ne $before) { throw 'Check-only đã thay journal' }
+          foreach ($name in 'hakqn.sqlite', 'settings.json', 'companies.json', 'license-clock.bin') {
+            if (Test-Path (Join-Path $env:HAKQN_USERDATA $name)) { throw "Check-only đã tạo $name" }
+          }
       - name: Đổi thư mục dữ liệu và sao lưu bằng bộ cài thật (sao chép, ghi đè có dự phòng, hoàn tác, đích đang dùng, ổ biến mất)
         shell: pwsh
         run: |

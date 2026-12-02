@@ -46,6 +46,14 @@ const gpCu = cfg => { const s = CP.phienMoi('com.hakgroup.hakqn', MAY); return B
 
 const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
 const install = {user:'install-test-admin',password:'Install-Test-2026!',confirm:'Install-Test-2026!'};
+
+async function openAddCompany(w) {
+  await w.fill('#installUser', install.user);
+  await w.fill('#installPassword', install.password);
+  await w.click('#installLogin button[type="submit"]');
+  await w.click('#themBtn');
+  await w.waitForSelector('#requestCode');
+}
 const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   await w.waitForSelector('#dsCongTy, #accountForm:visible, #side', {timeout:30000});
   if (await w.$('#dsCongTy')) {
@@ -178,8 +186,12 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   // 6b. giấy phép CT1 hợp lệ (máy cũ): cài mới chuyển máy cũ sang danh sách như thường, không đổi dữ liệu
   datGiayPhep(luuCt1);
   c = await chay(['--hakqn-license-check', '--hakqn-install-mode=moi'], {HAKQN_CONFIRM_DEFAULT: '0'});
-  let ds6 = docDs();
-  ok('cài mới, giấy phép khớp dữ liệu: thoát mã 0, máy cũ được chuyển sang danh sách (CT1), dữ liệu không đổi', c === 0 && !!ds6 && ds6.items.length === 1 && ds6.items[0].mst === '4001234567' && bamD() === bam6, String(c) + ' ' + JSON.stringify(ds6));
+  ok('check-only, giấy phép khớp: thoát mã 0, chưa tạo Registry và dữ liệu không đổi',
+    c === 0 && !fs.existsSync(dsFile) && bamD() === bam6, String(c));
+  c = await chay(['--hakqn-activate-install', '--hakqn-install-mode=moi']);
+  const ds6 = docDs();
+  ok('kích hoạt, giấy phép khớp: thoát mã 0, chuyển máy cũ sang danh sách CT1 và giữ dữ liệu',
+    c === 0 && !!ds6 && ds6.items.length === 1 && ds6.items[0].mst === '4001234567' && bamD() === bam6, String(c) + ' ' + JSON.stringify(ds6));
   // Finish the legacy fixture, then establish independent installation credentials.
   app=await launch(); w=await app.firstWindow(); await openCompany(w,false);
   const createdInstall=await w.evaluate(x=>window.hak.installAdmin.create(x),install);
@@ -201,20 +213,16 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]',{timeout:30000});
   const blockedAdd=await w.evaluate(()=>window.hak.congTy.them());
   ok('Launcher chưa xác thực: không thêm được công ty',!blockedAdd.ok,JSON.stringify(blockedAdd));
-  const installLogin=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
-  if(!installLogin.ok) throw Error('Install Admin: '+JSON.stringify(installLogin));
-  const add=await w.evaluate(()=>window.hak.congTy.them());
-  if(!add.ok) throw Error('Thêm công ty: '+JSON.stringify(add));
-  await w.waitForSelector('#requestCode');
+  await openAddCompany(w);
   await guiGiayPhep(w,CT2);
   await w.waitForSelector('#taoPanel:not([hidden])',{timeout:20000});
   ok('Thêm công ty với thư mục chỉ định: đúng <thư mục>/0309999999, không có nút chọn thư mục', (await w.innerText('#taoThuMuc')).includes(path.join(DS,'0309999999')) && !(await w.$('#chonThuMucBtn:visible')),await w.innerText('#taoThuMuc'));
   await w.click('#taoBtn');
   await openCompany(w,true,'0309999999');
   await app.close();
-  ds6=docDs();
+  const dsAfterAdd = docDs();
   ok('Thêm công ty đã xác thực: dữ liệu CT2 gắn MST CT2', CT.docDuLieu(path.join(DS,'0309999999','hakqn.sqlite')).marker==='0309999999');
-  ok('Danh sách có CT1 và CT2, CT2 đang dùng đúng thư mục', ds6.items.length===2 && ds6.active==='0309999999' && ds6.items.some(x=>x.mst==='4001234567'&&!x.dataDir) && ds6.items.some(x=>x.mst==='0309999999'&&x.dataDir===path.join(DS,'0309999999')),JSON.stringify(ds6));
+  ok('Danh sách có CT1 và CT2, CT2 đang dùng đúng thư mục', dsAfterAdd.items.length===2 && dsAfterAdd.active==='0309999999' && dsAfterAdd.items.some(x=>x.mst==='4001234567'&&!x.dataDir) && dsAfterAdd.items.some(x=>x.mst==='0309999999'&&x.dataDir===path.join(DS,'0309999999')),JSON.stringify(dsAfterAdd));
   ok('Dữ liệu CT1 không bị gắn sang CT2 và không đổi byte',duLieu().marker==='4001234567'&&bamD()===afterInstallHash);
   app=await launch();w=await app.firstWindow();
   await w.waitForSelector('#dsCongTy .muc[data-mst="0309999999"]',{timeout:30000});
@@ -232,17 +240,14 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   const renewed=await sendRenew(CT1_MOI);
   ok('Gia hạn CT1 đúng MST sau xác thực thành công',renewed.ok && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')!=='hỏng',JSON.stringify(renewed));
   await w.reload(); await openCompany(w,false,'4001234567');await app.close();
-  ds6=docDs();
-  ok('Gia hạn không tạo mục trùng hoặc thư mục CT1 mới', ds6.items.length===2 && ds6.active==='4001234567' && !ds6.items.find(x=>x.mst==='4001234567').dataDir && !fs.existsSync(path.join(DS,'4001234567')),JSON.stringify(ds6));
+  const dsAfterRenewal = docDs();
+  ok('Gia hạn không tạo mục trùng hoặc thư mục CT1 mới', dsAfterRenewal.items.length===2 && dsAfterRenewal.active==='4001234567' && !dsAfterRenewal.items.find(x=>x.mst==='4001234567').dataDir && !fs.existsSync(path.join(DS,'4001234567')),JSON.stringify(dsAfterRenewal));
   ok('Gia hạn giữ MST gốc CT1',duLieu().marker==='4001234567');
   // Three real licensed company profiles, distinct databases and process launches.
   const CT3={...CT2,TenCty:'CÔNG TY TEST C',MST:'0312345678'};
   app=await launch(['--hakqn-data-dir='+DS]);w=await app.firstWindow();
   await w.waitForSelector('#dsCongTy');
-  const login3=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
-  if(!login3.ok)throw Error(JSON.stringify(login3));
-  const add3=await w.evaluate(()=>window.hak.congTy.them());if(!add3.ok)throw Error(JSON.stringify(add3));
-  await w.waitForSelector('#requestCode');await guiGiayPhep(w,CT3);
+  await openAddCompany(w);await guiGiayPhep(w,CT3);
   await w.waitForSelector('#taoPanel:not([hidden])');await w.click('#taoBtn');
   await openCompany(w,true,CT3.MST);await app.close();
   const profiles=[{mst:CT1.MST,file:path.join(ud,'hakqn.sqlite')},{mst:CT2.MST,file:path.join(DS,CT2.MST,'hakqn.sqlite')},{mst:CT3.MST,file:path.join(DS,CT3.MST,'hakqn.sqlite')}];

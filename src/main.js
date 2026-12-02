@@ -1578,20 +1578,22 @@ function openWorkspace() {
 /* Giấy phép: khóa công khai Ed25519 của HAK từ src/license-policy.json (bản phát hành = khóa chính thức, qa=false). Khóa thử (HAKQN_LICENSE_ISSUER) và việc
  * chạy không cần giấy phép CHỈ có khi chạy từ mã nguồn (kiểm thử) — bản cài đặt luôn dùng khóa chính thức. Bản QA trên CI (qa=true) bỏ qua kiểm tra và
  * không bao giờ được phát hành (scripts/license-policy.js check chặn ở CI). Lưu trữ được bảo vệ bằng safeStorage (DPAPI trên Windows, gắn với tài khoản Windows). */
-function makeLicense(fileName) {
+function makeLicense(fileName, {readOnly = false} = {}) {
   const dev = !app.isPackaged;
   const protect = s => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Máy này không có vùng lưu trữ được bảo vệ (safeStorage).'); return safeStorage.encryptString(s); };
   const unprotect = b => safeStorage.decryptString(b);
   const baseDir = app.getPath('userData');
   const plain = dev && process.env.HAKQN_LICENSE_PLAIN === '1';
   const bypass = LICENSE_POLICY.qa === true || (dev && process.env.HAKQN_LICENSE_ENFORCE !== '1');
-  if (!bypass && !sharedLicenseClock) sharedLicenseClock = new LicenseClock({
+  const newClock = () => new LicenseClock({
     dir: baseDir,
+    readOnly,
     protect: plain ? s => Buffer.from(s,'utf8') : protect,
     unprotect: plain ? b => b.toString('utf8') : unprotect
   });
+  if (!bypass && !readOnly && !sharedLicenseClock) sharedLicenseClock = newClock();
   return new GiayPhep({
-    clock: sharedLicenseClock,
+    clock: !bypass && readOnly ? newClock() : sharedLicenseClock,
     dir: baseDir, fileName, product: LICENSE_PRODUCT, tenHienThi: require('../package.json').productName || TITLE,
     issuer: (dev && process.env.HAKQN_LICENSE_ISSUER) || LICENSE_POLICY.publicKey,
     protect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (s => Buffer.from(s, 'utf8')) : protect,
@@ -1599,6 +1601,27 @@ function makeLicense(fileName) {
     layMaMay: (dev && process.env.HAKQN_LICENSE_MACHINE) ? (async () => process.env.HAKQN_LICENSE_MACHINE) : undefined,   // chỉ kiểm thử: giả lập máy khác
     bypass: LICENSE_POLICY.qa === true || (dev && process.env.HAKQN_LICENSE_ENFORCE !== '1')
   });
+}
+
+// Mã 3 dành cho Setup: dừng trước khi thử kích hoạt hoặc phục hồi dữ liệu.
+async function checkInstallerLicense(dir, loc) {
+  const preflight = require('./installer-preflight');
+  const ds = DsCongTy.docDs(dir, {readOnly: true});
+  if (ds.hong || ds.loi) return 3;
+  const active = DsCongTy.tim(ds, ds.active);
+  if (active?.chuaRoThuMuc) return 3;
+  const named = active?.licenseFile;
+  const legacy = named && named !== FILE_NAME &&
+    !preflight.statIfPresent(path.join(dir, named)) && preflight.statIfPresent(path.join(dir, FILE_NAME));
+  const gp = makeLicense(legacy ? undefined : named, {readOnly: true});
+  await gp.kiemTra();
+  if (!gp.valid) return 1;
+  if (gp.trangThai.bypass) return 0;
+  const cfg = CongTyGp.docCauHinh(gp.config);
+  if (!cfg.ok) return !BAT_BUOC_CONG_TY && cfg.code === 'GP_THIEU_CONG_TY' ? 0 : 2;
+  if (active && cfg.mst !== active.mst) return 2;
+  if (!preflight.statIfPresent(loc.dbFile)) return active || loc.customData ? 3 : 0;
+  return CongTyGp.doiChieuChuSoHuu(cfg, preflight.readBinding(loc.dbFile)).ok ? 0 : 2;
 }
 
 /* Khởi động: có danh sách công ty và công ty đang dùng thì dùng file giấy phép của công ty đó; không thì giấy phép tên cũ (license.haklic). */
@@ -2048,16 +2071,33 @@ function afterLicense() {
   else win.loadFile(path.join(__dirname, '..', 'renderer', 'account.html'));
 }
 
-/* Hai chế độ dòng lệnh của bộ cài không giữ khóa một-cửa-sổ (nếu trùng với bản đang mở, mã thoát vẫn phải phản ánh đúng kết quả kích hoạt). */
-if (!ARG_ACTIVATE_INSTALL && !ARG_LICENSE_CHECK && !app.requestSingleInstanceLock()) app.quit();
+/* Setup và app cùng giữ khóa tiến trình theo hồ sơ người dùng. */
+if (!app.requestSingleInstanceLock()) {
+  if (ARG_ACTIVATE_INSTALL || ARG_LICENSE_CHECK) app.exit(3);
+  else app.quit();
+}
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(async () => {
+    if (ARG_LICENSE_CHECK || ARG_ACTIVATE_INSTALL) {
+      const dir = app.getPath('userData');
+      const preflight = require('./installer-preflight');
+      try {
+        const settingsFile = path.join(dir, 'settings.json');
+        if (preflight.statIfPresent(settingsFile)) JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+        const installed = Settings.resolve(dir, process.env);
+        preflight.assertIdle(dir, installed.dbFile);
+        if (ARG_LICENSE_CHECK) { app.exit(await checkInstallerLicense(dir, installed)); return; }
+      } catch (e) {
+        if (ARG_ACTIVATE_INSTALL) dialog.showErrorBox(TITLE, 'Chưa thể kích hoạt: ' + e.message);
+        app.exit(3); return;
+      }
+    }
     try {
       if(CompanyJournal.rollback(app.getPath('userData'))) log('WARN','COMPANY_JOURNAL_RECOVERED');
     } catch(e) {
       log('ERROR','COMPANY_JOURNAL_UNAVAILABLE '+e.message);
-      if(!ARG_LICENSE_CHECK) dialog.showErrorBox(TITLE,'Không phục hồi được giao dịch công ty. Giữ nguyên dữ liệu và nhật ký: '+e.message);
+      dialog.showErrorBox(TITLE,'Không phục hồi được giao dịch công ty. Giữ nguyên dữ liệu và nhật ký: '+e.message);
       app.exit(3);return;
     }
     requireAccountSetup = app.isPackaged
@@ -2069,7 +2109,6 @@ else {
     if (congTy && congTy.ok !== false) {
       try { await chuyenMayCuNeuCan(); } catch (e) { dialog.showErrorBox(TITLE, 'Không chuyển được tài khoản cũ: ' + e.message); app.exit(3); return; }
     }   // chỉ sau khi giấy phép và công ty đã đối chiếu đạt
-    if (ARG_LICENSE_CHECK) { log('INFO', 'Kiểm tra giấy phép cho bộ cài: ' + (license.valid ? 'hợp lệ' : (license.status().code || 'không hợp lệ'))); app.exit(license.valid ? 0 : (congTy && congTy.ok === false ? 2 : 1)); return; }
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {label: 'Tệp', submenu: [{id: 'doiCongTy', label: 'Đổi công ty…', click: () => {

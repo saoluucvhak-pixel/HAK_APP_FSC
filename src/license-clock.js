@@ -4,11 +4,12 @@ const path=require('node:path');
 const {randomBytes}=require('node:crypto');
 // Local offline rollback detection, not a trusted external time source.
 class LicenseClock {
-  constructor({dir,protect,unprotect,now=Date.now,tolerance=120000,checkpoint=60000}) {
+  constructor({dir,protect,unprotect,now=Date.now,tolerance=120000,checkpoint=60000,readOnly=false}) {
     this.file=path.join(dir,'license-clock.bin');
     this.protect=protect;this.unprotect=unprotect;this.now=now;
     this.tolerance=tolerance;this.checkpoint=checkpoint;
     this.high=0;this.saved=0;this.loaded=false;
+    this.readOnly=readOnly;
   }
   load() {
     if(this.loaded)return;
@@ -35,7 +36,7 @@ class LicenseClock {
       if(!Number.isSafeInteger(wall)||wall<=0)throw Error('Invalid system time');
       if(wall+this.tolerance<this.high)return {ok:false,code:'CLOCK_ROLLBACK',error:'Đồng hồ hệ thống đã bị lùi. Hãy kiểm tra ngày giờ máy.'};
       this.high=Math.max(this.high,wall);
-      if(!this.saved||force||this.high-this.saved>=this.checkpoint)this.persist();
+      if(!this.readOnly&&(!this.saved||force||this.high-this.saved>=this.checkpoint))this.persist();
       return {ok:true,now:this.high};
     }catch(_){return {ok:false,code:'CLOCK_UNAVAILABLE',error:'Không xác minh được trạng thái thời gian giấy phép.'};}
   }

@@ -105,3 +105,9 @@ Candidate `9407233` thất bại ở unit Windows và Linux, run `46823229197`. 
 ## BG-01/BG-06 — hoàn tác đổi thư mục dữ liệu
 
 Đăng ký hoàn tác trước khi đổi tên để có thể khôi phục cả khi chỉ chuyển được một phần file đích. Sau commit cấu hình, lỗi hậu kiểm không được hoàn tác file đã công bố. Báo rõ khi hoàn tác thất bại. Đường dẫn khóa là symlink đứt bị từ chối. Bổ sung ca lỗi sau lần đổi tên đầu, lỗi hậu kiểm, hai database độc lập và hardlink. Kiểm thử các thay đổi mới chờ CI; chưa chứng minh phục hồi giao dịch Registry hoặc restore vật lý dưới SIGKILL/mất điện.
+
+## BG-07 — Setup check-only và khóa dữ liệu
+
+Chế độ `--hakqn-license-check` dùng cùng khóa tiến trình theo hồ sơ như app. Chế độ này kiểm tra Registry và đồng hồ giấy phép mà không ghi lại các tệp đó, đọc binding trên bản sao SQLite riêng và trả mã 3 nếu phát hiện khóa ghi, journal công ty, WAL cần phục hồi hoặc dấu vết cutover. NSIS dừng luồng tương tác nếu nhận mã 3. Check-only không thay vai trò khóa ghi của Store và không chứng minh tương thích với các tiến trình SQLite ngoài HAKQN.
+
+Bằng chứng cục bộ gồm `tests/installer-preflight.test.js`, `tests/installer-nsh.test.js` và `tests/license-clock.test.js`. Electron Linux `e2e-capphep` đạt 56 ca và `e2e-congty-giayphep` đạt 161 ca, gồm kiểm tra không đổi Registry/SQLite và chuyển máy cũ khi kích hoạt. Workflow Windows bổ sung kiểm tra mã thoát và SHA-256 của journal bằng ứng dụng đã cài. TC-64 còn PARTIAL cho tới khi nghiệm thu Setup tương tác trên Windows.

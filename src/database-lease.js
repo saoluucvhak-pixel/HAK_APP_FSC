@@ -46,4 +46,15 @@ function handoff(held,open){
  transfers.set(held.target,held);
  try{return open();}finally{transfers.delete(held.target);}
 }
-module.exports={acquire,handoff};
+// Preflight không tạo sidecar. BEGIN IMMEDIATE chỉ giữ khóa kiểm tra, không sửa trang SQLite.
+// Writer thực sự vẫn phải acquire trong thời gian ghi.
+function checkExisting(file) {
+ const lease = canonical(file) + '.hak-writer-lock.sqlite';
+ const st = lstatIfPresent(lease);
+ if (!st) return;
+ if (!st.isFile() || st.nlink !== 1) throw Error('Unsafe database lease path');
+ const db = new Database(lease, {fileMustExist: true, timeout: 0});
+ try { db.exec('BEGIN IMMEDIATE; ROLLBACK'); }
+ finally { db.close(); }
+}
+module.exports={acquire,handoff,checkExisting};

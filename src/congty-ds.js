@@ -55,7 +55,7 @@ function moTaLoiDoc(dir, ds) {
     '. Có thể file đang bị chương trình khác giữ (phần mềm diệt virus, OneDrive) hoặc không có quyền đọc. HAKQN không thay đổi gì; đóng chương trình đó hoặc kiểm tra quyền rồi thử lại.';
 }
 
-function docDs(dir) {
+function docDs(dir, {readOnly = false} = {}) {
   const f = path.join(dir, FILE);
   let txt;
   try { txt = fs.readFileSync(f, 'utf8'); } catch (e) { return e.code === 'ENOENT' ? rong() : {...rong(), loi: e.code || 'EIO'}; }
@@ -66,7 +66,9 @@ function docDs(dir) {
     const active = chuanMst(j.active);
     return {v: 1, active: items.some(it => it.mst === active && !it.removed) ? active : '', items, hong: false};
   } catch (e) {
-    try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (_) {}
+    if (!readOnly) {
+      try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (_) {}
+    }
     // Semantic conflicts must not trigger automatic reconstruction (which may discard tombstones/settings).
     if (e.code === 'DS_SCHEMA' || e.code === 'DS_IDENTITY') return {...rong(), loi: e.code};
     return {...rong(), hong: true};
