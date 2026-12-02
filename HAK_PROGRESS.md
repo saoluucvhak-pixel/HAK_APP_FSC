@@ -121,3 +121,11 @@ Tiến trình độc lập bị dừng tại sáu điểm trước khi ghi journ
 ## BG-04 — phạm vi bản nháp trên desktop
 
 Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admin/entry, ghi tệp nguyên tử theo hồ sơ cài đặt, product, MST, databaseId và tài khoản. Giữ lại bản tạm cũ trong localStorage vì thiếu định danh tài khoản để chuyển tự động. Ba bộ Electron/Linux `congty-giayphep`, `nhieu-cong-ty-sua` và `nhap-tam` đạt 221 kiểm tra. Kiểm thử riêng xác nhận dữ liệu vẫn nguyên sau khi ghi quá giới hạn, tài khoản view bị từ chối qua IPC và tiến trình A→B→C→A không đọc bản nháp của nhau. TC-24/TC-65 còn PARTIAL cho tới khi xác minh token/cache và chuyển phiên lúc đang có tác vụ.
+
+
+## QA Verification & Candidate Build — `c65c11000b6ee34bd9e5f6139f3f366594f09f20` (02/12/2026)
+
+- Kiểm tra CI `3a6fdb6`: run `46895219227` (`push`) fail ở `e2e-datlai-mat-khau:140` (`#resetNewForm:not([hidden])` timeout 15s); run `46895234049` (`pull_request`) PASS cả 3 job (`quality`, `e2e-pdf`, `build`).
+- Tại `c65c110` trên Windows: `npm test` 1148/1152 pass (0 fail, 4 skip); 6 bộ E2E trọng tâm (`capphep`, `capphep-html`, `datlai-mat-khau`, `congty-giayphep`, `tai-khoan`, `khoi-phuc-ngoai`) đạt 303/303.
+- Kiểm thử cổng cài đặt NSIS thật (QA `C0542361...`) và nâng cấp từ `v3.9.0` thật (`F87D9990...`) sang `3.9.1` QA & Official (`2A9365F7...`) đạt: giữ nguyên 7 tệp nền từng byte, `license-policy.js asar` xác nhận `qa=false` + khóa chính thức `d30874bf...`.
+- Đã cập nhật ma trận 210 dòng (`HAK_ACCEPTANCE_MATRIX.md`), `HAK_CONFORMANCE_REPORT.md`, `HAK_IMPLEMENTATION_MANIFEST.json`. Sẵn sàng bàn giao KCS độc lập (chờ full CI trên `c65c110` và giấy phép production V4 thật).

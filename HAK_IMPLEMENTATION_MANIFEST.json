@@ -7,11 +7,11 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-backup-journal",
-    "headSha": "c9b541301f76192a35553e19ab5d32df7cb613ac",
+    "headSha": "c65c11000b6ee34bd9e5f6139f3f366594f09f20",
     "pullRequest": 123,
     "sourceVersion": "3.9.0",
-    "latestPublishedRelease": "3.8.0",
-    "targetVersion": "3.9.0",
+    "latestPublishedRelease": "3.9.0",
+    "targetVersion": "3.9.1",
     "targetApproved": false
   },
   "permissions": {
@@ -85,7 +85,7 @@
   },
   "migration": {
     "supportedSources": [],
-    "previousProductionInstaller": "v3.8.0",
+    "previousProductionInstaller": "v3.9.0",
     "journal": null,
     "rollback": null
   },

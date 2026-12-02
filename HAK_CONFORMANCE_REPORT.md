@@ -104,3 +104,24 @@ Parent `c9b541301f76192a35553e19ab5d32df7cb613ac`: permit manifest-less JSON onl
 - G3 giữ PARTIAL. Backup/restore và đổi công ty đã chạy Electron Linux. Pipeline Windows bổ sung bộ cài production liền trước, kiểm SHA-256, cài thử và từ chối khi thiếu giấy phép. Nâng cấp/gỡ/cài lại có dữ liệu dùng QA từ đúng commit nguồn cũ. Một bước riêng cài đè production 3.9.0 bằng bộ cài production mới, so hash tệp cài với gói và kiểm tra SQLite không đổi trong hồ sơ chưa cấp phép. Còn kết quả Windows của ứng viên mới và xác minh bằng giấy phép production thật.
 - G4 giữ PARTIAL. Tầng QA thực hiện ký/xác minh Ed25519, grant một lần, journal trước khi ghi credential và đăng nhập lại cho hai scope; adapter thử chưa xác minh tương thích dây HAKR1/HAKRA1. QA SID gọi `LogonUserW` và đối chiếu SID với tài khoản Windows tạm. Còn bootstrap, enrollment, migration, UI step-up, thu hồi session thực tế và quy trình đổi SID.
 - G5 vẫn chờ điều kiện phát hành. Bằng chứng đợt này là tự rà soát và QA, chưa có KCS độc lập. Giữ PR nháp, theo dõi CI ứng viên qua PR #123.
+
+
+## Nghiệm thu kỹ thuật QA — Candidate `c65c11000b6ee34bd9e5f6139f3f366594f09f20` (02/12/2026)
+
+- **CI tham chiếu tại `3a6fdb65aa6bfbdaf85dbb877dd1c4c3952ac0ea`**:
+  - Run `46895219227` (`push`): `quality` PASS, `e2e-pdf` PASS, `build` FAIL ở bước `Kiểm thử đầu-cuối (Electron)` (154/155 bộ đạt; `e2e-datlai-mat-khau` timeout 15000ms tại dòng 140 `#resetNewForm:not([hidden])` vòng HTML quản trị).
+  - Run `46895234049` (`pull_request` #123): cả 3 job (`quality`, `e2e-pdf`, `build`) PASS; `release` skipped.
+- **Kiểm thử cục bộ Windows tại `c65c11000b6ee34bd9e5f6139f3f366594f09f20`**:
+  - `npm test`: 1152 ca (1148 đạt, 0 lỗi, 4 bỏ qua — gồm `hakr1.test.js`, `recovery-grant.test.js`, `recovery-license-center-e2e.test.js`, `recovery-rc01-rc60.test.js`, `physical-replace-and-recovery.test.js`, `database-lease-extended.test.js`, `google-auth.test.js`, `installer-preflight.test.js`, `installer-nsh.test.js`).
+  - E2E trọng tâm (`e2e-capphep` 57/57, `e2e-capphep-html` 16/16, `e2e-datlai-mat-khau` 36/36, `e2e-congty-giayphep` 175/175, `e2e-tai-khoan` 4/4, `e2e-khoi-phuc-ngoai` 15/15): 303/303 đạt.
+- **Kiểm thử cổng cài đặt NSIS thật (`HAKQN-HoSoKhaiThac-Setup-3.9.1-QA.exe`, SHA-256 `C0542361E40BCDAACE79993E351AFB562052C75B92C3DD26794456C9D3EE43FC`)**:
+  - Cài im lặng `/S`, smoke `create`/`verify`, `--hakqn-license-check` chỉ đọc (không đổi file/DB), APP đang chạy (thoát mã 3), `company-switch-journal.json` chưa commit (thoát mã 3, giữ nguyên file), khóa ghi/backup DB đang giữ (thoát mã 3), `acquireSetupLock` đồng thời (`--hakqn-license-check` thoát mã 3, mở app bị chặn bởi `dialog.showErrorBox`), cài đặt bị dừng cưỡng chế & khôi phục `/S`, cập nhật im lặng bảo toàn DB.
+- **Nâng cấp production `V3.9.0` → `3.9.1`**:
+  - Tải `HAKQN-HoSoKhaiThac-Setup-3.9.0.exe` từ GitHub Release `v3.9.0`, đối chiếu kích thước `132,944,892` byte và SHA-256 `F87D999076DD090B8421B5E478DD221882A579E68891BAD384CCE92A3E4ABFA1` khớp `BUILD_INFO.txt`.
+  - Cài đè QA 3.9.1 và gỡ/cài lại bảo toàn nguyên vẹn từng byte 7 tệp nền (`settings.json`, `companies.json`, `local-account.json`, `license-4001234567.haklic`, `license-clock.bin`, `hakqn.sqlite`, `backup-v390-manual.sqlite`).
+  - Cài đè Official `3.9.1` (`2A9365F73FCCD2E8EA23D8167287D753A98AFB58D13AC21E0053B9D929089087`) lên V3.9.0: `app.asar` khớp bản đóng gói, `--hakqn-license-check` thoát mã 1 không chạm SQLite, `--hakqn-activate-install` mở màn kích hoạt và giữ `setupLock` (chặn check song song với mã 3).
+- **Bộ cài ứng viên cuối (`dist/HAKQN-HoSoKhaiThac-Setup-3.9.1.exe`)**:
+  - Version `3.9.1`, Product ID `com.hakgroup.hakqn`, App ID `vn.hakgroup.hakqn.hosokhaithac`.
+  - Kích thước `132,963,895` byte, SHA-256 `2A9365F73FCCD2E8EA23D8167287D753A98AFB58D13AC21E0053B9D929089087`.
+  - `node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar`: `qa=false`, khóa HAK chính thức `d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a`; `better-sqlite3` native `.node` đã unpack.
+- **Trạng thái bàn giao**: **SẴN SÀNG KIỂM (KCS ĐỘC LẬP)** với phạm vi ngoại lệ còn mở: cần push `c65c110` để lấy full CI 155 bộ E2E trên GitHub Actions và kiểm tra bằng giấy phép production V4 thật do chủ sở hữu cấp trên máy sạch; HAKR1 production vẫn tắt (`hakr1Enabled=false`) cho tới khi được phê duyệt.
