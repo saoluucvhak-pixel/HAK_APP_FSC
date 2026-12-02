@@ -1,3 +1,8 @@
+# Tích hợp FSC 3.9.1 — bối cảnh phiên và khóa QA
+
+Ràng buộc OAuth, Excel chờ xác nhận và mã phục hồi với hồ sơ đã xác minh. HAKR1 chỉ bật với khóa thử trong môi trường QA và giữ điều kiện cutover production. Recovery kiểm ứng dụng, thiết bị, bản cài, tài khoản, MST và UUID đã đăng ký. Luồng Lương dùng adapter RC2 riêng theo đúng verifier Lương. Kiểm Google thực, vòng đời cache, phiên Lương qua Electron và chính sách phát hành vẫn còn mở.
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.

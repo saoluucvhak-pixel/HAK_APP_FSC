@@ -2,6 +2,11 @@
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
+- Ràng buộc bản JSON đối chứng xuyên suốt xem trước và xác nhận khôi phục.
+- Bổ sung kiểm thử giao diện phục hồi quản trị công ty và quản trị bản cài bằng khóa QA.
+- Chặn Setup khi HAKQN đang chạy hoặc còn nhật ký giao dịch ở vùng đã kiểm tra.
+- Tách lựa chọn bảng Google Sheets, Excel đang chờ và token theo phiên FSC; tránh tự khôi phục token legacy đã đăng xuất.
+
 - Tách bản nháp desktop theo công ty, cơ sở dữ liệu và tài khoản. Giữ lại bản nháp cũ thiếu thông tin để tự động gán tài khoản.
 - Setup kiểm tra giấy phép ở chế độ chỉ đọc. Dừng nếu SQLite đang giữ khóa ghi hoặc còn giao dịch chờ phục hồi.
 - Giữ khóa ghi xuyên suốt quá trình đổi thư mục dữ liệu và phục hồi các file đã đổi tên nếu thao tác chưa commit thất bại.

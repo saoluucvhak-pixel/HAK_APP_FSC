@@ -1,3 +1,12 @@
+# FSC 3.9.1 — kết quả đối chiếu ngày 03/12/2026
+
+- SHA `5ddf3f15e78eb6007a7bfcf3e46f364f541537ee` đạt 3/3 job ở CI #526. Windows 3.218 kiểm tra Electron, 156/156 bộ, 6 bỏ qua theo công cụ. Ubuntu Word/PDF chạy đủ 159 kiểm tra. Đối chiếu 206/206 bản in trên fixture giữ nguyên XML. [CI #526](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/46924190874)
+- Đã kiểm file EXE 132.971.394 byte, SHA-256 `065c4b3e48930fcdcf9ada840c02381b615bf1ea622d8098b42e40d39081525b`. CI đã nâng cấp từ production 3.9.0 trên hồ sơ chưa có giấy phép và kiểm SHA SQLite. [Artifact của SHA trước](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/46924190874/artifacts/15633718740)
+- Cổng G0–G4 PARTIAL, G5 BLOCKED theo hồ sơ KCS độc lập của SHA trên. Cutover, kiểm Setup đồng thời và audit cuối cần CI đúng HEAD tích hợp. [KCS độc lập](HAK_KCS_INDEPENDENT_REPORT.md)
+- Windows unit có 4 ca bỏ qua; 3 ca đặc thù môi trường chạy trên Ubuntu không root. LT-13 ở đường `lkApply` còn thiếu cập nhật timestamp nguồn, trong khi đường hợp đồng `gsApply` đã có E2E giữ timestamp khi áp dụng lặp.
+- Sau khi bổ sung kiểm thử A/B, SHA `5a1256d7bac6bd84a4ec8d040430ac692ee339b4` đạt 196/196 ca Electron của `congty-giayphep`. TC-02 từ chối phản hồi hoặc payload sai công ty và giữ license B hợp lệ. Ma trận hiện có 2 PASS, 191 PARTIAL, 17 BLOCKED.
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.

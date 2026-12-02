@@ -1,3 +1,12 @@
+# Bàn giao tích hợp FSC 3.9.1 ngày 03/12/2026
+
+- PR #123 kế thừa `5ddf3f15e78eb6007a7bfcf3e46f364f541537ee` và PR #122, giữ mục tiêu 3.9.1. SHA mã nguồn ghi sổ `e874de8f37bbf578ad94e692ace7c07425307dc2`. [Hồ sơ tiếp tục](HAK_HANDOFF_2026-12-03.md)
+- Ưu tiên giữ nhánh hiện tại làm gốc. Nhánh O04 cũ được đối chiếu từng luồng. Giữ DM và RecoveryGrant mới hơn, đưa vào các phần còn thiếu của OAuth, JSON và GUI. Không nhập trùng bộ máy restore hoặc verifier cũ.
+- Đã kiểm SHA-256 của EXE từ artifact 15633718740 đúng CI #526. Khôi phục SQLite qua UI chỉ ở QA, kiểm định danh, staging, xác thực quản trị, commit Registry và bảo toàn giấy phép.
+- Ma trận 210 tiêu chí đã sửa liên kết bằng chứng ở các dòng cụ thể. Báo cáo độc lập áp dụng phạm vi SHA được ghi trong báo cáo. [KCS độc lập](HAK_KCS_INDEPENDENT_REPORT.md)
+- Sau khi bổ sung kiểm thử A/B, SHA `5a1256d7bac6bd84a4ec8d040430ac692ee339b4` đạt 196/196 ca Electron của `congty-giayphep`. TC-02 từ chối phản hồi hoặc payload sai công ty và giữ license B hợp lệ. Ma trận hiện có 2 PASS, 191 PARTIAL, 17 BLOCKED.
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.

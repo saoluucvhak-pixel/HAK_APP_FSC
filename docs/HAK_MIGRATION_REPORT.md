@@ -1,3 +1,8 @@
+# Tích hợp FSC 3.9.1 — phục hồi SQLite
+
+QA có xác thực quản trị và hiển thị UUID trước/sau, kiểm SHA-256 nguồn đã duyệt, staging và journal. Khi khởi động ứng dụng, journal thay SQLite ở đường dẫn Registry được xử lý trước journal công ty. Nếu lỗi trước commit, giữ hoặc phục hồi dữ liệu cũ. Sau commit bền vững, hoàn tất Registry và hậu kiểm. Nếu mất ổ hoặc journal hỏng, giữ nguyên tệp và liên hệ KCS. Thử mất điện vật lý vẫn còn mở.
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.

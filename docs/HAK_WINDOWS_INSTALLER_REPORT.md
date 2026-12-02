@@ -1,3 +1,10 @@
+# FSC 3.9.1 — bộ cài và bằng chứng Windows
+
+Baseline phát hành v3.9.0 được băm lại SHA-256 `f87d999076dd090b8421b5e478dd221882a579e68891bad384cce92a3e4abfa1`. Artifact #526 của SHA `5ddf3f15e78eb6007a7bfcf3e46f364f541537ee` khớp BUILD_INFO và đã cài đè silent trên hồ sơ chưa cấp phép. Workflow tích hợp bổ sung smoke Setup, APP đang mở và journal, cùng BUILD_INFO.json và SHA256SUMS.txt. [Bằng chứng baseline](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.0)
+
+Trên máy Windows nghiệm thu, sao lưu hồ sơ trước khi nâng cấp và đóng toàn bộ APP. Chọn cập nhật vào thư mục cũ, xác nhận license, tài khoản, cấu hình, bản nháp, dữ liệu và bản in trước khi dùng tiếp. Khi phải hoàn tác, bảo toàn thư mục dữ liệu và dùng bản dự phòng đã kiểm cùng phiên bản tương thích. KCS phải đối chiếu chính file EXE cuối.
+---
+
 # HAK V3.3 — checkpoint 01/12/2026
 
 Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.
