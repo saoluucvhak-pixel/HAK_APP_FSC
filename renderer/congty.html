@@ -25,6 +25,25 @@
         <button type="submit">Đăng nhập quản trị bản cài</button>
       </form>
       <button id="installLock" type="button" class="second" hidden>Khóa quyền quản trị bản cài</button>
+      <button id="installForgot" type="button" class="second" hidden>Khôi phục quản trị bản cài (QA)</button>
+      <section id="installRecovery" aria-label="Khôi phục quản trị bản cài" hidden>
+        <label for="installResetWire">Mã yêu cầu HAKR1</label>
+        <textarea id="installResetWire" readonly rows="3"></textarea>
+        <button id="installResetCopy" type="button" class="second">Sao chép mã yêu cầu</button>
+        <form id="installResetVerify">
+          <label for="installResetReply">Mã phản hồi HAKRA1</label>
+          <textarea id="installResetReply" rows="3" maxlength="4096" required></textarea>
+          <button type="submit">Xác minh</button>
+        </form>
+        <form id="installResetSet" hidden>
+          <label for="installResetPassword">Mật khẩu quản trị mới</label>
+          <input id="installResetPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required>
+          <label for="installResetConfirm">Nhập lại mật khẩu mới</label>
+          <input id="installResetConfirm" name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" required>
+          <button type="submit">Đặt lại mật khẩu</button>
+        </form>
+        <button id="installResetCancel" type="button" class="second">Hủy khôi phục</button>
+      </section>
       <p id="installFeedback" role="status"></p>
     </section>
     <p id="dsLoi" class="warn" hidden></p>

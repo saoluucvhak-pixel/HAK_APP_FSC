@@ -244,7 +244,8 @@ test('legacy JSON requires exact same-UUID manifest-verified SQLite counterpart'
  s.save(duLieu());CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'}));
  const snap=await AB.daily(s,{dir:path.join(d,'source'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
  const b=K.docBanSqlite(snap.file),data=Object.assign({},b.data,b.goi.length?{goiLichSu:b.goi}:{}),json=snap.file.replace(/\.sqlite$/i,'.json');
- fs.writeFileSync(json,JSON.stringify(data));assert.equal(K.verifyLegacyJson(s,json,data,SCHEMA_VERSION).databaseId,CT.docTuDb(s.db).databaseId);
+ const reordered=Object.fromEntries(Object.entries(data).reverse());
+ fs.writeFileSync(json,JSON.stringify(reordered));assert.equal(K.verifyLegacyJson(s,json,reordered,SCHEMA_VERSION).databaseId,CT.docTuDb(s.db).databaseId);
  const altered=JSON.parse(JSON.stringify(data));altered.rs.o1.info.ten='tampered';assert.throws(()=>K.verifyLegacyJson(s,json,altered,SCHEMA_VERSION),/không khớp/);
  const lone=path.join(d,'unverified.json');fs.writeFileSync(lone,JSON.stringify(data));assert.throws(()=>K.verifyLegacyJson(s,lone,data,SCHEMA_VERSION),/đối chứng/);
 });

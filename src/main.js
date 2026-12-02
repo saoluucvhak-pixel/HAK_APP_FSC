@@ -29,7 +29,7 @@ const LICENSE_POLICY = require('./license-policy.json');
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* Đường dẫn file do giao diện gửi lên (thay hộp thoại chọn file) chỉ nhận khi chạy từ mã nguồn (kiểm thử); bản cài luôn hỏi qua hộp thoại của hệ điều hành */
 const rendererPath = p => (!app.isPackaged && typeof p === 'string' && p) ? p : null;
@@ -113,7 +113,7 @@ let store = null, win = null, loc = null;
 let localAccount = null, accountScope = null, requireAccountSetup = false;
 let companyUsers = null, memberSession = null, installAdmin = null, renewal = null, recoveryOnly = null;
 const installAuthorized = () => !!installAdmin && installAdmin.mode === 'account' && installAdmin.unlocked;
-const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized()} : {mode:'unavailable',unlocked:false};
+const installStatus = () => installAdmin ? {mode: installAdmin.mode, unlocked: installAuthorized(), recoveryQa: !!getRecoveryGate()} : {mode:'unavailable',unlocked:false};
 let adminPromptBusy = false;
 const sessionRole = () => memberSession ? memberSession.role : localAccount && localAccount.unlocked ? 'admin' : null;
 const sessionUnlocked = () => !!sessionRole();
@@ -565,21 +565,24 @@ function registerIpc() {
   const installResetOk = () => manChon && installAdmin?.mode === 'account' && !installAdmin.unlocked && !installAdmin.busy && !dangDoi && !dangTao && !gpCho && !themCongTy && !store;
   const installResetDenied = () => ({ok: false, error: 'Chỉ đặt lại được mật khẩu quản trị bản cài khi đang khóa ở màn chọn công ty.'});
   const resolveInstallRecoveryContext = async () => {
-    const machine = await license.layMaMay();
-    const installationId = getInstallationId(app.getPath('userData'));
-    return {
-      product: LICENSE_PRODUCT,
-      machine,
-      installationId,
-      scope: {kind: 'INSTALL_ADMIN', accountId: installAdmin.record.user, companyId: '', databaseId: '', mst: ''}
+    const account = installAdmin, gp = license;
+    const validate = () => {
+      if (account !== installAdmin || gp !== license || !installResetOk()) throw Error('Phiên khôi phục quản trị bản cài đã thay đổi.');
     };
+    const machine = await gp.layMaMay();
+    validate();
+    const context = {
+      product: LICENSE_PRODUCT, machine, installationId: getInstallationId(app.getPath('userData')),
+      scope: {kind: 'INSTALL_ADMIN', accountId: account.record.user, companyId: '', databaseId: '', mst: ''}
+    };
+    return {context, validate};
   };
   handle('install:resetRequest', async () => {
     const gate = getRecoveryGate();
     if (!gate) return {ok: false, error: 'Chế độ khôi phục HAKR1 chưa bật trên bản này.'};
     if (!installResetOk()) return installResetDenied();
     try {
-      const ctx = await resolveInstallRecoveryContext();
+      const {context: ctx} = await resolveInstallRecoveryContext();
       const created = gate.issue(ctx);
       return {ok: true, protocol: 'HAKR1', wire: created.wire, expiresAt: created.request.expiresAt};
     } catch (err) {
@@ -591,7 +594,7 @@ function registerIpc() {
     const gate = getRecoveryGate();
     if (!gate || !installResetOk()) return installResetDenied();
     try {
-      const ctx = await resolveInstallRecoveryContext();
+      const {context: ctx} = await resolveInstallRecoveryContext();
       const pending = gate.getPending(ctx);
       if (!pending) return {ok: false, error: 'Chưa có mã yêu cầu.'};
       require('electron').clipboard.writeText(pending.wire);
@@ -601,7 +604,7 @@ function registerIpc() {
   handle('install:resetCancel', async () => {
     const gate = getRecoveryGate();
     if (!gate || !installResetOk()) return installResetDenied();
-    try { gate.cancel(await resolveInstallRecoveryContext()); } catch (_) {}
+    try { gate.cancel((await resolveInstallRecoveryContext()).context); } catch (_) {}
     return {ok: true};
   });
   handle('install:resetVerify', async (e, reply) => {
@@ -609,7 +612,7 @@ function registerIpc() {
     if (!gate) return {ok: false, error: 'Chế độ khôi phục HAKR1 chưa bật trên bản này.'};
     if (!installResetOk()) return installResetDenied();
     try {
-      const ctx = await resolveInstallRecoveryContext();
+      const {context: ctx} = await resolveInstallRecoveryContext();
       const r = gate.authorize(reply, ctx);
       if (!r.ok) log('WARN', 'INSTALL_RESET_REJECTED ' + (r.code || 'DENIED'));
       return r;
@@ -620,9 +623,9 @@ function registerIpc() {
     if (!gate) return {ok: false, error: 'Chế độ khôi phục HAKR1 chưa bật trên bản này.'};
     if (!installResetOk()) return installResetDenied();
     try {
-      const ctx = await resolveInstallRecoveryContext();
+      const {context: ctx, validate} = await resolveInstallRecoveryContext();
       const target = installAdmin;
-      const r = await gate.reset(target, () => ctx, credentials, () => {
+      const r = await gate.reset(target, () => { validate(); return ctx; }, credentials, () => {
         if (installAdmin) installAdmin.unlocked = false;
         renewal = null;
       });
@@ -768,23 +771,21 @@ function registerIpc() {
   const resetOk = () => localAccount?.mode === 'account' && !localAccount.busy && !sessionUnlocked() && !(companyUsers && companyUsers.busy) && !manChon && !themCongTy && !dangDoi && accountScope === congTyDangDung;
   const resetDenied = () => ({ok: false, error: 'Chỉ đặt lại được mật khẩu ở màn đăng nhập khi đã bật tài khoản.'});
   const resolveCompanyRecoveryContext = async () => {
+    const account = localAccount, gp = license, mst = accountScope, recovery = recoveryOnly;
     const ud = app.getPath('userData');
-    const machine = await license.layMaMay();
-    const installationId = getInstallationId(ud);
-    const mst = congTyDangDung || '';
-    if (!mst) throw new Error('Không xác định được mã số thuế công ty để tạo yêu cầu HAKR1.');
-    const ds = DsCongTy.docDs(ud, {readOnly: true});
-    const item = (!ds.loi && !ds.hong) ? DsCongTy.tim(ds, mst) : null;
-    const dbPath = recoveryOnly ? recoveryOnly.db : dbFileHienTai();
-    const du = CongTyGp.docDuLieu(dbPath);
-    const databaseId = (item?.databaseId || du?.databaseId || '').toLowerCase();
-    if (!databaseId) throw new Error('Thiếu định danh cơ sở dữ liệu (databaseId) để tạo yêu cầu HAKR1.');
-    return {
-      product: LICENSE_PRODUCT,
-      machine,
-      installationId,
-      scope: {kind: 'COMPANY_ADMIN', accountId: localAccount.record.user, companyId: mst, databaseId, mst}
+    const readScope = () => {
+      if (!mst || localAccount !== account || license !== gp || recoveryOnly !== recovery || mst !== accountScope || !resetOk())
+        throw Error('Phiên khôi phục công ty đã thay đổi.');
+      const ds = DsCongTy.docDs(ud, {readOnly: true});
+      const item = !ds.loi && !ds.hong ? DsCongTy.tim(ds, mst) : null;
+      if (!item?.databaseId || item.removed || item.chuaRoThuMuc) throw Error('Chưa xác minh được định danh của hồ sơ công ty.');
+      const file = recovery ? recovery.db : dbFileHienTai();
+      DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(file));
+      return {kind: 'COMPANY_ADMIN', accountId: account.record.user, companyId: mst, databaseId: item.databaseId, mst};
     };
+    const machine = await gp.layMaMay();
+    const getContext = () => ({product: LICENSE_PRODUCT, machine, installationId: getInstallationId(ud), scope: readScope()});
+    return {context: getContext(), getContext};
   };
   handle('account:resetRequest', async () => {
     if (!resetOk()) return resetDenied();
@@ -792,7 +793,7 @@ function registerIpc() {
     const gate = getRecoveryGate();
     if (gate) {
       try {
-        const ctx = await resolveCompanyRecoveryContext();
+        const {context: ctx} = await resolveCompanyRecoveryContext();
         const created = gate.issue(ctx);
         return {ok: true, protocol: 'HAKR1', wire: created.wire, expiresAt: created.request.expiresAt};
       } catch (err) {
@@ -808,7 +809,7 @@ function registerIpc() {
     const gate = getRecoveryGate();
     if (gate) {
       try {
-        const ctx = await resolveCompanyRecoveryContext();
+        const {context: ctx} = await resolveCompanyRecoveryContext();
         const pending = gate.getPending(ctx);
         if (!pending) return {ok: false, error: 'Chưa có mã yêu cầu.'};
         require('electron').clipboard.writeText(pending.wire);
@@ -825,7 +826,7 @@ function registerIpc() {
     if (license) license.pendingReset = null;
     const gate = getRecoveryGate();
     if (gate) {
-      try { gate.cancel(await resolveCompanyRecoveryContext()); } catch (_) {}
+      try { gate.cancel((await resolveCompanyRecoveryContext()).context); } catch (_) {}
     }
     return {ok: true};
   });
@@ -838,7 +839,7 @@ function registerIpc() {
         return {ok: false, error: 'Cần dán mã phản hồi HAKRA1 hợp lệ.'};
       }
       try {
-        const ctx = await resolveCompanyRecoveryContext();
+        const {context: ctx} = await resolveCompanyRecoveryContext();
         if (localAccount !== account || accountScope !== scope || license !== gpSession || !resetOk()) return resetDenied();
         const r = gate.authorize(reply, ctx);
         if (!r.ok) log('WARN', 'AUTH_RESET_REJECTED ' + (r.code || 'ERROR'));
@@ -869,11 +870,8 @@ function registerIpc() {
     if (gate) {
       const account = localAccount, scope = accountScope;
       try {
-        const ctx = await resolveCompanyRecoveryContext();
-        const r = await gate.reset(account, () => {
-          if (localAccount !== account || accountScope !== scope || !resetOk()) throw new Error('Context changed');
-          return ctx;
-        }, credentials, () => {
+        const {getContext} = await resolveCompanyRecoveryContext();
+        const r = await gate.reset(account, getContext, credentials, () => {
           memberSession = null;
           resetAuthAt = 0;
           if (license) license.pendingReset = null;
@@ -976,11 +974,12 @@ function registerIpc() {
     if(target.databaseId&&!manifest)KhoSaoLuu.verifyLegacyJson(store,file,data,SCHEMA_VERSION);
     if(target.databaseId&&manifest&&(manifest.mst!==target.marker||manifest.productId!==target.productId||manifest.databaseId!==target.databaseId))throw Error('Định danh JSON đã thay đổi trong lúc đọc.');
     if(!target.databaseId&&manifest)throw Error('Database đích chưa xác minh.');
-    verifiedJson={store,scope:accountScope,session:memberSession,account:localAccount,hash:jsonHash(data),databaseId:target.databaseId,expires:Date.now()+120000};
-    return text;
+    verifiedJson={store,scope:accountScope,session:memberSession,account:localAccount,
+      mode:localAccount?.mode,license,hash:jsonHash(data),databaseId:target.databaseId,expires:Date.now()+120000};
+    return {text,verified:!!target.databaseId};
   }
   handle('import:preview', afterReloc((e, db, opts) => wrap(() => store.previewImport(db, optsKhoiPhuc(opts)))()));
-  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==store||v.scope!==accountScope||v.session!==memberSession||v.account!==localAccount||v.databaseId!==CongTyGp.docTuDb(store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
+  handle('import:apply', afterReloc((e, db, strategy, opts) => wrap(() => { const l = lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==store||v.scope!==accountScope||v.session!==memberSession||v.account!==localAccount||v.mode!==localAccount?.mode||v.license!==license||v.databaseId!==CongTyGp.docTuDb(store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: store.load()}; })()));
   handle('backup:to', afterReloc(async () => {
     if (!store) return {ok: false, error: NO_STORE(), unavailable: true};
     if (backingUp) return {ok: false, error: 'Đang sao lưu, vui lòng đợi xong rồi bấm lại.'};
@@ -1462,7 +1461,7 @@ function registerIpc() {
     try {
       let p = process.env.HAKQN_RESTORE_FILE || '';
       if (!p) { const r = await dialog.showOpenDialog(win, {title: 'Chọn file sao lưu để khôi phục toàn bộ', filters: [{name: 'Sao lưu HAKQN (.json, .sqlite)', extensions: ['json', 'sqlite']}], properties: ['openFile']}); if (r.canceled || !r.filePaths[0]) return {ok: true, canceled: true}; p = r.filePaths[0]; }
-      if (/\.json$/i.test(p)) { return {ok: true, dinhDang: 'json', name: path.basename(p), text: readVerifiedJson(p)}; }
+      if (/\.json$/i.test(p)) { return {ok: true, dinhDang: 'json', name: path.basename(p), ...readVerifiedJson(p)}; }
       if (!/\.sqlite$/i.test(p)) throw new Error('Chỉ khôi phục được file .json hoặc .sqlite.');
       const current=store, scope=accountScope, target=CongTyGp.docTuDb(current.db);
       KhoSaoLuu.assertSnapshot(p);
@@ -1531,7 +1530,7 @@ function registerIpc() {
     const r = KhoSaoLuu.khoiPhuc(store, it.file, SCHEMA_VERSION); log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); checkModel('khoiphuc');
     return {...r, name: it.name, db: store.load()};
   })(); }));
-  handle('bk:readJson', (e, f) => wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, text: readVerifiedJson(it.file)}; }, true)());
+  handle('bk:readJson', (e, f) => wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, ...readVerifiedJson(it.file)}; }, true)());
   handle('bk:delete', (e, f) => wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, loc.dbFile, CongTyGp.docTuDb(store.db)); log('INFO', 'Xóa bản sao lưu ' + r.name); return r; })());
   handle('bk:inspectDetail', (e, f) => wrap(() => ({detail: KhoSaoLuu.docChiTiet(bkFile(f).file, SCHEMA_VERSION)}), true)());
   handle('bk:restoreOwner', afterReloc((e, f, ownerId, strategy) => wrap(() => {

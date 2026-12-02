@@ -191,7 +191,7 @@ async function kslRestorePick() {
   const r = await HB.restorePick();
   if (!r || r.canceled) return;
   if (!r.ok) { ksl.msg = setg.msg = ['Không khôi phục được: ' + r.error, 'err']; return render(); }
-  if (r.dinhDang === 'json') return restoreAll({text: async () => r.text});
+  if (r.dinhDang === 'json') return restoreAll({text: async () => r.text}, {verified:r.verified===true});
   ksl.loc = '';
   await kslLoad();
   const idx = (ksl.hien || []).findIndex(x => x.name === r.name || x.file === r.file);
@@ -240,7 +240,7 @@ async function kslKhoiPhuc(el) {
   const x = kslItem(el); if (!x || ksl.busy) return;
   if (x.dinhDang === 'json') {   // bản .json: đi qua màn xem trước của “Khôi phục toàn bộ dữ liệu” (giữ / ghi đè / giữ cả hai / thay toàn bộ)
     const r = await HB.saoLuu.readJson(x.file); if (!r.ok) return note('Không đọc được bản sao lưu: ' + r.error, 'err');
-    return restoreAll({text: async () => r.text});
+    return restoreAll({text: async () => r.text}, {verified:r.verified===true});
   }
   ksl.busy = true; let p; try { p = await HB.saoLuu.preview(x.file); } finally { ksl.busy = false; }
   if (!p.ok) { ksl.kiem[x.file] = {ok: false, counts: {}, error: p.error}; ksl.msg = ['Không khôi phục được từ ' + x.name + ': ' + p.error + ' Dữ liệu trên máy chưa bị thay đổi.', 'err']; return render(); }

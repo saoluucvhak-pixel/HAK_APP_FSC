@@ -3,15 +3,20 @@
 const $ = id => document.getElementById(id);
 const dsEl = $('dsCongTy'), fb = $('ctFeedback'), moBtn = $('moBtn'), themBtn = $('themBtn'), timEl = $('timCongTy');
 const say = (text, ok) => { fb.textContent = text || ''; fb.className = ok ? 'ok' : ''; };
-let chon = '', dangMo = false, installState = null, companyCount = null, installBusy = false, renewOpen = false, renewBusy = false, lastList = null;
+let chon = '', dangMo = false, installState = null, companyCount = null, installBusy = false, renewOpen = false, renewBusy = false, installRecoveryOpen = false, lastList = null;
 function canManage() { return !!installState && (installState.unlocked || (installState.mode === 'setup' && companyCount === 0)); }
 function paintInstall() {
   $('installPanel').hidden = false;
-  $('installLogin').hidden = installState?.mode !== 'account' || !!installState.unlocked;
+  const lockedAccount = installState?.mode === 'account' && !installState.unlocked;
+  $('installLogin').hidden = !lockedAccount || installRecoveryOpen;
+  $('installForgot').hidden = !lockedAccount || !installState?.recoveryQa || installRecoveryOpen;
+  $('installForgot').disabled = installBusy || dangMo || renewOpen;
+  $('installRecovery').hidden = !installRecoveryOpen;
+  for (const button of $('installRecovery').querySelectorAll('button')) button.disabled = installBusy;
   $('installLock').hidden = !installState?.unlocked;
   $('installHint').textContent = installState?.unlocked ? 'Đã mở quyền quản trị bản cài.' : installState?.mode === 'setup' ? 'Chưa thiết lập quản trị bản cài. Mở công ty và vào Cài đặt → Tài khoản để thiết lập.' : installState?.mode === 'account' ? 'Đăng nhập để thêm công ty hoặc đổi thư mục.' : 'Không đọc được cấu hình quản trị bản cài.';
   themBtn.disabled = dangMo || installBusy || renewOpen || !canManage();
-  moBtn.disabled = dangMo || installBusy || renewOpen || !chon;
+  moBtn.disabled = dangMo || installBusy || renewOpen || installRecoveryOpen || !chon;
   $('installLock').disabled = renewOpen || renewBusy || dangMo;
   for(const b of dsEl.querySelectorAll('.recoverAccount')) b.disabled = dangMo || installBusy || renewOpen;
   for(const b of dsEl.querySelectorAll('.doiThuMuc,.companyLifecycle,.renewLicense')) b.disabled = dangMo || installBusy || renewOpen || !installState?.unlocked;
@@ -30,7 +35,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 function chonMuc(mst) {
   chon = mst;
   for (const m of dsEl.querySelectorAll('.muc')) { const on = m.dataset.mst === mst; m.classList.toggle('chon', on); m.querySelector('input').checked = on; }
-  moBtn.disabled = dangMo || renewOpen || installBusy || !chon;
+  moBtn.disabled = dangMo || renewOpen || installBusy || installRecoveryOpen || !chon;
 }
 const TT_CHE_DO = {single: 'Một người dùng', account: 'Nhiều người dùng (Tài khoản)', setup: 'Chưa thiết lập', unavailable: 'Lỗi cấu hình'};
 const cheDoText = it => TT_CHE_DO[it.mode] || 'Chưa thiết lập';
@@ -101,7 +106,7 @@ async function taiDs() {
   } finally { delete dsEl.dataset.dangTai; }
 }
 async function mo() {
-  if (!chon || dangMo || renewOpen || installBusy) return;
+  if (!chon || dangMo || renewOpen || installBusy || installRecoveryOpen) return;
   dangMo = true; moBtn.disabled = true; themBtn.disabled = true;
   say('Đang mở công ty…', true);
   try {
@@ -168,6 +173,62 @@ $('installLogin').addEventListener('submit', async ev => {
   } catch(_) { $('installFeedback').textContent='Không kết nối được với ứng dụng.'; }
   finally { form.reset();button.disabled=false;installBusy=false;paintInstall(); }
 });
+function closeInstallRecovery() {
+  installRecoveryOpen = false;
+  $('installResetWire').value = '';
+  $('installResetVerify').reset();
+  $('installResetSet').reset();
+}
+async function runInstallRecovery(action) {
+  if (installBusy || dangMo || renewOpen) return;
+  installBusy = true; paintInstall();
+  const feedback = $('installFeedback');
+  feedback.textContent = '';
+  try { await action(feedback); }
+  catch (error) { feedback.textContent = error.message || 'Không kết nối được với ứng dụng.'; }
+  finally { installBusy = false; paintInstall(); }
+}
+function requireRecoverySuccess(result) {
+  if (!result?.ok) throw Error(result?.error || 'Không thực hiện được khôi phục.');
+  return result;
+}
+$('installForgot').addEventListener('click', () => runInstallRecovery(async () => {
+  const {wire} = requireRecoverySuccess(await window.hak.installAdmin.resetRequest());
+  $('installResetWire').value = wire;
+  $('installResetVerify').hidden = false;
+  $('installResetSet').hidden = true;
+  installRecoveryOpen = true;
+}));
+$('installResetCopy').addEventListener('click', () => runInstallRecovery(async feedback => {
+  requireRecoverySuccess(await window.hak.installAdmin.resetCopy());
+  feedback.textContent = 'Đã sao chép mã yêu cầu.';
+}));
+$('installResetVerify').addEventListener('submit', event => {
+  event.preventDefault();
+  return runInstallRecovery(async () => {
+    requireRecoverySuccess(await window.hak.installAdmin.resetVerify($('installResetReply').value.trim()));
+    $('installResetReply').value = '';
+    $('installResetWire').value = '';
+    $('installResetVerify').hidden = true;
+    $('installResetSet').hidden = false;
+    $('installResetPassword').focus();
+  });
+});
+$('installResetSet').addEventListener('submit', event => {
+  event.preventDefault();
+  return runInstallRecovery(async feedback => {
+    const form = $('installResetSet');
+    const credentials = Object.fromEntries(new FormData(form));
+    try { requireRecoverySuccess(await window.hak.installAdmin.resetSet(credentials)); }
+    finally { form.reset(); }
+    closeInstallRecovery();
+    feedback.textContent = 'Đã đặt mật khẩu mới. Hãy đăng nhập quản trị bản cài.';
+  });
+});
+$('installResetCancel').addEventListener('click', () => runInstallRecovery(async () => {
+  requireRecoverySuccess(await window.hak.installAdmin.resetCancel());
+  closeInstallRecovery();
+}));
 $('installLock').addEventListener('click',async()=>{
   if(dangMo||installBusy||renewOpen)return;
   try { const r=await window.hak.installAdmin.lock(); $('installFeedback').textContent=r?.ok?'Đã khóa quyền quản trị.':(r?.error||'Chưa khóa được.'); await refreshInstall(); await taiDs(); }

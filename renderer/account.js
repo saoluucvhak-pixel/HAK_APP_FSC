@@ -72,7 +72,9 @@ function forgotFlow(status) {
     const r = await window.hak.account.resetRequest();
     activeProtocol = r?.protocol || 'HAK4';
     const isHakr1 = activeProtocol === 'HAKR1';
-    if ($('resetFile')?.parentElement) $('resetFile').parentElement.hidden = isHakr1;
+    $('resetFileBox').hidden = isHakr1;
+    $('resetReplyLabel').textContent = isHakr1 ? 'Mã phản hồi (HAKRA1.…)' : 'Mã phản hồi (HAKA4.…)';
+    $('resetReply').placeholder = isHakr1 ? 'HAKRA1.…' : 'HAKA4.…';
     $('resetRequest').value = r?.ok ? r.wire : '';
     $('resetVerifyBtn').disabled = !r?.ok;
     say(r?.ok ? '' : (r?.error || 'Không tạo được mã yêu cầu.'));
