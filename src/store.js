@@ -188,13 +188,16 @@ class Store {
     this.migrations = opts.migrations || MIGRATIONS;
     this.target = this.migrations.length;
     const existed = file !== ':memory:' && fs.existsSync(file);
-    this.db = new Database(file);
+    this.writerLease = require('./database-lease').acquire(file);
     try {
+      this.db = new Database(file);
+      const closeDb = this.db.close.bind(this.db);
+      this.db.close = () => { const result = closeDb(); this.writerLease.release(); return result; };
       this.db.pragma('journal_mode = WAL');
       this.db.pragma('foreign_keys = ON');
       this.migrate(existed);
       this._bump();
-    } catch(e) {try{this.db.close();}catch(_){} throw e;}
+    } catch(e) {try{if(this.db)this.db.close();}finally{this.writerLease.release();} throw e;}
   }
 
   migrate(existed) {
