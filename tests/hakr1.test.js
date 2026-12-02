@@ -1,83 +1,140 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
-const {RecoveryGate,payload}=require('../src/hakr1');
-const ctx={productId:'fsc',installId:'install-A',scope:'company',companyId:'A',databaseId:'db-A',accountId:'admin'};
-function fixture(){
- const keys=crypto.generateKeyPairSync('ed25519');
- let now=1000000;
- const gate=new RecoveryGate(keys.publicKey.export({type:'spki',format:'pem'}),()=>now);
- const sign=(r,key=keys.privateKey)=>'HAKR1.'+crypto.sign(null,payload(r),key).toString('base64url');
- return {gate,sign,advance:n=>now+=n};
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const HAKR1 = require('../src/hakr1');
+
+function baseCtx(scopeKind = 'COMPANY_ADMIN') {
+  const machine = HAKR1.encodeBase64Url(crypto.randomBytes(16));
+  const installationId = HAKR1.encodeBase64Url(crypto.randomBytes(16));
+  return {
+    product: HAKR1.PRODUCT_ID,
+    machine,
+    installationId,
+    scope: scopeKind === 'COMPANY_ADMIN'
+      ? {
+          kind: 'COMPANY_ADMIN',
+          accountId: 'admin-fsc',
+          companyId: '4001234567',
+          databaseId: '11111111-2222-4333-8444-555555555555',
+          mst: '4001234567'
+        }
+      : {
+          kind: 'INSTALL_ADMIN',
+          accountId: 'install-admin',
+          companyId: '',
+          databaseId: '',
+          mst: ''
+        }
+  };
 }
-test('valid response consumed once',()=>{
- const {gate,sign}=fixture(),r=gate.issue(ctx),wire=sign(r);
- assert.equal(gate.consume(wire,ctx),true);
- assert.equal(gate.consume(wire,ctx),false);
-});
-for(const field of Object.keys(ctx))test('reject mismatched '+field,()=>{
- const {gate,sign}=fixture(),r=gate.issue(ctx);
- assert.equal(gate.consume(sign(r),{...ctx,[field]:field==='scope'?'installation':'other'}),false);
- assert.equal(gate.consume(sign(r),ctx),false);
-});
-test('expiry and backwards clock fail closed',()=>{
- for(const delta of [900000,-1]){
-  const {gate,sign,advance}=fixture(),r=gate.issue(ctx);advance(delta);
-  assert.equal(gate.consume(sign(r),ctx),false);
- }
-});
-test('reject foreign key and malformed wire',()=>{
- const {gate,sign}=fixture(),r=gate.issue(ctx);
- assert.equal(gate.consume(sign(r,crypto.generateKeyPairSync('ed25519').privateKey),ctx),false);
- assert.equal(gate.consume('HAKA4.invalid',ctx),false);
- assert.equal(gate.consume(sign(r)+'=',ctx),false);
- assert.equal(gate.consume(sign(r),ctx),true);
-});
-test('cancel and supersede invalidate old challenge',()=>{
- const {gate,sign}=fixture(),a=gate.issue(ctx);gate.cancel();
- assert.equal(gate.consume(sign(a),ctx),false);
- const b=gate.issue(ctx),c=gate.issue(ctx);
- assert.equal(gate.consume(sign(b),ctx),false);
- assert.equal(gate.consume(sign(c),ctx),true);
+
+test('HAKR1 createRequest / parseRequest / verifyResponse roundtrip for COMPANY_ADMIN and INSTALL_ADMIN', () => {
+  const keys = crypto.generateKeyPairSync('ed25519');
+  const nowSec = 1850000000;
+  for (const kind of ['COMPANY_ADMIN', 'INSTALL_ADMIN']) {
+    const ctx = baseCtx(kind);
+    const created = HAKR1.createRequest(ctx, nowSec);
+    assert.ok(created.wire.startsWith('HAKR1.'));
+    assert.ok(created.wire.length <= HAKR1.MAX_REQUEST_WIRE);
+    assert.equal(created.request.expiresAt, nowSec + 86400);
+    const parsed = HAKR1.parseRequest(created.wire, nowSec);
+    assert.equal(parsed.requestHash, created.requestHash);
+
+    const signed = HAKR1.signResponse(created.wire, keys.privateKey, keys.publicKey, nowSec + 10);
+    assert.ok(signed.wire.startsWith('HAKRA1.'));
+    assert.ok(signed.wire.length <= HAKR1.MAX_RESPONSE_WIRE);
+    const verified = HAKR1.verifyResponse(signed.wire, {
+      publicKey: keys.publicKey,
+      expectedRequest: created.request,
+      expectedContext: ctx,
+      nowSec: nowSec + 15
+    });
+    assert.equal(verified.body.requestId, created.request.requestId);
+    assert.equal(verified.grantExpiresAt, nowSec + 15 + 300);
+  }
 });
 
-test('HAKR1 resets actual locked account without changing another account',async t=>{
- const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
- const {LocalAccount}=require('../src/local-account');
- const {resetWithRecovery}=require('../src/hakr1');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hakr1-'));
- t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
- const a=new LocalAccount(path.join(dir,'A'),{requireSetup:true});
- const b=new LocalAccount(path.join(dir,'B'),{requireSetup:true});
- for(const account of [a,b])assert.equal((await account.request('create',{user:'admin',password:'old-password',confirm:'old-password'})).ok,true);
- const locked=new LocalAccount(path.join(dir,'A')),before=fs.readFileSync(b.file);
- const {gate,sign}=fixture(),wire=sign(gate.issue(ctx));
- const credentials={password:'new-password',confirm:'new-password'};
- assert.equal((await resetWithRecovery(gate,wire,locked,()=>ctx,credentials)).ok,true);
- assert.equal(locked.unlocked,false);
- assert.equal((await resetWithRecovery(gate,wire,locked,()=>ctx,credentials)).ok,false);
- assert.deepEqual(fs.readFileSync(b.file),before);
- assert.equal((await locked.request('login',{user:'admin',password:'old-password'})).ok,false);
- assert.equal((await locked.request('login',{user:'admin',password:'new-password'})).ok,true);
-});
-test('failed password write consumes approval',async()=>{
- const {resetWithRecovery}=require('../src/hakr1');
- const {gate,sign}=fixture(),wire=sign(gate.issue(ctx));
- let writes=0;
- const account={mode:'account',unlocked:false,record:{user:'admin'},resetPassword:async()=>{writes++;return {ok:false};}};
- const credentials={password:'new-password',confirm:'new-password'};
- assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).ok,false);
- assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).code,'RECOVERY_DENIED');
- assert.equal(writes,1);
+test('HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits', () => {
+  const keys = crypto.generateKeyPairSync('ed25519');
+  const wrongKeys = crypto.generateKeyPairSync('ed25519');
+  const nowSec = 1850000000;
+  const ctx = baseCtx('COMPANY_ADMIN');
+  const created = HAKR1.createRequest(ctx, nowSec);
+
+  // Wrong key
+  const badKeyResp = HAKR1.signResponse(created.wire, wrongKeys.privateKey, keys.publicKey, nowSec);
+  assert.throws(() => HAKR1.verifyResponse(badKeyResp.wire, {
+    publicKey: keys.publicKey, expectedRequest: created.request, expectedContext: ctx, nowSec
+  }), /Chữ ký Ed25519/);
+
+  // Wrong domain
+  const badDomainResp = HAKR1.signResponse(created.wire, keys.privateKey, keys.publicKey, nowSec, {domain: 'hak-unlock-v4\n'});
+  assert.throws(() => HAKR1.verifyResponse(badDomainResp.wire, {
+    publicKey: keys.publicKey, expectedRequest: created.request, expectedContext: ctx, nowSec
+  }), /Chữ ký Ed25519/);
+
+  // Non-canonical JSON (extra whitespace / unsorted keys / duplicate keys)
+  const nonCanonWire = 'HAKR1.' + HAKR1.encodeBase64Url(Buffer.from(' ' + created.raw, 'utf8'));
+  assert.throws(() => HAKR1.parseRequest(nonCanonWire, nowSec), /chuẩn tắc/);
+
+  // Duplicate key in JSON
+  const dupRaw = created.raw.replace('"v":1', '"v":1,"v":1');
+  const dupWire = 'HAKR1.' + HAKR1.encodeBase64Url(Buffer.from(dupRaw, 'utf8'));
+  assert.throws(() => HAKR1.parseRequest(dupWire, nowSec), /chuẩn tắc/);
+
+  // Unknown field
+  const extraRaw = created.raw.slice(0, -1) + ',"zExtra":1}';
+  assert.throws(() => HAKR1.parseRequest('HAKR1.' + HAKR1.encodeBase64Url(Buffer.from(extraRaw, 'utf8')), nowSec), /đặc tả/);
+
+  // Base64url padding rejected
+  assert.throws(() => HAKR1.parseRequest(created.wire + '=', nowSec), /Base64URL/);
+
+  // Size limit rejected
+  assert.throws(() => HAKR1.parseRequest('HAKR1.' + 'A'.repeat(2050), nowSec), /không hợp lệ/);
+
+  // Tampered purpose, scope, requestId, product, machine, installationId, mst, companyId, databaseId, accountId, requestHash
+  for (const overrides of [
+    {purpose: 'ACTIVATE'},
+    {product: 'com.hakgroup.baocaongay'},
+    {machine: HAKR1.encodeBase64Url(crypto.randomBytes(16))},
+    {installationId: HAKR1.encodeBase64Url(crypto.randomBytes(16))},
+    {requestId: HAKR1.encodeBase64Url(crypto.randomBytes(16))},
+    {requestHash: HAKR1.encodeBase64Url(crypto.randomBytes(32))},
+    {scope: {...ctx.scope, kind: 'INSTALL_ADMIN', companyId: '', databaseId: '', mst: ''}},
+    {scope: {...ctx.scope, mst: '0309999999', companyId: '0309999999'}},
+    {scope: {...ctx.scope, databaseId: '99999999-2222-4333-8444-555555555555'}},
+    {scope: {...ctx.scope, accountId: 'other-user'}}
+  ]) {
+    const tampered = HAKR1.signResponse(created.wire, keys.privateKey, keys.publicKey, nowSec, overrides);
+    assert.throws(() => HAKR1.verifyResponse(tampered.wire, {
+      publicKey: keys.publicKey, expectedRequest: created.request, expectedContext: ctx, nowSec
+    }));
+  }
 });
 
-for(const failure of ['resolver throws','account mismatch'])test('HAKR1 cancels approval when '+failure,async()=>{
- const {resetWithRecovery}=require('../src/hakr1');
- const {gate,sign}=fixture(),wire=sign(gate.issue(ctx));
- let writes=0;
- const account={mode:'account',unlocked:false,record:{user:'admin'},resetPassword:async()=>{writes++;return {ok:true};}};
- const credentials={password:'new-password',confirm:'new-password'};
- const resolve=()=>{if(failure==='resolver throws')throw Error('database unavailable');return {...ctx,accountId:'other'};};
- assert.equal((await resetWithRecovery(gate,wire,account,resolve,credentials)).code,'RECOVERY_DENIED');
- assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).code,'RECOVERY_DENIED');
- assert.equal(writes,0);
+test('HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'recovery', 'HAK_RECOVERY_TEST_VECTORS.json'), 'utf8'));
+  const pubKey = crypto.createPublicKey({key: doc.qaPublicKeyJwk, format: 'jwk'});
+  for (const vec of doc.vectors) {
+    const parsed = HAKR1.parseRequest(vec.requestWire, doc.nowSec);
+    if (vec.expectedValid) {
+      const res = HAKR1.verifyResponse(vec.responseWire, {
+        publicKey: pubKey,
+        expectedRequest: parsed.request,
+        expectedContext: vec.context,
+        nowSec: doc.nowSec + 15
+      });
+      assert.equal(res.body.requestId, parsed.request.requestId, vec.id);
+    } else {
+      assert.throws(() => HAKR1.verifyResponse(vec.responseWire, {
+        publicKey: pubKey,
+        expectedRequest: parsed.request,
+        expectedContext: vec.context,
+        nowSec: doc.nowSec + 15
+      }), err => err.code === vec.expectedCode, vec.id);
+    }
+  }
 });

@@ -16,12 +16,13 @@ const validLockout = l => !!l && Number.isInteger(l.failures) && l.failures >= 0
 const clearLockout = () => ({failures:0,retryAt:0});
 const publicUser = ({user,role,disabled}) => ({user,role,disabled});
 class CompanyUsers {
-  constructor(dir, {now = Date.now} = {}) {
+  constructor(dir, {now = Date.now, hasExternalOwner = true} = {}) {
     this.file = path.join(dir,'company-users.json');
     this.users = [];
     this.busy = false;
     this.available = true;
     this.now = now;
+    this.hasExternalOwner = hasExternalOwner;
     this.failures = 0;
     this.retryAt = 0;
     try {
@@ -68,6 +69,8 @@ class CompanyUsers {
     if(actor !== 'admin' || !this.available || this.busy || typeof disabled !== 'boolean') return bad('Không có quyền hoặc đang xử lý.');
     const target=this.users.find(u=>key(u.user)===key(user));
     if(!target) return bad('Không tìm thấy tài khoản.');
+    if(!this.hasExternalOwner && disabled && target.role==='admin' && this.users.filter(u=>u.role==='admin'&&!u.disabled).length<=1)
+      return bad('Không thể vô hiệu hóa quản trị viên cuối cùng.');
     try { this.persist(this.users.map(u=>u===target?{...u,disabled}:u)); return {ok:true}; }
     catch(_) { return bad('Không lưu được người dùng.'); }
   }
@@ -89,6 +92,8 @@ class CompanyUsers {
     if(actor !== 'admin' || !this.available || this.busy || !ROLES.has(role)) return bad('Không có quyền hoặc vai trò không hợp lệ.');
     const target=this.users.find(u=>key(u.user)===key(user));
     if(!target) return bad('Không tìm thấy tài khoản.');
+    if(!this.hasExternalOwner && role!=='admin' && target.role==='admin' && !target.disabled && this.users.filter(u=>u.role==='admin'&&!u.disabled).length<=1)
+      return bad('Không thể hạ quyền quản trị viên cuối cùng.');
     try { this.persist(this.users.map(u=>u===target?{...u,role}:u)); return {ok:true}; }
     catch(_) { return bad('Không lưu được vai trò.'); }
   }

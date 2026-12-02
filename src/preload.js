@@ -13,7 +13,12 @@ contextBridge.exposeInMainWorld('hak', {
     status: () => ipcRenderer.invoke('install:status'),
     login: credentials => ipcRenderer.invoke('install:login', credentials),
     create: credentials => ipcRenderer.invoke('install:create', credentials),
-    lock: () => ipcRenderer.invoke('install:lock')
+    lock: () => ipcRenderer.invoke('install:lock'),
+    resetRequest: () => ipcRenderer.invoke('install:resetRequest'),
+    resetCopy: () => ipcRenderer.invoke('install:resetCopy'),
+    resetVerify: reply => ipcRenderer.invoke('install:resetVerify', String(reply || '')),
+    resetSet: credentials => ipcRenderer.invoke('install:resetSet', credentials),
+    resetCancel: () => ipcRenderer.invoke('install:resetCancel')
   },
   account: {
     status: () => ipcRenderer.invoke('account:status'),
@@ -26,6 +31,7 @@ contextBridge.exposeInMainWorld('hak', {
     resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
     resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
     resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials),
+    resetCancel: () => ipcRenderer.invoke('account:resetCancel'),
     users: {
       list: () => ipcRenderer.invoke('users:list'),
       add: credentials => ipcRenderer.invoke('users:add', credentials),

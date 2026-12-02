@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "note": "QA test keypair ONLY. Never use in production.",
+  "qaPublicKeyJwk": {
+    "crv": "Ed25519",
+    "x": "wv34XCgPCmidy_Nd_I3r4pfWDr6NjUXU5uJtvaw_Dj8",
+    "kty": "OKP"
+  },
+  "nowSec": 1850000000,
+  "vectors": [
+    {
+      "id": "GV-01",
+      "description": "Valid COMPANY_ADMIN HAKR1/HAKRA1",
+      "context": {
+        "product": "com.hakgroup.hakqn",
+        "machine": "EREREREREREREREREREREQ",
+        "installationId": "IiIiIiIiIiIiIiIiIiIiIg",
+        "scope": {
+          "kind": "COMPANY_ADMIN",
+          "accountId": "admin-fsc",
+          "companyId": "4001234567",
+          "databaseId": "11111111-2222-4333-8444-555555555555",
+          "mst": "4001234567"
+        }
+      },
+      "requestWire": "HAKR1.eyJjcmVhdGVkQXQiOjE4NTAwMDAwMDAsImV4cGlyZXNBdCI6MTg1MDA4NjQwMCwiaW5zdGFsbGF0aW9uSWQiOiJJaUlpSWlJaUlpSWlJaUlpSWlJaUlnIiwibWFjaGluZSI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJub25jZSI6Ii1VQndzcGlQR1VsT2pNc2s2SlJWNWciLCJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmhha3FuIiwicHVycG9zZSI6IlJFU0VUX0FETUlOX1BBU1NXT1JEIiwicmVxdWVzdElkIjoiWnItNkJXYUJmZnRBbWhoYnpTWFpTQSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXF1ZXN0IiwidiI6MX0",
+      "responseWire": "HAKRA1.eyJleHBpcmVzQXQiOjE4NTAwMDA5MTAsImluc3RhbGxhdGlvbklkIjoiSWlJaUlpSWlJaUlpSWlJaUlpSWlJZyIsImlzc3VlZEF0IjoxODUwMDAwMDEwLCJraWQiOiJHdFF2cm9FaFBiTiIsIm1hY2hpbmUiOiJFUkVSRVJFUkVSRVJFUkVSRVJFUkVRIiwicHJvZHVjdCI6ImNvbS5oYWtncm91cC5oYWtxbiIsInB1cnBvc2UiOiJSRVNFVF9BRE1JTl9QQVNTV09SRCIsInJlcXVlc3RIYXNoIjoiczhXYVAydzBYRHVadVEwNVpZSlJHUm5WMEZ2WFptZTdVeDktRUVJWDNmYyIsInJlcXVlc3RJZCI6IlpyLTZCV2FCZmZ0QW1oaGJ6U1haU0EiLCJyZXNwb25zZUlkIjoiR2JYRjM3bmUyQW5ISFRkSTluZHl5USIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXNwb25zZSIsInYiOjF9.KiE1BbAz97swPLnH7gQ5wwYnJ0l-eOrWP6nbc1bOo8-Wgb0RormsCCozsS6zRl9CtKHPSWjaMzkE1pNeHNczDQ",
+      "expectedValid": true
+    },
+    {
+      "id": "GV-02",
+      "description": "Valid INSTALL_ADMIN HAKR1/HAKRA1",
+      "context": {
+        "product": "com.hakgroup.hakqn",
+        "machine": "EREREREREREREREREREREQ",
+        "installationId": "IiIiIiIiIiIiIiIiIiIiIg",
+        "scope": {
+          "kind": "INSTALL_ADMIN",
+          "accountId": "install-admin",
+          "companyId": "",
+          "databaseId": "",
+          "mst": ""
+        }
+      },
+      "requestWire": "HAKR1.eyJjcmVhdGVkQXQiOjE4NTAwMDAwMDAsImV4cGlyZXNBdCI6MTg1MDA4NjQwMCwiaW5zdGFsbGF0aW9uSWQiOiJJaUlpSWlJaUlpSWlJaUlpSWlJaUlnIiwibWFjaGluZSI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJub25jZSI6Im82WkJwNDFwcWd3bXlVd0FUZHJVbGciLCJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmhha3FuIiwicHVycG9zZSI6IlJFU0VUX0FETUlOX1BBU1NXT1JEIiwicmVxdWVzdElkIjoieEJlaXBUQmI3dDNlSDVzdDUwaE56dyIsInNjb3BlIjp7ImFjY291bnRJZCI6Imluc3RhbGwtYWRtaW4iLCJjb21wYW55SWQiOiIiLCJkYXRhYmFzZUlkIjoiIiwia2luZCI6IklOU1RBTExfQURNSU4iLCJtc3QiOiIifSwidHlwZSI6InJlY292ZXJ5LXJlcXVlc3QiLCJ2IjoxfQ",
+      "responseWire": "HAKRA1.eyJleHBpcmVzQXQiOjE4NTAwMDA5MTAsImluc3RhbGxhdGlvbklkIjoiSWlJaUlpSWlJaUlpSWlJaUlpSWlJZyIsImlzc3VlZEF0IjoxODUwMDAwMDEwLCJraWQiOiJHdFF2cm9FaFBiTiIsIm1hY2hpbmUiOiJFUkVSRVJFUkVSRVJFUkVSRVJFUkVRIiwicHJvZHVjdCI6ImNvbS5oYWtncm91cC5oYWtxbiIsInB1cnBvc2UiOiJSRVNFVF9BRE1JTl9QQVNTV09SRCIsInJlcXVlc3RIYXNoIjoibkYxdjNMMEpTbldWWFo0THFkRlZjQ1lOVVA4T1ZOaVRwc2VSTmpVQ3NESSIsInJlcXVlc3RJZCI6InhCZWlwVEJiN3QzZUg1c3Q1MGhOenciLCJyZXNwb25zZUlkIjoiQ2dNcTJUSXE0NzNnYjdZOGQ0SjdTdyIsInNjb3BlIjp7ImFjY291bnRJZCI6Imluc3RhbGwtYWRtaW4iLCJjb21wYW55SWQiOiIiLCJkYXRhYmFzZUlkIjoiIiwia2luZCI6IklOU1RBTExfQURNSU4iLCJtc3QiOiIifSwidHlwZSI6InJlY292ZXJ5LXJlc3BvbnNlIiwidiI6MX0.dMZkHaKu0SLrJUQJtsh0Yckpx6PUnHpZ-H07F5UT78Oh4QnKPbN4xD8lMEToKgnlDDlLVhv5Lq0oqSnJdafsAw",
+      "expectedValid": true
+    },
+    {
+      "id": "GV-03",
+      "description": "Invalid signature (foreign key)",
+      "context": {
+        "product": "com.hakgroup.hakqn",
+        "machine": "EREREREREREREREREREREQ",
+        "installationId": "IiIiIiIiIiIiIiIiIiIiIg",
+        "scope": {
+          "kind": "COMPANY_ADMIN",
+          "accountId": "admin-fsc",
+          "companyId": "4001234567",
+          "databaseId": "11111111-2222-4333-8444-555555555555",
+          "mst": "4001234567"
+        }
+      },
+      "requestWire": "HAKR1.eyJjcmVhdGVkQXQiOjE4NTAwMDAwMDAsImV4cGlyZXNBdCI6MTg1MDA4NjQwMCwiaW5zdGFsbGF0aW9uSWQiOiJJaUlpSWlJaUlpSWlJaUlpSWlJaUlnIiwibWFjaGluZSI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJub25jZSI6Ii1VQndzcGlQR1VsT2pNc2s2SlJWNWciLCJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmhha3FuIiwicHVycG9zZSI6IlJFU0VUX0FETUlOX1BBU1NXT1JEIiwicmVxdWVzdElkIjoiWnItNkJXYUJmZnRBbWhoYnpTWFpTQSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXF1ZXN0IiwidiI6MX0",
+      "responseWire": "HAKRA1.eyJleHBpcmVzQXQiOjE4NTAwMDA5MTAsImluc3RhbGxhdGlvbklkIjoiSWlJaUlpSWlJaUlpSWlJaUlpSWlJZyIsImlzc3VlZEF0IjoxODUwMDAwMDEwLCJraWQiOiJHdFF2cm9FaFBiTiIsIm1hY2hpbmUiOiJFUkVSRVJFUkVSRVJFUkVSRVJFUkVRIiwicHJvZHVjdCI6ImNvbS5oYWtncm91cC5oYWtxbiIsInB1cnBvc2UiOiJSRVNFVF9BRE1JTl9QQVNTV09SRCIsInJlcXVlc3RIYXNoIjoiczhXYVAydzBYRHVadVEwNVpZSlJHUm5WMEZ2WFptZTdVeDktRUVJWDNmYyIsInJlcXVlc3RJZCI6IlpyLTZCV2FCZmZ0QW1oaGJ6U1haU0EiLCJyZXNwb25zZUlkIjoiTExOYVlodUE2bUdNLVUxN2g2dlprUSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXNwb25zZSIsInYiOjF9.iIObEwwKCSN_P66Cyo6Agdbyio17Ywn83HWvZhMPCJBJ7_bMjft9wPtLDQCrPoOabfM4JSlMA3YuvZmV_ZwXDQ",
+      "expectedValid": false,
+      "expectedCode": "RECOVERY_SIGNATURE"
+    },
+    {
+      "id": "GV-04",
+      "description": "Invalid domain (hak-unlock-v4)",
+      "context": {
+        "product": "com.hakgroup.hakqn",
+        "machine": "EREREREREREREREREREREQ",
+        "installationId": "IiIiIiIiIiIiIiIiIiIiIg",
+        "scope": {
+          "kind": "COMPANY_ADMIN",
+          "accountId": "admin-fsc",
+          "companyId": "4001234567",
+          "databaseId": "11111111-2222-4333-8444-555555555555",
+          "mst": "4001234567"
+        }
+      },
+      "requestWire": "HAKR1.eyJjcmVhdGVkQXQiOjE4NTAwMDAwMDAsImV4cGlyZXNBdCI6MTg1MDA4NjQwMCwiaW5zdGFsbGF0aW9uSWQiOiJJaUlpSWlJaUlpSWlJaUlpSWlJaUlnIiwibWFjaGluZSI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJub25jZSI6Ii1VQndzcGlQR1VsT2pNc2s2SlJWNWciLCJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmhha3FuIiwicHVycG9zZSI6IlJFU0VUX0FETUlOX1BBU1NXT1JEIiwicmVxdWVzdElkIjoiWnItNkJXYUJmZnRBbWhoYnpTWFpTQSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXF1ZXN0IiwidiI6MX0",
+      "responseWire": "HAKRA1.eyJleHBpcmVzQXQiOjE4NTAwMDA5MTAsImluc3RhbGxhdGlvbklkIjoiSWlJaUlpSWlJaUlpSWlJaUlpSWlJZyIsImlzc3VlZEF0IjoxODUwMDAwMDEwLCJraWQiOiJHdFF2cm9FaFBiTiIsIm1hY2hpbmUiOiJFUkVSRVJFUkVSRVJFUkVSRVJFUkVRIiwicHJvZHVjdCI6ImNvbS5oYWtncm91cC5oYWtxbiIsInB1cnBvc2UiOiJSRVNFVF9BRE1JTl9QQVNTV09SRCIsInJlcXVlc3RIYXNoIjoiczhXYVAydzBYRHVadVEwNVpZSlJHUm5WMEZ2WFptZTdVeDktRUVJWDNmYyIsInJlcXVlc3RJZCI6IlpyLTZCV2FCZmZ0QW1oaGJ6U1haU0EiLCJyZXNwb25zZUlkIjoidlAxY2RBLUFoSXpjMWxSdS1PMW92QSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXNwb25zZSIsInYiOjF9.rYnH7oveGJh3f0TmEpFCGelVYYuugisxFfsmznxwlNdKWAcDMr_MGngUEdQK6KmiZMLRD159NsLNpMKRDbS5AA",
+      "expectedValid": false,
+      "expectedCode": "RECOVERY_SIGNATURE"
+    },
+    {
+      "id": "GV-05",
+      "description": "Tampered purpose",
+      "context": {
+        "product": "com.hakgroup.hakqn",
+        "machine": "EREREREREREREREREREREQ",
+        "installationId": "IiIiIiIiIiIiIiIiIiIiIg",
+        "scope": {
+          "kind": "COMPANY_ADMIN",
+          "accountId": "admin-fsc",
+          "companyId": "4001234567",
+          "databaseId": "11111111-2222-4333-8444-555555555555",
+          "mst": "4001234567"
+        }
+      },
+      "requestWire": "HAKR1.eyJjcmVhdGVkQXQiOjE4NTAwMDAwMDAsImV4cGlyZXNBdCI6MTg1MDA4NjQwMCwiaW5zdGFsbGF0aW9uSWQiOiJJaUlpSWlJaUlpSWlJaUlpSWlJaUlnIiwibWFjaGluZSI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJub25jZSI6Ii1VQndzcGlQR1VsT2pNc2s2SlJWNWciLCJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmhha3FuIiwicHVycG9zZSI6IlJFU0VUX0FETUlOX1BBU1NXT1JEIiwicmVxdWVzdElkIjoiWnItNkJXYUJmZnRBbWhoYnpTWFpTQSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXF1ZXN0IiwidiI6MX0",
+      "responseWire": "HAKRA1.eyJleHBpcmVzQXQiOjE4NTAwMDA5MTAsImluc3RhbGxhdGlvbklkIjoiSWlJaUlpSWlJaUlpSWlJaUlpSWlJZyIsImlzc3VlZEF0IjoxODUwMDAwMDEwLCJraWQiOiJHdFF2cm9FaFBiTiIsIm1hY2hpbmUiOiJFUkVSRVJFUkVSRVJFUkVSRVJFUkVRIiwicHJvZHVjdCI6ImNvbS5oYWtncm91cC5oYWtxbiIsInB1cnBvc2UiOiJBQ1RJVkFURSIsInJlcXVlc3RIYXNoIjoiczhXYVAydzBYRHVadVEwNVpZSlJHUm5WMEZ2WFptZTdVeDktRUVJWDNmYyIsInJlcXVlc3RJZCI6IlpyLTZCV2FCZmZ0QW1oaGJ6U1haU0EiLCJyZXNwb25zZUlkIjoiM0JOa1RZUmphOEx2TjFfQnYxeDFOZyIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXNwb25zZSIsInYiOjF9.kHyAOjgWSbu0PY5OapANQbjW9vixlybu2k9W2HxAfEYCCTHpppRaJehuND5Gwo5tWXShN_kmzO07CjnZWl0OCA",
+      "expectedValid": false,
+      "expectedCode": "RECOVERY_PURPOSE"
+    },
+    {
+      "id": "GV-06",
+      "description": "Scope mismatch (INSTALL_ADMIN for COMPANY_ADMIN)",
+      "context": {
+        "product": "com.hakgroup.hakqn",
+        "machine": "EREREREREREREREREREREQ",
+        "installationId": "IiIiIiIiIiIiIiIiIiIiIg",
+        "scope": {
+          "kind": "COMPANY_ADMIN",
+          "accountId": "admin-fsc",
+          "companyId": "4001234567",
+          "databaseId": "11111111-2222-4333-8444-555555555555",
+          "mst": "4001234567"
+        }
+      },
+      "requestWire": "HAKR1.eyJjcmVhdGVkQXQiOjE4NTAwMDAwMDAsImV4cGlyZXNBdCI6MTg1MDA4NjQwMCwiaW5zdGFsbGF0aW9uSWQiOiJJaUlpSWlJaUlpSWlJaUlpSWlJaUlnIiwibWFjaGluZSI6IkVSRVJFUkVSRVJFUkVSRVJFUkVSRVEiLCJub25jZSI6Ii1VQndzcGlQR1VsT2pNc2s2SlJWNWciLCJwcm9kdWN0IjoiY29tLmhha2dyb3VwLmhha3FuIiwicHVycG9zZSI6IlJFU0VUX0FETUlOX1BBU1NXT1JEIiwicmVxdWVzdElkIjoiWnItNkJXYUJmZnRBbWhoYnpTWFpTQSIsInNjb3BlIjp7ImFjY291bnRJZCI6ImFkbWluLWZzYyIsImNvbXBhbnlJZCI6IjQwMDEyMzQ1NjciLCJkYXRhYmFzZUlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1Iiwia2luZCI6IkNPTVBBTllfQURNSU4iLCJtc3QiOiI0MDAxMjM0NTY3In0sInR5cGUiOiJyZWNvdmVyeS1yZXF1ZXN0IiwidiI6MX0",
+      "responseWire": "HAKRA1.eyJleHBpcmVzQXQiOjE4NTAwMDA5MTAsImluc3RhbGxhdGlvbklkIjoiSWlJaUlpSWlJaUlpSWlJaUlpSWlJZyIsImlzc3VlZEF0IjoxODUwMDAwMDEwLCJraWQiOiJHdFF2cm9FaFBiTiIsIm1hY2hpbmUiOiJFUkVSRVJFUkVSRVJFUkVSRVJFUkVRIiwicHJvZHVjdCI6ImNvbS5oYWtncm91cC5oYWtxbiIsInB1cnBvc2UiOiJSRVNFVF9BRE1JTl9QQVNTV09SRCIsInJlcXVlc3RIYXNoIjoiczhXYVAydzBYRHVadVEwNVpZSlJHUm5WMEZ2WFptZTdVeDktRUVJWDNmYyIsInJlcXVlc3RJZCI6IlpyLTZCV2FCZmZ0QW1oaGJ6U1haU0EiLCJyZXNwb25zZUlkIjoiblVFLTV4YmRtUHNxMHR3M1NydjhZdyIsInNjb3BlIjp7ImFjY291bnRJZCI6Imluc3RhbGwtYWRtaW4iLCJjb21wYW55SWQiOiIiLCJkYXRhYmFzZUlkIjoiIiwia2luZCI6IklOU1RBTExfQURNSU4iLCJtc3QiOiIifSwidHlwZSI6InJlY292ZXJ5LXJlc3BvbnNlIiwidiI6MX0.Q0a5XFqxwsjpo_c040kemEnjkYyPFSXUkKWxgTsWd4tmVRUzqllmxytlsjgNI2xWVYPg_E5-4Dy2De5o32OqCg",
+      "expectedValid": false,
+      "expectedCode": "RECOVERY_SCOPE"
+    }
+  ]
+}

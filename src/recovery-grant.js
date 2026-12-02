@@ -2,89 +2,505 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {createPublicKey, randomBytes, verify} = require('node:crypto');
+const crypto = require('node:crypto');
+const HAKR1 = require('./hakr1');
 
-const PURPOSE = 'RESET_ADMIN_PASSWORD';
-const PENDING_MS = 24 * 60 * 60 * 1000;
-const RESPONSE_MS = 15 * 60 * 1000;
-const GRANT_MS = 5 * 60 * 1000;
-const SKEW_MS = 60 * 1000;
-const identityFields = ['productId','installId','scope','accountId','mst'];
-const denied = () => ({ok:false, code:'RECOVERY_DENIED'});
+const JOURNAL_STATES = new Set([
+  'PREPARED', 'VERIFIED', 'STAGED', 'COMMITTING', 'COMMITTED', 'CLEANED', 'ROLLED_BACK'
+]);
+const denied = (code = 'RECOVERY_DENIED', error = 'Yêu cầu khôi phục bị từ chối.') => ({ok: false, code, error});
+const validPassword = value => typeof value === 'string' && value.length >= 8 && Buffer.byteLength(value) <= 256;
 
-function identity(c) {
-  const value = Object.fromEntries(identityFields.map(key=>[key,c?.[key]]));
-  for (const key of ['productId','installId','accountId']) {
-    if(typeof value[key]!=='string'||!value[key]||value[key].length>256||/[\x00-\x1f]/.test(value[key])) throw Error('Invalid recovery identity');
-  }
-  if(value.scope==='COMPANY_ADMIN'&&typeof value.mst==='string'&&/^\d{10}(?:\d{3})?$/.test(value.mst))return value;
-  if(value.scope==='INSTALL_ADMIN'&&value.mst===null)return value;
-  throw Error('Invalid recovery scope');
+function sha256Hex(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-// Workflow semantics. The shared O04 codec must supply the purpose-separated
-// signature bytes. This module neither chooses a wire encoding nor trusts a key from the response.
+function writeAtomicSync(file, data, mode = 0o600) {
+  fs.mkdirSync(path.dirname(file), {recursive: true, mode: 0o700});
+  const tmp = `${file}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+  try {
+    const fd = fs.openSync(tmp, 'wx', mode);
+    try {
+      fs.writeFileSync(fd, data);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, file);
+  } finally {
+    try { fs.rmSync(tmp, {force: true}); } catch (_) {}
+  }
+}
+
+function scopeKey(scope) {
+  const normalized = HAKR1.normalizeScope(scope);
+  return sha256Hex(Buffer.from(HAKR1.canonicalJson(normalized), 'utf8'));
+}
+
+function validateJournal(j) {
+  if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('Corrupt recovery journal');
+  if (j.v !== 1 || !JOURNAL_STATES.has(j.state)) throw new Error('Invalid recovery journal state');
+  if (typeof j.txId !== 'string' || !/^[0-9a-f]{32}$/.test(j.txId)) throw new Error('Invalid journal txId');
+  if (typeof j.requestId !== 'string' || typeof j.responseId !== 'string') throw new Error('Invalid journal ids');
+  if (typeof j.accountFile !== 'string' || !j.accountFile) throw new Error('Invalid journal accountFile');
+  HAKR1.normalizeScope(j.scope);
+  return j;
+}
+
 class RecoveryGrant {
-  #pending = null;
   #grant = null;
 
-  constructor({publicKey, signedResponse, journalDir, now = Date.now}) {
-    this.key = typeof publicKey==='object'&&publicKey?.type==='public' ? publicKey : createPublicKey(publicKey);
-    if(this.key.asymmetricKeyType!=='ed25519')throw Error('Recovery requires pinned Ed25519 key');
-    this.signedResponse = signedResponse;
+  constructor({publicKey, journalDir, protect, unprotect, clock = null, now = Date.now, audit = null} = {}) {
+    if (!journalDir || typeof journalDir !== 'string') throw new Error('journalDir is required');
+    this.key = typeof publicKey === 'object' && publicKey?.type === 'public'
+      ? publicKey
+      : crypto.createPublicKey(publicKey);
+    if (this.key.asymmetricKeyType !== 'ed25519') throw new Error('Recovery requires pinned Ed25519 key');
     this.journalDir = journalDir;
+    this.protect = protect;
+    this.unprotect = unprotect;
+    this.clock = clock;
     this.now = now;
+    this.audit = audit;
+    this.journalFile = path.join(journalDir, 'recovery-journal.json');
+    this.snapshotFile = path.join(journalDir, 'credential-snapshot.bin');
+    this.lockFile = path.join(journalDir, 'recovery.lock');
+    this.pendingDir = path.join(journalDir, 'pending');
+    this.spentDir = path.join(journalDir, 'spent');
+    this.spentRespDir = path.join(journalDir, 'spent-resp');
+  }
+
+  trustedNowSec() {
+    let ms;
+    if (this.clock) {
+      const r = this.clock.check({force: true});
+      if (!r.ok) {
+        const err = new Error(r.error || 'Clock unavailable');
+        err.code = r.code || 'CLOCK_UNAVAILABLE';
+        throw err;
+      }
+      ms = r.now;
+    } else {
+      ms = this.now();
+    }
+    if (!Number.isSafeInteger(ms) || ms <= 0) {
+      const err = new Error('Invalid clock');
+      err.code = 'RECOVERY_CLOCK';
+      throw err;
+    }
+    return Math.floor(ms / 1000);
+  }
+
+  readJournalOrNull() {
+    let raw;
+    try {
+      raw = fs.readFileSync(this.journalFile, 'utf8');
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+    return validateJournal(JSON.parse(raw));
+  }
+
+  assertJournalHealthy() {
+    const j = this.readJournalOrNull();
+    if (j && !['CLEANED', 'ROLLED_BACK'].includes(j.state)) {
+      throw Object.assign(new Error('Unresolved recovery journal state: ' + j.state), {code: 'RECOVERY_JOURNAL_DIRTY'});
+    }
+  }
+
+  pendingPath(scope) {
+    return path.join(this.pendingDir, scopeKey(scope) + '.json');
+  }
+
+  spentPath(requestId) {
+    HAKR1.decodeBase64Url(requestId, 16);
+    return path.join(this.spentDir, requestId + '.spent');
+  }
+
+  spentRespPath(responseId) {
+    HAKR1.decodeBase64Url(responseId, 16);
+    return path.join(this.spentRespDir, responseId + '.spent');
+  }
+
+  isSpent(requestId, responseId) {
+    if (fs.existsSync(this.spentPath(requestId))) return true;
+    if (responseId && fs.existsSync(this.spentRespPath(responseId))) return true;
+    return false;
+  }
+
+  withLock(fn) {
+    fs.mkdirSync(this.journalDir, {recursive: true, mode: 0o700});
+    let fd;
+    try {
+      fd = fs.openSync(this.lockFile, 'wx', 0o600);
+      fs.writeFileSync(fd, JSON.stringify({pid: process.pid, at: Date.now()}));
+    } catch (e) {
+      if (e.code === 'EEXIST') {
+        const err = new Error('Recovery transaction already in progress');
+        err.code = 'RECOVERY_BUSY';
+        throw err;
+      }
+      throw e;
+    }
+    try {
+      return fn();
+    } finally {
+      try { fs.closeSync(fd); } catch (_) {}
+      try { fs.rmSync(this.lockFile, {force: true}); } catch (_) {}
+    }
+  }
+
+  async withLockAsync(fn) {
+    fs.mkdirSync(this.journalDir, {recursive: true, mode: 0o700});
+    let fd;
+    try {
+      fd = fs.openSync(this.lockFile, 'wx', 0o600);
+      fs.writeFileSync(fd, JSON.stringify({pid: process.pid, at: Date.now()}));
+    } catch (e) {
+      if (e.code === 'EEXIST') {
+        const err = new Error('Recovery transaction already in progress');
+        err.code = 'RECOVERY_BUSY';
+        throw err;
+      }
+      throw e;
+    }
+    try {
+      return await fn();
+    } finally {
+      try { fs.closeSync(fd); } catch (_) {}
+      try { fs.rmSync(this.lockFile, {force: true}); } catch (_) {}
+    }
+  }
+
+  getPending(context) {
+    this.assertJournalHealthy();
+    const scope = HAKR1.normalizeScope(context?.scope);
+    const file = this.pendingPath(scope);
+    let doc;
+    try {
+      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+    const nowSec = this.trustedNowSec();
+    const parsed = HAKR1.parseRequest(doc.wire, nowSec);
+    if (parsed.request.machine !== context.machine ||
+        parsed.request.installationId !== context.installationId ||
+        parsed.request.product !== (context.product || HAKR1.PRODUCT_ID) ||
+        !HAKR1.sameScope(parsed.request.scope, scope)) {
+      return null;
+    }
+    return parsed;
   }
 
   issue(context) {
-    this.cancel();
-    const issuedAt = this.now();
-    if(!Number.isSafeInteger(issuedAt)||issuedAt<0)throw Error('Invalid clock');
-    this.#pending = Object.freeze({...identity(context),purpose:PURPOSE,
-      requestId:randomBytes(32).toString('hex'),issuedAt,expiresAt:issuedAt+PENDING_MS});
-    return this.#pending;
+    return this.withLock(() => {
+      this.assertJournalHealthy();
+      this.#grant = null;
+      const nowSec = this.trustedNowSec();
+      const created = HAKR1.createRequest(context, nowSec);
+      // Durably supersedes any prior pending request for this exact account & scope.
+      writeAtomicSync(this.pendingPath(created.request.scope), JSON.stringify({
+        v: 1,
+        wire: created.wire,
+        requestId: created.request.requestId,
+        createdAt: created.request.createdAt,
+        expiresAt: created.request.expiresAt
+      }) + '\n');
+      return created;
+    });
   }
 
-  cancel() { this.#pending = null; this.#grant = null; }
+  cancel(context) {
+    this.#grant = null;
+    if (context?.scope) {
+      try {
+        fs.rmSync(this.pendingPath(context.scope), {force: true});
+      } catch (_) {}
+    }
+  }
 
   authorize(wire, context) {
-    const req = this.#pending;
-    const now = this.now();
-    if(!req||!Number.isSafeInteger(now)||now<req.issuedAt||now>=req.expiresAt)return denied();
     try {
-      const current=identity(context);
-      const {claims,bytes,signature}=this.signedResponse(wire);
-      if(claims.purpose!==PURPOSE||claims.requestId!==req.requestId||identityFields.some(k=>claims[k]!==req[k]||current[k]!==req[k]))return denied();
-      if(!Number.isSafeInteger(claims.issuedAt)||!Number.isSafeInteger(claims.expiresAt)||claims.issuedAt<req.issuedAt-SKEW_MS||
-         claims.issuedAt>now+SKEW_MS||claims.expiresAt<=claims.issuedAt||claims.expiresAt-claims.issuedAt>RESPONSE_MS||now>=claims.expiresAt+SKEW_MS)return denied();
-      if(!Buffer.isBuffer(bytes)||!Buffer.isBuffer(signature)||signature.length!==64||!verify(null,bytes,this.key,signature))return denied();
-      this.#pending=null;
-      const expiresAt=Math.min(now+GRANT_MS,req.expiresAt,claims.expiresAt+SKEW_MS);
-      this.#grant={req,authorizedAt:now,expiresAt};
-      return {ok:true,expiresAt};
-    } catch (_) { return denied(); }
+      return this.withLock(() => {
+        this.assertJournalHealthy();
+        const nowSec = this.trustedNowSec();
+        const pending = this.getPending(context);
+        if (!pending) return denied('RECOVERY_NO_PENDING', 'Chưa có yêu cầu khôi phục hợp lệ hoặc yêu cầu đã hết hạn.');
+        const verified = HAKR1.verifyResponse(wire, {
+          publicKey: this.key,
+          expectedRequest: pending.request,
+          expectedContext: context,
+          nowSec
+        });
+        if (this.isSpent(pending.request.requestId, verified.body.responseId)) {
+          return denied('RECOVERY_REPLAY', 'Mã phản hồi khôi phục đã được sử dụng.');
+        }
+        // Consume pending durably so a second authorize cannot reuse the same requestId.
+        fs.rmSync(this.pendingPath(pending.request.scope), {force: true});
+        this.#grant = Object.freeze({
+          request: pending.request,
+          response: verified.body,
+          authorizedAt: nowSec,
+          expiresAt: verified.grantExpiresAt
+        });
+        return {ok: true, expiresAt: verified.grantExpiresAt};
+      });
+    } catch (e) {
+      if (e.code === 'RECOVERY_BUSY') return denied('RECOVERY_BUSY', 'Đang xử lý giao dịch khôi phục khác.');
+      if (e.code === 'CLOCK_ROLLBACK' || e.code === 'CLOCK_UNAVAILABLE') return denied(e.code, e.message);
+      return denied(e.code || 'RECOVERY_DENIED', e.message || 'Xác minh khôi phục thất bại.');
+    }
   }
 
-  async reset(account, resolveContext, credentials, revokeSession) {
-    const grant=this.#grant;
-    const password=credentials?.password;
-    if(typeof password!=='string'||password.length<8||Buffer.byteLength(password)>256||password!==credentials.confirm)
-      return {ok:false,code:'RECOVERY_INPUT'};
-    if(!grant)return denied();
-    this.#grant=null;
+  #writeJournal(journal) {
+    validateJournal(journal);
+    writeAtomicSync(this.journalFile, JSON.stringify(journal) + '\n');
+  }
+
+  #cleanupJournal() {
+    try { fs.rmSync(this.snapshotFile, {force: true}); } catch (_) {}
+    try { fs.rmSync(this.journalFile, {force: true}); } catch (_) {}
+  }
+
+  #markSpent(requestId, responseId, scope, spentAt) {
+    const reqEvent = {purpose: HAKR1.PURPOSE, requestId, responseId, scope, spentAt};
+    const rPath = this.spentPath(requestId);
+    if (!fs.existsSync(rPath)) {
+      writeAtomicSync(rPath, JSON.stringify(reqEvent) + '\n');
+    }
+    const respPath = this.spentRespPath(responseId);
+    if (!fs.existsSync(respPath)) {
+      writeAtomicSync(respPath, JSON.stringify(reqEvent) + '\n');
+    }
+  }
+
+  #protectSnapshot(rawBytes) {
+    if (typeof this.protect !== 'function' || typeof this.unprotect !== 'function') {
+      throw Object.assign(new Error('Protected storage is required for credential snapshot'), {code: 'RECOVERY_NO_PROTECT'});
+    }
+    const protectedBuf = this.protect(rawBytes.toString('base64'));
+    writeAtomicSync(this.snapshotFile, Buffer.isBuffer(protectedBuf) ? protectedBuf : Buffer.from(protectedBuf));
+    return sha256Hex(rawBytes);
+  }
+
+  #restoreSnapshot(expectedHash, targetFile) {
+    const enc = fs.readFileSync(this.snapshotFile);
+    const b64 = this.unprotect(enc);
+    const raw = Buffer.from(b64, 'base64');
+    if (sha256Hex(raw) !== expectedHash) {
+      throw new Error('Credential snapshot integrity mismatch');
+    }
+    writeAtomicSync(targetFile, raw);
+  }
+
+  #runAudit(event) {
+    if (typeof this.audit === 'function') {
+      const res = this.audit(event);
+      if (res === false || (res && res.ok === false)) {
+        throw Object.assign(new Error('Mandatory recovery audit failed'), {code: 'RECOVERY_AUDIT_FAILED'});
+      }
+    }
+  }
+
+  async reset(account, resolveContext, credentials, revokeSession, {onPhase} = {}) {
+    const password = credentials?.password;
+    if (!validPassword(password)) {
+      return {ok: false, code: 'RECOVERY_INPUT', error: 'Mật khẩu phải có ít nhất 8 ký tự và tối đa 256 byte.'};
+    }
+    if (password !== credentials.confirm) {
+      return {ok: false, code: 'RECOVERY_INPUT', error: 'Mật khẩu nhập lại chưa khớp.'};
+    }
+    const grant = this.#grant;
+    if (!grant) return denied();
+    this.#grant = null;
+
     try {
-      const now=this.now(), current=identity(resolveContext());
-      if(!Number.isSafeInteger(now)||now<grant.authorizedAt||now>=grant.expiresAt||identityFields.some(k=>current[k]!==grant.req[k])||
-         account?.mode!=='account'||account.unlocked||account.busy||account.record?.user!==grant.req.accountId)return denied();
-      fs.mkdirSync(this.journalDir,{recursive:true,mode:0o700});
-      // Exclusive durable intent blocks replay, including if the process dies during the atomic credential write.
-      const event={purpose:PURPOSE,requestId:grant.req.requestId,scope:grant.req.scope,spentAt:now};
-      fs.writeFileSync(path.join(this.journalDir,event.requestId+'.spent'),JSON.stringify(event),{flag:'wx',mode:0o600,flush:true});
-      const result=await account.resetPassword(credentials);
-      if(result.ok)revokeSession(grant.req);
-      return result;
-    } catch (_) { return denied(); }
+      return await this.withLockAsync(async () => {
+        this.assertJournalHealthy();
+        const nowSec = this.trustedNowSec();
+        const current = resolveContext();
+        const currentScope = HAKR1.normalizeScope(current?.scope);
+        if (nowSec < grant.authorizedAt - HAKR1.CLOCK_SKEW_SEC ||
+            nowSec >= grant.expiresAt ||
+            current?.product !== grant.request.product ||
+            current?.machine !== grant.request.machine ||
+            current?.installationId !== grant.request.installationId ||
+            !HAKR1.sameScope(currentScope, grant.request.scope) ||
+            account?.mode !== 'account' ||
+            account.unlocked ||
+            account.busy ||
+            !account.file ||
+            account.record?.user !== grant.request.scope.accountId) {
+          return denied();
+        }
+        if (this.isSpent(grant.request.requestId, grant.response.responseId)) {
+          return denied('RECOVERY_REPLAY', 'Mã phản hồi khôi phục đã được sử dụng.');
+        }
+
+        const txId = crypto.randomBytes(16).toString('hex');
+        const baseJournal = {
+          v: 1,
+          txId,
+          requestId: grant.request.requestId,
+          responseId: grant.response.responseId,
+          scope: grant.request.scope,
+          accountFile: account.file,
+          authorizedAt: grant.authorizedAt
+        };
+
+        // 1. PREPARED
+        let journal = {...baseJournal, state: 'PREPARED'};
+        this.#writeJournal(journal);
+        if (onPhase) await onPhase('PREPARED', journal);
+
+        // 2. VERIFIED
+        journal = {...journal, state: 'VERIFIED'};
+        this.#writeJournal(journal);
+        if (onPhase) await onPhase('VERIFIED', journal);
+
+        // 3. STAGED (protect credential snapshot + verify mandatory audit before commit)
+        const originalBytes = fs.readFileSync(account.file);
+        const snapshotHash = this.#protectSnapshot(originalBytes);
+        journal = {...journal, state: 'STAGED', snapshotHash};
+        this.#writeJournal(journal);
+        if (onPhase) await onPhase('STAGED', journal);
+
+        try {
+          // Mandatory audit check before mutating credential.
+          this.#runAudit({
+            phase: 'STAGED',
+            purpose: HAKR1.PURPOSE,
+            requestId: grant.request.requestId,
+            responseId: grant.response.responseId,
+            scope: grant.request.scope
+          });
+
+          // 4. COMMITTING
+          journal = {...journal, state: 'COMMITTING'};
+          this.#writeJournal(journal);
+          if (onPhase) await onPhase('COMMITTING', journal);
+
+          const result = await account.resetPassword(credentials);
+          if (!result || !result.ok) {
+            throw Object.assign(new Error(result?.error || 'Credential write failed'), {code: result?.code || 'RECOVERY_WRITE_FAILED'});
+          }
+
+          const stagedHash = sha256Hex(fs.readFileSync(account.file));
+          // 5. COMMITTED
+          journal = {...journal, state: 'COMMITTED', stagedHash, committedAt: nowSec};
+          this.#writeJournal(journal);
+          if (onPhase) await onPhase('COMMITTED', journal);
+
+          // Consume + revoke session + final audit
+          this.#markSpent(grant.request.requestId, grant.response.responseId, grant.request.scope, nowSec);
+          if (typeof revokeSession === 'function') revokeSession(grant.request);
+          this.#runAudit({
+            phase: 'COMMITTED',
+            purpose: HAKR1.PURPOSE,
+            requestId: grant.request.requestId,
+            responseId: grant.response.responseId,
+            scope: grant.request.scope
+          });
+
+          // 6. CLEANED
+          journal = {...journal, state: 'CLEANED'};
+          this.#writeJournal(journal);
+          if (onPhase) await onPhase('CLEANED', journal);
+          this.#cleanupJournal();
+
+          return {ok: true, user: result.user};
+        } catch (err) {
+          // Rollback if pre-commit; roll-forward if already COMMITTED.
+          if (journal.state === 'COMMITTED') {
+            this.#markSpent(grant.request.requestId, grant.response.responseId, grant.request.scope, nowSec);
+            if (typeof revokeSession === 'function') revokeSession(grant.request);
+            journal = {...journal, state: 'CLEANED'};
+            this.#writeJournal(journal);
+            this.#cleanupJournal();
+            return {ok: true, user: account.record?.user};
+          }
+          try {
+            this.#restoreSnapshot(snapshotHash, account.file);
+            if (typeof account.reload === 'function') account.reload();
+          } catch (_) {}
+          try {
+            this.#writeJournal({...journal, state: 'ROLLED_BACK'});
+            this.#cleanupJournal();
+          } catch (_) {}
+          return denied(err.code || 'RECOVERY_ABORTED', err.message || 'Giao dịch khôi phục đã hoàn tác.');
+        }
+      });
+    } catch (e) {
+      if (e.code === 'RECOVERY_BUSY') return denied('RECOVERY_BUSY', 'Đang xử lý giao dịch khôi phục khác.');
+      return denied(e.code || 'RECOVERY_DENIED', e.message || 'Khôi phục thất bại.');
+    }
+  }
+
+  recover({revokeSession, reloadAccount} = {}) {
+    return this.withLock(() => {
+      const j = this.readJournalOrNull();
+      if (!j) return {recovered: false};
+      if (j.state === 'CLEANED' || j.state === 'ROLLED_BACK') {
+        this.#cleanupJournal();
+        return {recovered: false};
+      }
+      if (['PREPARED', 'VERIFIED', 'STAGED'].includes(j.state)) {
+        if (j.snapshotHash && fs.existsSync(this.snapshotFile)) {
+          this.#restoreSnapshot(j.snapshotHash, j.accountFile);
+          if (typeof reloadAccount === 'function') reloadAccount(j.accountFile);
+        }
+        this.#writeJournal({...j, state: 'ROLLED_BACK'});
+        this.#cleanupJournal();
+        return {recovered: true, action: 'rolled_back', from: j.state};
+      }
+      if (j.state === 'COMMITTING') {
+        const currentHash = fs.existsSync(j.accountFile) ? sha256Hex(fs.readFileSync(j.accountFile)) : '';
+        if (j.stagedHash && currentHash === j.stagedHash) {
+          this.#markSpent(j.requestId, j.responseId, j.scope, j.committedAt || this.trustedNowSec());
+          if (typeof revokeSession === 'function') revokeSession({requestId: j.requestId, scope: j.scope});
+          this.#runAudit({phase: 'RECOVERED_COMMITTED', purpose: HAKR1.PURPOSE, requestId: j.requestId, responseId: j.responseId, scope: j.scope});
+          this.#writeJournal({...j, state: 'CLEANED'});
+          this.#cleanupJournal();
+          return {recovered: true, action: 'rolled_forward', from: 'COMMITTING'};
+        }
+        if (!j.snapshotHash || !fs.existsSync(this.snapshotFile)) {
+          throw new Error('Missing credential snapshot during COMMITTING recovery');
+        }
+        this.#restoreSnapshot(j.snapshotHash, j.accountFile);
+        if (typeof reloadAccount === 'function') reloadAccount(j.accountFile);
+        this.#writeJournal({...j, state: 'ROLLED_BACK'});
+        this.#cleanupJournal();
+        return {recovered: true, action: 'rolled_back', from: 'COMMITTING'};
+      }
+      if (j.state === 'COMMITTED') {
+        this.#markSpent(j.requestId, j.responseId, j.scope, j.committedAt || this.trustedNowSec());
+        if (typeof revokeSession === 'function') revokeSession({requestId: j.requestId, scope: j.scope});
+        this.#runAudit({phase: 'RECOVERED_COMMITTED', purpose: HAKR1.PURPOSE, requestId: j.requestId, responseId: j.responseId, scope: j.scope});
+        this.#writeJournal({...j, state: 'CLEANED'});
+        this.#cleanupJournal();
+        return {recovered: true, action: 'rolled_forward', from: 'COMMITTED'};
+      }
+      throw new Error('Unhandled journal state');
+    });
   }
 }
 
-module.exports={RecoveryGrant};
+function getInstallationId(userDir) {
+  const file = path.join(userDir, 'installation-id.json');
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (doc?.v !== 1) throw new Error('Invalid installation-id version');
+    HAKR1.decodeBase64Url(doc.installationId, 16);
+    return doc.installationId;
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+  const installationId = HAKR1.encodeBase64Url(crypto.randomBytes(16));
+  writeAtomicSync(file, JSON.stringify({v: 1, installationId}) + '\n');
+  return installationId;
+}
+
+module.exports = {RecoveryGrant, writeAtomicSync, getInstallationId};

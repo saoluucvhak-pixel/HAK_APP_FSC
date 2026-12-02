@@ -12,10 +12,15 @@ const validPassword = value => typeof value === 'string' && value.length >= 8 &&
 class LocalAccount {
   constructor(userDir, {requireSetup = false, now = Date.now} = {}) {
     this.file = path.join(userDir, 'local-account.json');
+    this.requireSetup = requireSetup;
     this.now = now;
+    this.busy = false;
+    this.reload();
+  }
+
+  reload() {
     this.failures = 0;
     this.retryAt = 0;
-    this.busy = false;
     this.record = null;
     try {
       const r = JSON.parse(fs.readFileSync(this.file, 'utf8'));
@@ -32,7 +37,7 @@ class LocalAccount {
       this.record = r;
       this.mode = r.mode;
     } catch (e) {
-      this.mode = e.code === 'ENOENT' ? (requireSetup ? 'setup' : 'single') : 'unavailable';
+      this.mode = e.code === 'ENOENT' ? (this.requireSetup ? 'setup' : 'single') : 'unavailable';
     }
     this.unlocked = this.mode === 'single';
   }
