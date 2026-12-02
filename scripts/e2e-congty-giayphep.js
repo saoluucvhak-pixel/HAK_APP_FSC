@@ -262,21 +262,41 @@ const openCompany = async (w, setup, mst='4001234567') => {
   const ext=path.join(base,'legacy-external.sqlite');
   {const s=new StoreABC(ext);try{const d=s.load();d.rs={recovered:{id:'recovered',info:{ma:'REC',ten:'RECOVERED TEST',cccd:'049000000009'},forests:{}}};s.save(d);CT.ganVaoStore(s,CT.docCauHinh(CT1));s.db.prepare('UPDATE meta SET value=? WHERE key=?').run(JSON.stringify({mst:CT1.MST,ten:CT1.TenCty}),CT.KEY);}finally{s.close();}}
   app=await launch([], {HAKQN_RESTORE_FILE:ext});w=await app.firstWindow();await openCompany(w,false,CT1.MST);
-  const authenticatePrompt=async(pending)=>{
-    const prompt=await app.waitForEvent('window',{timeout:20000});
-    await prompt.waitForSelector('#adminUser');await prompt.fill('#adminUser',admin.user);await prompt.fill('#adminPassword',admin.password);await prompt.click('#adminSubmit');
+  const nextPrompt=()=>app.waitForEvent('window',{timeout:20000});
+  const authenticatePrompt=async(wait,mode='correct')=>{
+    const prompt=await wait;
+    await prompt.waitForSelector('#adminUser');
+    if(mode==='cancel'){await prompt.click('#adminCancel');return;}
+    await prompt.fill('#adminUser',admin.user);await prompt.fill('#adminPassword',mode==='wrong'?'Incorrect-Test-Password!':admin.password);await prompt.click('#adminSubmit');
   };
-  const pickPromise=w.evaluate(()=>window.hak.restorePick());await authenticatePrompt(pickPromise);const picked=await pickPromise;
+  const pickWindow=nextPrompt(),pickPromise=w.evaluate(()=>window.hak.restorePick());await authenticatePrompt(pickWindow);const picked=await pickPromise;
   ok('external legacy staged, not applied',picked.ok&&picked.exceptionalRecovery===true,JSON.stringify(picked));
   if(!picked.ok)throw Error(JSON.stringify(picked));
   const originalOwners=await w.evaluate(()=>window.hak.owners.list());
-  await app.evaluate(({dialog})=>{const orig=dialog.showMessageBox;dialog.showMessageBox=async(...args)=>{const opts=args[args.length-1];if(opts.message?.startsWith('Phục hồi đặc biệt:')){global.__recoveryDialog=opts;return {response:0};}return orig.apply(dialog,args);};});
-  const cancelPromise=w.evaluate(f=>window.hak.saoLuu.restore(f),picked.file);await authenticatePrompt(cancelPromise);const canceled=await cancelPromise;
+  await app.evaluate(({dialog})=>{const orig=dialog.showMessageBox;dialog.showMessageBox=async(...args)=>{const opts=args[args.length-1];if(opts.message?.startsWith('Phục hồi đặc biệt:')){global.__recoveryDialog=opts;return {response:global.__recoveryResponse||0};}return orig.apply(dialog,args);};});
+  const cancelWindow=nextPrompt(),cancelPromise=w.evaluate(f=>window.hak.saoLuu.restore(f),picked.file);await authenticatePrompt(cancelWindow);const canceled=await cancelPromise;
   const shown=await app.evaluate(()=>global.__recoveryDialog);
   ok('native recovery confirmation defaults to cancel and shows identity/hash',shown?.defaultId===0&&shown?.cancelId===0&&shown.detail.includes(CT1.MST)&&shown.detail.includes(profiles[0].uuid)&&/SHA-256/.test(shown.detail));
   ok('cancel exceptional restore leaves owners unchanged',canceled.ok&&canceled.canceled&&JSON.stringify(await w.evaluate(()=>window.hak.owners.list()))===JSON.stringify(originalOwners),JSON.stringify(canceled));
+  const sameOwners=async()=>JSON.stringify(await w.evaluate(()=>window.hak.owners.list()))===JSON.stringify(originalOwners);
+  await app.evaluate(()=>{global.__recoveryResponse=1;});
+  const restoreWith=async mode=>{
+    const first=nextPrompt(),pending=w.evaluate(f=>window.hak.saoLuu.restore(f),picked.file);
+    const firstWindow=await first;
+    const second=nextPrompt(); // subscribe before first authentication can complete
+    await authenticatePrompt(Promise.resolve(firstWindow));
+    await authenticatePrompt(second,mode);
+    return pending;
+  };
+  const aborted=await restoreWith('cancel');
+  ok('cancel second admin prompt leaves data unchanged',!aborted.ok&&await sameOwners(),JSON.stringify(aborted));
+  const rejected=await restoreWith('wrong');
+  ok('wrong password at second admin prompt leaves data unchanged',!rejected.ok&&await sameOwners(),JSON.stringify(rejected));
+  const accepted=await restoreWith('correct');
+  const restored=await w.evaluate(()=>window.hak.owners.list());
+  ok('confirmed legacy recovery applies only after second admin authentication',accepted.ok&&restored.ok&&restored.owners.length===1&&restored.owners[0].id==='recovered',JSON.stringify(accepted).slice(0,300));
   await app.close();
-  ok('cancel exceptional restore preserves UUID',CT.docDuLieu(profiles[0].file).databaseId===profiles[0].uuid);
+  ok('exceptional restore preserves target UUID',CT.docDuLieu(profiles[0].file).databaseId===profiles[0].uuid);
   // ---- 8. dữ liệu có sẵn công ty cùng MST nhưng chưa ghi MST gốc: nhận và báo cho người dùng ----
   fs.rmSync(ud, {recursive: true, force: true}); fs.mkdirSync(ud, {recursive: true});
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load();

@@ -1272,6 +1272,9 @@ function registerIpc() {
           if(!valid())return forbidden();
           const approved=await authorizeRestore(e,'bk:restore');if(!approved.ok)return approved;
           if(!valid())return forbidden();
+          const freshRegistry=DsCongTy.docDs(app.getPath('userData')), freshItem=DsCongTy.tim(freshRegistry,scope);
+          if(freshRegistry.loi||freshRegistry.hong||!freshItem)throw Error('Hồ sơ công ty đã thay đổi trong lúc xác nhận.');
+          DsCongTy.kiemTraDatabaseId(freshItem,CongTyGp.docTuDb(current.db));
           const result=KhoSaoLuu.commitRecovery(current,plan);log('INFO','RECOVERY_IMPORT '+plan.kind+' '+plan.mst+' '+plan.sha256);checkModel('khoiphuc');
           return {ok:true,...result,name:it.name,db:current.load()};
         }

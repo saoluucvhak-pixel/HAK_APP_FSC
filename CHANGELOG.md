@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Kiểm thử xác nhận phục hồi, hủy xác thực, sai mật khẩu; kiểm tra lại Registry trước ghi.
+
 - Bổ sung E2E hủy xác nhận phục hồi legacy ngoài kho, đối chiếu UUID và dữ liệu.
 
 - Nhận nguồn SQLite legacy đủ điều kiện vào kho staging và bổ sung E2E ba công ty.
