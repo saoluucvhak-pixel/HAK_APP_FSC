@@ -191,14 +191,19 @@ test('nâng cấp v2 → v3 (bản 1.0.0 → 1.1.0): thêm bảng companies, có
   const ex = s.explode(sample()); ex.owners.forEach(o => s.db.prepare('INSERT INTO owners(id,ma,ten,cccd,data,hash,updated_at) VALUES(?,?,?,?,?,?,?)').run(o.id, o.ma, o.ten, o.cccd, o.data, o.hash, 't'));
   ex.forests.forEach(x => s.db.prepare('INSERT INTO forests(id,owner_id,ma_rung,ten_rung,data,hash,updated_at) VALUES(?,?,?,?,?,?,?)').run(x.id, x.owner_id, x.ma_rung, x.ten_rung, x.data, x.hash, 't'));
   s.db.prepare("INSERT INTO meta(key,value) VALUES('norm','{\"x\":1}')").run(); s.close();
-  assert.strictEqual(new Store(f, {migrations: MIGRATIONS.slice(0, 2)}).db.pragma('user_version', {simple: true}), 2);
+  const Database = require('better-sqlite3');
+  const before = new Database(f, {readonly: true, fileMustExist: true});
+  try { assert.strictEqual(before.pragma('user_version', {simple: true}), 2); } finally { before.close(); }
   s = new Store(f);
   assert.strictEqual(s.db.pragma('user_version', {simple: true}), MIGRATIONS.length);   // v2 → v3 (companies) → v4 (đội khai thác)
   assert.ok(s.db.prepare("SELECT name FROM sqlite_master WHERE name='companies'").get());
   const bk = fs.readdirSync(path.join(d, 'backups')).filter(n => n.startsWith('truoc-nang-cap-v2-len-v' + MIGRATIONS.length));
   assert.strictEqual(bk.length, 1);
-  const old = new Store(path.join(d, 'backups', bk[0]), {migrations: MIGRATIONS.slice(0, 2)});   // bản sao lưu vẫn là cấu trúc cũ, đọc được
-  assert.strictEqual(old.db.pragma('user_version', {simple: true}), 2); assert.strictEqual(old.db.prepare('SELECT COUNT(*) c FROM forests').get().c, 2);
+  const old = new Database(path.join(d, 'backups', bk[0]), {readonly: true, fileMustExist: true});
+  try {
+    assert.strictEqual(old.pragma('user_version', {simple: true}), 2);
+    assert.strictEqual(old.prepare('SELECT COUNT(*) c FROM forests').get().c, 2);
+  } finally { old.close(); }
   const r = s.load(); assert.strictEqual(r.rs.r1.forests.f1.pc.length, 2); assert.deepStrictEqual(r.norm, {x: 1}); assert.deepStrictEqual(r.congTy, {});
 });
 

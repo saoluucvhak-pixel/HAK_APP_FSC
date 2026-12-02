@@ -5,6 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const Database = require('better-sqlite3');
 const {Store} = require('../src/store');
 const AB = require('../src/autobackup');
+const {docBanSqlite} = require('../src/khosaoluu');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-ab-'));
 const withData = f => { const s = new Store(f); s.save({v: 2, rs: {o1: {id: 'o1', info: {ten: 'CHỦ A', cccd: '049000000001'}, forests: {f1: {id: 'f1', info: {maRung: 'R1'}, nc: [], dx: [], pc: [{soPhieu: 'P1', kl: 10}]}}}}}); return s; };
@@ -16,7 +17,7 @@ test('tự sao lưu: mỗi ngày một bản, đọc lại đủ dữ liệu (k�
   const r = await AB.daily(s, {dir: bk, now: day(2026, 11, 14)});
   assert.ok(r.ok && !r.skipped, JSON.stringify(r));
   assert.strictEqual(path.basename(r.file), 'tu-dong-2026-11-14.sqlite');
-  const back = new Store(r.file); assert.strictEqual(back.load().rs.o1.forests.f1.pc[0].soPhieu, 'P1'); back.close();
+  assert.strictEqual(docBanSqlite(r.file).data.rs.o1.forests.f1.pc[0].soPhieu, 'P1');
   const r2 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14)});
   assert.ok(r2.ok && r2.skipped && r2.reason === 'today');
   assert.deepStrictEqual(names(bk), ['tu-dong-2026-11-14.sqlite']);

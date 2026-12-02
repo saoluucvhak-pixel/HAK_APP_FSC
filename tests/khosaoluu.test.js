@@ -155,12 +155,13 @@ test('tự sao lưu làm mới bản của hôm nay (refresh): chứa dữ liệ
   assert.ok(AB.copyTo(r1.file, bk2, 7).ok);
   const db = s.load(); db.rs.o1.forests.f1.pc[0].kl = 77; s.save(db);
   const r2 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 17)}); assert.ok(r2.skipped && r2.reason === 'today', 'không refresh: giữ hành vi cũ');
-  let b = new Store(r1.file); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 10); b.close();
+  const kl = file => K.docBanSqlite(file).data.rs.o1.forests.f1.pc[0].kl;
+  assert.strictEqual(kl(r1.file), 10);
   const r3 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 17), refresh: true}); assert.ok(r3.ok && r3.refreshed && r3.file === r1.file, JSON.stringify(r3));
-  b = new Store(r3.file); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 77); b.close();
+  assert.strictEqual(kl(r3.file), 77);
   assert.deepStrictEqual(fs.readdirSync(bk).filter(n => !/^tu-dong-2026-11-14\.sqlite$/.test(n) && !/-(wal|shm)$/.test(n)), []);
-  assert.ok(AB.copyTo(r3.file, bk2, 7).ok); b = new Store(path.join(bk2, 'tu-dong-2026-11-14.sqlite')); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 10, 'không overwrite: giữ bản đã chép'); b.close();
-  assert.ok(AB.copyTo(r3.file, bk2, 7, {overwrite: true}).ok); b = new Store(path.join(bk2, 'tu-dong-2026-11-14.sqlite')); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 77); b.close();
+  assert.ok(AB.copyTo(r3.file, bk2, 7).ok); assert.strictEqual(kl(path.join(bk2, path.basename(r3.file))), 10, 'không overwrite: giữ bản đã chép');
+  assert.ok(AB.copyTo(r3.file, bk2, 7, {overwrite: true}).ok); assert.strictEqual(kl(path.join(bk2, path.basename(r3.file))), 77);
   // lỗi giữa chừng (cơ sở dữ liệu đã đóng): bản của hôm nay còn nguyên
   const truoc = md5(r3.file); s.close();
   const r4 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 18), refresh: true}); assert.strictEqual(r4.ok, false); assert.strictEqual(md5(r3.file), truoc);

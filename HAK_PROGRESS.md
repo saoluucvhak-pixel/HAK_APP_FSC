@@ -96,3 +96,8 @@ Parent `eb6518b80172bd6061855cff5a16cc553a1f4d8a`: block company switching while
 
 ## Legacy JSON counterpart and scoped member E2E
 Parent `c9b541301f76192a35553e19ab5d32df7cb613ac`: permit manifest-less JSON only if complete serialized payload matches a same-UUID SQLite sibling with verified manifest; no trust in company rows alone. Existing verified JSON one-shot/session expiry and admin gate retained. Exact serialization deliberately conservative; standalone legacy JSON and different UUID JSON remain blocked. Add unit fixture and real Electron A-B-C-A member registry/role/owner-only denial assertions. Token/draft isolation, physical replacement journal and fault injection still pending. No tests executed for this commit; no new acceptance PASS. No release.
+
+
+## BG-01 — tương thích kiểm thử với khóa ghi
+
+Candidate `9407233` thất bại ở unit Windows và Linux, run `46823229197`. Hai ca xác minh bản sao lưu nay dùng `docBanSqlite` để đọc từ staging và giữ nguyên các kiểm tra giá trị, WAL, thư mục và ghi đè. Ca nâng cấp đọc phiên bản trước và bản sao lưu bằng SQLite chỉ đọc, đóng kết nối trước khi mở Store để chạy migration. Chạy cục bộ 76/76 ca trong `autobackup`, `khosaoluu`, `store`, `database-lease` và `datamove` trên Electron/Linux. CI của commit mới và nghiệm thu installer/native còn chờ. Không nâng trạng thái tiêu chí.
