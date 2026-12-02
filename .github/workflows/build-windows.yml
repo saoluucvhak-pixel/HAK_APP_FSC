@@ -525,13 +525,24 @@ jobs:
           $files = @(Get-ChildItem dist -Filter '*Setup*.exe')
           if ($files.Count -ne 1) { throw 'Artifact phải có đúng một bộ cài' }
           $exe = $files[0].FullName
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $info = Get-Content dist/BUILD_INFO.txt | ConvertFrom-StringData
-          if ($info.commit -ne $env:TESTED_SHA -or $info.file -ne $files[0].Name -or
-              $info.sha256 -ne (Get-FileHash $exe -Algorithm SHA256).Hash) { throw 'Bộ cài không khớp BUILD_INFO.txt' }
+          if ($info.commit -cne $env:TESTED_SHA -or $info.file -cne $files[0].Name -or
+              [long]$info.size -ne $files[0].Length -or $info.sha256.ToLowerInvariant() -cne $hash) {
+            throw 'Bộ cài không khớp BUILD_INFO.txt'
+          }
+          $production = Get-Content dist/BUILD_INFO.json -Raw | ConvertFrom-Json
+          if ($production.commit -cne $env:TESTED_SHA -or $production.file -cne $files[0].Name -or
+              $production.version -cne $info.version -or $production.size -ne $files[0].Length -or
+              $production.sha256 -cne $hash -or $production.qa -ne $false) {
+            throw 'Bộ cài không khớp BUILD_INFO.json'
+          }
+          $sums = (Get-Content dist/SHA256SUMS.txt -Raw).Trim()
+          if ($sums -cne "$hash  $($files[0].Name)") { throw 'Bộ cài không khớp SHA256SUMS.txt' }
           $notes = "Bản dựng từ commit $env:TESTED_SHA`n`n" + (Get-Content dist/BUILD_INFO.txt -Raw) + "`nChưa ký số: Windows có thể hiện cảnh báo SmartScreen, chọn More info → Run anyway."
           $tagRef = gh api "repos/$env:GH_REPO/git/ref/tags/$env:TAG" --jq '.ref' 2>$null
           if ($LASTEXITCODE -eq 0 -and $tagRef) {
             $tagCommit = gh api "repos/$env:GH_REPO/commits/$env:TAG" --jq '.sha'
             if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $env:TESTED_SHA) { throw 'Tag không trỏ đến commit đã kiểm thử' }
           }
-          gh release create $env:TAG $exe dist/BUILD_INFO.txt --target $env:TESTED_SHA --title "HAKQN Desktop $env:TAG" --notes $notes
+          gh release create $env:TAG $exe dist/BUILD_INFO.txt dist/BUILD_INFO.json dist/SHA256SUMS.txt --target $env:TESTED_SHA --title "HAKQN Desktop $env:TAG" --notes $notes

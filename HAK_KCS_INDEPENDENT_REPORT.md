@@ -36,5 +36,6 @@
 
 Tất cả 210 dòng hiện dẫn SHA `c65c110` và nhiều dòng dùng bằng chứng chung. Riêng TC-02 dẫn khóa SQLite, trong khi ca phù hợp phải xác minh giấy phép ký của A bị từ chối khi nạp sang B và giấy phép B giữ nguyên. E2E từ chối MST lệch khi khởi tạo và kiểm mã thoát 2 là bằng chứng hỗ trợ riêng. Mỗi dòng chỉ được đóng theo ca tương ứng, fixture, SHA, môi trường, log hoặc artifact cùng điều kiện còn thiếu. [Ma trận tại SHA kiểm](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/5ddf3f15e78eb6007a7bfcf3e46f364f541537ee/HAK_ACCEPTANCE_MATRIX.md) · [E2E công ty và giấy phép](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/5ddf3f15e78eb6007a7bfcf3e46f364f541537ee/scripts/e2e-congty-giayphep.js)
 
-**Kết luận KCS**  
+**Kết luận KCS**
+
 Ủng hộ tiếp tục dùng SHA này làm mốc hồi quy đã kiểm. Chưa đủ điều kiện ban hành 3.9.1. Sau khi chốt SHA tích hợp, chạy lại các ca tương ứng và lặp kiểm định trên artifact cuối. Phần cần chủ sở hữu để đóng cổng hiện gồm giấy phép V4 production hợp lệ qua quy trình HAK4 trên máy thử sạch, quyền hoặc môi trường kiểm mất điện/ổ vật lý nếu tiêu chí bắt buộc, và các phê duyệt thuộc thẩm quyền phát hành. HAKR1 production giữ trạng thái tắt.
