@@ -702,9 +702,24 @@ function registerIpc() {
   }
   on('db:load', e => {
     if (!store) { e.returnValue = {ok: false, unavailable: true, issue: dataIssue, error: NO_STORE()}; return; }
-    try { e.returnValue = {ok: true, db: store.load(), rev: store.rev, file: store.file, schema: SCHEMA_VERSION, version: app.getVersion(), notice, congTy: congTyDangDung}; notice = null; }   // congTy: MST công ty đang mở ('' = máy một công ty): bản nháp tạm (hakqn.nhapTam) gắn theo công ty
+    try { e.returnValue = {ok: true, db: store.load(), rev: store.rev, file: store.file, schema: SCHEMA_VERSION, version: app.getVersion(), notice, congTy: congTyDangDung}; notice = null; }
     catch (err) { log('ERROR', err.message); e.returnValue = {ok: false, error: err.message}; }
   });
+  for (const operation of ['read', 'write', 'remove']) {
+    on('draft:' + operation, (e, payload) => {
+      if (!store || !accountScope || !allows(sessionRole(), 'draft:' + operation)) { e.returnValue = forbidden(); return; }
+      try {
+        const binding = CongTyGp.docTuDb(store.db);
+        if (binding.marker !== accountScope || binding.productId !== LICENSE_PRODUCT || !binding.databaseId) {
+          e.returnValue = forbidden(); return;
+        }
+        const principal = memberSession ? ['member', memberSession.user] :
+          localAccount.mode === 'account' ? ['owner', localAccount.record.user] : ['single'];
+        const data = require('./scoped-draft').access(app.getPath('userData'), binding, principal, operation, payload);
+        e.returnValue = {ok: true, data};
+      } catch (err) { e.returnValue = {ok: false, error: err.message}; }
+    });
+  }
   /* HAKQN_FAIL_SAVE=<đường dẫn file>: khi file đó tồn tại thì lần lưu giả lập thất bại (chỉ dùng để kiểm thử “lưu lỗi”) */
   handle('db:save', afterReloc((e, db, opts) => (process.env.HAKQN_FAIL_SAVE && fs.existsSync(process.env.HAKQN_FAIL_SAVE)) ? {ok: false, error: 'giả lập lỗi ghi (kiểm thử)'} : (() => {
     const r = wrap(() => store.save(db, {
@@ -1967,7 +1982,10 @@ async function xuLyLoChuaLuu(hoi = HOI_DONG) {
   if (pick === 2) return false;
   const flushed = await ask('window.__persistFlush ? Promise.resolve(window.__persistFlush()).then(() => true) : false', false);
   if (hoi === HOI_DOI && flushed !== true) return false;
-  if (n > 0) { try { await ask('window.__nhapTamXoa ? window.__nhapTamXoa() : 0', 0); } catch (err) { /* không xóa được bản tạm: bỏ qua */ } }
+  if (n > 0 && await ask('window.__nhapTamXoa ? window.__nhapTamXoa() : 0', 0) !== 1) {
+    log('WARN', 'Không xóa được bản nháp tạm; giữ phiên hiện tại.');
+    return false;
+  }
   // bộ nhớ trình duyệt (localStorage) ghi đĩa trễ: ép ghi rồi mới đóng, để lần xóa bản tạm không bị mất khi tiến trình thoát ngay
   if (n > 0) { try { win.webContents.session.flushStorageData(); await new Promise(r => setTimeout(r, 400)); } catch (err) { /* bỏ qua */ } }   // đóng có chủ ý (lưu hoặc bỏ): không giữ bản nháp tạm
   // dữ liệu đã đổi sau bản tự sao lưu của hôm nay: làm mới bản đó trước khi đóng dữ liệu (tối đa 30 giây; quá thời gian thì vẫn tiếp tục, bản cũ của hôm nay còn nguyên)

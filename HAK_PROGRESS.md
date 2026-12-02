@@ -115,3 +115,7 @@ Bằng chứng cục bộ gồm `tests/installer-preflight.test.js`, `tests/inst
 ## BG-06 — kiểm thử SIGKILL tại Registry công ty
 
 Tiến trình độc lập bị dừng tại sáu điểm trước khi ghi journal, sau khi ghi journal, sau giấy phép, sau Registry, sau cấu hình và sau commit. Tiến trình khác chạy phục hồi hai lần, so sánh Registry/cấu hình, bản quyền công ty khác, yêu cầu chờ và byte của SQLite nguồn. Chạy 21/21 ca journal, khóa ghi và Setup trên Electron/Linux. Giữ TC-48/TC-58 ở PARTIAL vì đây là kiểm thử tầng journal.
+
+## BG-04 — phạm vi bản nháp trên desktop
+
+Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admin/entry, ghi tệp nguyên tử theo hồ sơ cài đặt, product, MST, databaseId và tài khoản. Giữ lại bản tạm cũ trong localStorage vì thiếu định danh tài khoản để chuyển tự động. Ba bộ Electron/Linux `congty-giayphep`, `nhieu-cong-ty-sua` và `nhap-tam` đạt 221 kiểm tra. Kiểm thử riêng xác nhận dữ liệu vẫn nguyên sau khi ghi quá giới hạn, tài khoản view bị từ chối qua IPC và tiến trình A→B→C→A không đọc bản nháp của nhau. TC-24/TC-65 còn PARTIAL cho tới khi xác minh token/cache và chuyển phiên lúc đang có tác vụ.

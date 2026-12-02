@@ -27,7 +27,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-21 | Traversal/junction/symlink/UNC/case | Chặn vượt phạm vi | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-22 | Gỡ hồ sơ nội bộ/ngoài | Dữ liệu, auth, backup được giữ | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-23 | Đăng ký lại tombstone | Đúng identity, không reset auth | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
-| TC-24 | Browser storage/temp/drafts | Không đọc nhầm hồ sơ | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
+| TC-24 | Browser storage/temp/drafts | Không đọc nhầm hồ sơ | PARTIAL | Bản nháp desktop công ty dùng IPC và tệp riêng dưới hồ sơ cài đặt, gắn product/MST/databaseId/tài khoản. Electron Linux xác minh đổi công ty, phân quyền và bản nháp tạm. Còn cache và tệp tạm khác. |
 | TC-25 | Google Sheets/OAuth | Không sync sai spreadsheet/context | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-26 | Excel template A/B | Mapping/default tách biệt nếu áp dụng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-27 | Build NSIS -WX | Không lỗi/cảnh báo nếu dùng NSIS | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
@@ -68,7 +68,7 @@ Nguồn cố định: 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. Baseline main: 4
 | TC-62 | Backup thành công, lỗi, hàng đợi nhiều tác vụ | Tuần tự; chỉ tail hiện tại xóa busy; thử lại và đổi công ty được | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-63 | Crash trong migration account và lockout | Không clone credential; không tự reset; replay an toàn | PARTIAL | PR #122 bổ sung lockout bền; chưa nghiệm thu migration/fault toàn diện. |
 | TC-64 | Installer chạy đồng thời với app hoặc journal chưa commit | Cùng khóa hoặc từ chối; check-only không mutate | PARTIAL | `src/installer-preflight.js`, `src/main.js` và `build/installer.nsh`: check-only từ chối nếu hồ sơ đang mở, khóa ghi tồn tại hoặc còn journal/cutover chưa xử lý. `tests/installer-preflight.test.js` và `e2e-capphep` trên Linux xác minh khóa, mã thoát 3 và các tệp cấu hình giữ nguyên. Còn kiểm thử tương tác Setup thật trên Windows. |
-| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | A-B-C-A Electron launch fixture added; different roles/token/draft/backup not yet verified. |
+| TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | PID/context mới; dữ liệu, token, draft, backup, quyền độc lập | PARTIAL | `e2e-congty-giayphep` trên Electron/Linux kiểm tra A→B→C→A, UUID, quyền admin/entry/view, bản nháp và bản sao lưu. Còn kiểm thử token và callback trong lúc chuyển phiên. |
 | TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | Dữ liệu, nghiệp vụ, license, account, cấu hình được bảo toàn | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-67 | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Từ chối; kiểm tra cả hai quyền theo ma trận | PARTIAL | SQLite binding/preflight added; integration and CI pending. |
 | TC-68 | Journal hỏng/quá giới hạn/đường dẫn ngoài allowlist | Fail closed; không đọc ghi ngoài phạm vi; giữ bằng chứng | PARTIAL | SQLite binding/preflight added; integration and CI pending. |

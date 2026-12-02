@@ -61,6 +61,11 @@ contextBridge.exposeInMainWorld('hak', {
   testLegacyImport: process.argv.includes('--hakqn-test-legacy-import'),
   testHooks: process.argv.includes('--hakqn-test-hooks'),   // chỉ khi chạy từ mã nguồn (xem src/main.js)
   loadSync: () => ipcRenderer.sendSync('db:load'),
+  draft: {
+    read: () => ipcRenderer.sendSync('draft:read'),
+    write: payload => ipcRenderer.sendSync('draft:write', payload),
+    remove: () => ipcRenderer.sendSync('draft:remove')
+  },
   saveDelta: d => ipcRenderer.invoke('db:saveDelta', d),
   goiChot: (fid, pb) => ipcRenderer.invoke('db:goiChot', fid, pb),
   kiemGoiSync: fid => ipcRenderer.sendSync('db:kiemGoi', fid),

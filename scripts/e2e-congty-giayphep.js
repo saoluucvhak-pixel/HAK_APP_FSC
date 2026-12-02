@@ -256,9 +256,15 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
     const s=new StoreABC(p.file);try{const d=s.load();d.rs={['abc'+i]:{id:'abc'+i,info:{ma:'ABC'+i,ten:'TEST OWNER '+i,cccd:'04900000000'+i},forests:{}}};s.save(d);p.uuid=CT.docTuDb(s.db).databaseId;}finally{s.close();}
   }
   ok('A B C: three distinct database UUIDs',new Set(profiles.map(p=>p.uuid)).size===3);
-  const backupByCompany=new Map(), members=profiles.map((p,i)=>({user:'abc-member-'+i,password:'ABC-Test-2026-'+i,confirm:'ABC-Test-2026-'+i,role:['view','entry','admin'][i]}));
+  const backupByCompany=new Map(), seenDrafts=new Set(), members=profiles.map((p,i)=>({user:'abc-member-'+i,password:'ABC-Test-2026-'+i,confirm:'ABC-Test-2026-'+i,role:['view','entry','admin'][i]}));
   for(const i of [0,1,2,0]){
     const p=profiles[i];app=await launch();w=await app.firstWindow();await openCompany(w,false,p.mst);
+    const ownerDraft=JSON.stringify({congTy:p.mst,proof:'owner '+i});
+    const draft=await w.evaluate(()=>window.hak.draft.read());
+    ok('A B C A: draft belongs to active database and owner',draft.ok&&draft.data===(seenDrafts.has(i)?ownerDraft:null));
+    const wroteDraft=await w.evaluate(value=>window.hak.draft.write(value),ownerDraft);
+    ok('A B C A: owner can write scoped draft',wroteDraft.ok);
+    seenDrafts.add(i);
     const result=await w.evaluate(()=>window.hak.owners.list());
     ok('A B C A: isolated owner list '+p.mst,result.ok&&result.owners.length===1&&result.owners[0].id==='abc'+i,JSON.stringify(result));
     let users=await w.evaluate(()=>window.hak.account.users.list());
@@ -286,6 +292,12 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
     app=await launch();w=await app.firstWindow();await openCompany(w,false,profiles[i].mst,members[i]);
     const status=await w.evaluate(()=>window.hak.account.status());
     ok('A B C A: member role '+profiles[i].mst,status.unlocked&&status.user===members[i].user&&status.role===members[i].role);
+    const memberDraft=await w.evaluate(()=>window.hak.draft.read());
+    ok('member cannot see owner draft',members[i].role==='view'?!memberDraft.ok:memberDraft.ok&&memberDraft.data===null);
+    if (members[i].role==='view') {
+      const write=await w.evaluate(()=>window.hak.draft.write('{}'));
+      ok('view role cannot write draft through IPC',!write.ok);
+    }
     const denied=await w.evaluate(()=>window.hak.account.users.list());ok('member cannot manage owner registry',!denied.ok);
     if(i!==2){const deniedRestore=await w.evaluate(()=>window.hak.saoLuu.restore('not-a-backup'));ok('non-admin cannot restore',!deniedRestore.ok);}
     await app.close();
