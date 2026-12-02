@@ -16,7 +16,7 @@ const transfers=new Map();
 function acquire(file){
  if(file===':memory:')return {release(){}};
  const target=canonical(file);
- if(transfers.has(target)){const held=transfers.get(target);transfers.delete(target);return held;}
+ if(transfers.has(target)){const held=transfers.get(target);transfers.delete(target);return held.retain();}
  const lease=target+'.hak-writer-lock.sqlite';
  if(fs.existsSync(lease)){
   const st=fs.lstatSync(lease);
@@ -31,8 +31,12 @@ function acquire(file){
   if(e.code==='SQLITE_BUSY'||e.code==='SQLITE_LOCKED')throw Object.assign(Error('Database đang được tiến trình khác sử dụng.'),{code:'DATABASE_IN_USE'});
   throw e;
  }
- let released=false;
- return {target,release(){if(released)return;db.close();released=true;}};
+ let refs=0;
+ function retain(){
+  refs++;let released=false;
+  return {target,retain(){if(released)throw Error('Lease released');return retain();},release(){if(released)return;if(refs===1)db.close();refs--;released=true;}};
+ }
+ return retain();
 }
 // Synchronous handoff only: no other event-loop task can claim this lease.
 function handoff(held,open){
