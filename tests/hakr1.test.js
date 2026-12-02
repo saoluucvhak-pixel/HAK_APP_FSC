@@ -69,3 +69,15 @@ test('failed password write consumes approval',async()=>{
  assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).code,'RECOVERY_DENIED');
  assert.equal(writes,1);
 });
+
+for(const failure of ['resolver throws','account mismatch'])test('HAKR1 cancels approval when '+failure,async()=>{
+ const {resetWithRecovery}=require('../src/hakr1');
+ const {gate,sign}=fixture(),wire=sign(gate.issue(ctx));
+ let writes=0;
+ const account={mode:'account',unlocked:false,record:{user:'admin'},resetPassword:async()=>{writes++;return {ok:true};}};
+ const credentials={password:'new-password',confirm:'new-password'};
+ const resolve=()=>{if(failure==='resolver throws')throw Error('database unavailable');return {...ctx,accountId:'other'};};
+ assert.equal((await resetWithRecovery(gate,wire,account,resolve,credentials)).code,'RECOVERY_DENIED');
+ assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).code,'RECOVERY_DENIED');
+ assert.equal(writes,0);
+});
