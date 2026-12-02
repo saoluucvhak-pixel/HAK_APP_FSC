@@ -104,6 +104,8 @@ Candidate `9407233` thất bại ở unit Windows và Linux, run `46823229197`. 
 
 ## BG-01/BG-06 — hoàn tác đổi thư mục dữ liệu
 
+Lượt Windows `46825807601` đạt 154/155 bộ E2E. `e2e-nangcap30` dừng với `DATABASE_IN_USE` vì phép đo đọc mở Store thứ hai trong khi Electron giữ khóa ghi. Chuyển các truy vấn hậu kiểm sang kết nối SQLite chỉ đọc, giữ nguyên các phép so sánh byte, dấu vân tay, schema và số bản sao lưu. Electron/Linux chạy riêng `e2e-nangcap30` đạt 15/15 kiểm tra.
+
 Đăng ký hoàn tác trước khi đổi tên để có thể khôi phục cả khi chỉ chuyển được một phần file đích. Sau commit cấu hình, lỗi hậu kiểm không được hoàn tác file đã công bố. Báo rõ khi hoàn tác thất bại. Đường dẫn khóa là symlink đứt bị từ chối. Bổ sung ca lỗi sau lần đổi tên đầu, lỗi hậu kiểm, hai database độc lập và hardlink. Kiểm thử các thay đổi mới chờ CI; chưa chứng minh phục hồi giao dịch Registry hoặc restore vật lý dưới SIGKILL/mất điện.
 
 ## BG-07 — Setup check-only và khóa dữ liệu
