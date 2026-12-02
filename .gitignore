@@ -1,8 +1,0 @@
-node_modules
-dist/
-*.sqlite*
-!tests/fixtures/*.sqlite
-reports/*
-!reports/perf/
-1
-.claude-flow/

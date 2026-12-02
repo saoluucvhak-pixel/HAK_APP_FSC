@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE",
+    "baseBranch": "main",
+    "baseSha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
+    "workBranch": null,
+    "headSha": null,
+    "pullRequest": null,
+    "sourceVersion": "2.1.41",
+    "targetVersion": null
+  },
+  "permissions": {
+    "commit": false,
+    "push": false,
+    "pullRequest": false,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": "TinhLuongHAK V10.4",
+    "productId": "com.hakgroup.luongoffline",
+    "appId": "vn.hak.luong",
+    "userData": null,
+    "databaseIdStrategy": null
+  },
+  "runtime": {
+    "stack": "Electron + HTML/JS + node:sqlite / JSON legacy",
+    "versions": {
+      "electron": "45.3.2",
+      "package": "2.1.41",
+      "business": "V10.4"
+    },
+    "platforms": [
+      "Windows desktop",
+      "Linux CI"
+    ],
+    "nativeHelpers": []
+  },
+  "storage": {
+    "dataRoots": [],
+    "dbEngine": "node:sqlite; JSON legacy",
+    "schemaVersions": [],
+    "registry": null,
+    "accountStore": "nguoidung / baomat in current DB, main/access-mode.js",
+    "audit": null,
+    "backup": [
+      "main/fullbackup.js",
+      "main/backup-crypt.js",
+      "main/restore.js",
+      "main/year-archive.js"
+    ],
+    "cacheTempDrafts": [
+      "documents",
+      "ocr_library",
+      "exports: defaults in main/storage-paths.js; actual paths unverified"
+    ],
+    "browserStorage": [],
+    "integrationTokenStores": [],
+    "canonicalPathPolicy": "main/storage-paths.js; full conformance unverified",
+    "lockPolicy": "app.requestSingleInstanceLock(); per-profile lock unverified"
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup V4",
+    "issuerPublicFingerprint": null,
+    "bindingPolicy": "machine/request nonce; verify current binding before migration",
+    "clockPolicy": null,
+    "capabilities": {
+      "activation": "present, baseline CI evidence",
+      "renewal": "present, full journal not verified",
+      "recoveryCompany": "legacy reset present; signed purpose/scope/account not established",
+      "recoveryInstall": null
+    },
+    "lockedFields": [
+      "TenCty",
+      "DiaChi",
+      "MST",
+      "SDT (target policy; verify mapping and legacy payload)"
+    ],
+    "expiryPolicy": null,
+    "goldenFixtures": []
+  },
+  "auth": {
+    "installAdmin": null,
+    "roles": [
+      "admin",
+      "nhansu",
+      "ketoanluong",
+      "ketoanthanhtoan",
+      "truongbophan",
+      "pheduyet",
+      "xembaocao"
+    ],
+    "kdf": "PBKDF2-SHA256 210000 (core/permissions.js; main/access-mode.js)",
+    "lockout": "in-memory Map main/ipc-guard.js; durable lockout gap",
+    "stepUp": null,
+    "endpointPermissions": [
+      "main/ipc-guard.js",
+      "main/write-policy.js",
+      "main.js store-load: read isolation audit required"
+    ]
+  },
+  "migration": {
+    "supportedSources": [
+      "JSON legacy -> SQLite (existing CI test; supported versions to verify)"
+    ],
+    "previousProductionInstaller": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/releases/tag/v2.1.41",
+    "journal": null,
+    "rollback": null
+  },
+  "build": {
+    "commands": {
+      "lint": "npm run lint",
+      "unit": "npm test",
+      "build": "npm run build:app",
+      "e2e": "npm run test:e2e",
+      "installer": "npm run dist"
+    },
+    "installer": "NSIS build/installer.nsh",
+    "ciWorkflows": [
+      ".github/workflows/luong-hak-v10-4-setup.yml",
+      ".github/workflows/luong-hak-setup-gui-probe.yml"
+    ],
+    "qaProductionSeparation": "workflow builds QA and official separately; candidate verification required"
+  },
+  "business": {
+    "invariants": [
+      "Preserve historical payroll snapshots, formula versions, seven roles, tax/BH configuration, employee records and payments",
+      "Do not modify HAK V4, Product ID or appId"
+    ],
+    "reports": [
+      "core/reporting/*",
+      "main/pdf.js",
+      "main/exports.js"
+    ],
+    "integrations": [],
+    "appSpecificTests": [
+      {
+        "id": "LU-01",
+        "scenario": "Cách ly dữ liệu lương A/B/C",
+        "expected": "Mở A→B→C→A; DB và tổng lương riêng, không đọc/ghi chéo"
+      },
+      {
+        "id": "LU-02",
+        "scenario": "Cách ly hồ sơ nhân sự/hợp đồng",
+        "expected": "Mã NV trùng giữa A/B không làm lẫn hồ sơ hoặc attachment"
+      },
+      {
+        "id": "LU-03",
+        "scenario": "Bảo vệ CCCD/MST cá nhân/STK",
+        "expected": "Trước auth và vai trò không quyền không nhận trường nhạy cảm; log không lộ PII"
+      },
+      {
+        "id": "LU-04",
+        "scenario": "Bảy vai trò",
+        "expected": "Mỗi role giữ quyền baseline; không nâng quyền; LU-D02 có quyết định trước đổi"
+      },
+      {
+        "id": "LU-05",
+        "scenario": "Quyền đọc từng phân hệ",
+        "expected": "Gọi IPC trực tiếp trước auth/sai role/phiên cũ bị từ chối, dữ liệu trả tối thiểu"
+      },
+      {
+        "id": "LU-06",
+        "scenario": "Chấm công",
+        "expected": "Từng NV/ngày/kỳ và tổng công khớp fixture baseline"
+      },
+      {
+        "id": "LU-07",
+        "scenario": "Sản lượng và phân bổ",
+        "expected": "Tổng sản lượng, nhóm, số phân bổ và carry-over khớp"
+      },
+      {
+        "id": "LU-08",
+        "scenario": "Lương thời gian",
+        "expected": "Từng dòng và tổng kỳ khớp quy tắc baseline"
+      },
+      {
+        "id": "LU-09",
+        "scenario": "Lương sản phẩm",
+        "expected": "Đơn giá, lượng, tiền từng NV khớp"
+      },
+      {
+        "id": "LU-10",
+        "scenario": "Tăng ca",
+        "expected": "Giờ, loại, hệ số và tiền khớp cấu hình từng kỳ"
+      },
+      {
+        "id": "LU-11",
+        "scenario": "Công thức tùy chỉnh",
+        "expected": "Phiên bản, trạng thái duyệt/hiệu lực và kết quả giữ nguyên"
+      },
+      {
+        "id": "LU-12",
+        "scenario": "Thưởng/phụ cấp/phúc lợi",
+        "expected": "Từng khoản, tổng kỳ và điều kiện áp dụng khớp"
+      },
+      {
+        "id": "LU-13",
+        "scenario": "Tạm ứng",
+        "expected": "Không trùng hoặc mất khoản; đối chiếu dư và khấu trừ"
+      },
+      {
+        "id": "LU-14",
+        "scenario": "Thuế TNCN",
+        "expected": "Cấu hình lịch sử, người phụ thuộc, thu nhập chịu thuế và thuế khớp baseline"
+      },
+      {
+        "id": "LU-15",
+        "scenario": "Bảo hiểm",
+        "expected": "Căn cứ, tỷ lệ theo cấu hình kỳ và số tiền khớp"
+      },
+      {
+        "id": "LU-16",
+        "scenario": "Kỳ đã chốt",
+        "expected": "Checksum và snapshot/phụ lục không đổi; chặn sửa qua IPC/import/restore"
+      },
+      {
+        "id": "LU-17",
+        "scenario": "Mở lại kỳ",
+        "expected": "Chỉ đúng quyền/policy, lý do và audit; không sửa ngầm bản chốt"
+      },
+      {
+        "id": "LU-18",
+        "scenario": "Nhập Excel",
+        "expected": "Nhập lại fixture không nhân đôi; conflict được báo theo quy tắc nghiệp vụ"
+      },
+      {
+        "id": "LU-19",
+        "scenario": "OCR",
+        "expected": "Mẫu học, tên NV, ảnh, spool tách hồ sơ; không ghi chéo khi switch"
+      },
+      {
+        "id": "LU-20",
+        "scenario": "Thanh toán lương",
+        "expected": "Lập/duyệt/thanh toán/hủy đúng state machine; không trả trùng, bản đã trả bất biến"
+      },
+      {
+        "id": "LU-21",
+        "scenario": "Phiếu/bảng lương/báo cáo",
+        "expected": "Chi tiết, tổng, định dạng, tiền bằng chữ và PDF/Excel khớp dữ liệu"
+      },
+      {
+        "id": "LU-22",
+        "scenario": "Lưu trữ/khôi phục năm",
+        "expected": "Quan hệ, tổng kỳ, phụ lục và snapshot giữ nguyên; crash phục hồi được"
+      },
+      {
+        "id": "LU-23",
+        "scenario": "Backup mã hóa và binding",
+        "expected": "Gói đúng chủ restore được; sai MST/product/schema bị chặn, không đổi auth/license/clock"
+      },
+      {
+        "id": "LU-24",
+        "scenario": "Cài đè production",
+        "expected": "Bộ cài liền trước sang candidate: tài khoản, license, DB, cấu hình và tài liệu giữ đúng policy"
+      },
+      {
+        "id": "LU-25",
+        "scenario": "Đối chiếu tổng lương",
+        "expected": "So sánh theo kỳ/NV/thành phần, tổng gross/net/thuế/bảo hiểm/thanh toán; sai lệch không giải thích = FAIL"
+      }
+    ]
+  },
+  "evidence": {
+    "baseline": [],
+    "requirements": [],
+    "tests": [],
+    "ciRuns": [
+      {
+        "sha": "ac3ec6d286f01a2b93214fe8924fe91f5a7b4b6a",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46337955314",
+        "status": "success; seven jobs, publish skipped"
+      },
+      {
+        "sha": "0e8d3e6cf62abcd67d89841665445db1440ca2b7",
+        "run": "https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/actions/runs/46407403997",
+        "status": "success; PR #233 draft"
+      }
+    ],
+    "artifacts": []
+  },
+  "progress": {
+    "blockers": [
+      "Read authorization gap requires negative tests",
+      "Recovery signed purpose/scope/account and issuer compatibility unverified",
+      "Payroll-close permission conflict LU-D02",
+      "G0–G4 not independently accepted; production upgrade evidence missing"
+    ],
+    "decisions": [
+      "Keep Electron and native business roles",
+      "Proposed target V10.5 / 2.2.0; pending owner approval",
+      "PR #233 exists; do not overwrite or merge without authorization"
+    ],
+    "nextAction": "Verify latest remote state and run baseline in isolated fixture; map TC/LC/LU; implement context and read/write authorization first."
+  },
+  "notes": "Remote static audit only, 2026-12-01. null = unverified, not N/A. All permissions false; no independent tests claimed. Existing PR #233 head 0e8d3e6cf62abcd67d89841665445db1440ca2b7. No private key or real license.",
+  "executionAddendum": {
+    "revision": "2026-12-02",
+    "entrypoint": "../11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md",
+    "o04": {
+      "developmentQA": "DIRECTED_NOT_TESTED",
+      "wireTrust": "REVIEW_PENDING",
+      "production": "OFF_PENDING_GATES_AND_APPROVAL"
+    },
+    "ownership": "REQUIRED_UNVERIFIED",
+    "baseline": "Historical; refresh exact HEAD",
+    "appSpecificTests": 25,
+    "baseCriteria": 205,
+    "additionalOwnershipTracking": "map to existing criteria and OWN cases",
+    "note": "No change to actual permissions, test results or release authorization."
+  }
+}
