@@ -111,3 +111,7 @@ Candidate `9407233` thất bại ở unit Windows và Linux, run `46823229197`. 
 Chế độ `--hakqn-license-check` dùng cùng khóa tiến trình theo hồ sơ như app. Chế độ này kiểm tra Registry và đồng hồ giấy phép mà không ghi lại các tệp đó, đọc binding trên bản sao SQLite riêng và trả mã 3 nếu phát hiện khóa ghi, journal công ty, WAL cần phục hồi hoặc dấu vết cutover. NSIS dừng luồng tương tác nếu nhận mã 3. Check-only không thay vai trò khóa ghi của Store và không chứng minh tương thích với các tiến trình SQLite ngoài HAKQN.
 
 Bằng chứng cục bộ gồm `tests/installer-preflight.test.js`, `tests/installer-nsh.test.js` và `tests/license-clock.test.js`. Electron Linux `e2e-capphep` đạt 56 ca và `e2e-congty-giayphep` đạt 161 ca, gồm kiểm tra không đổi Registry/SQLite và chuyển máy cũ khi kích hoạt. Workflow Windows bổ sung kiểm tra mã thoát và SHA-256 của journal bằng ứng dụng đã cài. TC-64 còn PARTIAL cho tới khi nghiệm thu Setup tương tác trên Windows.
+
+## BG-06 — kiểm thử SIGKILL tại Registry công ty
+
+Tiến trình độc lập bị dừng tại sáu điểm trước khi ghi journal, sau khi ghi journal, sau giấy phép, sau Registry, sau cấu hình và sau commit. Tiến trình khác chạy phục hồi hai lần, so sánh Registry/cấu hình, bản quyền công ty khác, yêu cầu chờ và byte của SQLite nguồn. Chạy 21/21 ca journal, khóa ghi và Setup trên Electron/Linux. Giữ TC-48/TC-58 ở PARTIAL vì đây là kiểm thử tầng journal.
