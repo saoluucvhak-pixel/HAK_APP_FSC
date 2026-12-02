@@ -12,9 +12,12 @@ function canonical(file){
  }
  return path.join(fs.realpathSync.native(path.dirname(absolute)),path.basename(absolute));
 }
+const transfers=new Map();
 function acquire(file){
  if(file===':memory:')return {release(){}};
- const target=canonical(file),lease=target+'.hak-writer-lock.sqlite';
+ const target=canonical(file);
+ if(transfers.has(target)){const held=transfers.get(target);transfers.delete(target);return held;}
+ const lease=target+'.hak-writer-lock.sqlite';
  if(fs.existsSync(lease)){
   const st=fs.lstatSync(lease);
   if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1)throw Error('Unsafe database lease path');
@@ -31,4 +34,10 @@ function acquire(file){
  let released=false;
  return {target,release(){if(released)return;db.close();released=true;}};
 }
-module.exports={acquire};
+// Synchronous handoff only: no other event-loop task can claim this lease.
+function handoff(held,open){
+ if(transfers.has(held.target))throw Error('Duplicate lease handoff');
+ transfers.set(held.target,held);
+ try{return open();}finally{transfers.delete(held.target);}
+}
+module.exports={acquire,handoff};
