@@ -582,7 +582,7 @@ refreshHistory();
     'issue-title':[byId('issue-title').closest('section'),'Cấp phép','Tạo phản hồi HAKA4 và file .haksetup theo yêu cầu từ máy khách.'],
     issuerTitle:[byId('issuerTitle').closest('section'),'Kho khóa','Quản lý khóa chung, bản sao mã hóa và khóa công khai.'],
     history:[byId('history'),'Sổ phát hành','Tra cứu phản hồi đã lập; không phải trạng thái kích hoạt thực tế.'],
-    recovery:[byId('recovery'),'Khôi phục','Tạo mã khôi phục QA cho Báo cáo ngày và Xuất hàng; production vẫn tắt.'],
+    recovery:[byId('recovery'),'Khôi phục','Tạo mã khôi phục QA cho Báo cáo ngày, Xuất hàng, FSC và Lương Offline.'],
     issuerGuide:[byId('issuerGuide'),'Hướng dẫn','Quy trình cấp phép, bảo quản khóa và chuyển máy quản trị.']
   };
   function navigate(){
@@ -621,7 +621,8 @@ refreshHistory();
 (() => {
 'use strict';
 const q=id=>document.getElementById(id), VK='hak-recovery-qa-vault-v1', LK='hak-recovery-qa-ledger-v1';
-const BC='com.hakgroup.baocaongay', XH='com.hakgroup.xuathang', FSC='com.hakgroup.hakqn', prodX='aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E';
+const BC='com.hakgroup.baocaongay', XH='com.hakgroup.xuathang', FSC='com.hakgroup.hakqn', LG='com.hakgroup.luongoffline', prodX='aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E';
+const qaProducts=new Set([BC,XH,FSC,LG]);
 const fail=m=>{throw Error(m)}, now=()=>Math.floor(Date.now()/1000);
 const b64=toBase64Url, unb64=fromBase64Url, rnd=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
 const digest=async x=>new Uint8Array(await crypto.subtle.digest('SHA-256',typeof x==='string'?encoder.encode(x):x));
@@ -652,6 +653,22 @@ function parse(wire,t=now()){
  if(!time(r.createdAt)||r.expiresAt!==r.createdAt+86400||t>r.expiresAt+60||r.createdAt>t+60)fail('Yêu cầu hết hạn hoặc lệch đồng hồ');
  return {r,raw,wire,kind:r.product===FSC?'FSC':'BC',id:r.requestId,scope:r.scope.kind,mst:r.scope.mst,account:r.scope.accountId,created:r.createdAt};
  }
+ if(r.product===LG){
+  // Lương Offline binds the full wire and uses issuedAt for the request.
+  keys(r,['v','type','product','purpose','machine','installationId','requestId','nonce','issuedAt','expiresAt','scope']);
+  if(r.type!=='recovery-request'||r.purpose!=='RESET_ADMIN_PASSWORD')fail('Sai mục đích');
+  for(const k of ['machine','installationId','requestId','nonce'])unb64(r[k],16);
+  keys(r.scope,['kind','accountId','companyId','databaseId','mst']);
+  if(!['COMPANY_ADMIN','INSTALL_ADMIN'].includes(r.scope.kind)||!fscAccount(r.scope.accountId))fail('Phạm vi Lương Offline không hợp lệ');
+  if(r.scope.kind==='COMPANY_ADMIN'){
+   for(const k of ['companyId','databaseId']){
+    if(typeof r.scope[k]!=='string'||!r.scope[k].trim()||r.scope[k].length>64||/[\x00-\x1f\x7f]/.test(r.scope[k]))fail('Định danh công ty/DB Lương Offline không hợp lệ');
+   }
+   if(!mst(r.scope.mst)&&!fscMst(r.scope.mst))fail('MST Lương Offline không hợp lệ');
+  }else if(r.scope.companyId!==''||r.scope.databaseId!==''||r.scope.mst!=='')fail('Phạm vi INSTALL_ADMIN Lương Offline không hợp lệ');
+  if(!time(r.issuedAt)||r.expiresAt!==r.issuedAt+86400||t>r.expiresAt+60||r.issuedAt>t+60)fail('Yêu cầu hết hạn hoặc lệch đồng hồ');
+  return {r,raw,wire,kind:'LG',id:r.requestId,scope:r.scope.kind,mst:r.scope.mst,account:r.scope.accountId,created:r.issuedAt};
+ }
  if(r.product===XH){
  if(wire.length>1024||r.purpose!=='recovery'||!['company','install'].includes(r.scope))fail('Sai giao thức Xuất hàng');
  keys(r,['v','purpose','scope','product','machine','rid','nonce','acct','ts',...(r.scope==='company'?['mst']:[])]);
@@ -663,7 +680,7 @@ function parse(wire,t=now()){
  fail('APP chưa có adapter Recovery QA trong License Center');
 }
 function vault(){const s=localStorage.getItem(VK);if(s===null)return null;const v=validateVault(JSON.parse(s));if(v.publicKey.x===prodX||v.publicKey.x===readVault()?.publicKey.x)fail('Khóa QA trùng khóa production');return v;}
-function ledger(){const s=localStorage.getItem(LK);if(s===null)return [];const a=JSON.parse(s);if(!Array.isArray(a))fail('Sổ QA hỏng');const seen=new Set();for(const r of a){if(!r||![BC,XH,FSC].includes(r.product)||typeof r.id!=='string'||typeof r.responseId!=='string'||typeof r.hash!=='string'||typeof r.keyRef!=='string'||!time(r.issuedAt)||r.expiresAt!==r.issuedAt+900||r.state!=='generated'||seen.has(r.product+':'+r.id))fail('Sổ QA hỏng');seen.add(r.product+':'+r.id);}return a;}
+function ledger(){const s=localStorage.getItem(LK);if(s===null)return [];const a=JSON.parse(s);if(!Array.isArray(a))fail('Sổ QA hỏng');const seen=new Set();for(const r of a){if(!r||!qaProducts.has(r.product)||typeof r.id!=='string'||typeof r.responseId!=='string'||typeof r.hash!=='string'||typeof r.keyRef!=='string'||!time(r.issuedAt)||r.expiresAt!==r.issuedAt+900||r.state!=='generated'||seen.has(r.product+':'+r.id))fail('Sổ QA hỏng');seen.add(r.product+':'+r.id);}return a;}
 function status(s,error=false){report(q('rqStatus'),s,error);}
 function clear(){q('rqReply').value='';q('rqResult').hidden=true;}
 function refresh(){const v=vault();q('rqKeyStatus').textContent=v?'Khóa QA đã tạo: '+v.publicKey.x:'Chưa có khóa QA. Tạo khóa mới, chỉ ghim public key vào verifier QA.';q('rqKeyForm').hidden=!!v;q('rqPublic').hidden=!v;const rows=ledger().slice().reverse().map(r=>{const tr=document.createElement('tr');for(const s of [dateText(r.issuedAt),PRODUCTS[r.product],r.scope,r.mst||'—',dateText(r.expiresAt),r.expiresAt<=now()?'Hết hạn':'Đã phát hành QA']){const td=document.createElement('td');td.textContent=s;tr.append(td);}return tr;});q('rqRows').replaceChildren(...rows);}
@@ -675,9 +692,9 @@ q('rqWire').addEventListener('input',()=>{inspected='';q('rqVerified').checked=f
 q('rqInspect').addEventListener('click',()=>{try{clear();const p=parse(q('rqWire').value.trim());inspected=p.wire;q('rqDetails').textContent=['Thông tin tự khai — chưa xác minh',PRODUCTS[p.r.product]+' · '+p.kind,'Phạm vi: '+p.scope,'MST: '+(p.mst||'Không áp dụng'),'Tài khoản: '+p.account,'Máy: '+p.r.machine,'Bản cài: '+(p.r.installationId||'Không có trường riêng trong wire Xuất hàng'),'Công ty / DB: '+(p.r.scope?.companyId||'—')+' / '+(p.r.scope?.databaseId||'—'),'Tạo: '+dateText(p.created),'Yêu cầu: '+p.id].join('\n');q('rqVerified').checked=false;q('rqSign').disabled=false;status('Đã kiểm tra định dạng. Cần xác minh quyền độc lập.');}catch(e){inspected='';q('rqSign').disabled=true;status(e.message,true);}});
 q('rqForm').addEventListener('submit',async e=>{e.preventDefault();clear();q('rqSign').disabled=true;const pw=q('rqPassword').value;q('rqPassword').value='';const wire=q('rqWire').value.trim(),channel=q('rqChannel').value,operator=q('rqOperator').value.trim(),reason=q('rqReason').value.trim(),verified=q('rqVerified').checked;
 try{if(!inspected||wire!==inspected||!verified||!channel||!operator||!reason||!pw)fail('Thiếu xác minh hoặc thông tin bắt buộc');await locked(async()=>{const p=parse(wire),v=vault();if(!v)fail('Chưa tạo khóa QA');const key=await decryptVault(v,pw),t=now();parse(wire,t);const records=ledger();if(records.some(r=>r.product===p.r.product&&r.id===p.id))fail('Yêu cầu đã cấp; tạo yêu cầu mới');if(records.some(r=>r.issuedAt>t+60))fail('Đồng hồ lùi bất thường');const r=p.r,hash=b64(await digest((p.kind==='BC'||p.kind==='FSC')?p.raw:wire)),responseId=rnd(),expiresAt=t+900,rawPublic=unb64(v.publicKey.x,32);let body,domain;
-if(p.kind==='BC'||p.kind==='FSC'){const spki=new Uint8Array([48,42,48,5,6,3,43,101,112,3,33,0,...rawPublic]);body={v:1,type:'recovery-response',kid:b64(await digest(spki)).slice(0,11),responseId,requestHash:hash,product:r.product,purpose:r.purpose,machine:r.machine,installationId:r.installationId,requestId:r.requestId,scope:r.scope,issuedAt:t,expiresAt};domain='hak-recovery-response-v1\n';}
+if(p.kind!=='XH'){const spki=new Uint8Array([48,42,48,5,6,3,43,101,112,3,33,0,...rawPublic]);body={v:1,type:'recovery-response',kid:b64(await digest(spki)).slice(0,11),responseId,requestHash:hash,product:r.product,purpose:r.purpose,machine:r.machine,installationId:r.installationId,requestId:r.requestId,scope:r.scope,issuedAt:t,expiresAt};domain='hak-recovery-response-v1\n';}
 else{body={v:1,purpose:'recovery',scope:r.scope,product:r.product,machine:r.machine,acct:r.acct,reqHash:hash,gid:responseId,iat:t,exp:expiresAt,kid:b64((await digest(rawPublic)).slice(0,16))};if(r.mst!==undefined)body.mst=r.mst;domain='hak-recovery-v1\n';}
-const txt=canon(body),msg=encoder.encode(domain+txt),sig=await crypto.subtle.sign('Ed25519',key,msg),pub=await crypto.subtle.importKey('jwk',v.publicKey,'Ed25519',false,['verify']);if(!await crypto.subtle.verify('Ed25519',pub,sig,msg))fail('Tự kiểm chữ ký thất bại');const response='HAKRA1.'+b64(encoder.encode(txt))+'.'+b64(sig);if(response.length>((p.kind==='BC'||p.kind==='FSC')?4096:2048))fail('Phản hồi vượt giới hạn');if(q('rqWire').value.trim()!==wire||!q('rqVerified').checked||q('rqChannel').value!==channel||q('rqOperator').value.trim()!==operator||q('rqReason').value.trim()!==reason||location.hash!=='#recovery')fail('Ngữ cảnh đã đổi, hủy cấp');parse(wire);if(now()>=expiresAt)fail('Phản hồi đã hết hạn');records.push({product:r.product,id:p.id,responseId,hash,keyRef:b64(await digest(rawPublic)),scope:p.scope,mst:p.mst,accountRef:b64(await digest(p.account)),issuedAt:t,expiresAt,channel,operator,reason,state:'generated'});const serialized=JSON.stringify(records);localStorage.setItem(LK,serialized);if(localStorage.getItem(LK)!==serialized)fail('Không xác minh được sổ phát hành');refresh();q('rqReply').value=response;q('rqResult').hidden=false;status('Đã phát hành mã QA; hết hạn '+dateText(expiresAt)+'. Không dùng production.');});}catch(err){clear();status(err.message,true);}finally{q('rqSign').disabled=!inspected;q('rqVerified').checked=false;}});
+const txt=canon(body),msg=encoder.encode(domain+txt),sig=await crypto.subtle.sign('Ed25519',key,msg),pub=await crypto.subtle.importKey('jwk',v.publicKey,'Ed25519',false,['verify']);if(!await crypto.subtle.verify('Ed25519',pub,sig,msg))fail('Tự kiểm chữ ký thất bại');const response='HAKRA1.'+b64(encoder.encode(txt))+'.'+b64(sig);if(response.length>(p.kind==='XH'?2048:4096))fail('Phản hồi vượt giới hạn');if(q('rqWire').value.trim()!==wire||!q('rqVerified').checked||q('rqChannel').value!==channel||q('rqOperator').value.trim()!==operator||q('rqReason').value.trim()!==reason||location.hash!=='#recovery')fail('Ngữ cảnh đã đổi, hủy cấp');parse(wire);if(now()>=expiresAt)fail('Phản hồi đã hết hạn');records.push({product:r.product,id:p.id,responseId,hash,keyRef:b64(await digest(rawPublic)),scope:p.scope,mst:p.mst,accountRef:b64(await digest(p.account)),issuedAt:t,expiresAt,channel,operator,reason,state:'generated'});const serialized=JSON.stringify(records);localStorage.setItem(LK,serialized);if(localStorage.getItem(LK)!==serialized)fail('Không xác minh được sổ phát hành');refresh();q('rqReply').value=response;q('rqResult').hidden=false;status('Đã phát hành mã QA; hết hạn '+dateText(expiresAt)+'. Không dùng production.');});}catch(err){clear();status(err.message,true);}finally{q('rqSign').disabled=!inspected;q('rqVerified').checked=false;}});
 q('rqCopy').addEventListener('click',async()=>{try{if(!q('rqReply').value)fail('Không có mã');await navigator.clipboard.writeText(q('rqReply').value);status('Đã sao chép mã QA.');}catch(e){q('rqReply').focus();q('rqReply').select();status('Sao chép thủ công bằng Ctrl+C.');}});
 q('rqClear').addEventListener('click',clear);q('rqExport').addEventListener('click',()=>{try{download('HAK-Recovery-QA-Ledger.json',{format:LK,entries:ledger()});}catch(e){status(e.message,true);}});
 window.addEventListener('hashchange',()=>{clear();q('rqPassword').value='';q('rqVerified').checked=false;});
