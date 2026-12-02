@@ -1,8 +1,12 @@
 # Nhật ký thay đổi
 
-## 3.9.0 — Nhiều công ty trên một máy
+## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
-### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
+- Tách bản nháp desktop theo công ty, cơ sở dữ liệu và tài khoản. Giữ lại bản nháp cũ thiếu thông tin để tự động gán tài khoản.
+- Setup kiểm tra giấy phép ở chế độ chỉ đọc. Dừng nếu SQLite đang giữ khóa ghi hoặc còn giao dịch chờ phục hồi.
+- Giữ khóa ghi xuyên suốt quá trình đổi thư mục dữ liệu và phục hồi các file đã đổi tên nếu thao tác chưa commit thất bại.
+
+### Nâng cấp HAK V3.3
 
 - Đối chứng JSON legacy với SQLite có manifest cùng UUID; bổ sung E2E tài khoản và vai trò riêng từng công ty.
 
@@ -49,11 +53,13 @@
 
 - Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.
 
-- PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy, chờ CI.
-- Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí; không đổi phiên bản, giao thức cấp phép hoặc công thức FSC.
+- PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy.
+- Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí.
 
 - Sửa hồi quy CI: dọn sidecar SQLite rỗng của bản sao, giữ mã lỗi đường dẫn và kiểm thử lockout bền.
 
+
+## 3.9.0 — Nhiều công ty trên một máy
 
 Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.
 
