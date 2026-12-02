@@ -374,13 +374,21 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   const r9c=await w.evaluate(()=>window.hak.data.pickOther());
   ok('chọn snapshot cùng MST và cùng UUID: được phép',r9c.ok===true,JSON.stringify(r9c).slice(0,300));await app.close();
 
-  // ---- 10. nhập dữ liệu (gói lô / .json) của công ty KHÁC: bị chặn; cùng công ty: được nhận ----
+  // ---- 10. JSON import must authenticate and bind to verified source ----
   app = await launch(); w = await app.firstWindow(); await openCompany(w,false);
   await w.evaluate(() => { const d = document.getElementById('dlgBox'); if (d && d.classList.contains('on')) document.getElementById('gpDong') && document.getElementById('gpDong').click(); });
-  const nhapKhac = await w.evaluate(() => window.hak.importApply({congTy: {x1: {id: 'x1', ten: 'CÔNG TY KHÁC', mst: '0309999999'}}}, 'giu', {}));
+  const importAuthenticated = async (data, strategy) => {
+    const prompt = nextPrompt();
+    const pending = w.evaluate(({data,strategy}) => window.hak.importApply(data,strategy,{}), {data,strategy});
+    await authenticatePrompt(prompt);
+    return pending;
+  };
+  const beforeImport = await w.evaluate(() => window.hak.owners.list());
+  const nhapKhac = await importAuthenticated({congTy: {x1: {id: 'x1', ten: 'CÔNG TY KHÁC', mst: '0309999999'}}}, 'giu');
   ok('nhập dữ liệu có công ty khác (MST khác giấy phép): bị chặn, nêu lý do', nhapKhac.ok === false && /công ty khác/.test(nhapKhac.error || ''), JSON.stringify(nhapKhac).slice(0, 250));
-  const nhapCung = await w.evaluate(() => window.hak.importApply({v: 2, rs: {}, congTy: {x2: {id: 'x2', ten: 'CÔNG TY A', mst: '4001234567'}}}, 'skip', {}));
-  ok('nhập dữ liệu cùng công ty (cùng MST): được nhận', nhapCung.ok === true, JSON.stringify(nhapCung).slice(0, 250));
+  const nhapCung = await importAuthenticated({v: 2, rs: {}, congTy: {x2: {id: 'x2', ten: 'CÔNG TY A', mst: '4001234567'}}}, 'skip');
+  ok('JSON cùng MST nhưng chưa xác minh nguồn: bị chặn', nhapCung.ok === false && /chưa được xác minh/.test(nhapCung.error || ''), JSON.stringify(nhapCung).slice(0, 250));
+  ok('hai lần nhập bị từ chối không đổi hồ sơ', JSON.stringify(await w.evaluate(() => window.hak.owners.list())) === JSON.stringify(beforeImport));
   await app.close();
   // ---- 11. chính sách bắt buộc công ty: giấy phép không có công ty bị chặn kèm lý do; trả lại chính sách sau kiểm thử ----
   const chinhSach = path.join(root, 'src', 'license-policy.json'), goc = fs.readFileSync(chinhSach, 'utf8');
