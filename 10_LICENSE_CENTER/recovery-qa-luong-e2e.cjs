@@ -203,6 +203,43 @@ async function run() {
     for (const state of ["PREPARED", "VERIFIED", "STAGED", "COMMITTING", "COMMITTED", "CLEANED"]) assert(journal.includes(state), state);
     console.log("PASS RC-57 INSTALL_ADMIN · Electron → Chromium RC2 → Electron. Mật khẩu mới đăng nhập được, mật khẩu cũ và mã dùng lại bị từ chối");
 
+    if (process.env.RC2_ENOSPC === "1") {
+      assert.equal(process.platform, "linux", "RC-38 uses the Linux /dev/full device");
+      assert.equal(fs.statSync("/dev/full").isCharacterDevice(), true);
+      const next = await appPage.evaluate(() => window.hakRecoveryO04.request("INSTALL_ADMIN", ""));
+      assert.equal(next.ok, true, next.error);
+      await inspect(next.request);
+      await sign();
+      await status(/Đã phát hành mã QA/);
+      const nextResponse = await at("rqReply").inputValue();
+      const names = ["install-admin.json", "o04-pending.json", "o04-grants.json", "o04-consumed.json"];
+      const snapshot = () => names.map((name) => fs.readFileSync(path.join(root, name), "utf8"));
+      const before = snapshot();
+      const journalPath = path.join(root, "o04-journal.jsonl");
+      const originalJournal = journalPath + ".saved";
+      fs.renameSync(journalPath, originalJournal);
+      let failed;
+      try {
+        fs.symlinkSync("/dev/full", journalPath);
+        failed = await appPage.evaluate(({ response: wire, username: user }) =>
+          window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response: nextResponse, username });
+      } finally {
+        fs.rmSync(journalPath, { force: true });
+        fs.renameSync(originalJournal, journalPath);
+      }
+      assert.equal(failed.ok, false);
+      assert.match(failed.error, /ENOSPC/);
+      const after = snapshot();
+      const changed = names.filter((_, i) => before[i] !== after[i]);
+      assert.equal((await login(newPassword)).ok, true, "Mật khẩu hợp lệ phải giữ nguyên");
+      assert.deepEqual(changed, [], "RC-38 · App chặn ENOSPC và giữ credential. Rollback chưa nguyên vẹn vì đã thay đổi: " + changed.join(", "));
+      const recovered = await appPage.evaluate(({ response: wire, username: user }) =>
+        window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response: nextResponse, username });
+      assert.equal(recovered.ok, true, recovered.error);
+      assert.equal((await login("FixtureLaterPassword2026")).ok, true);
+      console.log("PASS RC-38 · Electron giữ nguyên trạng thái khi journal gặp ENOSPC. Sau khi bỏ lỗi, cùng phản hồi đổi mật khẩu thành công");
+    }
+
     await app.close();
     app = await launch(false);
     const disabledPage = await app.firstWindow();

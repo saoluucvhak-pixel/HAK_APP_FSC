@@ -6,7 +6,7 @@ Separate generated QA vault, no import of production private key. Supports exist
 
 Harness dùng License Center RC2 thật trên Chromium và app Lương nguồn trên Electron. Mỗi lần chạy dùng kho khóa QA mới và hồ sơ tạm chứa Install Admin cùng công ty giả lập. Khoá riêng ở trong vault tạm của trình duyệt. Cổng kích hoạt HAK V4 và cấu hình production không thay đổi.
 
-Kiểm thử dưới Linux với Node 24.22.3, Chromium 156, Electron 45.3.2 và Playwright 1.64.1. Dùng worktree Lương tại [bản sửa QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/d83d906343ee159cdc4bc1f7dbd307896eb53073), cài sẵn Playwright và Electron theo dự án. `ELECTRON_PATH` có thể bỏ nếu Electron đã được cài trong worktree Lương. Linux cần Xvfb hoặc phiên có màn hình.
+Kiểm thử dưới Linux với Node 24.22.3, Chromium 156, Electron 45.3.2 và Playwright 1.64.1. Dùng worktree Lương tại [bản sửa QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/7e55c6b9488c40636f44d89d572c2737992afc05), cài sẵn Playwright và Electron theo dự án. `ELECTRON_PATH` có thể bỏ nếu Electron đã được cài trong worktree Lương. Linux cần Xvfb hoặc phiên có màn hình.
 
 ```sh
 LUONG_APP=/path/to/LuongHAK_Offline \
@@ -26,4 +26,6 @@ xvfb-run -a node 10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs
 
 Trên [candidate #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/2a891abc5e1edeea70a5e466ec45a47059427df5), Electron tạo wire nhưng ô hiển thị trống. Chế độ chẩn đoán `RC2_DIAGNOSTIC_BASELINE=1` lấy wire từ thuộc tính DOM để xác nhận bản cũ còn từ chối phản hồi hợp lệ tại bước đặt lại mật khẩu.
 
-QA này chưa kiểm chứng mất điện giữa ghi sổ grant và ghi credential. Trước khi ban hành cần nghiệm thu riêng tính nguyên tử và luồng phục hồi khi lỗi lưu trữ. Không dùng kết quả này để bật HAKR1 production.
+RC-38 có ca chạy riêng trên Linux. Đặt `RC2_ENOSPC=1` trước lệnh trên để hướng journal của hồ sơ tạm vào thiết bị `/dev/full`. Trước sửa (`d83d906`), Electron trả ENOSPC và giữ mật khẩu nhưng thay đổi tệp pending và grant. Sau sửa (`7e55c6b`), lỗi giữ nguyên credential, pending, grant và consumed. Cùng phản hồi đã cấp đổi mật khẩu được sau khi dỡ lỗi.
+
+QA đã xác minh lỗi ở bước ghi kết quả kiểm chữ ký vào journal, chưa kiểm chứng mất điện giữa ghi sổ grant và ghi credential. Trước khi ban hành cần nghiệm thu riêng tính nguyên tử và luồng phục hồi khi lỗi lưu trữ. Không dùng kết quả này để bật HAKR1 production.
