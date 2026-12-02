@@ -56,3 +56,18 @@ test('missing rollback copy blocks recovery without discarding journal',t=>{
  fs.writeFileSync(saved,bytes);
  assert.equal(M.recover(dest).committed,false);assert.ok(M.verify(dest,binding));
 });
+
+ // A separate process exits abruptly, without unwinding JS or running cleanup.
+for(const phase of ['journal','manifest','payload'])test('backup abrupt process termination at '+phase,t=>{
+ const {dest,stage,doc}=fixture(t);
+ const child=require('node:child_process').spawnSync(process.execPath,['-e',
+  "const M=require(process.argv[1]);const [stage,dest,doc,phase]=process.argv.slice(2);M.publish(stage,dest,JSON.parse(doc),{step:n=>{if(n===phase)process.exit(77);}});",
+  require.resolve('../src/backup-manifest'),stage,dest,JSON.stringify(doc),phase],{timeout:15000,encoding:'utf8'});
+ assert.equal(child.error,undefined);
+ assert.equal(child.status,77,child.stderr);
+ assert.ok(fs.existsSync(M.journal(dest)));
+ assert.equal(M.recover(dest).committed,phase==='payload');
+ assert.equal(fs.readFileSync(dest,'utf8'),phase==='payload'?'new snapshot':'old snapshot');
+ assert.ok(M.verify(dest,binding));
+ assert.deepEqual(M.recover(dest),{recovered:false});
+});
