@@ -15,3 +15,26 @@ test('writer lease blocks independent process and releases after exit',t=>{
  const exited=run();assert.equal(exited.status,0,exited.stderr);
  const next=acquire(file);next.release();next.release();
 });
+
+test('hai database dùng khóa riêng và hardlink không tạo danh tính ghi thứ hai', t => {
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-lease-path-'));
+ t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+ const a = path.join(dir, 'a.sqlite'), b = path.join(dir, 'b.sqlite');
+ fs.writeFileSync(a, '');
+ const one = acquire(a), two = acquire(b);
+ try {
+  const alias = path.join(dir, 'alias.sqlite');
+  fs.linkSync(a, alias);
+  assert.throws(() => acquire(alias), /unique regular file/);
+  assert.throws(() => acquire(path.join(dir, '.', 'b.sqlite')), {code: 'DATABASE_IN_USE'});
+ } finally { two.release(); one.release(); }
+});
+
+test('từ chối sidecar là symlink đứt', {skip: process.platform === 'win32'}, t => {
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-lease-link-'));
+ t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+ const file = path.join(dir, 'data.sqlite'), target = path.join(dir, 'missing.sqlite');
+ fs.symlinkSync(target, file + '.hak-writer-lock.sqlite');
+ assert.throws(() => acquire(file), /Unsafe database lease path/);
+ assert.equal(fs.existsSync(target), false);
+});

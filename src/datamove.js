@@ -111,11 +111,18 @@ async function relocate(o) {
   const dest = path.join(o.destDir, Settings.DB_NAME), stamp = stampOf((o.now || (() => new Date()))());
   const undo = [];            // các bước hoàn tác, chạy ngược
   let newStore = null, destLease = null;
+  let committed = false;
   const Lease = require('./database-lease');
   const rollback = () => {
-    if (newStore) { try { newStore.db.close(); } catch (e) { /* bỏ qua */ } newStore = null; }
-    for (const f of undo.reverse()) { try { f(); } catch (e) { log('ERROR', 'Hoàn tác lỗi: ' + e.message); } }
+    try {
+      if (newStore) { newStore.close(); newStore = null; }
+      for (const f of undo.reverse()) f();
+    } catch (e) {
+      log('ERROR', 'Hoàn tác lỗi: ' + e.message);
+      return false;
+    }
     undo.length = 0;
+    return true;
   };
   try {
     Settings.checkFolder(o.destDir);
@@ -190,15 +197,26 @@ async function relocate(o) {
       if (exists && sourceBinding.marker) assertSameBinding(sourceBinding, CT.docDuLieu(dest));
       // thay file đích (nếu có) bằng bản đã kiểm tra: đổi tên file cũ sang tên tạm để hoàn tác được
       const replaced = [];
+      let published = false;
+      // Đăng ký hoàn tác trước lần đổi tên đầu tiên để xử lý khi chỉ đổi được một phần.
+      undo.push(() => {
+        if (published) {
+          for (const x of ['', '-wal', '-shm']) {
+            try { fs.unlinkSync(dest + x); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+          }
+        }
+        for (const [f, r] of replaced.slice().reverse()) fs.renameSync(r, f);
+      });
       if (exists) {
         for (const x of ['', '-wal', '-shm']) {
           const f = dest + x; if (!fs.existsSync(f)) continue;
           const r = f + '.thay-' + stamp; fs.renameSync(f, r); replaced.push([f, r]);
+          await step('after-retire' + (x || '-main'));
         }
-        undo.push(() => { try { if (fs.existsSync(dest)) fs.unlinkSync(dest); for (const x of ['-wal', '-shm']) try { fs.unlinkSync(dest + x); } catch (e) { /* không có */ } } catch (e) { /* bỏ qua */ } for (const [f, r] of replaced) { try { fs.renameSync(r, f); } catch (e) { log('ERROR', 'Không khôi phục được ' + f + ': ' + e.message); } } });
         await step('after-replace-old');
-      } else undo.push(() => { try { fs.unlinkSync(dest); } catch (e) { /* chưa tạo */ } });
+      }
       fs.renameSync(tmp, dest);
+      published = true;
       await step('after-replace');
       o._replaced = replaced;
     }
@@ -214,17 +232,23 @@ async function relocate(o) {
     await step('after-open');
     try { await step('commit'); o.commitConfig(); }
     catch (e) { throw new RelocError('CONFIG_FAILED', 'Không lưu được cấu hình đường dẫn mới: ' + (e.message || e) + '. Vẫn dùng vị trí cũ, dữ liệu ở đích được giữ nguyên.'); }
-    await step('after-commit');
+    committed = true;
+    try { await step('after-commit'); }
+    catch (e) {
+      if (e.simulateCrash) throw e;
+      log('WARN', 'Đã lưu cấu hình. Kiểm tra sau commit báo lỗi: ' + e.message);
+    }
     // thành công: bản dự phòng đã kiểm tra, xóa các file đích cũ đã đổi tên tạm
     let kept = [];
     for (const [, r] of (o._replaced || [])) { try { fs.unlinkSync(r); } catch (e) { kept.push(r); } }
     undo.length = 0;
     return {ok: true, choice, newStore, backupFile, replacedKept: kept};
   } catch (e) {
-    if (!e.simulateCrash) rollback();
+    let rolledBack = false;
+    if (!committed && !e.simulateCrash) rolledBack = rollback();
     else { if (newStore) { try { newStore.db.close(); } catch (er) { /* bỏ qua */ } } }   // giả lập app bị đóng đột ngột: không hoàn tác
-    if (e instanceof RelocError) { e.rolledBack = !e.simulateCrash; throw e; }
-    const re = new RelocError('FAILED', 'Đổi thư mục dữ liệu không hoàn tất: ' + (e.message || e) + '. Dữ liệu cũ và đường dẫn cũ được giữ nguyên.', {rolledBack: !e.simulateCrash});
+    if (e instanceof RelocError) { e.rolledBack = rolledBack; throw e; }
+    const re = new RelocError('FAILED', 'Đổi thư mục dữ liệu không hoàn tất: ' + (e.message || e), {rolledBack});
     throw re;
   } finally { if(destLease) destLease.release(); }
 }

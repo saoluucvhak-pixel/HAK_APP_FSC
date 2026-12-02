@@ -5,12 +5,16 @@ const Database=require('better-sqlite3');
 // Never delete the lease file: unlinking an active lock would split ownership.
 function canonical(file){
  const absolute=path.resolve(file);
- if(fs.existsSync(absolute)){
+ if(lstatIfPresent(absolute)){
   const stat=fs.statSync(absolute);
   if(!stat.isFile()||stat.nlink!==1)throw Error('Database path is not a unique regular file');
   return fs.realpathSync.native(absolute);
  }
  return path.join(fs.realpathSync.native(path.dirname(absolute)),path.basename(absolute));
+}
+function lstatIfPresent(file) {
+ try { return fs.lstatSync(file); }
+ catch (e) { if (e.code !== 'ENOENT') throw e; return null; }
 }
 const transfers=new Map();
 function acquire(file){
@@ -18,10 +22,8 @@ function acquire(file){
  const target=canonical(file);
  if(transfers.has(target)){const held=transfers.get(target);transfers.delete(target);return held.retain();}
  const lease=target+'.hak-writer-lock.sqlite';
- if(fs.existsSync(lease)){
-  const st=fs.lstatSync(lease);
-  if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1)throw Error('Unsafe database lease path');
- }
+ const st = lstatIfPresent(lease);
+ if (st && (!st.isFile() || st.nlink !== 1)) throw Error('Unsafe database lease path');
  let db;
  try{
   db=new Database(lease,{timeout:0});

@@ -101,3 +101,7 @@ Parent `c9b541301f76192a35553e19ab5d32df7cb613ac`: permit manifest-less JSON onl
 ## BG-01 — tương thích kiểm thử với khóa ghi
 
 Candidate `9407233` thất bại ở unit Windows và Linux, run `46823229197`. Hai ca xác minh bản sao lưu nay dùng `docBanSqlite` để đọc từ staging và giữ nguyên các kiểm tra giá trị, WAL, thư mục và ghi đè. Ca nâng cấp đọc phiên bản trước và bản sao lưu bằng SQLite chỉ đọc, đóng kết nối trước khi mở Store để chạy migration. Chạy cục bộ 76/76 ca trong `autobackup`, `khosaoluu`, `store`, `database-lease` và `datamove` trên Electron/Linux. CI của commit mới và nghiệm thu installer/native còn chờ. Không nâng trạng thái tiêu chí.
+
+## BG-01/BG-06 — hoàn tác đổi thư mục dữ liệu
+
+Đăng ký hoàn tác trước khi đổi tên để có thể khôi phục cả khi chỉ chuyển được một phần file đích. Sau commit cấu hình, lỗi hậu kiểm không được hoàn tác file đã công bố. Báo rõ khi hoàn tác thất bại. Đường dẫn khóa là symlink đứt bị từ chối. Bổ sung ca lỗi sau lần đổi tên đầu, lỗi hậu kiểm, hai database độc lập và hardlink. Kiểm thử các thay đổi mới chờ CI; chưa chứng minh phục hồi giao dịch Registry hoặc restore vật lý dưới SIGKILL/mất điện.
