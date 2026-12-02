@@ -38,3 +38,28 @@ test('từ chối sidecar là symlink đứt', {skip: process.platform === 'win3
  assert.throws(() => acquire(file), /Unsafe database lease path/);
  assert.equal(fs.existsSync(target), false);
 });
+
+test('Store close releases lease; failed migration releases lease',t=>{
+ const {Store}=require('../src/store');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hak-store-lease-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'data.sqlite');
+ const s=new Store(file);
+ try{assert.throws(()=>new Store(file),{code:'DATABASE_IN_USE'});}finally{s.close();}
+ const reopened=new Store(file);reopened.close();
+ const broken=path.join(dir,'broken.sqlite');
+ assert.throws(()=>new Store(broken,{migrations:[()=>{throw Error('injected migration failure');}]}),/injected migration failure/);
+ const recovered=new Store(broken);recovered.close();
+});
+test('cutover reference survives Store close until rollback finishes',t=>{
+ const {Store}=require('../src/store'),{handoff}=require('../src/database-lease');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hak-cutover-lease-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'data.sqlite'),held=acquire(file);
+ try{
+  const s=handoff(held,()=>new Store(file));
+  s.close();
+  assert.throws(()=>acquire(file),{code:'DATABASE_IN_USE'});
+ }finally{held.release();}
+ const next=acquire(file);next.release();
+});
