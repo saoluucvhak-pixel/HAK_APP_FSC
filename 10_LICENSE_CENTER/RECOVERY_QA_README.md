@@ -1,0 +1,3 @@
+# Recovery QA RC2
+
+Separate generated QA vault, no import of production private key. Supports existing BC and XH wire formats as distinct adapters, not a unified production protocol. QA public key must be pinned in actual test verifier only. Production V4 original script unchanged. Browser storage ledger has Web Locks and readback, not OS-level crash durability. No app E2E or browser execution performed in this commit. Do not deploy production. Sources: BC e36f43bfd0702f64100d131dfba3322cc40f3438; XH 98edcdb12ca1746ff1cb80660e93bec54a1598f9. Duplicate request denied, new request required. QA vault intentionally separate, no production import.
