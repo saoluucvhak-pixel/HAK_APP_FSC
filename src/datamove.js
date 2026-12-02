@@ -110,7 +110,8 @@ async function relocate(o) {
   const log = o.log || (() => {}), step = name => { if (o.hooks && o.hooks.step) return o.hooks.step(name); };
   const dest = path.join(o.destDir, Settings.DB_NAME), stamp = stampOf((o.now || (() => new Date()))());
   const undo = [];            // các bước hoàn tác, chạy ngược
-  let newStore = null;
+  let newStore = null, destLease = null, transferred = false;
+  const Lease = require('./database-lease');
   const rollback = () => {
     if (newStore) { try { newStore.db.close(); } catch (e) { /* bỏ qua */ } newStore = null; }
     for (const f of undo.reverse()) { try { f(); } catch (e) { log('ERROR', 'Hoàn tác lỗi: ' + e.message); } }
@@ -118,8 +119,9 @@ async function relocate(o) {
   };
   try {
     Settings.checkFolder(o.destDir);
-    for (const s of recoverInterrupted(o.destDir, log)) log('INFO', 'Dọn lần đổi trước: ' + s);
     if (same(dest, o.srcFile)) throw new RelocError('SAME', 'Đó đang là cơ sở dữ liệu hiện tại.');
+    try { destLease = Lease.acquire(dest); } catch(e) { if(e.code==='DATABASE_IN_USE') throw new RelocError('IN_USE',e.message); throw e; }
+    for (const s of recoverInterrupted(o.destDir, log)) log('INFO', 'Dọn lần đổi trước: ' + s);
     const exists = fs.existsSync(dest);
     const sourceBinding = CT.docTuDb(o.srcDb);
     if (exists && sourceBinding.marker) assertSameBinding(sourceBinding, CT.docDuLieu(dest));
@@ -204,7 +206,7 @@ async function relocate(o) {
     /* ---- Mở và dùng thử cơ sở dữ liệu mới, rồi mới lưu đường dẫn ---- */
     try {
       assertSameBinding(sourceBinding, CT.docDuLieu(dest));
-      newStore = o.openNew(dest);
+      newStore = Lease.handoff(destLease, () => o.openNew(dest));
       newStore.load();   // đọc thử
       const ic = newStore.db.pragma('integrity_check').map(r => r.integrity_check);
       if (!(ic.length === 1 && ic[0] === 'ok')) throw new Error('kiểm tra toàn vẹn sau khi mở: ' + ic.join('; '));
@@ -217,6 +219,7 @@ async function relocate(o) {
     let kept = [];
     for (const [, r] of (o._replaced || [])) { try { fs.unlinkSync(r); } catch (e) { kept.push(r); } }
     undo.length = 0;
+    transferred = true;
     return {ok: true, choice, newStore, backupFile, replacedKept: kept};
   } catch (e) {
     if (!e.simulateCrash) rollback();
@@ -224,7 +227,7 @@ async function relocate(o) {
     if (e instanceof RelocError) { e.rolledBack = !e.simulateCrash; throw e; }
     const re = new RelocError('FAILED', 'Đổi thư mục dữ liệu không hoàn tất: ' + (e.message || e) + '. Dữ liệu cũ và đường dẫn cũ được giữ nguyên.', {rolledBack: !e.simulateCrash});
     throw re;
-  }
+  } finally { if(destLease && !transferred) destLease.release(); }
 }
 
 module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, recoverInterrupted, RelocError, REQUIRED_TABLES};
