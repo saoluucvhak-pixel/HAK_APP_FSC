@@ -78,3 +78,19 @@ test('preflight does not create a lock and independent databases remain availabl
  }finally{first.release();}
  checkExisting(a);
 });
+
+test('standalone cutover recovery cannot mutate staging while writer holds lease',t=>{
+ const {recoverInterrupted}=require('../src/datamove');
+ const {DB_NAME}=require('../src/settings');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hak-recovery-lease-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,DB_NAME),staging=file+'.tmp-123-456';
+ fs.writeFileSync(staging,'staging');
+ const held=acquire(file);
+ try{
+  assert.throws(()=>recoverInterrupted(dir),{code:'DATABASE_IN_USE'});
+  assert.equal(fs.readFileSync(staging,'utf8'),'staging');
+ }finally{held.release();}
+ assert.ok(recoverInterrupted(dir).length>=1);
+ assert.equal(fs.existsSync(staging),false);
+});
