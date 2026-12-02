@@ -134,7 +134,7 @@ test('replaceDatabase đồng bộ Registry nguyên tử khi đổi databaseId c
 });
 
 test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán và recoverInterrupted idempotent', async t => {
-  const phases = ['before-journal', 'after-journal', 'stage', 'snapshot', 'after-retire-main', 'after-replace', 'after-registry', 'postcheck', 'before-cleanup'];
+  const phases = ['before-journal', 'after-journal', 'stage', 'snapshot', 'after-retire-main', 'after-replace', 'after-registry', 'postcheck', 'before-cleanup', 'after-commit'];
   for (const phase of phases) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-fi-' + phase + '-'));
     t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
@@ -150,7 +150,7 @@ test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán v�
     const ds = DsCongTy.them(DsCongTy.docDs(userDir), {mst: MST, ten: 'Cty FSC', dataDir: targetDir, databaseId: oldB.databaseId});
     DsCongTy.ghiDs(userDir, ds);
 
-    const simulateCrash = phase === 'after-retire-main' || phase === 'after-replace';
+    const simulateCrash = ['after-retire-main', 'after-replace', 'after-registry', 'after-commit'].includes(phase);
     await assert.rejects(() => DM.replaceDatabase({
       sourceFile, targetFile, backupDir, supportedVersion: SCHEMA_VERSION,
       openNew: f => new Store(f), userDir, mst: MST, allowDatabaseIdChange: true, authorized: true,
@@ -167,18 +167,22 @@ test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán v�
 
     if (simulateCrash) {
       // Idempotent recovery: gọi nhiều lần không lỗi và khôi phục đúng bản gốc
-      DM.recoverInterrupted(targetDir);
-      DM.recoverInterrupted(targetDir);
+      assert.throws(() => DM.recoverInterrupted(targetDir), {code: 'REGISTRY_CONTEXT_REQUIRED'});
+      const journalPath = targetFile + '.hakreplace-journal';
+      assert.ok(fs.existsSync(journalPath));
+      DM.recoverInterrupted(targetDir, undefined, {userDir});
+      DM.recoverInterrupted(targetDir, undefined, {userDir});
+      assert.equal(fs.existsSync(journalPath), false);
     }
 
-    if (phase !== 'before-cleanup') {
-      const check = new Store(targetFile);
-      try {
-        assert.equal(CT.docTuDb(check.db).databaseId, oldB.databaseId);
-        assert.ok(check.load().rs.o_orig);
-        assert.equal(DsCongTy.tim(DsCongTy.docDs(userDir), MST).databaseId, oldB.databaseId);
-      } finally { check.close(); }
-    }
+    const accepted = phase === 'after-commit';
+    const expected = accepted ? newB.databaseId : oldB.databaseId;
+    const check = new Store(targetFile);
+    try {
+      assert.equal(CT.docTuDb(check.db).databaseId, expected, phase);
+      assert.ok(check.load().rs[accepted ? 'o_new' : 'o_orig'], phase);
+      assert.equal(DsCongTy.tim(DsCongTy.docDs(userDir), MST).databaseId, expected, phase);
+    } finally { check.close(); }
   }
 });
 
@@ -200,6 +204,41 @@ test('journal hỏng chặn phục hồi thay thế database và không tạo da
 
   fs.writeFileSync(targetFile + '.hakreplace-journal', '{corrupt-json');
   assert.throws(() => DM.recoverInterrupted(targetDir), {code: 'CORRUPT_JOURNAL'});
+  // A new request cannot erase a journal that it does not own.
+  const old = makeBoundDb(targetFile);
+  await assert.rejects(() => DM.replaceDatabase({
+    sourceFile, targetFile, backupDir, supportedVersion: SCHEMA_VERSION,
+    userDir: dir, mst: MST, authorized: true, allowDatabaseIdChange: true, openNew: f => new Store(f)
+  }), {code: 'CORRUPT_JOURNAL'});
+  assert.equal(fs.readFileSync(targetFile + '.hakreplace-journal', 'utf8'), '{corrupt-json');
+  assert.equal(CT.docDuLieu(targetFile).databaseId, old.binding.databaseId);
+});
+
+test('replaceDatabase binds source approval and staging to the original manifest', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-replace-source-change-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const targetDir = path.join(dir, 'target');
+  fs.mkdirSync(targetDir);
+  const targetFile = path.join(targetDir, 'hakqn.sqlite');
+  const sourceFile = path.join(dir, 'source.sqlite');
+  const target = makeBoundDb(targetFile);
+  fs.copyFileSync(targetFile, sourceFile);
+  Manifest.write(sourceFile, target.binding, target.version, new Date().toISOString(), '3.9.1', 'manual');
+  const approved = Manifest.digest(sourceFile).sha256;
+  const options = {sourceFile, targetFile, supportedVersion: SCHEMA_VERSION, openNew: f => new Store(f)};
+  const before = Manifest.digest(targetFile);
+
+  await assert.rejects(() => DM.replaceDatabase({...options, expectedSourceSha256: '0'.repeat(64)}), {code: 'SOURCE_CHANGED'});
+  await assert.rejects(() => DM.replaceDatabase({
+    ...options, expectedSourceSha256: approved, hooks: {step: phase => {
+      if (phase !== 'precheck') return;
+      const updated = new Store(sourceFile);
+      try { seedBusinessData(updated, {ownerId: 'o_changed', maRung: 'CHANGED'}); }
+      finally { updated.close(); }
+    }}
+  }), {code: 'STAGE_HASH_MISMATCH'});
+  assert.deepEqual(Manifest.digest(targetFile), before);
+  assert.equal(fs.existsSync(targetFile + '.hakreplace-journal'), false);
 });
 
 test('legacy JSON độc lập yêu cầu chứng cứ nguồn gốc đáng tin cậy và bảo toàn databaseId đích', t => {

@@ -11,6 +11,7 @@
  * Hàm relocate nhận các bước "hooks.step(tên)" để kiểm thử lỗi giả lập (ném lỗi tại bước đó). */
 const fs = require('fs'), path = require('path');
 const Database = require('better-sqlite3');
+const {createHash} = require('node:crypto');
 const Settings = require('./settings');
 const CT = require('./congtygp');
 function assertSameBinding(source, target) {
@@ -89,66 +90,151 @@ const devOf = d => { try { return fs.statSync(d).dev; } catch (e) { return null;
 const unique = (dir, base, ext) => { let n = 0, f; do { f = path.join(dir, base + (n ? '_' + (n + 1) : '') + ext); n++; } while (fs.existsSync(f)); return f; };
 
 /* Dọn dấu vết lần đổi trước bị ngắt giữa chừng (app đóng, mất điện): khôi phục file đích đã đổi tên tạm nếu thiếu, xóa file tạm của chính ta. */
-function recoverInterrupted(destDir, log = () => {}) {
+function recoverInterrupted(destDir, log = () => {}, {userDir} = {}) {
   const held = require('./database-lease').acquire(path.join(destDir, Settings.DB_NAME));
-  try { return recoverInterruptedLocked(destDir, log); }
+  try { return recoverInterruptedLocked(path.dirname(held.target), log, userDir); }
   finally { held.release(); }
 }
 
-function recoverReplaceJournal(destDir, log = () => {}) {
+const REPLACE_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const REPLACE_HASH = /^[a-f0-9]{64}$/;
+const REPLACE_SUFFIXES = ['', '-wal', '-shm', '-journal'];
+const JOURNAL_LIMIT = 16 * 1024;
+
+function regularFile(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.nlink !== 1) throw Error('Tệp phải là tệp thường độc lập.');
+    return st;
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+function replaceJournalBytes(journal) {
+  const body = JSON.stringify(journal);
+  return JSON.stringify({body, sha256: createHash('sha256').update(body).digest('hex')});
+}
+
+function readReplaceJournal(file, basename) {
+  try {
+    const st = regularFile(file);
+    if (!st) return null;
+    if (st.size > JOURNAL_LIMIT) throw Error('Nhật ký vượt giới hạn.');
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (typeof saved?.body !== 'string' || createHash('sha256').update(saved.body).digest('hex') !== saved.sha256) {
+      throw Error('Checksum nhật ký không khớp.');
+    }
+    const j = JSON.parse(saved.body);
+    if (!j || j.v !== 2 || typeof j.token !== 'string' || !/^[a-f0-9]{16}$/.test(j.token) ||
+        j.target !== basename || j.stage !== basename + '.replace-stage-' + j.token ||
+        typeof j.committed !== 'boolean' || typeof j.databaseIdChanged !== 'boolean' ||
+        typeof j.mst !== 'string' || CT.chuanMst(j.mst) !== j.mst ||
+        typeof j.newDatabaseId !== 'string' || !REPLACE_ID.test(j.newDatabaseId) ||
+        (j.oldDatabaseId !== null && (typeof j.oldDatabaseId !== 'string' || !REPLACE_ID.test(j.oldDatabaseId))) ||
+        (j.databaseIdChanged && (!j.oldDatabaseId || j.oldDatabaseId === j.newDatabaseId ||
+          typeof j.companyJournalSha256 !== 'string' || !REPLACE_HASH.test(j.companyJournalSha256))) ||
+        (!j.databaseIdChanged && j.companyJournalSha256 !== null) ||
+        typeof j.stageSha256 !== 'string' || !REPLACE_HASH.test(j.stageSha256) ||
+        (j.oldSha256 !== null && (typeof j.oldSha256 !== 'string' || !REPLACE_HASH.test(j.oldSha256)))) {
+      throw Error('Cấu trúc nhật ký không hợp lệ.');
+    }
+    const allowed = REPLACE_SUFFIXES.map(suffix => basename + suffix + '.thay-' + j.token);
+    if (!Array.isArray(j.retired) || j.retired.some(entry => !allowed.includes(entry)) ||
+        new Set(j.retired).size !== j.retired.length || j.retired.includes(allowed[0]) !== (j.oldSha256 !== null)) {
+      throw Error('Danh sách tệp trong nhật ký không hợp lệ.');
+    }
+    return j;
+  } catch (e) {
+    throw new RelocError('CORRUPT_JOURNAL', 'Không đọc được nhật ký thay thế database: ' + e.message);
+  }
+}
+
+function verifyRegistryRecovery(userDir, j, destDir) {
+  if (!j.databaseIdChanged) return null;
+  if (!userDir) throw new RelocError('REGISTRY_CONTEXT_REQUIRED', 'Cần hồ sơ ứng dụng để phục hồi Registry.');
+  const CompanyJournal = require('./company-journal');
+  const DsCongTy = require('./congty-ds');
+  const companyFile = path.join(userDir, CompanyJournal.FILE);
+  const ds = DsCongTy.docDs(userDir, {readOnly: true});
+  const item = DsCongTy.tim(ds, j.mst);
+  const canonical = require('./database-lease').canonical;
+  if (ds.loi || ds.hong || !item || item.removed || item.chuaRoThuMuc || ![j.oldDatabaseId, j.newDatabaseId].includes(item.databaseId) ||
+      canonical(path.join(item.dataDir || userDir, Settings.DB_NAME)) !== canonical(path.join(destDir, Settings.DB_NAME))) {
+    throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Registry không khớp giao dịch thay thế.');
+  }
+  if (regularFile(companyFile)) {
+    if (require('./backup-manifest').digest(companyFile).sha256 !== j.companyJournalSha256) {
+      throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Nhật ký Registry không thuộc giao dịch thay thế.');
+    }
+    if (j.committed && item.databaseId !== j.newDatabaseId) {
+      throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Registry chưa ghi định danh đã commit.');
+    }
+    return CompanyJournal;
+  }
+  if (item.databaseId !== (j.committed ? j.newDatabaseId : j.oldDatabaseId)) {
+    throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Thiếu nhật ký Registry để khôi phục.');
+  }
+  return null;
+}
+
+function recoverReplaceJournal(destDir, log, userDir) {
   const done = [];
   const dest = path.join(destDir, Settings.DB_NAME);
   const jFile = dest + '.hakreplace-journal';
-  if (!fs.existsSync(jFile)) return done;
-  let j;
-  try {
-    const raw = fs.readFileSync(jFile, 'utf8');
-    j = JSON.parse(raw);
-    if (!j || j.v !== 1 || typeof j.token !== 'string' || !/^[a-f0-9]{16}$/.test(j.token)) throw new Error('Journal thay thế database không hợp lệ.');
-  } catch (e) {
-    throw new RelocError('CORRUPT_JOURNAL', 'Journal thay thế database bị hỏng; không tự động phục hồi: ' + e.message);
-  }
-  const stageFile = path.join(destDir, j.stage || '');
-  if (j.committed) {
-    for (const rel of (j.retired || [])) {
-      const rp = path.join(destDir, rel);
-      if (fs.existsSync(rp)) { try { fs.unlinkSync(rp); done.push('xóa bản cũ ' + rel); } catch (_) {} }
-    }
-    if (j.stage && fs.existsSync(stageFile)) { try { fs.unlinkSync(stageFile); } catch (_) {} }
-    fs.unlinkSync(jFile);
-    done.push('hoàn tất dọn journal');
-    return done;
-  }
-  // Not committed: restore retired files if dest is missing or matches stage, then remove stage & journal.
+  const j = readReplaceJournal(jFile, Settings.DB_NAME);
+  if (!j) return done;
   const Manifest = require('./backup-manifest');
-  const destExists = fs.existsSync(dest);
-  const destIsStage = destExists && j.stageSha256 && (() => { try { return Manifest.digest(dest).sha256 === j.stageSha256; } catch (_) { return false; } })();
-  if (destIsStage || !destExists) {
-    if (destExists) {
-      for (const x of ['', '-wal', '-shm']) { try { fs.unlinkSync(dest + x); } catch (_) {} }
+  const reg = verifyRegistryRecovery(userDir, j, destDir);
+  const remove = file => { if (regularFile(file)) fs.unlinkSync(file); };
+  const retiredMain = dest + '.thay-' + j.token;
+  const digest = file => regularFile(file) ? Manifest.digest(file).sha256 : null;
+  const liveHash = digest(dest);
+  const oldHash = digest(retiredMain);
+  if (j.committed) {
+    const binding = liveHash === null ? null : CT.docDuLieu(dest);
+    if (!binding || binding.databaseId !== j.newDatabaseId || binding.marker !== j.mst ||
+        binding.productId !== 'com.hakgroup.hakqn' || !inspect(dest).ok) {
+      throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Database chưa khớp định danh đã commit.');
     }
-    for (const rel of (j.retired || []).slice().reverse()) {
+    if (reg) reg.commit(userDir);
+    for (const rel of j.retired) remove(path.join(destDir, rel));
+    done.push('hoàn tất commit thay thế database');
+  } else {
+    const oldLive = j.oldSha256 !== null && liveHash === j.oldSha256;
+    const newLive = liveHash === j.stageSha256;
+    if ((oldHash !== null && oldHash !== j.oldSha256) ||
+        (j.oldSha256 !== null && !oldLive && oldHash === null) ||
+        (liveHash !== null && !oldLive && !newLive)) {
+      throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Không xác minh được các bản database để hoàn tác.');
+    }
+    if (!oldLive && liveHash !== null) {
+      for (const suffix of REPLACE_SUFFIXES) remove(dest + suffix);
+    }
+    for (const rel of j.retired.slice().reverse()) {
       const rp = path.join(destDir, rel);
-      const orig = path.join(destDir, rel.replace(/\.thay-[a-f0-9]+$/, ''));
-      if (fs.existsSync(rp) && !fs.existsSync(orig)) {
-        fs.renameSync(rp, orig);
-        done.push('khôi phục ' + path.basename(orig));
+      const orig = rp.slice(0, -('.thay-' + j.token).length);
+      if (!regularFile(rp)) continue;
+      if (regularFile(orig)) {
+        if (orig === dest && oldLive && oldHash === j.oldSha256) { remove(rp); continue; }
+        throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Tệp đích đã có dữ liệu khi hoàn tác.');
       }
+      fs.renameSync(rp, orig);
+      done.push('khôi phục ' + path.basename(orig));
     }
+    if (reg) reg.rollback(userDir);
+    done.push('hoàn tất rollback thay thế database');
   }
-  if (j.userDir && fs.existsSync(path.join(j.userDir, require('./company-journal').FILE))) {
-    require('./company-journal').rollback(j.userDir);
-    done.push('hoàn tác registry');
-  }
-  if (j.stage && fs.existsSync(stageFile)) { try { fs.unlinkSync(stageFile); done.push('xóa staging'); } catch (_) {} }
+  remove(path.join(destDir, j.stage));
+  remove(jFile + '.done-' + j.token);
   fs.unlinkSync(jFile);
-  done.push('hoàn tất rollback thay thế database');
   log('WARN', 'Đã phục hồi giao dịch thay thế database bị gián đoạn.');
   return done;
 }
 
-function recoverInterruptedLocked(destDir, log) {
-  const done = recoverReplaceJournal(destDir, log);
+function recoverInterruptedLocked(destDir, log, userDir) {
+  const done = recoverReplaceJournal(destDir, log, userDir);
   let names = []; try { names = fs.readdirSync(destDir); } catch (e) { return done; }
   const dest = path.join(destDir, Settings.DB_NAME);
   for (const n of names) {
@@ -320,6 +406,9 @@ async function replaceDatabase(o) {
   const Manifest = require('./backup-manifest');
   const CompanyJournal = require('./company-journal');
   const DsCongTy = require('./congty-ds');
+  regularFile(o.targetFile);
+  o = {...o, targetFile: Lease.canonical(o.targetFile)};
+  if (path.basename(o.targetFile) !== Settings.DB_NAME) throw new RelocError('INVALID_TARGET', 'Tên SQLite đích không hợp lệ.');
   const log = o.log || (() => {});
   const step = name => { if (o.hooks && o.hooks.step) return o.hooks.step(name); };
   const nowFn = o.now || (() => new Date());
@@ -331,27 +420,36 @@ async function replaceDatabase(o) {
   const syncFile = f => { const fd = fs.openSync(f, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
   const syncDir = d => { if (process.platform === 'win32') return; const fd = fs.openSync(d, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
 
-  let lease = null, newStore = null, committed = false, companyJournalOpen = false;
+  let lease = null, newStore = null, committed = false, companyJournalOpen = false, journalOwned = false;
+  let companyJournalSha256 = null;
   const retired = [];
   let published = false;
   const cleanupTemp = () => {
-    for (const x of ['', '-wal', '-shm', '-journal']) { try { fs.unlinkSync(stageFile + x); } catch (_) {} }
+    for (const x of REPLACE_SUFFIXES) { try { fs.unlinkSync(stageFile + x); } catch (_) {} }
+    try { fs.unlinkSync(journalFile + '.done-' + token); } catch (_) {}
   };
   const rollback = () => {
     let ok = true;
     try {
       if (newStore) { try { newStore.close(); } catch (_) {} newStore = null; }
       if (published) {
-        for (const x of ['', '-wal', '-shm']) {
+        for (const x of REPLACE_SUFFIXES) {
           try { fs.unlinkSync(o.targetFile + x); } catch (e) { if (e.code !== 'ENOENT') throw e; }
         }
       }
       for (const [orig, ret] of retired.slice().reverse()) {
         if (fs.existsSync(ret)) fs.renameSync(ret, orig);
       }
-      if (companyJournalOpen && o.userDir) { CompanyJournal.rollback(o.userDir); companyJournalOpen = false; }
+      if (companyJournalOpen && o.userDir) {
+        const owned = path.join(o.userDir, CompanyJournal.FILE);
+        if (!companyJournalSha256 || !regularFile(owned) || Manifest.digest(owned).sha256 !== companyJournalSha256) {
+          throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Không xác minh được quyền sở hữu nhật ký Registry.');
+        }
+        CompanyJournal.rollback(o.userDir);
+        companyJournalOpen = false;
+      }
       cleanupTemp();
-      if (fs.existsSync(journalFile)) fs.unlinkSync(journalFile);
+      if (journalOwned) fs.unlinkSync(journalFile);
     } catch (e) {
       ok = false;
       log('ERROR', 'Rollback thay thế database lỗi: ' + e.message);
@@ -362,14 +460,18 @@ async function replaceDatabase(o) {
   try {
     // 1. PRECHECK
     Settings.checkFolder(destDir);
-    if (!o.sourceFile || !fs.existsSync(o.sourceFile)) throw new RelocError('MISSING_SOURCE', 'File nguồn thay thế không tồn tại.');
-    if (same(o.sourceFile, o.targetFile)) throw new RelocError('SAME', 'File nguồn trùng với database đích.');
+    if (!o.sourceFile || !regularFile(o.sourceFile)) throw new RelocError('MISSING_SOURCE', 'File nguồn thay thế không tồn tại.');
+    if (Lease.canonical(o.sourceFile) === o.targetFile) throw new RelocError('SAME', 'File nguồn trùng với database đích.');
     if (o.requireExistingTarget && !fs.existsSync(o.targetFile)) throw new RelocError('MISSING_TARGET', 'Database đích không tồn tại; không tạo database trắng.');
+    if (o.targetStore && o.targetStore.writerLease?.target !== o.targetFile) throw new RelocError('INVALID_TARGET', 'SQLite đích không khớp khóa writer.');
     if (fs.existsSync(Manifest.journal(o.sourceFile))) throw new RelocError('SOURCE_BUSY', 'Bản sao lưu nguồn còn journal dang dở.');
-    try {
-      const wal = fs.lstatSync(o.sourceFile + '-wal');
-      if (!wal.isFile() || wal.size > 0) throw new RelocError('SOURCE_WAL', 'File nguồn còn WAL chưa checkpoint.');
-    } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    const assertNoSourceJournal = () => {
+      for (const suffix of ['-wal', '-journal']) {
+        const marker = regularFile(o.sourceFile + suffix);
+        if (marker?.size > 0) throw new RelocError('SOURCE_WAL', 'File nguồn còn nhật ký SQLite chưa checkpoint.');
+      }
+    };
+    assertNoSourceJournal();
 
     const srcInsp = inspect(o.sourceFile, o.supportedVersion, {cleanSidecars: false});
     if (!srcInsp.ok) throw new RelocError(srcInsp.code || 'INVALID_SOURCE', 'File nguồn không hợp lệ: ' + srcInsp.error);
@@ -379,6 +481,10 @@ async function replaceDatabase(o) {
     }
     const srcManifest = Manifest.verify(o.sourceFile, srcBinding);
     if (!srcManifest && o.requireManifest !== false) throw new RelocError('MISSING_MANIFEST', 'File nguồn thiếu manifest đã xác minh.');
+    if (o.expectedSourceSha256 !== undefined && (!REPLACE_HASH.test(o.expectedSourceSha256) ||
+        srcManifest?.files[0]?.sha256 !== o.expectedSourceSha256)) {
+      throw new RelocError('SOURCE_CHANGED', 'SHA-256 nguồn khác bản sao lưu được xác nhận.');
+    }
     if (srcManifest && srcManifest.schemaVersion !== srcInsp.version) throw new RelocError('SCHEMA_MISMATCH', 'Schema trong manifest không khớp SQLite nguồn.');
 
     const targetBinding = o.targetStore ? CT.docTuDb(o.targetStore.db) : (fs.existsSync(o.targetFile) ? CT.docDuLieu(o.targetFile) : null);
@@ -398,18 +504,24 @@ async function replaceDatabase(o) {
       ? Lease.handoff(o.targetStore.writerLease, () => Lease.acquire(o.targetFile))
       : Lease.acquire(o.targetFile);
 
-    for (const s of recoverInterruptedLocked(destDir, log)) log('INFO', 'Dọn giao dịch trước: ' + s);
+    for (const s of recoverInterruptedLocked(destDir, log, o.userDir)) log('INFO', 'Dọn giao dịch trước: ' + s);
     const needSpace = sizeWithWal(o.sourceFile) + (fs.existsSync(o.targetFile) ? sizeWithWal(o.targetFile) : 0);
     Settings.checkFree(destDir, needSpace, null, 'Ổ đích');
     if (o.backupDir) { fs.mkdirSync(o.backupDir, {recursive: true}); Settings.checkFree(o.backupDir, needSpace, null, 'Ổ sao lưu'); }
     await step('precheck');
 
     // 2. STAGE
+    assertNoSourceJournal();
     fs.copyFileSync(o.sourceFile, stageFile, fs.constants.COPYFILE_EXCL);
     syncFile(stageFile);
     await step('stage');
+    assertNoSourceJournal();
     const srcDig = Manifest.digest(o.sourceFile), stageDig = Manifest.digest(stageFile);
-    if (srcDig.size !== stageDig.size || srcDig.sha256 !== stageDig.sha256) throw new RelocError('STAGE_HASH_MISMATCH', 'File staging không khớp SHA-256 nguồn.');
+    const expected = srcManifest?.files[0] || srcDig;
+    if (srcDig.size !== stageDig.size || srcDig.sha256 !== stageDig.sha256 ||
+        expected.size !== stageDig.size || expected.sha256 !== stageDig.sha256) {
+      throw new RelocError('STAGE_HASH_MISMATCH', 'File staging không khớp bản sao lưu đã xác minh.');
+    }
     const stageInsp = inspect(stageFile, o.supportedVersion, {cleanSidecars: true});
     if (!stageInsp.ok) throw new RelocError(stageInsp.code || 'STAGE_INVALID', 'File staging không qua kiểm tra: ' + stageInsp.error);
     const stageBinding = CT.docDuLieu(stageFile);
@@ -456,32 +568,40 @@ async function replaceDatabase(o) {
     await step('snapshot');
     await step('before-journal');
 
-    const retiredNames = [];
-    for (const x of ['', '-wal', '-shm']) {
-      if (fs.existsSync(o.targetFile + x)) retiredNames.push(path.basename(o.targetFile + x) + '.thay-' + token);
-    }
-    const jFd = fs.openSync(journalFile, 'wx', 0o600);
-    try {
-      fs.writeFileSync(jFd, JSON.stringify({
-        v: 1, token, target: path.basename(o.targetFile), stage: path.basename(stageFile),
-        stageSha256: stageDig.sha256, retired: retiredNames, destBackup, srcBackup,
-        oldDatabaseId: targetBinding?.databaseId || null, newDatabaseId: srcBinding.databaseId,
-        databaseIdChanged, userDir: databaseIdChanged ? o.userDir : null, mst: srcBinding.marker, committed: false
-      }));
-      fs.fsyncSync(jFd);
-    } finally { fs.closeSync(jFd); }
-    syncDir(destDir);
+    if (o.validate) o.validate();
+    const oldSha256 = regularFile(o.targetFile) ? Manifest.digest(o.targetFile).sha256 : null;
+    const retiredNames = REPLACE_SUFFIXES
+      .filter(suffix => regularFile(o.targetFile + suffix))
+      .map(suffix => path.basename(o.targetFile + suffix) + '.thay-' + token);
     if (databaseIdChanged && o.userDir) {
       CompanyJournal.begin(o.userDir, o.mst);
       companyJournalOpen = true;
+      companyJournalSha256 = Manifest.digest(path.join(o.userDir, CompanyJournal.FILE)).sha256;
     }
+    const journal = {
+      v: 2, token, target: path.basename(o.targetFile), stage: path.basename(stageFile),
+      stageSha256: stageDig.sha256, oldSha256, retired: retiredNames,
+      oldDatabaseId: targetBinding?.databaseId || null, newDatabaseId: srcBinding.databaseId,
+      databaseIdChanged, companyJournalSha256, mst: srcBinding.marker, committed: false
+    };
+    const jFd = fs.openSync(journalFile, 'wx', 0o600);
+    journalOwned = true;
+    try {
+      fs.writeFileSync(jFd, replaceJournalBytes(journal));
+      fs.fsyncSync(jFd);
+    } finally { fs.closeSync(jFd); }
+    syncDir(destDir);
     await step('after-journal');
 
     // 5. COMMIT
     await step('before-close');
+    if (o.validate) o.validate();
     if (o.targetStore) o.targetStore.close();
+    if (oldSha256 !== null && Manifest.digest(o.targetFile).sha256 !== oldSha256) {
+      throw new RelocError('TARGET_CHANGED', 'Database đích thay đổi sau khi ghi nhật ký.');
+    }
 
-    for (const x of ['', '-wal', '-shm']) {
+    for (const x of REPLACE_SUFFIXES) {
       const f = o.targetFile + x;
       if (!fs.existsSync(f)) continue;
       const r = f + '.thay-' + token;
@@ -522,15 +642,22 @@ async function replaceDatabase(o) {
     await step('postcheck');
 
     // 7. CLEANUP
-    committed = true;
     await step('before-cleanup');
     const tmpJ = journalFile + '.done-' + token;
-    fs.writeFileSync(tmpJ, JSON.stringify({v: 1, token, stage: path.basename(stageFile), retired: retiredNames, committed: true}));
+    fs.writeFileSync(tmpJ, replaceJournalBytes({...journal, committed: true}), {flag: 'wx', mode: 0o600});
     syncFile(tmpJ);
     fs.renameSync(tmpJ, journalFile);
-    if (companyJournalOpen && o.userDir) { CompanyJournal.commit(o.userDir); companyJournalOpen = false; }
-    for (const [, r] of retired) { try { fs.unlinkSync(r); } catch (_) {} }
-    try { fs.unlinkSync(journalFile); } catch (_) {}
+    committed = true;
+    syncDir(destDir);
+    await step('after-commit');
+    if (companyJournalOpen && o.userDir) {
+      const reg = verifyRegistryRecovery(o.userDir, {...journal, committed: true}, destDir);
+      if (reg) reg.commit(o.userDir);
+      companyJournalOpen = false;
+    }
+    for (const [, r] of retired) { if (regularFile(r)) fs.unlinkSync(r); }
+    fs.unlinkSync(journalFile);
+    syncDir(destDir);
     return {ok: true, newStore, destBackup, srcBackup, counts: stageInsp.counts, databaseIdChanged};
   } catch (e) {
     let rolledBack = false;
