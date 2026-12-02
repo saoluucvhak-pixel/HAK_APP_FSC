@@ -243,8 +243,6 @@ function khoiPhuc(store, file, supportedVersion) {
   const kt = kiemTra(file, supportedVersion);
   if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error + ' Dữ liệu trên máy chưa bị thay đổi.'), {code: 'BAN_HONG'});
   const CT = require('./congtygp');
-  const {isDeepStrictEqual} = require('node:util');
-const DM = require('./datamove');
   assertRestoreSource(store,file);
   const b = docBanSqlite(file,{targetBinding:CT.docTuDb(store.db)});
   /* kiểm toàn vẹn lô đã chốt → sao lưu truoc-khoi-phuc → ghi hồ sơ VÀ lịch sử bản chụp của các lần chốt trước trong MỘT giao dịch (Store.save goiLichSu):

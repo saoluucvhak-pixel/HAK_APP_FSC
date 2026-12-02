@@ -121,7 +121,7 @@ contextBridge.exposeInMainWorld('hak', {
     list: () => ipcRenderer.invoke('bk:list'),
     verify: f => ipcRenderer.invoke('bk:verify', f),
     preview: f => ipcRenderer.invoke('bk:preview', f),
-    restore: f => ipcRenderer.invoke('bk:restore', f),
+    restore: (f, physical) => ipcRenderer.invoke('bk:restore', f, physical === true),
     readJson: f => ipcRenderer.invoke('bk:readJson', f),
     remove: f => ipcRenderer.invoke('bk:delete', f),
     autoNow: () => ipcRenderer.invoke('bk:autoNow'),

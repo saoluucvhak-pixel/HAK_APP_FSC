@@ -215,6 +215,7 @@ document.addEventListener('click', async e => {
   if (act === 'kslXoa') return kslXoa(el);
   if (act === 'kslKhoiPhuc') return kslKhoiPhuc(el);
   if (act === 'kslGo') return kslGo();
+  if (act === 'kslPhysical') return kslGo(true);
   if (act === 'kslHuy') { window.__ksl = null; return $('#impBox').classList.remove('on'); }
   if (act === 'openSetFmt') { NAV.cur = null; NAV.curF = null; NAV.view = 'setfmt'; return render(); }
   if (act === 'setGsChatLuong') { setgs.cl = HB && HB.lookup.chatLuong ? await HB.lookup.chatLuong().catch(er => ({ok: false, error: (er && er.message) || String(er)})) : {ok: false, error: 'Chỉ có ở bản cài trên Windows.'}; return render(); }

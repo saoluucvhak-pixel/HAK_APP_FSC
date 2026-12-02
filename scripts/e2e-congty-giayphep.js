@@ -440,6 +440,49 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   ok('JSON legacy khớp SQLite đối chứng được khôi phục qua UI và giữ Registry',
     legacyRegistryBefore.equals(fs.readFileSync(dsFile)));
   await app.close();
+  const otherDatabase=new StoreABC(path.join(base,'same-company-replacement.sqlite'),{backupDir:profile.backupDir});
+  let replacementBackup, replacementId;
+  try {
+    const data=otherDatabase.load();
+    data.rs.replacementOwner={id:'replacementOwner',info:{ma:'QA-CUTOVER',ten:'HỒ SƠ SAU CUTOVER'},forests:{}};
+    otherDatabase.save(data);
+    CT.ganVaoStore(otherDatabase,CT.docCauHinh(CT1));
+    replacementId=CT.docTuDb(otherDatabase.db).databaseId;
+    replacementBackup=otherDatabase.snapshotFile('truoc-khoi-phuc');
+  } finally {otherDatabase.close();}
+  const originalId=CT.docDuLieu(profile.file).databaseId;
+  const licenseBeforeCutover=fs.readFileSync(gpDangDung());
+  app=await launch([],{HAKQN_PHYSICAL_RESTORE_QA:'1'});w=await app.firstWindow();
+  await openCompany(w,false);
+  await app.evaluate(({dialog})=>{
+    const show=dialog.showMessageBox;
+    dialog.showMessageBox=async(...args)=>{
+      const opts=args.at(-1);
+      if(opts.message==='Thay tệp SQLite của công ty (QA)?'){
+        global.__physicalRestoreDialog=opts;
+        return {response:1};
+      }
+      return show.apply(dialog,args);
+    };
+  });
+  await w.click('#bkChip');
+  await w.click('#sbTab_ban');
+  const backupRow=w.locator('#kslBang tr').filter({hasText:path.basename(replacementBackup)});
+  await backupRow.locator('[data-act=kslKhoiPhuc]').click();
+  const cutoverApproval=nextPrompt();
+  await w.click('#kslPhysicalBtn');
+  await authenticatePrompt(cutoverApproval);
+  await w.waitForFunction(()=>document.getElementById('kslMsg')?.innerText.includes('Đã khôi phục'));
+  const registryAfterCutover=docDs().items.find(item=>item.mst===CT1.MST);
+  const confirmation=await app.evaluate(()=>global.__physicalRestoreDialog);
+  ok('QA cutover: hộp xác nhận cho biết UUID nguồn/đích và mặc định Hủy',
+    confirmation?.defaultId===0&&confirmation.detail.includes(originalId)&&confirmation.detail.includes(replacementId));
+  ok('QA cutover: thay SQLite khác UUID cùng MST, Registry đồng bộ và giữ giấy phép',
+    replacementId!==originalId&&registryAfterCutover.databaseId===replacementId&&
+    licenseBeforeCutover.equals(fs.readFileSync(gpDangDung()))&&
+    await w.evaluate(()=>window.hak.loadSync().db?.rs.replacementOwner?.info.ten==='HỒ SƠ SAU CUTOVER'));
+  await app.close();
+  ok('QA cutover: tệp SQLite sau khi đóng vẫn giữ UUID Registry',CT.docDuLieu(profile.file).databaseId===replacementId);
   // HAKR1 QA must traverse the actual account and launcher forms for both scopes.
   app=await launch();w=await app.firstWindow();
   await openCompany(w,false);

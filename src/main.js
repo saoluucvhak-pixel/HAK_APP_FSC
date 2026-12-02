@@ -29,7 +29,7 @@ const LICENSE_POLICY = require('./license-policy.json');
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* Đường dẫn file do giao diện gửi lên (thay hộp thoại chọn file) chỉ nhận khi chạy từ mã nguồn (kiểm thử); bản cài luôn hỏi qua hộp thoại của hệ điều hành */
 const rendererPath = p => (!app.isPackaged && typeof p === 'string' && p) ? p : null;
@@ -283,12 +283,12 @@ let notice = null;           // thông báo hiện sau khi cửa sổ tải lạ
 let backingUp = false;       // đang sao lưu toàn bộ: chặn bấm hai lần
 
 /* Nhật ký lỗi: không ghi dữ liệu cá nhân (che dãy từ 6 chữ số liên tiếp: CCCD, số điện thoại...) và không ghi nội dung hồ sơ */
-function log(level, msg) {
+function log(level, msg, required = false) {
   try {
     const dir = path.join(app.getPath('userData'), 'logs'); fs.mkdirSync(dir, {recursive: true});
     const clean = String(msg).replace(/\d{6,}/g, '***').slice(0, 300);
     fs.appendFileSync(path.join(dir, 'app.log'), new Date().toISOString() + ' ' + level + ' ' + clean + '\n');
-  } catch (e) { /* bỏ qua */ }
+  } catch (e) { if (required) throw e; }
 }
 
 function buildGoogleAuth(dir, currentStore, current) {
@@ -1485,7 +1485,19 @@ function registerIpc() {
   const bkFile = f => KhoSaoLuu.timTrongKho(bkDirs(), f);
   handle('bk:list', () => wrap(() => ({...KhoSaoLuu.lietKe(bkDirs()), dirs: bkDirs(), auto: autoBk, chuaVaoBanTuDong: autoBackupStale()}), true)());
   handle('bk:verify', (e, f) => wrap(() => ({kiem: KhoSaoLuu.kiemTra(bkFile(f).file, SCHEMA_VERSION)}), true)());
-  handle('bk:preview', afterReloc((e, f) => wrap(() => ({xem: KhoSaoLuu.xemTruoc(store, bkFile(f).file, SCHEMA_VERSION)}))()));
+  const physicalRestoreQa = () => !app.isPackaged && process.env.HAKQN_PHYSICAL_RESTORE_QA === '1';
+  function physicalRestoreInfo(item, binding) {
+    if (!physicalRestoreQa() || !binding.databaseId || item.dinhDang !== 'sqlite') return null;
+    const source=CongTyGp.docDuLieu(item.file), kind=KhoSaoLuu.classifyRecovery(binding,source);
+    if (!['same-database','different-uuid-confirmation-required'].includes(kind)) return null;
+    const doc=require('./backup-manifest').verify(item.file,source);
+    if (doc?.backupFormatVersion!==2 || doc.schemaVersion!==SCHEMA_VERSION) return null;
+    return {kind, source, sha256:doc.files[0].sha256};
+  }
+  handle('bk:preview', afterReloc((e, f) => wrap(() => {
+    const item=bkFile(f), xem=KhoSaoLuu.xemTruoc(store,item.file,SCHEMA_VERSION);
+    return {xem, physicalQa:!!physicalRestoreInfo(item,CongTyGp.docTuDb(store.db))};
+  })()));
   /* phiếu #13a: "Khôi phục toàn bộ…" nhận .json và .sqlite chọn ở BẤT KỲ ĐÂU. Hộp thoại mở ở tiến trình chính (giao diện không gửi đường dẫn tùy ý);
    * kiểm thử dùng HAKQN_RESTORE_FILE. .json: trả nội dung cho màn xem trước khôi phục hiện có. .sqlite: kiểm tra, CHÉP vào thư mục sao lưu SQLite thành
    * nhap-ngoai-<thời điểm>.sqlite (file gốc không bị sửa) rồi trả tên để giao diện dùng đúng luồng xem trước / khôi phục của kho (bk:preview, bk:restore). */
@@ -1524,9 +1536,58 @@ function registerIpc() {
       return {ok: true, dinhDang: 'sqlite', name: path.basename(dest), file: dest, nguon: path.basename(p), exceptionalRecovery: exceptional};
     } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message}; }
   }));
-  handle('bk:restore', afterReloc(async (e, f) => {
+  async function restoreSqliteQa(e,item,current,target) {
+    if (!physicalRestoreQa()) return forbidden();
+    const info=physicalRestoreInfo(item,target);
+    if (!info) throw Error('Cần bản SQLite Manifest V2 đúng công ty và schema hiện tại.');
+    const ud=app.getPath('userData'), scope=accountScope, account=localAccount, member=memberSession, gp=license;
+    const validate=()=>{
+      if (!fromMainFrame(e)||store!==current||scope!==accountScope||scope!==congTyDangDung||account!==localAccount||member!==memberSession||
+          gp!==license||!licenseOk()||sessionRole()!=='admin'||manChon||dangDoi||relaunchingCompany||relocating||autoBkP||backingUp||googleBusy||businessInFlight!==1)
+        throw Error('Hồ sơ đang bận hoặc phiên đã thay đổi. Hãy thử lại.');
+      const ds=DsCongTy.docDs(ud,{readOnly:true}), entry=DsCongTy.tim(ds,scope);
+      if(ds.loi||ds.hong||!entry?.databaseId||entry.removed||entry.chuaRoThuMuc)throw Error('Chưa xác minh được hồ sơ công ty.');
+      DsCongTy.kiemTraDatabaseId(entry,CongTyGp.docTuDb(current.db));
+    };
+    validate();
+    const snapshot=KhoSaoLuu.docBanSqlite(item.file);
+    const lifecycle=require('./vongdoi');
+    if(snapshot.sha256!==info.sha256||snapshot.goi.some(record=>!lifecycle.kiemGoi({hash:record.hash},record.data,record.forest_id).ok)||
+        Object.values(snapshot.data.rs).some(owner=>Object.values(owner.forests||{}).some(LoRung.loiToanVen)))
+      throw Error('Bản sao hoặc hồ sơ đã chốt không qua kiểm tra toàn vẹn.');
+    const changeId=info.kind==='different-uuid-confirmation-required';
+    const response=await dialog.showMessageBox(win,{
+      type:'warning',title:TITLE,message:'Thay tệp SQLite của công ty (QA)?',
+      detail:['MST: '+scope,'UUID hiện tại: '+target.databaseId,'UUID sau khi thay: '+info.source.databaseId,'SHA-256: '+info.sha256,'Dữ liệu hiện tại sẽ được sao lưu trước khi thay.'].join('\n'),
+      buttons:['Hủy','Xác nhận thay SQLite'],defaultId:0,cancelId:0,noLink:true
+    });
+    if (response.response!==1) return {ok:true,canceled:true};
+    validate();
+    drainingCompany=true;
+    try {
+      const result=await DM.replaceDatabase({sourceFile:item.file,targetFile:current.file,targetStore:current,
+        expectedSourceSha256:info.sha256,supportedVersion:SCHEMA_VERSION,requireExistingTarget:true,
+        userDir:ud,mst:scope,backupDir:loc.backupDir,allowDatabaseIdChange:changeId,authorized:true,validate,log,
+        openNew:file=>new Store(file,{backupDir:loc.backupDir,log})});
+      store=result.newStore;lookup=new Lookup(store);autoBkRev=null;pendingTabs=null;verifiedJson=null;
+      if (gauth) { gauth.abort(); gauth=null; }
+      const db=store.load();
+      log('INFO','PHYSICAL_RESTORE_QA '+info.kind+' '+info.sha256);
+      return {ok:true,physical:true,backup:result.destBackup,name:item.name,db,counts:Store.counts(db)};
+    } catch (error) {
+      if (!current.db.open) {
+        store=null;lookup=null;pendingTabs=null;verifiedJson=null;
+        if (gauth) { gauth.abort(); gauth=null; }
+        if (error.rolledBack) openStore();
+        else dataIssue={state:'unavailable',path:current.file,code:'RESTORE_RECOVERY_REQUIRED',reason:error.message};
+      }
+      throw error;
+    } finally { drainingCompany=false; }
+  }
+  handle('bk:restore', afterReloc(async (e, f, physical) => {
     try {
       const it=bkFile(f), current=store, target=CongTyGp.docTuDb(current.db);
+      if (physical===true) return await restoreSqliteQa(e,it,current,target);
       if(it.dinhDang==='sqlite' && target.databaseId){
         KhoSaoLuu.assertSnapshot(it.file);
         const kind=KhoSaoLuu.classifyRecovery(target,CongTyGp.docDuLieu(it.file));
@@ -1895,7 +1956,7 @@ function getRecoveryGate() {
     protect: plain ? s => Buffer.from(s, 'utf8') : protect,
     unprotect: plain ? b => b.toString('utf8') : unprotect,
     clock: bypassClock ? null : sharedLicenseClock,
-    audit: evt => { log('INFO', 'AUTH_RESET_AUDIT ' + JSON.stringify(evt)); return true; }
+    audit: evt => { log('INFO', 'AUTH_RESET_AUDIT ' + JSON.stringify(evt), true); return true; }
   });
   return recoveryGate;
 }
@@ -2365,6 +2426,7 @@ function createWindow() {
   let closing = false;
   win.on('close', async e => {
     if (closing || relaunchingCompany) return; e.preventDefault();
+    if (drainingCompany) return;
     if (!(await xuLyLoChuaLuu(HOI_DONG))) return;
     closing = true; win.close();
   });
@@ -2421,7 +2483,18 @@ else {
       }
     }
     try {
-      if(CompanyJournal.rollback(app.getPath('userData'))) log('WARN','COMPANY_JOURNAL_RECOVERED');
+      const ud=app.getPath('userData'), registry=DsCongTy.docDs(ud,{readOnly:true});
+      if(!registry.loi&&!registry.hong) {
+        for(const entry of registry.items) {
+          if(entry.removed||entry.chuaRoThuMuc) continue;
+          const dir=entry.dataDir||ud, journal=path.join(dir,Settings.DB_NAME+'.hakreplace-journal');
+          try { fs.lstatSync(journal); }
+          catch(error) { if(error.code==='ENOENT') continue; throw error; }
+          DsCongTy.kiemTraVungDuLieu(registry,ud,entry.mst,dir);
+          DM.recoverInterrupted(dir,log,{userDir:ud});
+        }
+      }
+      if(CompanyJournal.rollback(ud)) log('WARN','COMPANY_JOURNAL_RECOVERED');
     } catch(e) {
       log('ERROR','COMPANY_JOURNAL_UNAVAILABLE '+e.message);
       dialog.showErrorBox(TITLE,'Không phục hồi được giao dịch công ty. Giữ nguyên dữ liệu và nhật ký: '+e.message);
