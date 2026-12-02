@@ -47,8 +47,10 @@ async function resetWithRecovery(gate,wire,account,resolveContext,credentials){
  if(!account||account.mode!=='account'||account.unlocked||account.busy)return {ok:false,code:'RECOVERY_STATE'};
  const password=credentials?.password;
  if(typeof password!=='string'||password.length<8||Buffer.byteLength(password)>256||password!==credentials.confirm)return {ok:false,code:'RECOVERY_INPUT'};
- const c=resolveContext();
- if(c?.accountId!==account.record?.user||!gate.consume(wire,c))return {ok:false,code:'RECOVERY_DENIED'};
+ let c;
+ try { c=resolveContext(); } catch (_) { gate.cancel(); return {ok:false,code:'RECOVERY_DENIED'}; }
+ if(c?.accountId!==account.record?.user){gate.cancel();return {ok:false,code:'RECOVERY_DENIED'};}
+ if(!gate.consume(wire,c))return {ok:false,code:'RECOVERY_DENIED'};
  return account.resetPassword(credentials);
 }
 module.exports={RecoveryGate,payload,resetWithRecovery};
