@@ -39,3 +39,33 @@ test('cancel and supersede invalidate old challenge',()=>{
  assert.equal(gate.consume(sign(b),ctx),false);
  assert.equal(gate.consume(sign(c),ctx),true);
 });
+
+test('HAKR1 resets actual locked account without changing another account',async t=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const {LocalAccount}=require('../src/local-account');
+ const {resetWithRecovery}=require('../src/hakr1');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hakr1-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const a=new LocalAccount(path.join(dir,'A'),{requireSetup:true});
+ const b=new LocalAccount(path.join(dir,'B'),{requireSetup:true});
+ for(const account of [a,b])assert.equal((await account.request('create',{user:'admin',password:'old-password',confirm:'old-password'})).ok,true);
+ const locked=new LocalAccount(path.join(dir,'A')),before=fs.readFileSync(b.file);
+ const {gate,sign}=fixture(),wire=sign(gate.issue(ctx));
+ const credentials={password:'new-password',confirm:'new-password'};
+ assert.equal((await resetWithRecovery(gate,wire,locked,()=>ctx,credentials)).ok,true);
+ assert.equal(locked.unlocked,false);
+ assert.equal((await resetWithRecovery(gate,wire,locked,()=>ctx,credentials)).ok,false);
+ assert.deepEqual(fs.readFileSync(b.file),before);
+ assert.equal((await locked.request('login',{user:'admin',password:'old-password'})).ok,false);
+ assert.equal((await locked.request('login',{user:'admin',password:'new-password'})).ok,true);
+});
+test('failed password write consumes approval',async()=>{
+ const {resetWithRecovery}=require('../src/hakr1');
+ const {gate,sign}=fixture(),wire=sign(gate.issue(ctx));
+ let writes=0;
+ const account={mode:'account',unlocked:false,record:{user:'admin'},resetPassword:async()=>{writes++;return {ok:false};}};
+ const credentials={password:'new-password',confirm:'new-password'};
+ assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).ok,false);
+ assert.equal((await resetWithRecovery(gate,wire,account,()=>ctx,credentials)).code,'RECOVERY_DENIED');
+ assert.equal(writes,1);
+});
