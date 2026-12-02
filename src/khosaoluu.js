@@ -138,6 +138,24 @@ function docBanSqlite(file, o) {
   }
 }
 
+// A manifest-less JSON is accepted only if its complete payload matches a
+// same-UUID, manifest-verified sibling SQLite snapshot. MST rows alone are not proof.
+function verifyLegacyJson(store,file,data,supportedVersion){
+  assertSnapshot(file);
+  if(!/\.json$/i.test(file)||Manifest.verify(file))throw Error('Không phải JSON legacy.');
+  const target=require('./congtygp').docTuDb(store.db);
+  if(!target.databaseId||!target.marker||target.productId!=='com.hakgroup.hakqn')throw Error('Đích chưa xác minh.');
+  const sibling=file.replace(/\.json$/i,'.sqlite');
+  assertNotActiveDatabase(store,sibling);
+  const kt=kiemTra(sibling,supportedVersion);
+  if(!kt.ok)throw Error('Không có SQLite đối chứng hợp lệ: '+kt.error);
+  const b=docBanSqlite(sibling,{targetBinding:target});
+  if(!b.manifest)throw Error('SQLite đối chứng thiếu manifest.');
+  const expected=Object.assign({},b.data,b.goi.length?{goiLichSu:b.goi}:{});
+  if(JSON.stringify(data)!==JSON.stringify(expected))throw Error('JSON không khớp toàn bộ nội dung SQLite đối chứng.');
+  return {sha256:b.sha256,databaseId:target.databaseId};
+}
+
 // Exceptional recovery imports business data only, never replaces the target UUID.
 const recoveryPlans=new WeakMap();
 function prepareRecovery(store,file,supportedVersion){
@@ -310,6 +328,6 @@ function khoiPhucLoRungTuBanSao(store, file, ownerId, forestId, strategy = 'over
 }
 
 module.exports = {
-  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, classifyRecovery, prepareRecovery, commitRecovery,
+  LOAI, loaiCua, lietKe, timTrongKho, kiemTra, xemTruoc, khoiPhuc, xoa, assertSnapshot, assertRestoreSource, verifyLegacyJson, classifyRecovery, prepareRecovery, commitRecovery,
   docBanSqlite, docDuLieuBanSao, docChiTiet, khoiPhucChuRong, khoiPhucLoRungTuBanSao
 };

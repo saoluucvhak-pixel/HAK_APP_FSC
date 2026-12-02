@@ -4,6 +4,8 @@
 
 ### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
 
+- Đối chứng JSON legacy với SQLite có manifest cùng UUID; bổ sung E2E tài khoản và vai trò riêng từng công ty.
+
 - Chặn đổi công ty khi xác thực quản trị, ràng buộc JSON theo UUID và thời hạn, bổ sung E2E cách ly backup.
 
 - Kiểm thử xác nhận phục hồi, hủy xác thực, sai mật khẩu; kiểm tra lại Registry trước ghi.

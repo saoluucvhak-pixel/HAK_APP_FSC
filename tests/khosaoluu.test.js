@@ -236,3 +236,14 @@ test('exceptional recovery is one-shot, keeps target UUID, rolls back failed wri
  assert.throws(()=>K.commitRecovery(a,plan),/hết hạn/);a.db.exec('DROP TRIGGER fail_restore');
  K.commitRecovery(a,K.prepareRecovery(a,snap.file,SCHEMA_VERSION));assert.equal(a.load().rs.o1.info.ten,'Recovered owner');assert.equal(CT.docTuDb(a.db).databaseId,id);
 });
+
+test('legacy JSON requires exact same-UUID manifest-verified SQLite counterpart',async t=>{
+ const d=tmp(),CT=require('../src/congtygp'),s=new Store(path.join(d,'active.sqlite'));
+ t.after(()=>{s.close();fs.rmSync(d,{recursive:true,force:true});});
+ s.save(duLieu());CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'}));
+ const snap=await AB.daily(s,{dir:path.join(d,'source'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
+ const b=K.docBanSqlite(snap.file),data=Object.assign({},b.data,b.goi.length?{goiLichSu:b.goi}:{}),json=snap.file.replace(/\.sqlite$/i,'.json');
+ fs.writeFileSync(json,JSON.stringify(data));assert.equal(K.verifyLegacyJson(s,json,data,SCHEMA_VERSION).databaseId,CT.docTuDb(s.db).databaseId);
+ const altered=JSON.parse(JSON.stringify(data));altered.rs.o1.info.ten='tampered';assert.throws(()=>K.verifyLegacyJson(s,json,altered,SCHEMA_VERSION),/không khớp/);
+ const lone=path.join(d,'unverified.json');fs.writeFileSync(lone,JSON.stringify(data));assert.throws(()=>K.verifyLegacyJson(s,lone,data,SCHEMA_VERSION),/đối chứng/);
+});

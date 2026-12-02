@@ -735,13 +735,14 @@ function registerIpc() {
   function readVerifiedJson(file){
     verifiedJson=null;
     if(!store)throw Error('Chưa mở cơ sở dữ liệu.');
-    KhoSaoLuu.assertRestoreSource(store,file);
+    KhoSaoLuu.assertSnapshot(file);
     const kt=KhoSaoLuu.kiemTra(file,SCHEMA_VERSION);if(!kt.ok)throw Error(kt.error);
     const st=fs.statSync(file);if(st.size>512*1024*1024)throw Error('File quá lớn.');
     const text=fs.readFileSync(file,'utf8'), data=JSON.parse(text), manifest=require('./backup-manifest').verify(file);
     if(manifest && require('node:crypto').createHash('sha256').update(text,'utf8').digest('hex')!==manifest.files[0].sha256)throw Error('JSON đã thay đổi khi đọc.');
     const target=CongTyGp.docTuDb(store.db);
-    if(target.databaseId&&(!manifest||manifest.mst!==target.marker||manifest.productId!==target.productId||manifest.databaseId!==target.databaseId))throw Error('Định danh JSON đã thay đổi trong lúc đọc.');
+    if(target.databaseId&&!manifest)KhoSaoLuu.verifyLegacyJson(store,file,data,SCHEMA_VERSION);
+    if(target.databaseId&&manifest&&(manifest.mst!==target.marker||manifest.productId!==target.productId||manifest.databaseId!==target.databaseId))throw Error('Định danh JSON đã thay đổi trong lúc đọc.');
     if(!target.databaseId&&manifest)throw Error('Database đích chưa xác minh.');
     verifiedJson={store,scope:accountScope,session:memberSession,account:localAccount,hash:jsonHash(data),databaseId:target.databaseId,expires:Date.now()+120000};
     return text;

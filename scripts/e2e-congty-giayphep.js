@@ -46,7 +46,7 @@ const gpCu = cfg => { const s = CP.phienMoi('com.hakgroup.hakqn', MAY); return B
 
 const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
 const install = {user:'install-test-admin',password:'Install-Test-2026!',confirm:'Install-Test-2026!'};
-const openCompany = async (w, setup, mst='4001234567') => {
+const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   await w.waitForSelector('#dsCongTy, #accountForm:visible, #side', {timeout:30000});
   if (await w.$('#dsCongTy')) {
     await w.waitForSelector('#dsCongTy .muc[data-mst="'+mst+'"]',{timeout:30000});
@@ -58,8 +58,8 @@ const openCompany = async (w, setup, mst='4001234567') => {
   ok('Tài khoản chưa xác thực: chặn đọc hồ sơ', !(await w.evaluate(()=>window.hak.owners.list())).ok);
   const status=await w.evaluate(()=>window.hak.account.status());
   if (setup && status.mode!=='setup') throw Error('Expected setup: '+JSON.stringify(status));
-  await w.fill('#accountUser',admin.user);
-  await w.fill('#accountPassword',admin.password);
+  await w.fill('#accountUser',credentials.user);
+  await w.fill('#accountPassword',credentials.password);
   if(status.mode==='setup') await w.fill('#accountConfirm',admin.confirm);
   await w.click('#accountForm button[type=submit]');
   await w.waitForSelector('#side',{timeout:30000});
@@ -251,11 +251,17 @@ const openCompany = async (w, setup, mst='4001234567') => {
     const s=new StoreABC(p.file);try{const d=s.load();d.rs={['abc'+i]:{id:'abc'+i,info:{ma:'ABC'+i,ten:'TEST OWNER '+i,cccd:'04900000000'+i},forests:{}}};s.save(d);p.uuid=CT.docTuDb(s.db).databaseId;}finally{s.close();}
   }
   ok('A B C: three distinct database UUIDs',new Set(profiles.map(p=>p.uuid)).size===3);
-  const backupByCompany=new Map();
+  const backupByCompany=new Map(), members=profiles.map((p,i)=>({user:'abc-member-'+i,password:'ABC-Test-2026-'+i,confirm:'ABC-Test-2026-'+i,role:['view','entry','admin'][i]}));
   for(const i of [0,1,2,0]){
     const p=profiles[i];app=await launch();w=await app.firstWindow();await openCompany(w,false,p.mst);
     const result=await w.evaluate(()=>window.hak.owners.list());
     ok('A B C A: isolated owner list '+p.mst,result.ok&&result.owners.length===1&&result.owners[0].id==='abc'+i,JSON.stringify(result));
+    let users=await w.evaluate(()=>window.hak.account.users.list());
+    if(!users.users?.some(u=>u.user===members[i].user)){
+      const added=await w.evaluate(c=>window.hak.account.users.add(c),members[i]);ok('create scoped member '+p.mst,added.ok,JSON.stringify(added));
+    }
+    users=await w.evaluate(()=>window.hak.account.users.list());
+    ok('A B C A: isolated member registry '+p.mst,users.ok&&users.users.some(u=>u.user===members[i].user&&u.role===members[i].role)&&members.every((m,j)=>j===i||!users.users.some(u=>u.user===m.user)));
     const made=await w.evaluate(()=>window.hak.saoLuu.autoNow());
     ok('A B C A: auto backup '+p.mst,made.ok,JSON.stringify(made));
     const listed=await w.evaluate(()=>window.hak.saoLuu.list());
@@ -270,6 +276,14 @@ const openCompany = async (w, setup, mst='4001234567') => {
     backupByCompany.set(p.mst,[...ownFiles]);
     await app.close();
     ok('A B C A: stable UUID '+p.mst,CT.docDuLieu(p.file).databaseId===p.uuid);
+  }
+  for(const i of [0,1,2,0]){
+    app=await launch();w=await app.firstWindow();await openCompany(w,false,profiles[i].mst,members[i]);
+    const status=await w.evaluate(()=>window.hak.account.status());
+    ok('A B C A: member role '+profiles[i].mst,status.unlocked&&status.user===members[i].user&&status.role===members[i].role);
+    const denied=await w.evaluate(()=>window.hak.account.users.list());ok('member cannot manage owner registry',!denied.ok);
+    if(i!==2){const deniedRestore=await w.evaluate(()=>window.hak.saoLuu.restore('not-a-backup'));ok('non-admin cannot restore',!deniedRestore.ok);}
+    await app.close();
   }
   // Exercise actual IPC and credential windows. Stub only the OS-native dialog response.
   const ext=path.join(base,'legacy-external.sqlite');
