@@ -15,3 +15,6 @@
 - 10_LICENSE_CENTER: HTML RC1 để kiểm thử với khóa giả lập, chưa production; không thay issuer hiện hành. Không nạp hoặc commit khóa thật, vault, mật khẩu, dữ liệu công ty thật.
 
 Ràng buộc ưu tiên: không thay public key/Product ID/protocol HAK V4/công thức FSC/phiên bản, không triển khai HAKR1 production, không merge/tag/release khi chưa đủ điều kiện và quyền riêng. Đối chiếu TC/LC/RC/FSC theo nguồn, ghi bằng chứng đúng SHA; NOT_RUN/BLOCKED/PARTIAL khi chưa đạt. Chỉ tiếp tục phần độc lập có yêu cầu rõ ràng. Tài liệu không phải chứng nhận PASS. Không lấy nhánh này thay thế code main đang phát triển.
+
+## Revision chung 02/12/2026 — chống tắc nghẽn
+Áp dụng 01_MASTER đã cập nhật và mục 8 Execution Master. O01/O02/O04/O06 chỉ chặn đúng phần phụ thuộc; chủ động xử lý phần độc lập, Windows CI, QA khóa thử, fault injection, kiểm thử và cập nhật bằng chứng đúng SHA. Không tự thêm gate hoặc yêu cầu duyệt từng việc kỹ thuật đã được giao quyền. Authenticode chỉ bắt buộc theo policy áp dụng. Không coi tự rà soát là KCS độc lập, QA là production, hay fault injection là mất điện vật lý. Giữ nguyên quyền merge/release và phê duyệt wire/trust/production. Hoàn thiện draft đến mức có thể, không treo toàn dự án. Nguồn chung: https://github.com/saoluucvhak-pixel/HAK_APP_FSC/tree/cdeefe804464283d5982b0a02530e4d671cd50f2 .
