@@ -110,7 +110,7 @@ async function relocate(o) {
   const log = o.log || (() => {}), step = name => { if (o.hooks && o.hooks.step) return o.hooks.step(name); };
   const dest = path.join(o.destDir, Settings.DB_NAME), stamp = stampOf((o.now || (() => new Date()))());
   const undo = [];            // các bước hoàn tác, chạy ngược
-  let newStore = null, destLease = null, transferred = false;
+  let newStore = null, destLease = null;
   const Lease = require('./database-lease');
   const rollback = () => {
     if (newStore) { try { newStore.db.close(); } catch (e) { /* bỏ qua */ } newStore = null; }
@@ -219,7 +219,6 @@ async function relocate(o) {
     let kept = [];
     for (const [, r] of (o._replaced || [])) { try { fs.unlinkSync(r); } catch (e) { kept.push(r); } }
     undo.length = 0;
-    transferred = true;
     return {ok: true, choice, newStore, backupFile, replacedKept: kept};
   } catch (e) {
     if (!e.simulateCrash) rollback();
@@ -227,7 +226,7 @@ async function relocate(o) {
     if (e instanceof RelocError) { e.rolledBack = !e.simulateCrash; throw e; }
     const re = new RelocError('FAILED', 'Đổi thư mục dữ liệu không hoàn tất: ' + (e.message || e) + '. Dữ liệu cũ và đường dẫn cũ được giữ nguyên.', {rolledBack: !e.simulateCrash});
     throw re;
-  } finally { if(destLease && !transferred) destLease.release(); }
+  } finally { if(destLease) destLease.release(); }
 }
 
 module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, recoverInterrupted, RelocError, REQUIRED_TABLES};
