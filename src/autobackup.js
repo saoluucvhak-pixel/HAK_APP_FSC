@@ -44,16 +44,22 @@ function list(dir, chuKy) {
 }
 
 /* chỉ xóa bản tự động CÙNG chu kỳ, vượt quá `keep` bản; không đụng bản chu kỳ khác hay các bản "trước …" */
-function prune(dir, keep, chuKy) {
+function prune(dir, keep, chuKy, binding) {
   const removed = [];
-  list(dir, chuKy).slice(keep).forEach(b => { try { if(fs.existsSync(Manifest.journal(b.file)))return; fs.unlinkSync(b.file); fs.rmSync(Manifest.sidecar(b.file),{force:true}); removed.push(b.name); } catch (e) { /* để lần sau */ } });
+  list(dir, chuKy).filter(b => Manifest.managedSqlite(b.file,binding,'scheduled')).slice(keep).forEach(b => {
+    try { fs.unlinkSync(b.file); fs.rmSync(Manifest.sidecar(b.file),{force:true}); removed.push(b.name); }
+    catch (e) { /* để lần sau */ }
+  });
   return removed;
 }
 /* lô 6 (T-10): dọn các file tạm *.tmp-<pid> mồ côi cũ hơn 1 ngày trong thư mục sao lưu */
 function cleanStaleTmp(dir, nowMs) {
   let names = []; try { names = fs.readdirSync(dir); } catch (e) { return 0; }
   let n = 0; const cut = (nowMs || Date.now()) - 86400000;
-  names.filter(x => /\.tmp-\d+(-\d+)?(-wal|-shm|-journal)?$/.test(x)).forEach(x => {
+  names.filter(x => {
+    const match=/^(.*)\.tmp-\d+(?:-\d+)?(?:-wal|-shm|-journal)?$/.exec(x);
+    return match&&Object.values(CHU_KY).some(k=>k.re.test(match[1]));
+  }).forEach(x => {
     const p = path.join(dir, x);
     try { if (fs.statSync(p).mtimeMs < cut) { fs.unlinkSync(p); n++; } } catch (e) { /* bỏ qua */ }
   });
@@ -80,7 +86,7 @@ async function tuDong(store, opts = {}) {
       require('./datamove').cleanSidecars(out);
       require('./datamove').assertSameBinding(binding,existing);
       const verified=Manifest.verify(out,existing);
-      if(!binding.databaseId || verified) return {ok:true,skipped:true,reason:'today',file:out,removed:prune(dir,keep,chuKy)};
+      if(!binding.databaseId || verified) return {ok:true,skipped:true,reason:'today',file:out,removed:prune(dir,keep,chuKy,binding)};
     }
     fs.mkdirSync(dir, {recursive: true});
     await store.db.backup(tmp);
@@ -92,11 +98,10 @@ async function tuDong(store, opts = {}) {
     require('./datamove').assertSameBinding(binding,snapshot);
     if(coRoi) {require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));require('./datamove').cleanSidecars(out);}
     if(snapshot.databaseId) {
-      const meta=Manifest.write(tmp,snapshot,require('./datamove').inspect(tmp,undefined,{cleanSidecars:true}).version,nowDate.toISOString(),require('../package.json').version);
-      const doc=Manifest.verify(tmp,snapshot);
-      try {Manifest.publish(tmp,out,doc);} finally {fs.rmSync(meta,{force:true});}
+      const doc=Manifest.create(tmp,snapshot,require('./datamove').inspect(tmp,undefined,{cleanSidecars:true}).version,nowDate.toISOString(),require('../package.json').version,'scheduled');
+      Manifest.publish(tmp,out,doc);
     } else Manifest.publish(tmp,out,null);
-    return {ok: true, file: out, refreshed: coRoi, chuKy, removed: prune(dir, keep, chuKy)};
+    return {ok: true, file: out, refreshed: coRoi, chuKy, removed: prune(dir, keep, chuKy, binding)};
   } catch (e) {
     for (const x of ['', '-wal', '-shm', '-journal']) { try { fs.unlinkSync(tmp + x); } catch (e2) { /* không có file tạm */ } }
     return {ok: false, error: e.message, removed: []};
@@ -119,7 +124,7 @@ function copyTo(file, dir2, keep, opts = {}) {
     if(fs.existsSync(out)) {require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));require('./datamove').cleanSidecars(out);}
     if (opts.overwrite || !fs.existsSync(out)) { try { fs.copyFileSync(file, tmp); const a=Manifest.digest(file),b=Manifest.digest(tmp);if(a.size!==b.size||a.sha256!==b.sha256)throw Error('SHA-256 không khớp.');Manifest.publish(tmp,out,doc); } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* không có file tạm */ } throw e; } }
     else if(doc) {if(!Manifest.verify(out,binding))throw Error('Bản ở ổ thứ hai thiếu manifest.');}
-    return {ok: true, file: out, removed: prune(dir2, Math.max(1, Math.min(60, parseInt(keep, 10) || 7)), opts.chuKy)};
+    return {ok: true, file: out, removed: prune(dir2, Math.max(1, Math.min(60, parseInt(keep, 10) || 7)), opts.chuKy, binding)};
   } catch (e) { return {ok: false, error: e.message, removed: []}; }
 }
 

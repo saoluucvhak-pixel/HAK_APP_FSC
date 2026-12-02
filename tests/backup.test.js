@@ -161,8 +161,22 @@ test('bound manual backup carries verified manifests and rejects tampering',asyn
     CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
     const r=await B.backupAll({db:s.db,data:s.load(),outDir:out,now:()=>NOW});
     assert.ok(r.ok,r.message); assert.strictEqual(r.manifests.length,2);
-    assert.strictEqual(M.verify(r.sqlite.file,CT.docTuDb(s.db)).databaseId,CT.docTuDb(s.db).databaseId);
-    assert.ok(M.verify(r.json.file));
+    const binding=CT.docTuDb(s.db), doc=M.verify(r.sqlite.file,binding);
+    assert.strictEqual(doc.databaseId,binding.databaseId);
+    assert.strictEqual(doc.backupFormatVersion,2);
+    assert.strictEqual(doc.scope,'business');
+    assert.strictEqual(doc.origin,'manual');
+    const meta=M.sidecar(r.sqlite.file);
+    const {scope,origin,...v1}=doc;
+    fs.writeFileSync(meta,JSON.stringify({...v1,backupFormatVersion:1}));
+    assert.strictEqual(M.verify(r.sqlite.file,binding).backupFormatVersion,1);
+    fs.writeFileSync(meta,JSON.stringify({...doc,schemaVersion:doc.schemaVersion-1}));
+    assert.throws(()=>K.docBanSqlite(r.sqlite.file),/Schema/);
+    for(const delta of [{scope:'credentials'},{productId:'other-app'},{origin:'unknown'}]) {
+      fs.writeFileSync(meta,JSON.stringify({...doc,...delta}));
+      assert.throws(()=>M.verify(r.sqlite.file,binding));
+    }
+    assert.strictEqual(M.verify(r.json.file,binding).backupFormatVersion,2);
     fs.appendFileSync(r.json.file,' '); assert.strictEqual(K.kiemTra(r.json.file).ok,false);
   } finally {s.close();fs.rmSync(out,{recursive:true,force:true});}
 });

@@ -316,10 +316,13 @@ test('hồi quy: khôi phục "replace" vẫn thay được toàn bộ dữ li�
 test('hồi quy: lần lưu có xóa chủ/lô rừng tự sao lưu file trước, chỉ giữ 20 bản gần nhất', () => {
   const d = tmp(), bk = path.join(d, 'bk'), s = new Store(path.join(d, 'x.sqlite'), {backupDir: bk});
   s.save(sample());
-  const snaps = () => (fs.existsSync(bk) ? fs.readdirSync(bk) : []).filter(n => n.startsWith('truoc-xoa-'));
+  const CT = require('../src/congtygp');
+  CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
+  const snaps = () => (fs.existsSync(bk) ? fs.readdirSync(bk) : []).filter(n => n.startsWith('truoc-xoa-')&&n.endsWith('.sqlite'));
   const one = sample(); delete one.rs.r1.forests.f2; s.save(one);
   assert.strictEqual(snaps().length, 1);
-  const back = new Store(path.join(bk, snaps()[0])); assert.strictEqual(Object.keys(back.load().rs.r1.forests).length, 2); back.close();
+  const back = require('../src/khosaoluu').docBanSqlite(path.join(bk,snaps()[0]));
+  assert.strictEqual(Object.keys(back.data.rs.r1.forests).length, 2);
   for (let i = 0; i < 25; i++) { s.save(sample()); s.save(one); }
   assert.strictEqual(snaps().length, 20);
   fs.writeFileSync(path.join(bk, 'truoc-khoi-phuc-2026.sqlite'), 'x');   // bản sao lưu loại khác không bị xóa

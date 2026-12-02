@@ -239,13 +239,16 @@ class Store {
       if(!check.ok||check.version!==schema)throw Error('Snapshot không qua kiểm tra: '+check.error);
       if(binding.databaseId){
         dm.assertSameBinding(binding,CT.docDuLieu(tmp));dm.cleanSidecars(tmp);
-        const meta=Manifest.write(tmp,binding,schema,now(),require('../package.json').version);
-        try{Manifest.publish(tmp,out,Manifest.verify(tmp,binding));}finally{fs.rmSync(meta,{force:true});}
+        const doc=Manifest.create(tmp,binding,schema,now(),require('../package.json').version,'safety');
+        Manifest.publish(tmp,out,doc,{replace:false});
       }else Manifest.publish(tmp,out,null);
     } catch(e) {try{fs.rmSync(tmp,{force:true});}catch(_){}throw e;}
     if (opts.keep > 0) {
-      const old = fs.readdirSync(this.backupDir).filter(n => re.test(n)).sort();
-      old.slice(0, Math.max(0, old.length - opts.keep)).forEach(n => { try { const p=path.join(this.backupDir,n);if(fs.existsSync(Manifest.journal(p)))return;fs.unlinkSync(p);fs.rmSync(Manifest.sidecar(p),{force:true}); } catch (e) { /* bỏ qua */ } });
+      const old = fs.readdirSync(this.backupDir).filter(n => re.test(n)).sort()
+        .map(n=>path.join(this.backupDir,n)).filter(p=>Manifest.managedSqlite(p,binding,'safety'));
+      old.slice(0, Math.max(0, old.length - opts.keep)).forEach(p => {
+        try { fs.unlinkSync(p); fs.rmSync(Manifest.sidecar(p),{force:true}); } catch (e) { /* bỏ qua */ }
+      });
     }
     return out;
   }

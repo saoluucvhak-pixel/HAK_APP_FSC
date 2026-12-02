@@ -2,6 +2,8 @@
 // Integrity metadata is not a signature. Never trust a sidecar as proof of ownership.
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const PRODUCT='com.hakgroup.hakqn';
+const VERSION=2;
+const ORIGINS=new Set(['manual','scheduled','safety']);
 const sidecar=file=>file+'.hakmanifest';
 function digest(file) {
   const st=fs.lstatSync(file);
@@ -12,21 +14,41 @@ function digest(file) {
   if(size!==st.size) throw Error('Kích thước bản sao lưu thay đổi khi kiểm tra.');
   return {size,sha256:hash.digest('hex')};
 }
-function write(file,binding,schemaVersion,createdAt,appVersion) {
+function create(file,binding,schemaVersion,createdAt,appVersion,origin='manual') {
   if(binding.productId!==PRODUCT || !binding.marker || !binding.databaseId) throw Error('Thiếu định danh bản sao lưu.');
-  const doc={backupFormatVersion:1,productId:PRODUCT,companyId:binding.marker,mst:binding.marker,databaseId:binding.databaseId,schemaVersion,appVersion,createdAt,backupType:'full',files:[{path:path.basename(file),...digest(file)}]};
+  const doc={backupFormatVersion:VERSION,productId:PRODUCT,companyId:binding.marker,mst:binding.marker,databaseId:binding.databaseId,schemaVersion,appVersion,createdAt,backupType:'full',scope:'business',origin,files:[{path:path.basename(file),...digest(file)}]};
+  validate(doc,file);
+  return doc;
+}
+function write(file,binding,schemaVersion,createdAt,appVersion,origin) {
+  const doc=create(file,binding,schemaVersion,createdAt,appVersion,origin);
   const dest=sidecar(file), tmp=dest+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';
   try {fs.writeFileSync(tmp,JSON.stringify(doc,null,2)+'\n',{flag:'wx',mode:0o600}); fs.copyFileSync(tmp,dest,fs.constants.COPYFILE_EXCL);} finally {fs.rmSync(tmp,{force:true});}
   return dest;
 }
+function validate(m,file) {
+  const entry=m?.files?.[0];
+  if(![1,VERSION].includes(m?.backupFormatVersion)||m.productId!==PRODUCT||typeof m.mst!=='string'||!/^\d{10}(\d{3})?$/.test(m.mst)||m.companyId!==m.mst||typeof m.databaseId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(m.databaseId)||!Number.isSafeInteger(m.schemaVersion)||m.schemaVersion<0||typeof m.appVersion!=='string'||!m.appVersion||!Number.isFinite(Date.parse(m.createdAt))||m.backupType!=='full'||!Array.isArray(m.files)||m.files.length!==1||entry?.path!==path.basename(file)||!validDigest(entry))throw Error('Manifest bản sao lưu không hợp lệ.');
+  if(m.backupFormatVersion===VERSION && (m.scope!=='business'||!ORIGINS.has(m.origin))) throw Error('Phạm vi hoặc nguồn gốc bản sao lưu không hợp lệ.');
+}
 function verify(file,binding) {
   let raw; try {const st=fs.lstatSync(sidecar(file));if(!st.isFile()||st.size>65536)throw Error('Manifest không hợp lệ.');raw=fs.readFileSync(sidecar(file),'utf8');} catch(e){if(e.code==='ENOENT')return null;throw e;}
   const m=JSON.parse(raw), entry=m?.files?.[0];
-  if(m?.backupFormatVersion!==1||m.productId!==PRODUCT||!/^\d{10}(\d{3})?$/.test(m.mst)||m.companyId!==m.mst||typeof m.databaseId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(m.databaseId)||!Number.isSafeInteger(m.schemaVersion)||m.schemaVersion<0||typeof m.appVersion!=='string'||!m.appVersion||!Number.isFinite(Date.parse(m.createdAt))||m.backupType!=='full'||!Array.isArray(m.files)||m.files.length!==1||entry.path!==path.basename(file)||!Number.isSafeInteger(entry.size)||entry.size<0||!/^[0-9a-f]{64}$/.test(entry.sha256))throw Error('Manifest bản sao lưu không hợp lệ.');
+  validate(m,file);
   const actual=digest(file);
   if(actual.size!==entry.size||actual.sha256!==entry.sha256)throw Error('SHA-256 hoặc kích thước bản sao lưu không khớp.');
   if(binding&&(binding.marker!==m.mst||binding.productId!==m.productId||binding.databaseId!==m.databaseId))throw Error('Định danh manifest không khớp SQLite.');
   return m;
+}
+// Retention requires both the SQLite identity and a verified management scope.
+function managedSqlite(file,binding,origin) {
+  if(!binding?.databaseId || exists(journal(file))) return false;
+  try {
+    const doc=verify(file,binding);
+    if(doc?.backupFormatVersion!==VERSION||doc.origin!==origin)return false;
+    const actual=require('./congtygp').docDuLieu(file);
+    return actual.marker===binding.marker&&actual.productId===binding.productId&&actual.databaseId===binding.databaseId;
+  } catch (_) { return false; }
 }
 // Journal is local to each destination. Its contents contain only hashes and
 // a random token; paths are derived, never accepted from a journal.
@@ -86,13 +108,15 @@ function publish(staged,dest,doc,opts={}){
     const old=exists(dest)?digest(dest):null,oldMeta=exists(p.meta)?digest(p.meta):null;
     if(oldMeta&&!old)throw Error('Manifest cũ không có dữ liệu.');
     if(!doc&&oldMeta)throw Error('Không thay bản có manifest bằng bản không có manifest.');
-    if(oldMeta)verify(dest);
+    if(opts.replace===false && old)throw Error('Bản sao lưu đã tồn tại.');
+    if(oldMeta)verify(dest,doc&&{marker:doc.mst,productId:doc.productId,databaseId:doc.databaseId});
     if(old){fs.copyFileSync(dest,p.old,fs.constants.COPYFILE_EXCL);syncFile(p.old);if(!matches(p.old,old))throw Error('Bản dự phòng sai SHA-256.');}
     if(oldMeta){fs.copyFileSync(p.meta,p.oldMeta,fs.constants.COPYFILE_EXCL);syncFile(p.oldMeta);if(!matches(p.oldMeta,oldMeta))throw Error('Manifest dự phòng sai SHA-256.');}
     const next=digest(staged);syncFile(staged);
     if(doc){
       if(!equal(next,doc.files?.[0]))throw Error('Snapshot staging không khớp manifest nguồn.');
       const updated={...doc,files:[{path:path.basename(dest),...next}]};
+      validate(updated,dest);
       fs.writeFileSync(p.pending,JSON.stringify(updated,null,2)+'\n',{flag:'wx',mode:0o600});syncFile(p.pending);
     }
     const nextMeta=doc?digest(p.pending):null;
@@ -112,4 +136,4 @@ function publish(staged,dest,doc,opts={}){
     throw e;
   }
 }
-module.exports={digest,write,verify,sidecar,publish,recover,journal};
+module.exports={digest,create,write,verify,sidecar,publish,recover,journal,managedSqlite};

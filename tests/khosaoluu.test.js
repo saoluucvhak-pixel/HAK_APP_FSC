@@ -167,13 +167,13 @@ test('tự sao lưu làm mới bản của hôm nay (refresh): chứa dữ liệ
   const r4 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 18), refresh: true}); assert.strictEqual(r4.ok, false); assert.strictEqual(md5(r3.file), truoc);
 });
 
-test('bản tự tạo trước khi khôi phục chỉ giữ 20 bản gần nhất, không đụng loại khác', () => {
+test('bản tự tạo trước khi khôi phục giữ các file cũ chưa xác minh dù có cùng tiền tố', () => {
   const d = tmp(), bk = path.join(d, 'backups'), s = new Store(path.join(d, 'a.sqlite')); s.save(duLieu()); fs.mkdirSync(bk, {recursive: true});
   for (let i = 0; i < 25; i++) fs.writeFileSync(path.join(bk, 'truoc-khoi-phuc-2020-01-' + String(i + 1).padStart(2, '0') + 'T00-00-00-000Z.sqlite'), 'x');
   ['truoc-khoi-phuc-lo-2020-01-01T00-00-00-000Z.sqlite', 'truoc-nang-cap-v1-len-v2-2020-01-01T00-00-00-000Z.sqlite', 'tu-dong-2020-01-01.sqlite'].forEach(n => fs.writeFileSync(path.join(bk, n), 'x'));
   s.applyImport(duLieu(), 'replace');
   const ns = fs.readdirSync(bk), kp = ns.filter(n => /^truoc-khoi-phuc-\d{4}/.test(n)).sort();
-  assert.strictEqual(kp.length, 20); assert.ok(kp[kp.length - 1] > 'truoc-khoi-phuc-2021', 'bản mới nhất còn'); assert.ok(!kp.includes('truoc-khoi-phuc-2020-01-01T00-00-00-000Z.sqlite'));
+  assert.strictEqual(kp.length, 26); assert.ok(kp[kp.length - 1] > 'truoc-khoi-phuc-2021', 'bản mới nhất còn'); assert.ok(kp.includes('truoc-khoi-phuc-2020-01-01T00-00-00-000Z.sqlite'));
   assert.ok(['truoc-khoi-phuc-lo-2020-01-01T00-00-00-000Z.sqlite', 'truoc-nang-cap-v1-len-v2-2020-01-01T00-00-00-000Z.sqlite', 'tu-dong-2020-01-01.sqlite'].every(n => ns.includes(n)));
   s.close();
 });

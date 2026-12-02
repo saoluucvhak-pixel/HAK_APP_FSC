@@ -54,7 +54,33 @@ function loadDb() {
   return withDefaults({v: 2, rs: {}});
 }
 let db = loadDb();
-if (HB) { document.addEventListener('DOMContentLoaded', () => { document.querySelectorAll('.deskOnly').forEach(x => { x.hidden = false; }); }); }
+if (HB) document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.deskOnly').forEach(x => { x.hidden = false; });
+  const warning = document.getElementById('licenseWarning');
+  if (!warning || !HB.license) return;
+  const formatExpiry = new Intl.DateTimeFormat('vi-VN', {dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'});
+  let pending = false;
+  async function checkLicenseWarning() {
+    if (pending || document.hidden) return;
+    pending = true;
+    try {
+      const status = await HB.license.status();
+      let message = '';
+      if (status?.code === 'EXPIRED' && status.expiresAt) {
+        message = 'Giấy phép đã hết hạn lúc ' + formatExpiry.format(new Date(status.expiresAt)) + '. Liên hệ HAK để gia hạn.';
+      } else if (status?.valid && [30,15,7,3,1].includes(status.warningDays) && status.expiresAt) {
+        message = 'Giấy phép còn ' + status.daysRemaining + ' ngày, hết hạn lúc ' + formatExpiry.format(new Date(status.expiresAt)) + '.';
+      }
+      if (warning.textContent !== message) warning.textContent = message;
+      warning.hidden = !message;
+    } catch (_) { /* giữ trạng thái lần đọc gần nhất */ }
+    finally { pending = false; }
+  }
+  checkLicenseWarning();
+  window.addEventListener('focus', checkLicenseWarning);
+  document.addEventListener('visibilitychange', checkLicenseWarning);
+  setInterval(checkLicenseWarning, 60000);
+});
 let saveSt = {text: '', err: false}, saveTimer = null;
 function showSave(text, err) { saveSt = {text, err: !!err}; const el = document.getElementById('saveSt'); if (el) { el.textContent = text; el.classList.toggle('err', !!err); } }
 const hhmm = () => new Date().toLocaleTimeString('vi-VN');

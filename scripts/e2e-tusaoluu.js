@@ -1,7 +1,7 @@
 'use strict';
 /* Tự sao lưu xoay vòng hằng ngày khi mở ứng dụng (Electron thật, SQLite thật, dữ liệu giả lập): mở lần đầu chưa có hồ sơ → không sao lưu;
- * có hồ sơ rồi mở lại → có đúng một bản tu-dong-<hôm nay>.sqlite đọc lại được; mở lại cùng ngày không tạo thêm; giữ N bản (bản cũ hơn bị xóa,
- * bản sao lưu loại khác giữ nguyên); Cài đặt hệ thống hiện bản gần nhất; chọn "Tắt" thì không sao lưu nữa.
+ * có hồ sơ rồi mở lại → có đúng một bản tu-dong-<hôm nay>.sqlite đọc lại được; giữ lại tệp cũ chưa xác minh trong kho.
+ * Cài đặt hệ thống hiện bản gần nhất; chọn "Tắt" thì không sao lưu nữa.
  * Chạy: xvfb-run -a node scripts/e2e-tusaoluu.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -33,15 +33,14 @@ const settle = async (w, cond, ms = 8000) => { const t = Date.now(); while (Date
   const s = new Store(path.join(bk, today)), db = s.load(); s.close();
   ok('bản tự sao lưu đọc lại đủ hồ sơ và phiếu cân', !!db.rs.own1 && db.rs.own1.forests.fa.pc[0].soPhieu === 'TSL-1');
   ok('bản tự sao lưu là một file độc lập (không kèm -wal/-shm, không file tạm)', !fs.readdirSync(bk).some(n => /^tu-dong-.*(-wal|-shm|\.tmp-)/.test(n)), fs.readdirSync(bk).join(','));
-  await settle(w, () => autos().length === 7);
-  ok('xoay vòng: chỉ giữ 7 bản tự động gần nhất (mặc định)', autos().length === 7 && autos()[6] === today && !autos().includes('tu-dong-2020-01-01.sqlite'), autos().join(','));
+  ok('xoay vòng bảo toàn tám bản chưa xác minh', autos().length === 9 && autos()[8] === today && autos().includes('tu-dong-2020-01-01.sqlite'), autos().join(','));
   ok('bản sao lưu loại khác không bị xóa', fs.existsSync(path.join(bk, 'truoc-khoi-phuc-2020-01-01T00-00-00-000Z.sqlite')));
   await w.click('#navSet'); await w.click('#setTab_setbk'); await w.waitForSelector('#autoBk');
   const card = await w.innerText('#autoBk');
-  ok('Cài đặt hệ thống: hiện thẻ Tự sao lưu hằng ngày, bản gần nhất và số bản', /Tự sao lưu hằng ngày/.test(card) && /Bản gần nhất/.test(card) && /7 bản/.test(card), card);
+  ok('Cài đặt hệ thống: hiện thẻ Tự sao lưu hằng ngày, bản gần nhất và số bản', /Tự sao lưu hằng ngày/.test(card) && /Bản gần nhất/.test(card) && /9 bản/.test(card), card);
   await w.selectOption('#setAutoKeep', '3'); await w.waitForSelector('#setMsg');
   const st = await w.evaluate(() => window.hak.settings.get());
-  ok('đổi số bản giữ: lưu cài đặt, xóa bớt còn 3 bản', st.settings.auto.keep === 3 && await settle(w, () => autos().length === 3), JSON.stringify(st.settings.auto) + ' ' + autos().join(','));
+  ok('đổi số bản giữ: lưu cài đặt và giữ nguyên bản chưa xác minh', st.settings.auto.keep === 3 && autos().length === 9, JSON.stringify(st.settings.auto) + ' ' + autos().join(','));
   await w.selectOption('#setAutoKeep', '0'); await w.waitForSelector('#setMsg');
   ok('chọn Tắt: báo đã tắt', /Đã tắt tự sao lưu/.test(await w.innerText('#setMsg')));
   await app.close();

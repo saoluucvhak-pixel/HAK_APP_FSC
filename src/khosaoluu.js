@@ -92,13 +92,23 @@ function assertRestoreSource(store,file) {
   assertNotActiveDatabase(store,file);
   assertSnapshot(file);
   const CT=require('./congtygp'), target=CT.docTuDb(store.db);
-  if(/\.sqlite$/i.test(file)) {require('./datamove').assertSameBinding(target,CT.docDuLieu(file));return;}
+  if(/\.sqlite$/i.test(file)) {
+    const source=CT.docDuLieu(file);
+    require('./datamove').assertSameBinding(target,source);
+    if(!Manifest.verify(file,source)&&target.databaseId)throw Error('Bản SQLite thiếu manifest đã xác minh.');
+    return;
+  }
   const doc=Manifest.verify(file);
   if(target.databaseId && (!doc || doc.mst!==target.marker || doc.productId!==target.productId || doc.databaseId!==target.databaseId))throw Error('JSON thiếu manifest hoặc định danh không khớp database hiện tại.');
   if(!target.databaseId && doc)throw Error('Không phục hồi JSON đã định danh vào database chưa xác minh.');
 }
 function kiemTra(file, supportedVersion) {
-  try { assertSnapshot(file); if(fs.existsSync(Manifest.journal(file)))throw Error('Bản sao lưu có giao dịch dang dở; cần phục hồi journal trước khi sử dụng.'); Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
+  let manifest;
+  try {
+    assertSnapshot(file);
+    manifest=Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined);
+    if(manifest&&supportedVersion!=null&&manifest.schemaVersion>supportedVersion)throw Error('Schema bản sao lưu mới hơn phiên bản được hỗ trợ.');
+  }
   catch(e) { return {ok:false,dinhDang:/\.json$/i.test(file)?'json':'sqlite',counts:{},size:0,mtime:null,error:e.message}; }
   if (/\.json$/i.test(file)) {
     try {
@@ -127,6 +137,12 @@ function docBanSqlite(file, o) {
     const binding=require('./congtygp').docDuLieu(tmp);
     const manifest=Manifest.verify(file,binding);
     if(manifest && manifest.files[0].sha256!==b.sha256)throw Error('Manifest không khớp staging.');
+    if(manifest) {
+      const reader=new (require('better-sqlite3'))(tmp,{readonly:true,fileMustExist:true});
+      try { if(reader.pragma('user_version',{simple:true})!==manifest.schemaVersion)throw Error('Schema trong manifest không khớp SQLite.'); }
+      finally { reader.close(); }
+    }
+    if(o?.targetBinding?.databaseId&&!manifest)throw Error('Bản SQLite thiếu manifest đã xác minh.');
     if(o?.targetBinding)require('./datamove').assertSameBinding(o.targetBinding,binding);
     s = new Store(tmp, {backupDir: path.join(tmpDir, 'bk')});
     const data = s.load({kemGoi: true});
@@ -203,10 +219,14 @@ function khoiPhuc(store, file, supportedVersion) {
 }
 
 /* Xóa MỘT bản sao lưu trong kho (chỉ file đang có trong danh sách; không bao giờ xóa cơ sở dữ liệu đang dùng) */
-function xoa(dirs, file, dbFile) {
+function xoa(dirs, file, dbFile, binding) {
   const it = timTrongKho(dirs, file);
   if (dbFile && cungFile(it.file, dbFile)) throw new Error('Không xóa cơ sở dữ liệu đang dùng.');
   if(fs.existsSync(Manifest.journal(it.file)))throw Error('Không xóa bản sao lưu có journal dang dở.');
+  if(binding?.databaseId || fs.existsSync(Manifest.sidecar(it.file))) {
+    if(!binding?.databaseId || !Manifest.verify(it.file,binding))throw Error('Bản sao lưu nằm ngoài phạm vi cơ sở dữ liệu đang dùng.');
+    if(it.dinhDang==='sqlite')require('./datamove').assertSameBinding(binding,require('./congtygp').docDuLieu(it.file));
+  }
   fs.unlinkSync(it.file);
   fs.rmSync(Manifest.sidecar(it.file),{force:true});
   for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(it.file + x); } catch (e) { /* không có */ } }

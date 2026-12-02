@@ -115,6 +115,8 @@ const openAccount = async (w, setup) => {
   ok('đúng mã phản hồi + file: mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
   const st = await w.evaluate(async () => ({s: await window.hak.license.status(), a: await window.hak.account.status(), l: window.hak.loadSync()}));
   ok('sau kích hoạt: trạng thái giấy phép hợp lệ, có hạn dùng; kênh dữ liệu hoạt động', st.s.valid === true && !!st.s.expiresAt && st.l.ok === true, JSON.stringify(st).slice(0, 200));
+  const expiryWarning = await w.waitForSelector('#licenseWarning:visible');
+  ok('giấy phép ký còn dưới một ngày: giao diện hiện số ngày và giờ hết hạn', /còn 1 ngày, hết hạn lúc/.test(await expiryWarning.innerText()) && st.s.warningDays === 1);
   ok('sau kích hoạt: không tạo mã yêu cầu mới được nữa', (await w.evaluate(() => window.hak.license.request())).ok === false);
   ok('đã lưu file giấy phép (license-<MST>.haklic) và danh sách công ty trong thư mục dữ liệu', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && fs.existsSync(path.join(ud, 'companies.json')), fs.readdirSync(ud).join(','));
   await app.close();

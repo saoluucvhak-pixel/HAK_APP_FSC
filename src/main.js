@@ -358,7 +358,21 @@ function checkModel(where) {
 }
 function wrap(fn, anyState) { return (...a) => { try { if (!store && !anyState) throw Object.assign(new Error(NO_STORE()), {unavailable: true}); return {ok: true, ...fn(...a)}; } catch (e) { if (e.code !== 'STALE') log('ERROR', e.message); return {ok: false, error: e.message, code: e.code, unavailable: !!e.unavailable, ...(e.blockedOwners && {blockedOwners: e.blockedOwners})}; } }; }
 /* Mọi thao tác ghi/đọc dữ liệu chờ nếu đang đổi thư mục dữ liệu: không mất thao tác lưu phát sinh lúc đó, và chạy trên cơ sở dữ liệu mới sau khi chuyển */
-const afterReloc = fn => async (...a) => { if (relocating) { try { await relocating; } catch (e) { /* lỗi đã được báo ở nơi đổi */ } } return fn(...a); };
+const licenseDenied = () => {
+  const status = license?.status();
+  return {ok:false,code:status?.code==='EXPIRED'?'EXPIRED':'LICENSE_REQUIRED',
+    error:status?.reason || 'Chưa kích hoạt giấy phép HAK cho máy này.'};
+};
+const afterReloc = fn => async (...a) => {
+  if (relocating) {
+    const gp=license, account=localAccount, member=memberSession, scope=accountScope;
+    try { await relocating; } catch (e) { /* lỗi đã được báo ở nơi đổi */ }
+    if (gp!==license||account!==localAccount||member!==memberSession||scope!==accountScope||!sessionUnlocked())
+      return {ok:false,code:'ACCOUNT_LOCKED',error:'Phiên làm việc đã thay đổi.'};
+  }
+  if (!licenseOk()) return licenseDenied();
+  return fn(...a);
+};
 
 function registerIpc() {
   const fromMainFrame = e => win && !win.isDestroyed() && e.sender === win.webContents &&
@@ -366,7 +380,7 @@ function registerIpc() {
   const denied = () => ({ok: false, error: 'Nguồn IPC không hợp lệ'});
   const forbidden = () => ({ok: false, code: 'FORBIDDEN', error: 'Tài khoản không có quyền thực hiện thao tác này.'});
   const locked = () => ({ok: false, code: 'ACCOUNT_LOCKED', error: 'Hãy đăng nhập để sử dụng hồ sơ.'});
-  const unlicensed = () => ({ok: false, code: 'LICENSE_REQUIRED', error: 'Chưa kích hoạt giấy phép HAK cho máy này.'});
+  const unlicensed = licenseDenied;
   const accountChannels = new Set(['account:status', 'account:login', 'account:create', 'account:configureSingle', 'account:resetRequest', 'account:resetCopy', 'account:resetVerify', 'account:resetSet']);
   // chạy được khi chưa có giấy phép hợp lệ: giấy phép và danh sách công ty (chọn / tạo công ty, không đọc hồ sơ)
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai', 'congty:recovery']);
@@ -802,6 +816,7 @@ function registerIpc() {
       }
       file = Backup.backupDestination(file, store.file);
       fs.mkdirSync(path.dirname(file), {recursive: true});
+      const binding = CongTyGp.docTuDb(store.db), backupTime = new Date();
       if (/\.json$/i.test(file)) {
         const data = store.load({kemGoi: true}); data.goiLichSu = store.goiTatCa();
         const tmp = file + '.tmp-' + process.pid;
@@ -810,7 +825,7 @@ function registerIpc() {
           const back = JSON.parse(fs.readFileSync(tmp, 'utf8'));
           if (!back || typeof back !== 'object' || !back.rs) throw new Error('JSON sao lưu thiếu dữ liệu hồ sơ');
           Backup.backupDestination(file, store.file);
-          fs.renameSync(tmp, file);
+          Backup.publishFile(tmp,file,binding,store.db.pragma('user_version',{simple:true}),backupTime,true);
         } catch (er) { try { fs.unlinkSync(tmp); } catch (_) {} throw new Error(Settings.describeError(er, file)); }
       } else {
         const tmp = file + '.tmp-' + process.pid;
@@ -819,7 +834,10 @@ function registerIpc() {
           const bi = DM.inspect(tmp, undefined, {cleanSidecars: true});
           if (!bi.ok) throw new Error('Bản sao lưu SQLite không qua kiểm tra (' + bi.error + ')');
           Backup.backupDestination(file, store.file);
-          fs.renameSync(tmp, file);
+          const snapshot = CongTyGp.docDuLieu(tmp);
+          DM.cleanSidecars(tmp);
+          DM.assertSameBinding(binding,snapshot);
+          Backup.publishFile(tmp,file,snapshot,bi.version,backupTime,true);
         } catch (er) { for (const x of ['', '-wal', '-shm', '-journal']) { try { fs.unlinkSync(tmp + x); } catch (_) {} } throw new Error(Settings.describeError(er, file)); }
       }
       try { const ud = app.getPath('userData'); Settings.save(ud, {...Settings.load(ud), lastBackup: new Date().toISOString()}); } catch (_) {}
@@ -1311,7 +1329,7 @@ function registerIpc() {
     return {...r, name: it.name, db: store.load()};
   })(); }));
   handle('bk:readJson', (e, f) => wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, text: readVerifiedJson(it.file)}; }, true)());
-  handle('bk:delete', (e, f) => wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, loc.dbFile); log('INFO', 'Xóa bản sao lưu ' + r.name); return r; }, true)());
+  handle('bk:delete', (e, f) => wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, loc.dbFile, CongTyGp.docTuDb(store.db)); log('INFO', 'Xóa bản sao lưu ' + r.name); return r; })());
   handle('bk:inspectDetail', (e, f) => wrap(() => ({detail: KhoSaoLuu.docChiTiet(bkFile(f).file, SCHEMA_VERSION)}), true)());
   handle('bk:restoreOwner', afterReloc((e, f, ownerId, strategy) => wrap(() => {
     const it = bkFile(f);
