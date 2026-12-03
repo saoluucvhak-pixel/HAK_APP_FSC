@@ -25,6 +25,8 @@ async function lkApply() {
     if (lkTarget().f !== T.f) { lk.msg = {kind: 'warn', text: 'Lô đích đã đổi. Hãy kiểm tra lại trước khi ghi.'}; return lkRender(); }
   }
   const mark = (obj, key, src) => { obj.src = obj.src || {}; obj.src[key] = {...src, at, set}; };
+  const hd = c.owner.fields.find(x => x.key === 'soHopDong')?.value || c.hd;
+  const nguon = {hd, maRung: F.maRung || '', at, ...(set ? {set} : {})};
   const snapshot = JSON.stringify(db), sNhap = nhapChup(), coNhap = !!(loDirty.size || loMoi.size || chuNhap.size || aliasNhap.size); const lkNewStages = []; let lkRep = null;
   try {
     let o = T.o, f = T.f;
@@ -35,17 +37,37 @@ async function lkApply() {
       f = lkNewForest(o, at); const n = forestList(o).length;
       if (!fv) { let k = n, code = (o.info.ma || 'CR') + '-R' + k; while (findForestByMa(code)) code = (o.info.ma || 'CR') + '-R' + (++k); f.info.maRung = code; }
     }
-    c.owner.fields.forEach(x => { if (s.owner[x.key] === 'new') { o.info[x.key] = x.value; mark(o, x.key, x.src); } });
-    F.fields.forEach(x => { if (s.forest[x.key] === 'new') { f.info[x.key] = x.value; mark(f, x.key, x.src); } });
-    if (typeof s.area === 'number') { f.info.dienTich = F.area[s.area].value; mark(f, 'dienTich', F.area[s.area].src); }
-    if (typeof s.gps === 'number') { const g = F.gps[s.gps]; f.info.lat = g.lat; f.info.lng = g.lng; mark(f, 'latlng', {tab: 'ToaDoRung_QC', row: g.row, col: 'Latitude_Vĩ độ / Longtitude_Kinh độ' + (g.converted ? ' (đã quy đổi từ ' + g.raw + ')' : ''), gps: g.id}); }
-    F.docs.forEach((d, i) => { if (s.docs[i]) { f.info.giayTo = f.info.giayTo || []; f.info.giayTo.push({loai: d.loai, ten: d.ten, so: d.so, ngayCap: d.ngayCap, coQuan: '', hanDen: '', _src: {...d.src, at, set}}); } });
+    let loDoi = !T.f, chuDoi = false;
+    c.owner.fields.forEach(x => {
+      if (s.owner[x.key] !== 'new' || same(o.info[x.key], x.value)) return;
+      o.info[x.key] = x.value; mark(o, x.key, x.src); chuDoi = true;
+    });
+    F.fields.forEach(x => {
+      if (s.forest[x.key] !== 'new' || same(f.info[x.key], x.value)) return;
+      f.info[x.key] = x.value; mark(f, x.key, x.src); loDoi = true;
+    });
+    const area = F.area[s.area];
+    if (typeof s.area === 'number' && area && !same(f.info.dienTich, area.value)) {
+      f.info.dienTich = area.value; mark(f, 'dienTich', area.src); loDoi = true;
+    }
+    const gps = F.gps[s.gps];
+    if (typeof s.gps === 'number' && gps?.ok && (f.info.lat !== gps.lat || f.info.lng !== gps.lng)) {
+      f.info.lat = gps.lat; f.info.lng = gps.lng;
+      mark(f, 'latlng', {tab: 'ToaDoRung_QC', row: gps.row, col: 'Latitude_Vĩ độ / Longtitude_Kinh độ' + (gps.converted ? ' (đã quy đổi từ ' + gps.raw + ')' : ''), gps: gps.id});
+      loDoi = true;
+    }
+    F.docs.forEach((d, i) => {
+      if (!s.docs[i]) return;
+      f.info.giayTo = f.info.giayTo || [];
+      f.info.giayTo.push({loai: d.loai, ten: d.ten, so: d.so, ngayCap: d.ngayCap, coQuan: '', hanDen: '', _src: {...d.src, at, set}});
+      loDoi = true;
+    });
     const chosen = lkChosenPhieu();
     if (chosen.length) {   // phiếu cân đi vào BẢN NHÁP của lô; chỉ thành dữ liệu của lô sau khi bấm “Lưu dữ liệu vào lô”
       const k0 = stKeyOf(o.id, f.id); if (!stages[k0]) { stages[k0] = HAKStage.create({nc: f.nc || [], dx: f.dx || [], pc: f.pc || []}); lkNewStages.push(k0); }
       const rows = chosen.map(p => Object.assign(HAKPhieuCan.chuanHoaNgay2(normPC({
       maRung: f.info.maRung, ngay: p.ngay, bienSo: p.bien, soPhieu: p.soPhieu, kl: p.kl, noiGiao: '', gioCan1: p.gioCan1, gioCan2: p.gioCan2, can1: p.can1, can2: p.can2, klKg: p.klKg, khachHang: p.khachHang, diaChi: p.diaChi, nguonGoc: p.nguonGoc, donGia: p.donGia, thanhTien: p.thanhTien})), {
-      _ngay2Suy: true, _src: {tab: 'HoSoKeo_QC', row: p.row, at, set}}));
+      _ngay2Suy: true, _src: {tab: 'HoSoKeo_QC', row: p.row, ...nguon}}));
       // phiếu đã có mà bảng tính có biển khác, chọn “chỉ đổi biển số”: người dùng đã chọn đúng phiếu → coi là cùng chuyến, chỉ đổi biển số
       const isPlate = (p, i) => s.plateOnly && p.bienDoi;
       const plateRows = rows.filter((r, i) => isPlate(chosen[i], i)).map(r => ({soPhieu: r.soPhieu, bienSo: r.bienSo, _src: r._src})), restRows = rows.filter((r, i) => !isPlate(chosen[i], i));
@@ -53,15 +75,31 @@ async function lkApply() {
       if (NAV.curF === f.id) ganPhieuHopDong(stages[k0], lkRep.ids, f);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở
       if (plateRows.length) { const pr = HAKStage.merge(stages[k0], 'pc', plateRows, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', sameTrip: true}); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
     }
-    if (lk.alias) { Object.keys(lk.alias).forEach(k => aliasNhap.delete(k)); db.bienAlias = Object.assign(db.bienAlias || {}, lk.alias); }   // ánh xạ ghi cùng lần lưu này: gộp, không để dbGhi hoàn về giá trị cũ
-    if (s.ref && (c.owner.ref.length || F.ref.length)) f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: c.owner.ref.concat(F.ref)};
-    chuChot(o.id); const hadLo = loDirty.delete(f.id);   // áp bản tra cứu vào lô = lưu lô đó (kể cả thay đổi chưa lưu trước đó)
-    const r = await persistNow();
-    if (!r.ok) { if (hadLo) loDirty.add(f.id); throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error); } loCanSaoLuuSheets.delete(f.id); nhapTamGhi();
+    const aliases = Object.entries(lk.alias || {}).filter(([k, v]) => db.bienAlias?.[k] !== v || aliasNhap.has(k));
+    if (aliases.length) {
+      aliases.forEach(([k]) => aliasNhap.delete(k));
+      db.bienAlias = {...db.bienAlias, ...Object.fromEntries(aliases)};
+    }
+    const refs = c.owner.ref.concat(F.ref);
+    if (s.ref && refs.length && (f.ref?.hd !== c.hd || f.ref?.cccd !== c.cccd || JSON.stringify(f.ref?.fields) !== JSON.stringify(refs))) {
+      f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: refs};
+      loDoi = true;
+    }
+    if (loDoi) f.info.nguon = nguon;
+    const canLuu = loDoi || chuDoi || aliases.length || loDirty.has(f.id);
+    if (canLuu) {
+      chuChot(o.id);
+      const hadLo = loDirty.delete(f.id);
+      const r = await persistNow();
+      if (!r.ok) { if (hadLo) loDirty.add(f.id); throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error); }
+      loCanSaoLuuSheets.delete(f.id);
+    }
+    nhapTamGhi();
     const veHd = NAV.curF === f.id && NAV.ftab === 'dx' && hdMo('dx');   // 3.0: tra cứu từ hợp đồng vận chuyển: lưu xong ở lại đúng hợp đồng
     NAV.cur = o.id; NAV.curF = f.id; NAV.tab = 'rung'; NAV.ftab = veHd ? 'dx' : 'finfo'; NAV.view = 'owner';
     lkClose(); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
+    if (!canLuu && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +
     lkRep.pending : '') + '): xem trước ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô” (chưa lưu thì chưa dùng để tạo hồ sơ).' : ''),
     chosen.length ? 'warn' : undefined);

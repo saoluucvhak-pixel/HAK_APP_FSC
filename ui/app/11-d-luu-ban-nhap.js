@@ -72,7 +72,7 @@ async function stSaveDraft(opt) {
   const backupIssue = await saoLuuTruocKhiLuuLo(f.id);
   if (backupIssue) return backupIssue;
   if (curForest() !== f || stages[k] !== st) return {ok: false, error: 'Lô đã đổi trong lúc chuẩn bị lưu. Mở lại lô rồi thử lại.'};
-  const sNhap = nhapChup(), chuU = chuChot(o.id); const snap = {doi: f.doi, hdvc: f.hdvc, nc: f.nc, dx: f.dx, pc: f.pc, bienLog: f.bienLog, soLog: f.soLog, ncFile: f.ncFile, ncAt: f.ncAt, dxFile: f.dxFile, dxAt: f.dxAt, pcFile: f.pcFile, pcAt: f.pcAt, nhatKyNap: f.nhatKyNap};
+  const sNhap = nhapChup(), chuU = chuChot(o.id); const snap = {info: f.info, doi: f.doi, hdvc: f.hdvc, nc: f.nc, dx: f.dx, pc: f.pc, bienLog: f.bienLog, soLog: f.soLog, ncFile: f.ncFile, ncAt: f.ncAt, dxFile: f.dxFile, dxAt: f.dxAt, pcFile: f.pcFile, pcAt: f.pcAt, nhatKyNap: f.nhatKyNap};
   try {
     const cm = HAKStage.commit(st, r => HAKPhieuCan.chuanHoaNgay2(r, null)), at = stamp(), dk = HAKStage.dirtyKinds(st);   // mọi phiếu có cột ngày cân 2 khi lưu vào hồ sơ rừng (nhập thật thì giữ, trống thì suy ra)
     const oldNcIds = (f.nc || []).map(r => r && r.id).filter(Boolean), oldDxIds = (f.dx || []).map(r => r && r.id).filter(Boolean);
@@ -80,7 +80,20 @@ async function stSaveDraft(opt) {
     HAKLienKet.chuanLo(f, {daXoaNc: oldNcIds, daXoaDx: oldDxIds});   // lô 4 (T-12): gán ID dòng mới không trùng dòng vừa xóa và dọn khóa cc / xeRowId mồ côi
     if (dk.includes('nc')) { const g = ganDoi(f.doi, f.nc); if (g.doi) { f.doi = g.doi; f.nc = g.nc; } }
     if (dk.includes('dx')) { const v = ganVC(f.hdvc || null, f.dx); if (v.hdvc) { f.hdvc = v.hdvc; f.dx = v.dx; } }
-    if (dk.includes('pc')) f.pc = ganPC(f.doi, f.pc);   // người mới: cùng quy tắc gán đội với bước kiểm tra (ganDoi)
+    if (dk.includes('pc')) {
+      f.pc = ganPC(f.doi, f.pc);   // người mới: cùng quy tắc gán đội với bước kiểm tra (ganDoi)
+      // Phiếu từ tra cứu từng lô chỉ cập nhật nguồn khi chính thay đổi của phiếu được ghi.
+      let nguon = f.info.nguon;
+      for (const {row, old, status} of HAKStage.diff(st, 'pc')) {
+        if (status !== 'new' && status !== 'changed') continue;
+        const src = row._src;
+        if (src?.tab !== 'HoSoKeo_QC' || !src.hd || typeof src.maRung !== 'string' || !src.at) continue;
+        if (JSON.stringify(src) === JSON.stringify(old?._src) || (nguon?.at && src.at <= nguon.at)) continue;
+        const {hd, maRung, at, set} = src;
+        nguon = {hd, maRung, at, ...(set ? {set} : {})};
+      }
+      if (nguon !== f.info.nguon) f.info = {...f.info, nguon};
+    }
     if (cm.bienLog.length) f.bienLog = (f.bienLog || []).concat(cm.bienLog);
     /* nhật ký đổi số phiếu: nằm NGOÀI nhatKy (nằm trong dấu vân tay), chỉ tạo khi có bản ghi thật; loại trùng theo pid + soCu + at */
     if ((cm.soLog || []).length) { const kk = e => e.pid + '|' + e.soCu + '|' + e.at, daCo = new Set((f.soLog || []).map(kk)); f.soLog = (f.soLog || []).concat(cm.soLog.filter(e => !daCo.has(kk(e)))); }

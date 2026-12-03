@@ -2,7 +2,8 @@
 /* Kiểm thử tra cứu offline và luồng ghi vào hồ sơ (Electron thật, dữ liệu giả lập): nhập Excel không cần mạng, kg → tấn khi cột tấn trống,
  * dòng thiếu CCCD, chỉ ghi trường và phiếu đã chọn, nhập lại cùng nguồn không sinh phiếu trùng, mở lại app vẫn tra cứu được. */
 const {_electron: electron} = require('playwright-core');
-const {saveStage: stSave} = require('./lib-stage');
+const {saveStage: stSave, addXe} = require('./lib-stage');
+const {bamDuLieu} = require('../src/vongdoi');
 const path = require('path'), fs = require('fs'), os = require('os');
 const root = path.join(__dirname, '..');
 const FIX = path.join(root, 'tests', 'fixtures');
@@ -32,8 +33,11 @@ const find = async (w, q, tab = '') => { await w.click('header [data-act=lkOpen]
   await w.click('[data-act=lkPcAll]');
   const pv = await w.innerText('#lkBody');
   ok('xem trước: phiếu 4001 lấy 2 tấn từ 2.000 kg, CCCD 049000000004 (bù số 0 đầu)', /4001/.test(pv) && /049000000004/.test(pv) && /đã chọn 1 phiếu, 2 tấn/.test(pv), pv.slice(pv.indexOf('Phiếu cân'), pv.indexOf('Phiếu cân') + 120));
-  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'}); await stSave(w); await w.click('[data-ftab=finfo]').catch(() => {});
+  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
   await w.click('[data-ftab=dx]');
+  await addXe(w, '43C-12345');
+  const saved4001 = await stSave(w);
+  ok('phiếu 4001 lưu được sau khi khai đúng xe', saved4001?.ok, JSON.stringify(saved4001));
   ok('đã ghi phiếu 4001 vào rừng mới', /4001/.test(await w.innerText('#main')) && /LÊ VĂN ĐÔNG/.test(await w.innerText('#side')));
 
   // 4. Chỉ ghi trường và phiếu đã chọn: bỏ chọn 1 phiếu và 1 trường
@@ -43,21 +47,53 @@ const find = async (w, q, tab = '') => { await w.click('header [data-act=lkOpen]
   await w.click('[data-act=lkPcAll]');
   ok('phiếu có tấn/kg lệch: không chọn sẵn và không cho chọn', !(await w.isChecked('[data-lkpc="1003/2026/NK"]')) && await w.isDisabled('[data-lkpc="1003/2026/NK"]'));
   await w.uncheck('[data-lkpc="1001/2026/NK"]'); await w.uncheck('[data-lksel="forest|diaDiem"]');
-  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'}); await stSave(w); await w.click('[data-ftab=finfo]').catch(() => {});
+  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
+  await w.click('[data-ftab=dx]');
+  await addXe(w, '92C-99999');
+  await addXe(w, '92C-12345');
+  const saved1002 = await stSave(w);
+  ok('phiếu 1002 lưu được sau khi khai xe của lô', saved1002?.ok, JSON.stringify(saved1002));
+  await w.click('[data-ftab=finfo]');
   const f = await w.$eval('#forestForm', x => Object.fromEntries(new FormData(x)));
   ok('trường bỏ chọn (địa điểm khai thác) không được ghi', f.diaDiem === '', JSON.stringify(f));
-  await w.click('[data-ftab=dx]'); let main = await w.innerText('#main');
+  await w.click('[data-ftab=dx]'); const main = await w.innerText('#main');
   ok('chỉ phiếu 1002 được ghi; 1001 (bỏ chọn) và 1003 (lệch) không được ghi', /1002\/2026\/NK/.test(main) && !/1001\/2026\/NK/.test(main) && !/1003\/2026\/NK/.test(main));
 
-  // 5. Nhập lại cùng nguồn vào rừng đang mở: phiếu đã có hiện "bỏ qua", không sinh bản trùng
-  await w.click('[data-ftab=finfo]'); await w.click('#forestForm [data-act=lkOpen]'); await w.waitForSelector('#lkBox.on');
-  await w.click('[data-lktab="HoSoKeo_QC"]'); await w.fill('#lkQ', '1002/2026'); await w.click('[data-act=lkFind]'); await w.waitForTimeout(200);
-  await w.click('[data-lkpick]'); await w.click('[data-act=lkModeFill]'); await w.waitForSelector('[data-act=lkApply]');
+  // LT-13 / R7: nguồn lô chỉ ghi khi thay đổi. Phiếu chưa lưu vẫn ở bản nháp.
+  const savedLot = () => w.evaluate(() => {
+    const owner = Object.values(window.hak.loadSync().db.rs).find(o => o.info.soHopDong === '101');
+    return Object.values(owner.forests)[0];
+  });
+  const beforeRepeat = await savedLot();
+  ok('LT-13: trước khi áp dụng lần hai, SQLite chỉ có phiếu 1002 và không còn bản nháp', beforeRepeat.pc.length === 1 && beforeRepeat.pc[0].soPhieu === '1002/2026/NK' && (await w.evaluate(() => window.__stDirty())).length === 0);
+  ok('LT-13: áp dụng lần đầu ghi hợp đồng, mã rừng nguồn và thời điểm hợp lệ', beforeRepeat.info.nguon?.hd === '101' && beforeRepeat.info.nguon.maRung === beforeRepeat.info.maRung && Number.isFinite(Date.parse(beforeRepeat.info.nguon.at)));
+  const previewAgain = async () => {
+    await w.click('[data-ftab=finfo]'); await w.click('#forestForm [data-act=lkOpen]'); await w.waitForSelector('#lkBox.on');
+    await w.click('[data-lktab="HoSoKeo_QC"]'); await w.fill('#lkQ', '1002/2026'); await w.click('[data-act=lkFind]'); await w.waitForTimeout(200);
+    await w.click('[data-lkpick]'); await w.click('[data-act=lkModeFill]'); await w.waitForSelector('[data-act=lkApply]');
+    // Giữ lựa chọn không điền địa điểm ở lần đầu và bỏ qua các phiếu chưa chọn.
+    await w.uncheck('[data-lksel="forest|diaDiem"]');
+    await w.click('[data-act=lkPcNone]');
+  };
+  await previewAgain();
   ok('phiếu đã có hiện “bỏ qua”, ô chọn bị khóa', /bỏ qua/.test(await w.innerText('#lkBody')) && await w.isDisabled('[data-lkpc="1002/2026/NK"]'));
-  await w.click('[data-act=lkApply]'); await w.waitForTimeout(300); await stSave(w); await w.click('[data-ftab=finfo]').catch(() => {});
-  if (await w.isVisible('#lkBox.on')) await w.click('[data-act=lkClose]');
-  await w.click('[data-ftab=dx]'); main = await w.$eval('#main', el => el.innerText);
-  ok('nhập lại không tạo phiếu trùng (đúng 1 dòng 1002)', (main.match(/1002\/2026\/NK/g) || []).length === 1);
+  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
+  const afterRepeat = await savedLot();
+  ok('LT-13: lặp lại cùng nội dung giữ nguyên JSON, thời điểm nguồn và băm lô đã lưu', JSON.stringify(afterRepeat) === JSON.stringify(beforeRepeat) && afterRepeat.info.nguon.at === beforeRepeat.info.nguon.at && bamDuLieu(afterRepeat) === bamDuLieu(beforeRepeat));
+  ok('LT-13: lặp lại không tạo bản nháp', (await w.evaluate(() => window.__stDirty())).length === 0);
+  ok('nhập lại không tạo phiếu trùng trong SQLite', afterRepeat.pc.filter(p => p.soPhieu === '1002/2026/NK').length === 1);
+
+  // Thêm phiếu đã bỏ lần đầu, không đổi trường nào khác. Nguồn lô chỉ đổi khi bấm lưu phiếu.
+  await previewAgain();
+  await w.check('[data-lkpc="1001/2026/NK"]');
+  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
+  const stagedLot = await savedLot(), stagedDirty = await w.evaluate(() => window.__stDirty());
+  ok('LT-13: phiếu mới chỉ ở bản nháp, JSON và nguồn đã lưu chưa đổi', JSON.stringify(stagedLot) === JSON.stringify(beforeRepeat) && stagedDirty.length === 1, JSON.stringify({stagedDirty, before: beforeRepeat.info.nguon.at, staged: stagedLot.info.nguon.at}));
+  const savedTicket = await stSave(w), afterTicket = await savedLot();
+  ok('LT-13: lưu phiếu mới cập nhật nguồn và băm lô', savedTicket?.ok && afterTicket.info.nguon.at > beforeRepeat.info.nguon.at && afterTicket.pc.length === beforeRepeat.pc.length + 1 && bamDuLieu(afterTicket) !== bamDuLieu(beforeRepeat), JSON.stringify({savedTicket, before: beforeRepeat.info.nguon.at, after: afterTicket.info.nguon.at, beforePc: beforeRepeat.pc.length, afterPc: afterTicket.pc.length}));
+  await previewAgain();
+  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
+  ok('LT-13: áp dụng lại sau khi lưu phiếu vẫn giữ JSON và không tạo bản nháp', JSON.stringify(await savedLot()) === JSON.stringify(afterTicket) && (await w.evaluate(() => window.__stDirty())).length === 0);
   // 5b. Chế độ cha–con (master–detail), chip điều kiện (Smart Filter), bộ lọc đã lưu
   if (await w.isVisible('#lkBox.on')) await w.click('[data-act=lkClose]');
   await w.click('header [data-act=lkOpen]'); await w.waitForSelector('#lkQ'); await w.click('[data-lklayout=flat]'); 
