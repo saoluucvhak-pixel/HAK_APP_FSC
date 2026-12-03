@@ -127,6 +127,18 @@ const PRODUCTS = Object.freeze({
 });
 const HISTORY='hak-issuance-ledger-v2-rc1';
 const dateText = x => new Date(x*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+function containsAuditSecret(text) {
+  const compact = String(text ?? '').replace(/\s/g, '');
+  return /HAK(?:A?4|RA?1)\.[A-Za-z0-9_-]{22,}/i.test(compact)
+    || /-----BEGIN(?:ENCRYPTED|EC|RSA|OPENSSH)?PRIVATEKEY-----/.test(compact)
+    || /"(?:d|token|access_token|refresh_token|client_secret)":"[^"]{16,}"/i.test(compact);
+}
+function requireSafeAuditText(...fields) {
+  if (fields.some(containsAuditSecret)) throw Error('Xóa mã cấp phép, mã khôi phục hoặc khóa bí mật khỏi thông tin ghi sổ.');
+}
+function auditTextForLedger(text) {
+  return containsAuditSecret(text) ? '[Đã ẩn dữ liệu nhạy cảm]' : text;
+}
 function readHistory(){const raw=localStorage.getItem(HISTORY); if(raw===null)return [];const a=JSON.parse(raw);if(!Array.isArray(a)||a.some(r=>!r||typeof r.id!=='string'||!Object.hasOwn(PRODUCTS,r.product)||!normalizeMst(r.mst)||!Number.isSafeInteger(r.issuedAt)||!Number.isSafeInteger(r.expiresAt)||!['generated','prepared'].includes(r.state)))throw Error('Sổ phát hành hỏng; không cấp phép.');return a;}
 function saveHistory(a){localStorage.setItem(HISTORY,JSON.stringify(a));}
 function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst,r.kind,dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
@@ -533,10 +545,12 @@ $('issueForm').addEventListener('submit', async (event) => {
       throw new Error('Ngày hết hạn phải ở trong tương lai.');
     const company = companyFromForm();
     validateCompanyProfile(company, request.product === reportingProduct, true, hsProducts.has(request.product));
-    if (!$('issueConfirm').checked || !$('issueNote').value.trim()) throw Error('Cần xác minh và ghi lý do.');
+    const note = $('issueNote').value.trim();
+    if (!$('issueConfirm').checked || !note) throw Error('Cần xác minh và ghi lý do.');
+    requireSafeAuditText(note);
     const history=readHistory();
     const key = await unlockIssuer();
-    const rec={id:crypto.randomUUID(),product:request.product,mst:company.MST,kind:$('issueKind').value,note:$('issueNote').value.trim(),issuedAt,expiresAt,requestHash:await fingerprint(wire),keyFingerprint:await fingerprint(readVault().publicKey.x),state:'prepared'};
+    const rec={id:crypto.randomUUID(),product:request.product,mst:company.MST,kind:$('issueKind').value,note,issuedAt,expiresAt,requestHash:await fingerprint(wire),keyFingerprint:await fingerprint(readVault().publicKey.x),state:'prepared'};
     history.push(rec); saveHistory(history);
     const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
     if (encoder.encode(JSON.stringify(kit)).length > 32768)
@@ -569,7 +583,10 @@ $('copyReply').addEventListener('click', async () => {
 });
 
 $('productList').textContent=Object.entries(PRODUCTS).map(([k,v])=>v+' — '+k).join(' | ');
-$('exportHistory').addEventListener('click',companyAction(()=>download('HAK-SoPhatHanh.json',{format:HISTORY,records:readHistory()})));
+$('exportHistory').addEventListener('click', companyAction(() => {
+  const records = readHistory().map(row => ({ ...row, note: auditTextForLedger(row.note) }));
+  download('HAK-SoPhatHanh.json', { format: HISTORY, records });
+}));
 $('exportCsv').addEventListener('click',companyAction(()=>{const esc=x=>'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';const a=readHistory();const cols=['id','product','mst','kind','issuedAt','expiresAt','state','keyFingerprint'];const text='\ufeff'+[cols.join(','),...a.map(r=>cols.map(c=>esc(r[c])).join(','))].join('\r\n');const u=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const l=document.createElement('a');l.href=u;l.download='HAK-SoPhatHanh.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}));
 refreshHistory();
 </script>
@@ -684,12 +701,18 @@ let inspected='';
 q('rqWire').addEventListener('input',()=>{inspected='';q('rqVerified').checked=false;q('rqSign').disabled=true;q('rqDetails').textContent='';clear();});
 q('rqInspect').addEventListener('click',()=>{try{clear();const p=parse(q('rqWire').value.trim());inspected=p.wire;q('rqDetails').textContent=['Thông tin tự khai — chưa xác minh',PRODUCTS[p.r.product]+' · '+p.kind,'Phạm vi: '+p.scope,'MST: '+(p.mst||'Không áp dụng'),'Tài khoản: '+p.account,'Máy: '+p.r.machine,'Bản cài: '+(p.r.installationId||'Không có trường riêng trong wire Xuất hàng'),'Công ty / DB: '+(p.r.scope?.companyId||'—')+' / '+(p.r.scope?.databaseId||'—'),'Tạo: '+dateText(p.created),'Yêu cầu: '+p.id].join('\n');q('rqVerified').checked=false;q('rqSign').disabled=false;status('Đã kiểm tra định dạng. Cần xác minh quyền độc lập.');}catch(e){inspected='';q('rqSign').disabled=true;status(e.message,true);}});
 q('rqForm').addEventListener('submit',async e=>{e.preventDefault();clear();q('rqSign').disabled=true;const pw=q('rqPassword').value;q('rqPassword').value='';const wire=q('rqWire').value.trim(),channel=q('rqChannel').value,operator=q('rqOperator').value.trim(),reason=q('rqReason').value.trim(),verified=q('rqVerified').checked;
-try{if(!inspected||wire!==inspected||!verified||!channel||!operator||!reason||!pw)fail('Thiếu xác minh hoặc thông tin bắt buộc');await locked(async()=>{const p=parse(wire),v=vault();if(!v)fail('Chưa tạo khóa QA');const key=await decryptVault(v,pw),t=now();parse(wire,t);const records=ledger();if(records.some(r=>r.product===p.r.product&&r.id===p.id))fail('Yêu cầu đã cấp; tạo yêu cầu mới');if(records.some(r=>r.issuedAt>t+60))fail('Đồng hồ lùi bất thường');const r=p.r,hash=b64(await digest(p.kind==='BC'?p.raw:wire)),responseId=rnd(),expiresAt=t+900,rawPublic=unb64(v.publicKey.x,32);let body,domain;
+try{if(!inspected||wire!==inspected||!verified||!channel||!operator||!reason||!pw)fail('Thiếu xác minh hoặc thông tin bắt buộc');requireSafeAuditText(operator,reason);await locked(async()=>{const p=parse(wire),v=vault();if(!v)fail('Chưa tạo khóa QA');const key=await decryptVault(v,pw),t=now();parse(wire,t);const records=ledger();if(records.some(r=>r.product===p.r.product&&r.id===p.id))fail('Yêu cầu đã cấp; tạo yêu cầu mới');if(records.some(r=>r.issuedAt>t+60))fail('Đồng hồ lùi bất thường');const r=p.r,hash=b64(await digest(p.kind==='BC'?p.raw:wire)),responseId=rnd(),expiresAt=t+900,rawPublic=unb64(v.publicKey.x,32);let body,domain;
 if(p.kind==='BC'||p.kind==='LG'){const spki=new Uint8Array([48,42,48,5,6,3,43,101,112,3,33,0,...rawPublic]);body={v:1,type:'recovery-response',kid:b64(await digest(spki)).slice(0,11),responseId,requestHash:hash,product:r.product,purpose:r.purpose,machine:r.machine,installationId:r.installationId,requestId:r.requestId,scope:r.scope,issuedAt:t,expiresAt};domain='hak-recovery-response-v1\n';}
 else{body={v:1,purpose:'recovery',scope:r.scope,product:r.product,machine:r.machine,acct:r.acct,reqHash:hash,gid:responseId,iat:t,exp:expiresAt,kid:b64((await digest(rawPublic)).slice(0,16))};if(r.mst!==undefined)body.mst=r.mst;domain='hak-recovery-v1\n';}
 const txt=canon(body),msg=encoder.encode(domain+txt),sig=await crypto.subtle.sign('Ed25519',key,msg),pub=await crypto.subtle.importKey('jwk',v.publicKey,'Ed25519',false,['verify']);if(!await crypto.subtle.verify('Ed25519',pub,sig,msg))fail('Tự kiểm chữ ký thất bại');const response='HAKRA1.'+b64(encoder.encode(txt))+'.'+b64(sig);if(response.length>(p.kind==='XH'?2048:4096))fail('Phản hồi vượt giới hạn');if(q('rqWire').value.trim()!==wire||!q('rqVerified').checked||q('rqChannel').value!==channel||q('rqOperator').value.trim()!==operator||q('rqReason').value.trim()!==reason||location.hash!=='#recovery')fail('Ngữ cảnh đã đổi, hủy cấp');parse(wire);if(now()>=expiresAt)fail('Phản hồi đã hết hạn');records.push({product:r.product,id:p.id,responseId,hash,keyRef:b64(await digest(rawPublic)),scope:p.scope,mst:p.mst,accountRef:b64(await digest(p.account)),issuedAt:t,expiresAt,channel,operator,reason,state:'generated'});const serialized=JSON.stringify(records);localStorage.setItem(LK,serialized);if(localStorage.getItem(LK)!==serialized)fail('Không xác minh được sổ phát hành');refresh();q('rqReply').value=response;q('rqResult').hidden=false;status('Đã phát hành mã QA; hết hạn '+dateText(expiresAt)+'. Không dùng production.');});}catch(err){clear();status(err.message,true);}finally{q('rqSign').disabled=!inspected;q('rqVerified').checked=false;}});
 q('rqCopy').addEventListener('click',async()=>{try{if(!q('rqReply').value)fail('Không có mã');await navigator.clipboard.writeText(q('rqReply').value);status('Đã sao chép mã QA.');}catch(e){q('rqReply').focus();q('rqReply').select();status('Sao chép thủ công bằng Ctrl+C.');}});
-q('rqClear').addEventListener('click',clear);q('rqExport').addEventListener('click',()=>{try{download('HAK-Recovery-QA-Ledger.json',{format:LK,entries:ledger()});}catch(e){status(e.message,true);}});
+q('rqClear').addEventListener('click',clear);
+q('rqExport').addEventListener('click',()=>{
+  try {
+    const entries = ledger().map(row => ({ ...row, operator: auditTextForLedger(row.operator), reason: auditTextForLedger(row.reason) }));
+    download('HAK-Recovery-QA-Ledger.json', { format: LK, entries });
+  } catch (e) { status(e.message,true); }
+});
 window.addEventListener('hashchange',()=>{clear();q('rqPassword').value='';q('rqVerified').checked=false;});
 try{refresh();}catch(e){status(e.message,true);}
 })();

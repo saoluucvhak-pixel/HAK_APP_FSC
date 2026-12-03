@@ -163,6 +163,16 @@ async function run() {
     await status(/Đã kiểm tra định dạng/);
     const companyDetails = await at("rqDetails").textContent();
     for (const identity of [co.id, co.databaseId, mst]) assert(companyDetails.includes(identity), "Thiếu thông tin đối chiếu công ty");
+    const originalLedger = await page.evaluate((key) => localStorage.getItem(key), ledgerKey);
+    const sensitiveText = response.slice(0, 90);
+    for (const field of ["rqOperator", "rqReason"]) {
+      await prepare(vaultPassword);
+      await at(field).fill("Mã thử: " + sensitiveText);
+      await at("rqSign").click();
+      await status(/Xóa mã cấp phép/);
+      await noIssue(1);
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), ledgerKey), originalLedger);
+    }
     await sign();
     await status(/Đã phát hành mã QA/);
     const companyResponse = await at("rqReply").inputValue();
@@ -171,6 +181,18 @@ async function run() {
       expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedMst: mst,
       expectedCompanyId: co.id, expectedDatabaseId: co.databaseId
     }).ok, true);
+    await page.evaluate(({ key, note }) => {
+      const entries = JSON.parse(localStorage.getItem(key));
+      entries[0].operator = note;
+      entries[0].reason = note;
+      localStorage.setItem(key, JSON.stringify(entries));
+    }, { key: ledgerKey, note: sensitiveText });
+    const [ledgerFile] = await Promise.all([page.waitForEvent("download"), at("rqExport").click()]);
+    const exported = JSON.parse(fs.readFileSync(await ledgerFile.path(), "utf8"));
+    assert.equal(exported.entries.length, 2);
+    assert.ok([exported.entries[0].operator, exported.entries[0].reason].every(text => text === "[Đã ẩn dữ liệu nhạy cảm]"));
+    assert.equal(JSON.stringify(exported).includes(sensitiveText), false);
+    console.log("PASS LC-33 · Không ghi mã vào trường kiểm toán RC2 và ẩn mã cũ khi xuất JSON");
     console.log("PASS COMPANY_ADMIN · Wire từ Electron và phản hồi từ HTML RC2 đi qua verifier thật; candidate chưa có luồng đổi mật khẩu COMPANY_ADMIN qua O04");
 
     const passwordInput = recoveryDialog.getByPlaceholder(/Mật khẩu mới/);

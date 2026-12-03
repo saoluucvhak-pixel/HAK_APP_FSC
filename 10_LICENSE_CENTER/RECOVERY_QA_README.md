@@ -29,3 +29,30 @@ Trên [candidate #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/co
 RC-38 có ca chạy riêng trên Linux. Đặt `RC2_ENOSPC=1` trước lệnh trên để hướng journal của hồ sơ tạm vào thiết bị `/dev/full`. Trước sửa (`d83d906`), Electron trả ENOSPC và giữ mật khẩu nhưng thay đổi tệp pending và grant. Sau sửa (`7e55c6b`), lỗi giữ nguyên credential, pending, grant và consumed. Cùng phản hồi đã cấp đổi mật khẩu được sau khi dỡ lỗi.
 
 QA đã xác minh lỗi ở bước ghi kết quả kiểm chữ ký vào journal, chưa kiểm chứng mất điện giữa ghi sổ grant và ghi credential. Trước khi ban hành cần nghiệm thu riêng tính nguyên tử và luồng phục hồi khi lỗi lưu trữ. Không dùng kết quả này để bật HAKR1 production.
+
+## Kiểm định sổ phát hành và trình duyệt
+
+Bản HTML tại `6acc4e91444443cce7f68b6389d971f30909853e` có SHA-256 `63d8426439c1f118bf8f8494da9e4a440173d77a015d77e624327a9c7cee8eb2`. Chrome và Edge đều tái hiện mã phản hồi thử nghiệm bị ghi nguyên văn vào trường ghi chú và xuất JSON. Bản sửa QA chặn định dạng mã HAK và các dạng khóa bí mật nhận diện được trong ghi chú cấp phép, tên người thực hiện và lý do khôi phục. Khi xuất JSON, bản sửa ẩn giá trị nhạy cảm đã có trong các trường này. Dữ liệu cũ trong bộ nhớ trình duyệt vẫn được giữ nguyên khi xuất. Tiếp tục dùng các trường nhật ký này cho nội dung nghiệp vụ, tránh nhập bí mật.
+
+Các ca dùng Chromium qua Google Chrome `158.0.8127.107` và Microsoft Edge `158.0.4370.45` trên Linux, origin loopback, Playwright `1.64.1` và vault tạm tạo riêng cho từng lần chạy. HTML đã kiểm sau sửa có SHA-256 `838b46fed951f1276b3e144e07105bba80febef5b54910a1ba18081096cb0ad8`.
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright \
+CHROMIUM_BINARY=/path/to/chrome-or-msedge \
+node 10_LICENSE_CENTER/license-ledger-e2e.cjs
+```
+
+| Tiêu chí | Kết quả trên Chrome và Edge |
+|---|---|
+| LC-25 | PARTIAL. Phát hành xóa mật khẩu phiên thao tác và reload yêu cầu nhập lại. Thiếu tự khóa do bất hoạt và nút khóa ngay. |
+| LC-26 | PARTIAL. Xuất vault yêu cầu xác thực lại và chặn mật khẩu sai. Trên RC2, phát hành mã phục hồi cũng yêu cầu xác thực lại. Thiếu luồng đổi mật khẩu vault và cấp hàng loạt. |
+| LC-27 | BLOCKED. HTML này chưa có luồng đổi mật khẩu vault để kiểm fingerprint không đổi và kiểm mật khẩu cũ bị từ chối. |
+| LC-28 | PASS. File .hakkey cũ khôi phục được public key lưu ban đầu. Sai mật khẩu, sai public key và JSON hỏng đều bị từ chối. |
+| LC-29 | PASS. Khi mất dữ liệu vault, reload không tự sinh khóa và không phát hành mã. |
+| LC-30 | PASS. Lỗi ghi journal tại PREPARED và GENERATED không hiển thị phản hồi hoặc tải file. Lỗi ở GENERATED giữ bản ghi PREPARED. |
+| LC-31 | PASS. Hai tab ký đồng thời trên cùng origin tạo đúng hai bản ghi riêng và giữ nguyên lịch sử trước đó. |
+| LC-32 | PASS cho sao lưu/khôi phục danh mục công ty. Catalog trở về khớp bản sao, vault và lịch sử byte-identical. Khôi phục gói quản trị toàn bộ theo mục 09 chưa được kiểm. |
+| LC-33 | PASS cho dữ liệu QA đã kiểm. Mã trong ghi chú bị từ chối trước khi ghi. JSON ẩn mã trong trường cũ. CSV dùng phép thử dữ liệu có tiền tố công thức và xác minh giá trị được xuất dạng văn bản. |
+| LC-40 | PASS phần Chrome/Edge Web Crypto, reload và mất vault trên Linux. Cần gắn bằng chứng Windows với candidate đã duyệt để chốt toàn bộ tiêu chí. |
+
+Lệnh `recovery-qa-luong-e2e.cjs` ở trên cũng xác minh LC-33 cho hai trường của sổ khôi phục, cùng RC-51/52/53/54, RC-57 Install Admin và vô hiệu O04 khi `HAK_O04_QA=0`. Các bước chuẩn bị và kiểm chữ ký COMPANY_ADMIN đã chạy thực tế. Luồng áp dụng mật khẩu COMPANY_ADMIN vẫn chờ hoàn thiện.
