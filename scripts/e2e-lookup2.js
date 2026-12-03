@@ -7,9 +7,10 @@ const {bamDuLieu} = require('../src/vongdoi');
 const path = require('path'), fs = require('fs'), os = require('os');
 const root = path.join(__dirname, '..');
 const FIX = path.join(root, 'tests', 'fixtures');
-const dbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-lk2-')), 'lk2.sqlite');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-lk2-'));
+const dbFile = path.join(dir, 'lk2.sqlite'), failSave = path.join(dir, 'fail-save');
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
-const launch = () => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: dbFile, HAKQN_SHEET_URL: 'http://127.0.0.1:9/none.xlsx', ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
+const launch = () => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: dbFile, HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_FAIL_SAVE: failSave, HAKQN_SHEET_URL: 'http://127.0.0.1:9/none.xlsx', ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
 const find = async (w, q, tab = '') => { await w.click('header [data-act=lkOpen]'); await w.waitForSelector('#lkQ'); await w.click('[data-lklayout=flat]'); await w.click('[data-lktab="' + tab + '"]'); await w.fill('#lkQ', q); await w.click('[data-act=lkFind]'); await w.waitForTimeout(200); };
 
 (async () => {
@@ -94,6 +95,60 @@ const find = async (w, q, tab = '') => { await w.click('header [data-act=lkOpen]
   await previewAgain();
   await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
   ok('LT-13: áp dụng lại sau khi lưu phiếu vẫn giữ JSON và không tạo bản nháp', JSON.stringify(await savedLot()) === JSON.stringify(afterTicket) && (await w.evaluate(() => window.__stDirty())).length === 0);
+  // Lỗi ghi thông tin ở luồng từng lô: giữ bản nháp sẵn có của lô đích và của lô khác.
+  const owners = await w.evaluate(() => Object.values(window.hak.loadSync().db.rs).map(o => ({
+    id: o.id, hd: o.info.soHopDong, lot: Object.keys(o.forests)[0]
+  })));
+  const target = owners.find(o => o.hd === '101'), other = owners.find(o => o.id !== target.id);
+  const openLot = async ({id, lot}) => {
+    await w.click('[data-open="' + id + '"]');
+    if (await w.isVisible('#stGKeep')) await w.click('#stGKeep');
+    await w.click('[data-tab=rung]'); await w.click('[data-forest="' + lot + '"]'); await w.click('[data-ftab=dx]');
+  };
+  await openLot(other); await addXe(w, '43C-45678');
+  await openLot(target); await addXe(w, '92C-88888');
+  const draftAndDb = () => w.evaluate(() => ({
+    stages: JSON.stringify(window.__hak.nhapTest.stages()),
+    db: JSON.stringify(window.hak.loadSync().db),
+    dirty: window.__stDirty()
+  }));
+  const beforeFailure = await draftAndDb();
+  const targetKey = target.id + '|' + target.lot, otherKey = other.id + '|' + other.lot;
+  ok('lỗi tra cứu: hai lô đều đã có bản nháp xe trước khi thử ghi', beforeFailure.dirty.includes(targetKey) && beforeFailure.dirty.includes(otherKey));
+  await previewAgain();
+  await w.check('[data-lksel="forest|diaDiem"]');
+  await w.fill('[data-lkov="1001/2026/NK"]', '92C-99999');
+  await w.dispatchEvent('[data-lkov="1001/2026/NK"]', 'change');
+  await w.check('[data-lkpc="1001/2026/NK"]');
+  fs.writeFileSync(failSave, 'fail');
+  try {
+    const duringWrite = await w.$eval('[data-act=lkApply]', async button => {
+      const box = document.getElementById('lkBox');
+      button.click();
+      button.click();
+      box.querySelector('[data-act=lkClose]').click();
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+      const stayedOpen = box.classList.contains('on') && box.getAttribute('aria-busy') === 'true';
+      const closeSave = await window.__stSaveAll();
+      return {stayedOpen, closeSave};
+    });
+    ok('đang ghi tra cứu: không mở luồng ghi thứ hai hoặc đóng hộp thoại', duringWrite.stayedOpen);
+    ok('đang ghi tra cứu: hành động Lưu và đóng chờ hoàn tất ghi tra cứu', duringWrite.closeSave.ok === false && /ghi thông tin tra cứu/.test(duringWrite.closeSave.error));
+    await w.waitForFunction(() => {
+      const box = document.getElementById('lkBox');
+      return box.classList.contains('on') && !box.hasAttribute('aria-busy') && box.textContent.includes('giả lập lỗi ghi');
+    });
+  } finally { fs.rmSync(failSave, {force: true}); }
+  const afterFailure = await draftAndDb();
+  ok('lỗi tra cứu: dữ liệu SQLite và toàn bộ bản nháp giữ nguyên từng byte', afterFailure.stages === beforeFailure.stages && afterFailure.db === beforeFailure.db && JSON.stringify(afterFailure.dirty) === JSON.stringify(beforeFailure.dirty));
+  await w.click('[data-act=lkApply]'); await w.waitForSelector('#lkBox.on', {state: 'hidden'});
+  const afterRetry = await draftAndDb(), beforeStages = JSON.parse(beforeFailure.stages), retryStages = JSON.parse(afterRetry.stages);
+  const retriedLot = await savedLot(), retryTicket = retryStages[targetKey]?.cur.pc.find(p => p.soPhieu === '1001/2026/NK');
+  ok('thử lại tra cứu: ghi địa điểm, giữ phiếu đã lưu nguyên biển số và chỉ đưa biển mới vào bản nháp đúng lô',
+    !!retriedLot.info.diaDiem && retriedLot.pc.find(p => p.soPhieu === '1001/2026/NK')?.bienSo === '92C-12345' && retryTicket?.bienSo === '92C-99999');
+  ok('thử lại tra cứu: giữ bản nháp xe đích và không đổi bản nháp lô khác',
+    JSON.stringify(retryStages[targetKey]?.cur.dx) === JSON.stringify(beforeStages[targetKey]?.cur.dx) && JSON.stringify(retryStages[otherKey]) === JSON.stringify(beforeStages[otherKey]));
+
   // 5b. Chế độ cha–con (master–detail), chip điều kiện (Smart Filter), bộ lọc đã lưu
   if (await w.isVisible('#lkBox.on')) await w.click('[data-act=lkClose]');
   await w.click('header [data-act=lkOpen]'); await w.waitForSelector('#lkQ'); await w.click('[data-lklayout=flat]'); 

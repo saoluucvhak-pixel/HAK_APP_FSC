@@ -4,6 +4,7 @@ const CONFIG_ERR = /chưa có đơn giá/;
 let stSaving = false;
 async function stSave(opt) {
   const key = stKey(), epoch = dbEpoch;
+  if (lkApplyDangChay) return {ok: false, error: 'Đợi ghi thông tin tra cứu hoàn tất rồi lưu lại.'};
   if (stSaving || deletingRecord) return {ok: false, error: 'Đợi thao tác lưu hoặc xóa hoàn tất rồi thử lại.'};
   stSaving = true;
   let result;
@@ -132,6 +133,7 @@ window.__stDirty = () => stDirtyList();
 window.__stSaveCurrent = () => stSave();
 /* Lưu các lô độc lập. Giữ cửa sổ mở và đưa người dùng về lô đầu tiên còn lỗi. */
 async function stSaveAll() {
+  if (lkApplyDangChay) return {ok: false, error: 'Đợi ghi thông tin tra cứu hoàn tất rồi lưu lại.'};
   const keys = stDirtyList(), truoc = {cur: NAV.cur, curF: NAV.curF};
   const issues = [];
   for (const k of keys) {
