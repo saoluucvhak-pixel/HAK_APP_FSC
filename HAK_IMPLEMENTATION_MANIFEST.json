@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-backup-journal",
-    "headSha": "f6aac3b52b18e549efb11763ea0661c3c470d1bd",
+    "headSha": "058f58ff32dfed68d65951dedfa590edd9fe48d7",
     "pullRequest": 123,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.9.0",
@@ -278,15 +278,24 @@
     "independentReportScope": "5ddf3f15e78eb6007a7bfcf3e46f364f541537ee",
     "productionLicenseUpgrade": "NOT_RUN",
     "productionHakr1": "DISABLED",
-    "latestTestSourceSha": "f6aac3b52b18e549efb11763ea0661c3c470d1bd",
+    "latestTestSourceSha": "058f58ff32dfed68d65951dedfa590edd9fe48d7",
+    "recoveryQaCheckpoint": {
+      "sha": "c0f5f88d416ea988039cefc54a04f9d8835a4b82",
+      "platform": "Linux Chromium",
+      "pass": 12,
+      "fail": 0,
+      "skip": 0,
+      "scopes": ["COMPANY_ADMIN", "INSTALL_ADMIN"],
+      "clockLossEvidence": "Chứng minh tệp hỏng bị chặn. Cần bổ sung ca mất mốc đã khởi tạo."
+    },
     "licenseScopeE2e": {
       "suite": "congty-giayphep",
       "pass": 196,
       "fail": 0
     },
     "lt13": {
-      "scope": "lkApply and saved weigh ticket",
-      "linuxElectron": 35,
+      "scope": "lkApply, saved weigh ticket, rollback and draft isolation",
+      "linuxElectron": 41,
       "wordXmlMatch": 206
     },
     "mostRecentVerifiedInstaller": {
