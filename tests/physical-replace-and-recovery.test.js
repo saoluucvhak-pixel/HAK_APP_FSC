@@ -343,21 +343,35 @@ for (const phase of ['before-registry-journal','after-retire-main']) test('SIGKI
       ...(process.argv[7]&&{userDir:process.argv[7],mst:process.argv[8],allowDatabaseIdChange:true,authorized:true}),
       hooks: {step: async name => {
         if (name === process.argv[6]) {
-          console.log('READY_TO_KILL');
-          await new Promise(() => {});
+          require('node:fs').writeSync(1,'READY_TO_KILL');
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
         }
       }}
     }).catch(e => { console.error(e); process.exit(2); });
   `;
   const child = spawn(process.execPath, ['-e', script, require.resolve('../src/datamove'), require.resolve('../src/store'), sourceFile, targetFile, backupDir, phase, userDir, MST], {stdio: ['ignore', 'pipe', 'pipe']});
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Child did not reach '+phase)), 10000);
-    child.stdout.on('data', d => { if (String(d).includes('READY_TO_KILL')) { clearTimeout(timer); resolve(); } });
-    child.on('exit', c => { clearTimeout(timer); reject(new Error('Child exited early: ' + c)); });
+  const exited = new Promise((resolve,reject) => {
+    child.once('error',reject);
+    child.once('exit',(code,signal)=>resolve({code,signal}));
   });
-  const exited = new Promise(r => child.once('exit', r));
-  child.kill('SIGKILL');
-  await exited;
+  let timer;
+  try {
+    await Promise.race([
+      new Promise((resolve,reject)=>{
+        timer=setTimeout(()=>reject(Error('Child did not reach '+phase)),10000);
+        child.stdout.once('data',chunk=>{
+          if (String(chunk).includes('READY_TO_KILL')) resolve();
+        });
+      }),
+      exited.then(({code,signal})=>{throw Error('Child exited before '+phase+': '+(signal||code));})
+    ]);
+    assert.equal(child.kill('SIGKILL'),true);
+    assert.deepEqual(await exited,{code:null,signal:'SIGKILL'});
+  } finally {
+    clearTimeout(timer);
+    if (child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
+    await exited.catch(()=>{});
+  }
 
   if(userDir) assert.equal(fs.existsSync(path.join(userDir,CompanyJournal.FILE)),false);
   // Idempotent recovery sau SIGKILL
