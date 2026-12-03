@@ -39,3 +39,38 @@ Tất cả 210 dòng hiện dẫn SHA `c65c110` và nhiều dòng dùng bằng c
 **Kết luận KCS**
 
 Ủng hộ tiếp tục dùng SHA này làm mốc hồi quy đã kiểm. Chưa đủ điều kiện ban hành 3.9.1. Sau khi chốt SHA tích hợp, chạy lại các ca tương ứng và lặp kiểm định trên artifact cuối. Phần cần chủ sở hữu để đóng cổng hiện gồm giấy phép V4 production hợp lệ qua quy trình HAK4 trên máy thử sạch, quyền hoặc môi trường kiểm mất điện/ổ vật lý nếu tiêu chí bắt buộc, và các phê duyệt thuộc thẩm quyền phát hành. HAKR1 production giữ trạng thái tắt.
+
+---
+
+# Phụ lục KCS độc lập cho FSC 3.9.1
+
+Phạm vi là PR #123 tại SHA `5050d7b1e6fc8b61b869ff74e306285ad5bc6c08`. PR đang mở dạng nháp. Run `47036902331` hoàn tất 3/3 job kỹ thuật, job `release` bỏ qua. KCS kiểm nhật ký, báo cáo và các byte của bộ cài trong artifact. [PR #123](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/123) · [Run 47036902331](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331)
+
+## Bộ cài và dữ liệu kiểm
+
+- Artifact `15688907920` có kích thước 132.978.024 byte. KCS băm lại ZIP, khớp GitHub SHA-256 `13e65cbdb4815edfe7014fa9d2862b3d11d9d2c6547ad4a32e6393b68ab255fb`. EXE `HAKQN-HoSoKhaiThac-Setup-3.9.1.exe` trong ZIP có kích thước 132.967.615 byte, SHA-256 `eb5430d5b56f13361b7a14d5679ca81a8e0caec854eeece4f25100be368b5d02`, khớp `BUILD_INFO.txt`, `BUILD_INFO.json` và `SHA256SUMS.txt`. JSON xác nhận SHA ứng viên, run 47036902331 attempt 1, Windows x64, Product ID `com.hakgroup.hakqn`, App ID `vn.hakgroup.hakqn.hosokhaithac`, HAK V4 và `qa=false`. [Artifact 15688907920](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/artifacts/15688907920)
+- KCS giải nén `app-64.7z` từ EXE, đọc policy trong `resources/app.asar`, xác nhận SHA-256 khóa HAK công khai `d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a` và HAKR1 tắt. Gói không chứa cây `10_LICENSE_CENTER/` hoặc `tests/` của repo. Bảy tệp ứng dụng (main, datamove, company-journal, recovery-grant, Google OAuth, database-lease và renderer/index.html) khớp SHA-256 từng byte với Git tại SHA kiểm. Native `better-sqlite3/prebuilds/win32-x64.node` là PE x64. CI so 212 tệp QA và official, chỉ khác policy theo báo cáo. Log ghi Authenticode bỏ qua. [Job Windows 144015360477](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/job/144015360477)
+- `smoke-installer-fence.json` xác nhận Setup QA thoát 3 khi app QA mở và ở mỗi trạng thái có journal công ty, Recovery hoặc SQLite. Setup thứ hai thoát 2. Script đối chiếu băm journal, SQLite và app.asar trong các ca thích hợp. Kiểm check-only có journal cũng đạt. [Script smoke tại SHA kiểm](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/5050d7b1e6fc8b61b869ff74e306285ad5bc6c08/scripts/ci-installer-fence.ps1)
+- `smoke-production-upgrade.json` xác nhận cài đè silent từ production 3.9.0 trên hồ sơ chưa kích hoạt, ứng dụng chính thức thoát 1 khi thiếu giấy phép, SQLite giữ SHA-256 `7f6ad864d0e2ee1cbb6c69f7d2dd7cf856c915980ec15a593b8bb9b0301f16d7`. Cài/gỡ/cài lại có dữ liệu dùng gói QA cùng nguồn. Còn thử tương tác và silent trên hồ sơ production có giấy phép thật, đối chiếu credential, cấu hình, dữ liệu nghiệp vụ và các hồ sơ hỗ trợ. [Job và log](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/job/144015360477)
+
+## Kết quả theo môi trường
+
+- Windows unit 1.152/1.156 đạt, 0 lỗi, 4 bỏ qua. Hai ca `SIGKILL` tại `before-registry-journal` và `after-retire-main` đều đạt. Electron 156/156 bộ, 3.241 kiểm tra đạt, 6 phần thiếu công cụ hoặc fixture. Có 660 lượt kiểm chuyển đổi cấu trúc sau lưu, 0 lệch. [E2E 15688314275](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/artifacts/15688314275)
+- Linux non-root 1.155/1.156 unit đạt, 0 lỗi, 1 bỏ qua. Word/PDF và nâng cấp fixture 1.4.33 có 6/6 bộ, 159 kiểm tra, 0 bỏ qua. Linux bao phủ ba ca Windows bỏ qua chỉ do chmod hoặc quyền symlink, và sáu phần Electron Windows thiếu công cụ/fixture. LT-13 đường tra cứu từng rừng `lkApply` vẫn bị bỏ qua ở cả hai môi trường tại SHA này. Kết quả LT-13 trên nhánh riêng cần chạy lại sau tích hợp. [PDF 15685459998](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/artifacts/15685459998) · [Job Linux 144015360961](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/job/144015360961)
+
+## Đối chiếu phạm vi tiêu chí
+
+| Tiêu chí | Kết luận có thể ghi |
+| --- | --- |
+| TC-02 | PASS tại đúng SHA. E2E từ chối phản hồi HAKA4 của A trên yêu cầu B và payload ký ghi MST A, giữ từng byte giấy phép B/Registry, sau đó vẫn mở hồ sơ B. |
+| TC-38 | PASS tại đúng SHA. Unit chạy hai tiến trình độc lập, khóa writer chặn truy cập đồng thời, có ca hardlink và nhả khi tiến trình thoát. |
+| TC-35 | PASS cho nhánh kiểm thử QA. E2E hiện hộp xác nhận scope và UUID với mặc định Hủy, thay SQLite cùng MST khác UUID, đồng bộ Registry, giữ giấy phép và xác nhận UUID của SQLite sau khi đóng ứng dụng. Tính năng physical restore qua UI vẫn dưới cờ QA, nên tiêu chí production tổng thể PARTIAL. |
+| TC-48 / TC-58 / TC-68 | Các ca phục hồi sau fault injection và dừng tiến trình có thêm log đúng SHA. Giữ PARTIAL cho toàn bộ ma trận lỗi Registry/audit, mất điện/ổ vật lý và tổ hợp journal ngoài allowlist tại runtime. |
+| TC-64 | PASS cho smoke native Setup QA với app mở, ba journal cục bộ, hai Setup và check-only. Giữ PARTIAL cho race app bắt đầu ghi, journal ngoài thư mục mặc định, khóa suốt giải nén và các đường chạy production còn thiếu. |
+| TC-30 / TC-66 / RC-59 | Smoke cài/gỡ/cài lại QA và nâng cấp official trên hồ sơ thiếu giấy phép đạt. Giữ PARTIAL cho production đã kích hoạt bằng V4 hợp lệ. |
+| TC-70 / RC-58 | Bằng chứng đạt cho khóa/policy production của EXE trong ZIP và phạm vi so 212 tệp QA/official, kèm đối chiếu độc lập một phần payload. RC-58 và cổng production còn cần nghiệm thu đủ đường bypass, bộ cài trên hồ sơ có phép và phê duyệt. |
+| TC-01 / TC-65 | E2E Windows xác nhận A→B→C→A, quyền IPC và bản nháp mẫu, giữ PARTIAL cho OAuth thật, audit và việc drain đủ mọi tác vụ. |
+| FSC-19 | LT-13 riêng đường `lkApply` đang ngoài SHA kiểm. Giữ PARTIAL; bằng chứng đường hợp đồng `gsApply` không đóng đường `lkApply`. |
+| RC-47 / RC-57 | E2E QA Install Admin có test sai scope, đổi mật khẩu, credential công ty giữ nguyên và hồ sơ vẫn khóa. HAKR1 production tắt; cổng RC2 đa sản phẩm còn giới hạn phạm vi. |
+
+Bằng chứng exact SHA đủ để cập nhật từng hàng có đối chiếu trực tiếp. Các cổng G0–G4 vẫn PARTIAL ở mức hồ sơ phát hành, G5 BLOCKED. Main còn ở baseline production 3.9.0. Phụ lục này không cấp quyền merge, tạo tag hay ban hành. [Ma trận tại SHA kiểm](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/blob/5050d7b1e6fc8b61b869ff74e306285ad5bc6c08/HAK_ACCEPTANCE_MATRIX.md)

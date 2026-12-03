@@ -9,13 +9,20 @@ Ngày bàn giao 03/12/2026, giờ Việt Nam. Tiếp tục trên PR #123, nhánh
 - Nhật ký Registry của cutover gắn cờ giao dịch SQLite. Nếu Registry hoặc ổ không đọc được, luồng rollback công ty dừng và giữ hai journal. Đã bổ sung ca Registry hỏng sau dấu commit và kiểm replay sau khi khôi phục Registry.
 - Bổ sung chặn Setup trước khi thay file cài đặt, smoke Windows cho APP đang mở, journal, hai Setup và metadata artifact. HAKR1, thay SQLite qua UI và dây cấp phép RC2 tiếp tục trong phạm vi QA. Trên FSC, UI cutover đã thay SQLite khác UUID cùng MST, đồng bộ Registry và giữ giấy phép.
 - Đã tích hợp chọn lọc hai thay đổi nhánh `codex/fsc-o04-restore-ci`. Bảo toàn thiết kế `DM.replaceDatabase`, `RecoveryGrant` và các module trên candidate mới hơn. Không nhập bộ máy restore hoặc verifier thứ hai.
-- Sau khi bổ sung kiểm thử A/B, SHA `5a1256d7bac6bd84a4ec8d040430ac692ee339b4` đạt 196/196 ca Electron của `congty-giayphep`. TC-02 từ chối phản hồi hoặc payload sai công ty và giữ license B hợp lệ. Ma trận hiện có 2 PASS, 191 PARTIAL, 17 BLOCKED.
-- Bàn giao KCS độc lập hiện áp dụng đúng `5ddf3f1`, G0–G4 PARTIAL và G5 BLOCKED. Ma trận 210 tiêu chí hiện có 2 PASS, 191 PARTIAL và 17 BLOCKED. [KCS độc lập](HAK_KCS_INDEPENDENT_REPORT.md) · [Ma trận](HAK_ACCEPTANCE_MATRIX.md)
+- Sau khi bổ sung kiểm thử A/B, SHA `5a1256d7bac6bd84a4ec8d040430ac692ee339b4` đạt 196/196 ca Electron của `congty-giayphep`. TC-02 từ chối phản hồi hoặc payload sai công ty và giữ license B hợp lệ. Ma trận hiện có 3 PASS, 190 PARTIAL, 17 BLOCKED.
+- Bàn giao KCS độc lập hiện áp dụng đúng `5ddf3f1`, G0–G4 PARTIAL và G5 BLOCKED. Ma trận 210 tiêu chí hiện có 3 PASS, 190 PARTIAL và 17 BLOCKED. [KCS độc lập](HAK_KCS_INDEPENDENT_REPORT.md) · [Ma trận](HAK_ACCEPTANCE_MATRIX.md)
 
 ## Kiểm tra nối tiếp ngày 03/12
 
 - Win CI `46996986407` qua unit và Electron rồi dừng ở ca cài sạch với mã thoát 3. Hook NSIS đã sửa để nhận mã 603 của thao tác tìm tiến trình trong DLL đi kèm khi HAKQN đã đóng. Cần xác nhận ci cài sạch và các ca chặn Setup trên HEAD mới. [Log Windows](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/46996986407/job/143879043206)
 - Ghi nhật ký SQLite bền vững trước khi công bố nhật ký Registry. Khi bị dừng giữa hai lần ghi, phục hồi xác minh hash và UUID gốc, giữ database hiện hành và dọn staging. Đã kiểm SIGKILL thật ở đúng thời điểm này và ca journal bị ngắt sau khi di chuyển SQLite. Các hồ sơ thử trước bản sửa chỉ còn nhật ký Registry vẫn dừng an toàn và giữ tệp để kiểm tra. Mất điện vật lý còn cần ca riêng.
+
+## Mốc kiểm tiếp theo ngày 03/12/2026
+
+- SHA `5050d7b1e6fc8b61b869ff74e306285ad5bc6c08` qua 3/3 job ở [CI 47036902331](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331). Windows cài sạch, chạy, ghi, nâng cấp và kiểm Setup mở song song đạt. Windows Electron 156/156 bộ, 3.241 kiểm tra đạt, 6 mục bỏ qua theo công cụ hoặc fixture. Word/PDF chạy 159 kiểm tra.
+- [Artifact 15688907920](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331/artifacts/15688907920) có EXE 132.967.615 byte, SHA-256 `eb5430d5b56f13361b7a14d5679ca81a8e0caec854eeece4f25100be368b5d02`. ZIP khớp digest GitHub. BUILD_INFO.txt, BUILD_INFO.json và SHA256SUMS.txt khớp. Đối chiếu trực tiếp 96 tệp `src/` và `renderer/` trong app.asar đều khớp SHA. Gói dùng policy HAK V4 chính thức, qa=false. Nâng cấp trên hồ sơ chưa có giấy phép đạt, Authenticode chưa ký.
+- LT-13 nằm tại SHA mã `f6aac3b52b18e549efb11763ea0661c3c470d1bd`. Nhập lặp theo lô giữ JSON, dấu thời gian nguồn, băm lô và không tạo bản nháp. Phiếu cân chỉ cập nhật dấu nguồn sau khi lưu thành công. Đối chiếu 206/206 XML bản in không khác. Cần CI đúng HEAD nhận LT-13 trước khi xác nhận artifact mới.
+- Ma trận 210 mục có 3 PASS, 190 PARTIAL và 17 BLOCKED. G0–G4 còn chứng cứ bắt buộc và G5 còn điều kiện phát hành. Máy Windows giữ được hồ sơ đã kích hoạt, mất điện vật lý và KCS quyết định trên SHA cuối thuộc đợt nghiệm thu riêng.
 
 ## Prompt tiếp tục
 

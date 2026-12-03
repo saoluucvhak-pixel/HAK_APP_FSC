@@ -7,7 +7,7 @@
     "baseBranch": "main",
     "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
     "workBranch": "chatgpt/fsc-v33-backup-journal",
-    "headSha": "5a1256d7bac6bd84a4ec8d040430ac692ee339b4",
+    "headSha": "f6aac3b52b18e549efb11763ea0661c3c470d1bd",
     "pullRequest": 123,
     "sourceVersion": "3.9.0",
     "latestPublishedRelease": "3.9.0",
@@ -263,8 +263,8 @@
     "verifiedPriorExeSha256": "065c4b3e48930fcdcf9ada840c02381b615bf1ea622d8098b42e40d39081525b",
     "baselineExeSha256": "f87d999076dd090b8421b5e478dd221882a579e68891bad384cce92a3e4abfa1",
     "matrix": {
-      "PARTIAL": 191,
-      "PASS": 2,
+      "PARTIAL": 190,
+      "PASS": 3,
       "BLOCKED": 17
     },
     "gates": {
@@ -278,11 +278,28 @@
     "independentReportScope": "5ddf3f15e78eb6007a7bfcf3e46f364f541537ee",
     "productionLicenseUpgrade": "NOT_RUN",
     "productionHakr1": "DISABLED",
-    "latestTestSourceSha": "5a1256d7bac6bd84a4ec8d040430ac692ee339b4",
+    "latestTestSourceSha": "f6aac3b52b18e549efb11763ea0661c3c470d1bd",
     "licenseScopeE2e": {
       "suite": "congty-giayphep",
       "pass": 196,
       "fail": 0
+    },
+    "lt13": {
+      "scope": "lkApply and saved weigh ticket",
+      "linuxElectron": 35,
+      "wordXmlMatch": 206
+    },
+    "mostRecentVerifiedInstaller": {
+      "sha": "5050d7b1e6fc8b61b869ff74e306285ad5bc6c08",
+      "run": 47036902331,
+      "job": 144015360477,
+      "artifactId": 15688907920,
+      "zipSha256": "13e65cbdb4815edfe7014fa9d2862b3d11d9d2c6547ad4a32e6393b68ab255fb",
+      "exeSha256": "eb5430d5b56f13361b7a14d5679ca81a8e0caec854eeece4f25100be368b5d02",
+      "exeSize": 132967615,
+      "trackedAppFilesCompared": 96,
+      "authenticodeSigned": false,
+      "productionModeUpgrade": "PASS_NO_LICENSE_PROFILE"
     }
   }
 }
