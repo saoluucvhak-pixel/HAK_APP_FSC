@@ -28,12 +28,27 @@ function atomic(file,bytes) {
 }
 function digest(s){return crypto.createHash('sha256').update(s).digest('hex');}
 function namesFor(mst,includeLicense) { return includeLicense ? [...NAMES,'license-'+mst+'.haklic'] : NAMES; }
-function begin(dir,mst,{includeLicense=false,databaseReplacement=false}={}) {
+function prepare(dir,mst,{includeLicense=false,databaseReplacement=false}={}) {
   if(!/^\d{10}(?:\d{3})?$/.test(mst))throw Error('Invalid target MST');
+  if(includeLicense&&databaseReplacement)throw Error('Invalid database replacement journal');
   const file=path.join(dir,FILE);
+  const names=namesFor(mst,includeLicense);
+  const snapshot=()=>names.map(name=>readSnapshot(dir,name));
   if(fs.existsSync(file))throw Error('Unresolved company transaction');
-  const body=JSON.stringify({version:2,mst,includeLicense:!!includeLicense,...(databaseReplacement&&{databaseReplacement:true}),before:namesFor(mst,includeLicense).map(n=>readSnapshot(dir,n))});
-  atomic(file,JSON.stringify({body,sha256:digest(body)}));
+  const before=snapshot();
+  const body=JSON.stringify({version:2,mst,includeLicense:!!includeLicense,...(databaseReplacement&&{databaseReplacement:true}),before});
+  const bytes=JSON.stringify({body,sha256:digest(body)});
+  return {
+    sha256:digest(bytes),
+    publish() {
+      if(fs.existsSync(file))throw Error('Unresolved company transaction');
+      if(snapshot().some((value,index)=>value!==before[index]))throw Error('Company files changed after preparing the journal');
+      atomic(file,bytes);
+    }
+  };
+}
+function begin(dir,mst,options) {
+  prepare(dir,mst,options).publish();
 }
 function read(dir) {
   let raw;
@@ -70,4 +85,4 @@ function commit(dir,{databaseReplacement=false}={}) {
   assertReplacementOwner(d,databaseReplacement);
   fs.unlinkSync(path.join(dir,FILE));
 }
-module.exports={FILE,begin,rollback,commit};
+module.exports={FILE,prepare,begin,rollback,commit};

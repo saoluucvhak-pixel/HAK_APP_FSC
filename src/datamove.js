@@ -426,7 +426,7 @@ async function replaceDatabase(o) {
   let published = false;
   const cleanupTemp = () => {
     for (const x of REPLACE_SUFFIXES) { try { fs.unlinkSync(stageFile + x); } catch (_) {} }
-    try { fs.unlinkSync(journalFile + '.done-' + token); } catch (_) {}
+    for (const phase of ['start','done']) { try { fs.unlinkSync(journalFile + '.' + phase + '-' + token); } catch (_) {} }
   };
   const rollback = () => {
     let ok = true;
@@ -573,24 +573,33 @@ async function replaceDatabase(o) {
     const retiredNames = REPLACE_SUFFIXES
       .filter(suffix => regularFile(o.targetFile + suffix))
       .map(suffix => path.basename(o.targetFile + suffix) + '.thay-' + token);
-    if (databaseIdChanged && o.userDir) {
-      CompanyJournal.begin(o.userDir,o.mst,{databaseReplacement:true});
-      companyJournalOpen = true;
-      companyJournalSha256 = Manifest.digest(path.join(o.userDir, CompanyJournal.FILE)).sha256;
-    }
+    const registryJournal = databaseIdChanged
+      ? CompanyJournal.prepare(o.userDir,o.mst,{databaseReplacement:true})
+      : null;
+    companyJournalSha256 = registryJournal?.sha256 ?? null;
     const journal = {
       v: 2, token, target: path.basename(o.targetFile), stage: path.basename(stageFile),
       stageSha256: stageDig.sha256, oldSha256, retired: retiredNames,
       oldDatabaseId: targetBinding?.databaseId || null, newDatabaseId: srcBinding.databaseId,
       databaseIdChanged, companyJournalSha256, mst: srcBinding.marker, committed: false
     };
-    const jFd = fs.openSync(journalFile, 'wx', 0o600);
-    journalOwned = true;
+    // Publish the SQLite anchor first. Without a Registry journal yet, startup
+    // can verify the original Registry UUID and discard the uncommitted stage.
+    const pendingJournal = journalFile + '.start-' + token;
+    const jFd = fs.openSync(pendingJournal, 'wx', 0o600);
     try {
       fs.writeFileSync(jFd, replaceJournalBytes(journal));
       fs.fsyncSync(jFd);
     } finally { fs.closeSync(jFd); }
+    if (regularFile(journalFile)) throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Đã có nhật ký thay thế database.');
+    fs.renameSync(pendingJournal,journalFile);
+    journalOwned = true;
     syncDir(destDir);
+    await step('before-registry-journal');
+    if (registryJournal) {
+      registryJournal.publish();
+      companyJournalOpen = true;
+    }
     await step('after-journal');
 
     // 5. COMMIT

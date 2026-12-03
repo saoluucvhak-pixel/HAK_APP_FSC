@@ -134,7 +134,7 @@ test('replaceDatabase đồng bộ Registry nguyên tử khi đổi databaseId c
 });
 
 test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán và recoverInterrupted idempotent', async t => {
-  const phases = ['before-journal', 'after-journal', 'stage', 'snapshot', 'after-retire-main', 'after-replace', 'after-registry', 'postcheck', 'before-cleanup', 'after-commit'];
+  const phases = ['before-journal', 'before-registry-journal', 'after-journal', 'stage', 'snapshot', 'after-retire-main', 'after-replace', 'after-registry', 'postcheck', 'before-cleanup', 'after-commit'];
   for (const phase of phases) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-fi-' + phase + '-'));
     t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
@@ -150,7 +150,7 @@ test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán v�
     const ds = DsCongTy.them(DsCongTy.docDs(userDir), {mst: MST, ten: 'Cty FSC', dataDir: targetDir, databaseId: oldB.databaseId});
     DsCongTy.ghiDs(userDir, ds);
 
-    const simulateCrash = ['after-retire-main', 'after-replace', 'after-registry', 'after-commit'].includes(phase);
+    const simulateCrash = ['before-registry-journal', 'after-retire-main', 'after-replace', 'after-registry', 'after-commit'].includes(phase);
     await assert.rejects(() => DM.replaceDatabase({
       sourceFile, targetFile, backupDir, supportedVersion: SCHEMA_VERSION,
       openNew: f => new Store(f), userDir, mst: MST, allowDatabaseIdChange: true, authorized: true,
@@ -170,6 +170,10 @@ test('fault injection tại mọi pha replaceDatabase hoàn tác nhất quán v�
       assert.throws(() => DM.recoverInterrupted(targetDir), {code: 'REGISTRY_CONTEXT_REQUIRED'});
       const journalPath = targetFile + '.hakreplace-journal';
       assert.ok(fs.existsSync(journalPath));
+      if (phase==='before-registry-journal') {
+        assert.equal(fs.existsSync(path.join(userDir,CompanyJournal.FILE)),false);
+        assert.equal(CT.docDuLieu(targetFile).databaseId,oldB.databaseId);
+      }
       if (phase==='after-commit') {
         const registryFile=path.join(userDir,DsCongTy.FILE), registry=fs.readFileSync(registryFile);
         const companyJournal=path.join(userDir,CompanyJournal.FILE), journalBytes=fs.readFileSync(companyJournal);
@@ -301,7 +305,7 @@ test('legacy JSON độc lập yêu cầu chứng cứ nguồn gốc đáng tin 
   }
 });
 
-test('SIGKILL trong quá trình replaceDatabase và bảo toàn dữ liệu nghiệp vụ trước/sau phục hồi', async t => {
+for (const phase of ['before-registry-journal','after-retire-main']) test('SIGKILL và phục hồi replaceDatabase tại '+phase, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-replace-sigkill-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const targetDir = path.join(dir, 'target'), backupDir = path.join(dir, 'bk');
@@ -313,13 +317,22 @@ test('SIGKILL trong quá trình replaceDatabase và bảo toàn dữ liệu nghi
   CT.ganVaoStore(s0, GP);
   seedBusinessData(s0, {ownerId: 'o1', forestId: 'f1', maRung: 'R-ORIG', klKg: 15000});
   const oldB = CT.docTuDb(s0.db);
-  await s0.db.backup(sourceFile);
+  const userDir=phase==='before-registry-journal' ? path.join(dir,'ud') : '';
+  if(!userDir) await s0.db.backup(sourceFile);
   s0.close();
+  if(userDir) {
+    fs.mkdirSync(userDir);
+    DsCongTy.ghiDs(userDir,DsCongTy.them(DsCongTy.docDs(userDir),{
+      mst:MST,ten:'Cty FSC',dataDir:targetDir,databaseId:oldB.databaseId
+    }));
+  }
   const sSrc = new Store(sourceFile);
+  if(userDir) CT.ganVaoStore(sSrc,GP);
   seedBusinessData(sSrc, {ownerId: 'o2', forestId: 'f2', maRung: 'R-NEW', klKg: 32000});
   const srcVer = sSrc.db.pragma('user_version', {simple: true});
+  const sourceBinding=CT.docTuDb(sSrc.db);
   sSrc.close();
-  Manifest.write(sourceFile, oldB, srcVer, new Date().toISOString(), '3.9.1', 'manual');
+  Manifest.write(sourceFile, sourceBinding, srcVer, new Date().toISOString(), '3.9.1', 'manual');
 
   const script = `
     const DM = require(process.argv[1]);
@@ -327,17 +340,18 @@ test('SIGKILL trong quá trình replaceDatabase và bảo toàn dữ liệu nghi
     DM.replaceDatabase({
       sourceFile: process.argv[3], targetFile: process.argv[4], backupDir: process.argv[5],
       supportedVersion: SCHEMA_VERSION, openNew: f => new Store(f),
+      ...(process.argv[7]&&{userDir:process.argv[7],mst:process.argv[8],allowDatabaseIdChange:true,authorized:true}),
       hooks: {step: async name => {
-        if (name === 'after-retire-main') {
+        if (name === process.argv[6]) {
           console.log('READY_TO_KILL');
           await new Promise(() => {});
         }
       }}
     }).catch(e => { console.error(e); process.exit(2); });
   `;
-  const child = spawn(process.execPath, ['-e', script, require.resolve('../src/datamove'), require.resolve('../src/store'), sourceFile, targetFile, backupDir], {stdio: ['ignore', 'pipe', 'pipe']});
+  const child = spawn(process.execPath, ['-e', script, require.resolve('../src/datamove'), require.resolve('../src/store'), sourceFile, targetFile, backupDir, phase, userDir, MST], {stdio: ['ignore', 'pipe', 'pipe']});
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Child did not reach after-retire-main')), 10000);
+    const timer = setTimeout(() => reject(new Error('Child did not reach '+phase)), 10000);
     child.stdout.on('data', d => { if (String(d).includes('READY_TO_KILL')) { clearTimeout(timer); resolve(); } });
     child.on('exit', c => { clearTimeout(timer); reject(new Error('Child exited early: ' + c)); });
   });
@@ -345,11 +359,13 @@ test('SIGKILL trong quá trình replaceDatabase và bảo toàn dữ liệu nghi
   child.kill('SIGKILL');
   await exited;
 
+  if(userDir) assert.equal(fs.existsSync(path.join(userDir,CompanyJournal.FILE)),false);
   // Idempotent recovery sau SIGKILL
-  const r1 = DM.recoverInterrupted(targetDir);
+  const r1 = DM.recoverInterrupted(targetDir,undefined,{userDir});
   assert.ok(r1.length >= 1);
-  const r2 = DM.recoverInterrupted(targetDir);
+  const r2 = DM.recoverInterrupted(targetDir,undefined,{userDir});
   assert.equal(r2.length, 0);
+  if(userDir) assert.equal(DsCongTy.tim(DsCongTy.docDs(userDir),MST).databaseId,oldB.databaseId);
 
   const s = new Store(targetFile);
   try {

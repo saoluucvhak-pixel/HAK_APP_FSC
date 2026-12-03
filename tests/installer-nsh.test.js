@@ -62,7 +62,7 @@ test('hook trước khi thay tệp phát hiện tiến trình mà không tự đ
   const hook = nsh.match(/!macro customCheckAppRunning\r?\n([\s\S]*?)!macroend/)[1];
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.match(hook, /\$\{nsProcess::FindProcess\} "\$\{APP_EXECUTABLE_FILENAME\}" \$R0/);
-  assert.match(hook, /\$\{If\} \$R0 != 602[\s\S]*?SetErrorLevel 3\s+Quit/);
+  assert.match(hook, /\$\{If\} \$R0 != 603[\s\S]*?SetErrorLevel 3\s+Quit/);
   assert.doesNotMatch(hook, /KillProcess|CloseProcess|Stop-Process|taskkill/);
   assert.ok(hook.includes('$APPDATA\\' + pkg.productName));
   assert.match(hook, /ReadEnvStr \$R1 "HAKQN_USERDATA"[\s\S]*company-switch-journal\.json[\s\S]*recovery-journal\\recovery-journal\.json[\s\S]*SetErrorLevel 3\s+Quit/);

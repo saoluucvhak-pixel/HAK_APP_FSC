@@ -12,6 +12,11 @@ Ngày bàn giao 03/12/2026, giờ Việt Nam. Tiếp tục trên PR #123, nhánh
 - Sau khi bổ sung kiểm thử A/B, SHA `5a1256d7bac6bd84a4ec8d040430ac692ee339b4` đạt 196/196 ca Electron của `congty-giayphep`. TC-02 từ chối phản hồi hoặc payload sai công ty và giữ license B hợp lệ. Ma trận hiện có 2 PASS, 191 PARTIAL, 17 BLOCKED.
 - Bàn giao KCS độc lập hiện áp dụng đúng `5ddf3f1`, G0–G4 PARTIAL và G5 BLOCKED. Ma trận 210 tiêu chí hiện có 2 PASS, 191 PARTIAL và 17 BLOCKED. [KCS độc lập](HAK_KCS_INDEPENDENT_REPORT.md) · [Ma trận](HAK_ACCEPTANCE_MATRIX.md)
 
+## Kiểm tra nối tiếp ngày 03/12
+
+- Win CI `46996986407` qua unit và Electron rồi dừng ở ca cài sạch với mã thoát 3. Hook NSIS đã sửa để nhận mã 603 của thao tác tìm tiến trình trong DLL đi kèm khi HAKQN đã đóng. Cần xác nhận ci cài sạch và các ca chặn Setup trên HEAD mới. [Log Windows](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/46996986407/job/143879043206)
+- Ghi nhật ký SQLite bền vững trước khi công bố nhật ký Registry. Khi bị dừng giữa hai lần ghi, phục hồi xác minh hash và UUID gốc, giữ database hiện hành và dọn staging. Đã kiểm SIGKILL thật ở đúng thời điểm này và ca journal bị ngắt sau khi di chuyển SQLite. Các hồ sơ thử trước bản sửa chỉ còn nhật ký Registry vẫn dừng an toàn và giữ tệp để kiểm tra. Mất điện vật lý còn cần ca riêng.
+
 ## Prompt tiếp tục
 
 > Tiếp tục trực tiếp HAK_APP_FSC V3.9.1 trên PR #123 và nhánh `chatgpt/fsc-v33-backup-journal`. Đọc biên bản này và các tệp HAK. Fetch GitHub, lấy exact HEAD và các workflow cùng SHA. Giữ lịch sử PR #122 và các kết quả đã ghi. Không tạo PR trùng, không cherry-pick nguyên hai commit cũ của `codex/fsc-o04-restore-ci`, không lấy CI của SHA cũ làm nghiệm thu SHA mới. Dùng Group Master V3.3, License Master V1.1, Development Master V1.0, UX-01, AUTO-ENV và O04 theo tài liệu bàn giao.

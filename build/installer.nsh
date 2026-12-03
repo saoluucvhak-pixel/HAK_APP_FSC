@@ -5,8 +5,8 @@
 !macro customCheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
   ${nsProcess::Unload}
-  ; 602 is the documented “process not found” result. Any failure to check stops Setup.
-  ${If} $R0 != 602
+  ; 603 is the documented “process not found” result. Any failure to check stops Setup.
+  ${If} $R0 != 603
     MessageBox MB_ICONSTOP "Không thể xác nhận HAKQN đã đóng. Đóng toàn bộ phiên HAKQN rồi chạy lại trình cài đặt." /SD IDOK
     SetErrorLevel 3
     Quit
