@@ -44,15 +44,22 @@ node 10_LICENSE_CENTER/license-ledger-e2e.cjs
 
 | Tiêu chí | Kết quả trên Chrome và Edge |
 |---|---|
-| LC-25 | PARTIAL. Phát hành xóa mật khẩu phiên thao tác và reload yêu cầu nhập lại. Thiếu tự khóa do bất hoạt và nút khóa ngay. |
-| LC-26 | PARTIAL. Xuất vault yêu cầu xác thực lại và chặn mật khẩu sai. Trên RC2, phát hành mã phục hồi cũng yêu cầu xác thực lại. Thiếu luồng đổi mật khẩu vault và cấp hàng loạt. |
-| LC-27 | BLOCKED. HTML này chưa có luồng đổi mật khẩu vault để kiểm fingerprint không đổi và kiểm mật khẩu cũ bị từ chối. |
+| LC-25 | PASS. Dùng trình duyệt thật để thử reload, Khóa ngay và tự khóa sau 5 phút bất hoạt. Mật khẩu và phản hồi bị xóa, thao tác ký cần xác thực lại. |
+| LC-26 | PARTIAL. Xuất vault, phát hành Recovery và đổi mật khẩu yêu cầu xác thực lại. Cấp hàng loạt thuộc P2 và chưa có phê duyệt triển khai. |
+| LC-27 | PASS. Mật khẩu hiện tại sai giữ nguyên vault. Đổi đúng giữ nguyên public key, đổi salt/IV và mã hóa lại. Mật khẩu cũ bị từ chối. Bản sao mới khôi phục thành công trên hồ sơ trình duyệt riêng. |
 | LC-28 | PASS. File .hakkey cũ khôi phục được public key lưu ban đầu. Sai mật khẩu, sai public key và JSON hỏng đều bị từ chối. |
 | LC-29 | PASS. Khi mất dữ liệu vault, reload không tự sinh khóa và không phát hành mã. |
 | LC-30 | PASS. Lỗi ghi journal tại PREPARED và GENERATED không hiển thị phản hồi hoặc tải file. Lỗi ở GENERATED giữ bản ghi PREPARED. |
 | LC-31 | PASS. Hai tab ký đồng thời trên cùng origin tạo đúng hai bản ghi riêng và giữ nguyên lịch sử trước đó. |
-| LC-32 | PASS cho sao lưu/khôi phục danh mục công ty. Catalog trở về khớp bản sao, vault và lịch sử byte-identical. Khôi phục gói quản trị toàn bộ theo mục 09 chưa được kiểm. |
+| LC-32 | PASS trên fixture. Gói AES-GCM có SHA-256 phục hồi danh mục công ty và cả hai sổ trên hồ sơ khác đã nạp đúng hai bản sao khóa. Mật khẩu sai, sai checksum, bản ghi xung đột và lỗi ghi từng phần đều bị chặn. Reload phục hồi dữ liệu từ journal. Hai vault byte-identical, không nằm trong gói quản trị. |
 | LC-33 | PASS cho dữ liệu QA đã kiểm. Mã trong ghi chú bị từ chối trước khi ghi. JSON ẩn mã trong trường cũ. CSV dùng phép thử dữ liệu có tiền tố công thức và xác minh giá trị được xuất dạng văn bản. |
 | LC-40 | PASS phần Chrome/Edge Web Crypto, reload và mất vault trên Linux. Cần gắn bằng chứng Windows với candidate đã duyệt để chốt toàn bộ tiêu chí. |
 
 Lệnh `recovery-qa-luong-e2e.cjs` ở trên cũng xác minh LC-33 cho hai trường của sổ khôi phục, cùng RC-51/52/53/54, RC-57 Install Admin và vô hiệu O04 khi `HAK_O04_QA=0`. Các bước chuẩn bị và kiểm chữ ký COMPANY_ADMIN đã chạy thực tế. Luồng áp dụng mật khẩu COMPANY_ADMIN vẫn chờ hoàn thiện.
+
+
+### Kiểm trên Windows
+
+Workflow `qa-license-center-vault.yml` dùng Google Chrome và Microsoft Edge được cài trên Windows Runner. Mỗi job chạy HTML QA trực tiếp qua địa chỉ loopback, tạo bộ khóa mới trong hồ sơ trình duyệt riêng và kiểm bằng dữ liệu giả lập. Phần cài đặt và mở app Lương trên Windows do bộ kiểm thử LuongHAK đối chiếu theo SHA của bộ cài. LC-40 tổng hợp cả hai loại bằng chứng.
+
+Khi nhập gói quản trị, nạp đúng hai bản sao khóa riêng trước nếu gói ghi nhận cả hai kho. Gói quản trị được mã hóa bằng một mật khẩu riêng. Bản sao vẫn để nguyên cho đến khi kiểm tra trên hồ sơ khác thành công. UI hiện số bản ghi sẽ thêm trước khi xác nhận và dừng khi dữ liệu xung đột hoặc vault không khớp.

@@ -17,7 +17,8 @@ const company = { TenCty: 'QA Synthetic Company', DiaChi: 'Fixture address', MST
 let issues = 0;
 const report = (line) => console.log(line);
 async function waitText(page, id, re) {
-  await page.locator(id).filter({hasText: re}).waitFor({state: 'visible', timeout: 6000});
+  try { await page.locator(id).filter({hasText: re}).waitFor({state: 'visible', timeout: 6000}); }
+  catch { throw Error('Missing expected visible status at ' + id + ' for ' + re); }
 }
 const withDownload = async (page, sel) => {
   const [download] = await Promise.all([page.waitForEvent('download', {timeout: 6000}), page.locator(sel).click()]);
@@ -77,13 +78,14 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_BINARY || undefined,headless:true,args:['--no-sandbox']});
-    report('ENV SOURCE_SHA256=' + issuerHash + ' BrowserVersion=' + browser.version() + ' Linux WebCrypto/loopback; synthetic-only');
+    report('ENV SOURCE_SHA256=' + issuerHash + ' BrowserVersion=' + browser.version() + ' ' + process.platform + ' WebCrypto/loopback; synthetic-only');
     const context = await browser.newContext({acceptDownloads:true});
     const p = await context.newPage();
     let downloads = 0;
     p.on('download', () => { downloads++; });
     const pageErrors = [];
     p.on('pageerror', e => pageErrors.push(e.name));
+    await p.clock.install();
     await p.goto(url);
     const web = await p.evaluate(() => ({secure:isSecureContext, crypto:!!crypto.subtle, locks:!!navigator.locks}));
     assert.deepEqual(web, {secure:true, crypto:true, locks:true});
@@ -103,9 +105,22 @@ async function main() {
       await p.reload();
       await prepare(p, request(), {password:false});
       await tryIssue(p);
-      const buttons = await p.locator('button').allTextContents();
-      assert.equal(buttons.some(b => /khóa (tay|ngay)|tự khóa/i.test(b)), false);
-      return 'PARTIAL sign consumes password; actual page reload still needs it. Manual lock and inactivity timer UI absent.';
+      await prepare(p, request());
+      await goodIssue(p);
+      await p.locator('#unlockIssuerPassword').fill(pass);
+      await p.locator('#issuerLock').click();
+      assert.equal(await p.locator('#unlockIssuerPassword').inputValue(), '');
+      assert.equal(await p.locator('#replyCode').inputValue(), '');
+      await prepare(p, request(), {password:false});
+      await tryIssue(p);
+      await prepare(p, request());
+      await p.clock.fastForward(299_000);
+      assert.equal(await p.locator('#unlockIssuerPassword').inputValue(), pass);
+      await p.clock.fastForward(1_010);
+      assert.equal(await p.locator('#unlockIssuerPassword').inputValue(), '');
+      await prepare(p, request(), {password:false});
+      await tryIssue(p);
+      return 'PASS per-operation re-auth after reload, manual lock, and five minutes of inactivity; lock clears passwords and sensitive output.';
     });
     await check('LC-26', async () => {
       await openVault(p);
@@ -119,13 +134,45 @@ async function main() {
       assert.deepEqual(JSON.parse(download), vault);
       assert.equal(await p.locator('#unlockIssuerPassword').inputValue(), '');
       const buttons = await p.locator('button').allTextContents();
-      assert.equal(buttons.some(b => /đổi mật khẩu kho|hàng loạt/i.test(b)), false);
-      return 'PARTIAL encrypted vault export rejects wrong password and requests password again. No vault rotation or batch flow; O04 reset belongs to RC cases.';
+      assert.equal(buttons.some(b => /hàng loạt/i.test(b)), false);
+      return 'PARTIAL encrypted vault export rejects wrong password and requests password again; rotation tested in LC-27 and recovery in real RC2 E2E. Batch is outside approved scope.';
     });
     await check('LC-27', async () => {
-      await openVault(p);
-      assert.equal(await p.getByRole('button', {name:/đổi mật khẩu|thay mật khẩu/i}).count(), 0);
-      return 'BLOCKED vault password rotation is not implemented in the tested issuer.';
+      const fresh = await browser.newContext({acceptDownloads:true}), verify = await browser.newContext({acceptDownloads:true});
+      const nextPass = 'A different synthetic vault password';
+      try {
+        const page = await fresh.newPage(), checkRestore = await verify.newPage();
+        await page.goto(url);
+        await openVault(page);
+        await restore(page, backed, pass);
+        await waitText(page, '#issuerStatus', /Đã lưu khóa/);
+        const before = await raw(page, vaultKey);
+        async function rotate(old) {
+          await page.locator('#oldIssuerPassword').fill(old);
+          await page.locator('#nextIssuerPassword').fill(nextPass);
+          await page.locator('#repeatNextIssuerPassword').fill(nextPass);
+          await page.locator('#rotateIssuerForm button').click();
+        }
+        await rotate(wrong);
+        await statusError(page, '#issuerStatus');
+        assert.equal(await raw(page, vaultKey), before);
+        await rotate(pass);
+        await waitText(page, '#issuerStatus', /Đã đổi mật khẩu/);
+        const rotated = JSON.parse(await raw(page, vaultKey));
+        assert.deepEqual(rotated.publicKey, vault.publicKey);
+        for (const field of ['salt','iv','encrypted']) assert.notEqual(rotated[field], vault[field]);
+        await page.locator('#unlockIssuerPassword').fill(pass);
+        await page.locator('#exportIssuer').click();
+        await statusError(page, '#issuerStatus');
+        await page.locator('#unlockIssuerPassword').fill(nextPass);
+        const newBackup = await withDownload(page, '#exportIssuer');
+        await checkRestore.goto(url);
+        await openVault(checkRestore);
+        await restore(checkRestore, newBackup, nextPass);
+        await waitText(checkRestore, '#issuerStatus', /Đã lưu khóa/);
+        assert.deepEqual(JSON.parse(await raw(checkRestore, vaultKey)), rotated);
+        return 'PASS wrong old password leaves vault intact. Correct rotation keeps public fingerprint, replaces salt/IV/ciphertext, rejects old password and restores new encrypted backup in a separate browser profile.';
+      } finally { await Promise.all([fresh.close(), verify.close()]); }
     });
     await check('LC-28', async () => {
       const fresh = await browser.newContext({acceptDownloads:true});
@@ -198,7 +245,7 @@ async function main() {
       await prepare(p, request(), {password:false});
       await p.locator('#saveCompany').click();
       await waitText(p, '#issueStatus', /Đã lưu/);
-      const backupBlock = p.locator('details.profiles');
+      const backupBlock = p.locator('details.profiles').filter({has:p.locator('#exportCompanies')});
       await backupBlock.locator('summary').click();
       const companyBackup = await withDownload(p, '#exportCompanies');
       const unchangedVault = await raw(p, vaultKey);
@@ -210,7 +257,105 @@ async function main() {
       assert.equal(await raw(p, profileKey), unchangedProfiles);
       assert.equal(await raw(p, historyKey), unchangedHistory);
       assert.equal(await raw(p, vaultKey), unchangedVault);
-      return 'PASS directory export/re-import after deleting profile catalog restores rows and byte-preserves previously stored vault and ledger.';
+      const passBackup = 'Separate backup password just for QA';
+      const qaLedger = 'hak-recovery-qa-ledger-v1', journal = 'hak-license-admin-restore-v1';
+      const qaVaultKey = 'hak-recovery-qa-vault-v1';
+      await select(p, 'recovery');
+      await p.locator('#rqNew').fill(pass);
+      await p.locator('#rqRepeat').fill(pass);
+      await p.locator('#rqKeyForm button').click();
+      await waitText(p, '#rqStatus', /Đã tạo kho/);
+      await p.locator('#rqExportPassword').fill(pass);
+      const qaVault = await withDownload(p, '#rqVaultExport button');
+      // Minimal QA metadata fixture; does not embed wire, key material or user data.
+      const issuedAt = Math.floor(Date.now() / 1000);
+      const qaHistory = [{id:'fixture-request',responseId:'fixture-response',product:'com.hakgroup.luongoffline',
+        scope:'INSTALL_ADMIN',mst:'',hash:'fixture-hash',keyRef:'fixture-public-key',issuedAt,expiresAt:issuedAt+900,state:'generated'}];
+      await p.evaluate(({key, rows}) => localStorage.setItem(key, JSON.stringify(rows)), {key:qaLedger,rows:qaHistory});
+      async function showManagement(page) {
+        await select(page, 'issue-title');
+        const controls = page.locator('details.profiles').filter({has:page.locator('#exportManagement')});
+        if (!await controls.evaluate(el => el.open)) await controls.locator('summary').click();
+      }
+      async function preview(page, backup, password = passBackup) {
+        await page.locator('#managementFile').setInputFiles({name:'fixture.hakadmin',mimeType:'application/json',buffer:backup});
+        await page.locator('#restoreManagementPassword').fill(password);
+        await page.locator('#stageManagement button').click();
+      }
+      await showManagement(p);
+      await p.locator('#exportManagementPassword').fill(passBackup);
+      const managementBackup = await withDownload(p, '#exportManagement button');
+      const envelope = JSON.parse(managementBackup);
+      assert.deepEqual(Object.keys(envelope).sort(), ['encrypted','format','iv','salt','sha256']);
+      assert.ok(!String(managementBackup).includes(company.MST));
+      const receiver = await browser.newContext({acceptDownloads:true});
+      try {
+        const dest = await receiver.newPage();
+        await dest.goto(url);
+        await openVault(dest);
+        await restore(dest, backed, pass);
+        await waitText(dest, '#issuerStatus', /Đã lưu khóa/);
+        await select(dest, 'recovery');
+        await dest.locator('#rqBackupFile').setInputFiles({name:'fixture-qa.hakkey',mimeType:'application/json',buffer:qaVault});
+        await dest.locator('#rqRestorePassword').fill(pass);
+        await dest.locator('#rqVaultRestore button').click();
+        await waitText(dest, '#rqStatus', /Đã nạp lại/);
+        await showManagement(dest);
+        const beforeVault = await raw(dest, vaultKey), beforeQa = await raw(dest, qaVaultKey);
+        await preview(dest, managementBackup, wrong);
+        await waitText(dest, '#managementStatus', /Sai mật khẩu/);
+        await preview(dest, Buffer.from(JSON.stringify({...envelope, sha256:'wrong-checksum'})));
+        await waitText(dest, '#managementStatus', /SHA-256 của gói không khớp/);
+        assert.equal(await dest.locator('#commitManagement').isVisible(), false);
+        await preview(dest, managementBackup);
+        await waitText(dest, '#managementPreview', /Sẽ thêm 1 công ty/);
+        for (const key of [profileKey, historyKey, qaLedger, journal]) assert.equal(await raw(dest, key), null);
+        // Fail the second slot: previous catalog write must be rolled back and no ledger overwritten.
+        await dest.evaluate(key => {
+          window.qaSet = Storage.prototype.setItem;
+          Storage.prototype.setItem = function(k, v) {
+            if (k === key) throw new DOMException('QA forced full storage', 'QuotaExceededError');
+            return window.qaSet.call(this, k, v);
+          };
+        }, historyKey);
+        await dest.locator('#commitManagement').click();
+        await waitText(dest, '#managementStatus', /QA forced full storage/);
+        for (const key of [profileKey, historyKey, qaLedger, journal]) assert.equal(await raw(dest, key), null);
+        await dest.evaluate(() => { Storage.prototype.setItem = window.qaSet; });
+        await preview(dest, managementBackup);
+        await waitText(dest, '#managementPreview', /Sẽ thêm 1 công ty/);
+        await dest.locator('#commitManagement').click();
+        await waitText(dest, '#managementStatus', /Đã nhập gói/);
+        assert.equal(await raw(dest, vaultKey), beforeVault);
+        assert.equal(await raw(dest, qaVaultKey), beforeQa);
+        assert.deepEqual(JSON.parse(await raw(dest, profileKey)), JSON.parse(unchangedProfiles));
+        assert.deepEqual(JSON.parse(await raw(dest, historyKey)), JSON.parse(unchangedHistory));
+        assert.deepEqual(JSON.parse(await raw(dest, qaLedger)), qaHistory);
+        assert.equal(await raw(dest, journal), null);
+        // Simulate an unfinished browser transaction; reload recovers before next edit.
+        await dest.evaluate(({journal,key}) => {
+          const original = Object.fromEntries([key,'hak-issuance-ledger-v2-rc1','hak-recovery-qa-ledger-v1'].map(k => [k,localStorage.getItem(k)]));
+          localStorage.setItem(journal, JSON.stringify(original));
+          localStorage.removeItem(key);
+        }, {journal,key:profileKey});
+        await dest.reload();
+        await showManagement(dest);
+        await waitText(dest, '#managementStatus', /lần nhập chưa hoàn tất/);
+        assert.deepEqual(JSON.parse(await raw(dest, profileKey)), JSON.parse(unchangedProfiles));
+        assert.equal(await raw(dest, journal), null);
+        await dest.evaluate(key => {
+          const existing = JSON.parse(localStorage.getItem(key));
+          existing.companies[0].TenCty = 'Conflicting QA catalog';
+          localStorage.setItem(key, JSON.stringify(existing));
+        }, profileKey);
+        const conflicting = await raw(dest, profileKey);
+        await preview(dest, managementBackup);
+        await waitText(dest, '#managementStatus', /bản ghi xung đột/);
+        assert.equal(await raw(dest, profileKey), conflicting);
+        assert.equal(await raw(dest, vaultKey), beforeVault);
+        assert.equal(await dest.locator('#commitManagement').isVisible(), false);
+      } finally { await receiver.close(); }
+      return 'PASS directory + encrypted management archive to fresh browser. Preview is write-free; checksum/password, journal rollback, and reload recovery protect both ledgers and both independently managed keys.';
     });
     await check('LC-33', async () => {
       const tag = '=SYNTHETIC_QA_MARKER';
