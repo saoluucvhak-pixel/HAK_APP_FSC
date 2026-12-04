@@ -8,6 +8,7 @@ const {Store} = require('../src/store');
 const Lease = require('../src/database-lease');
 const Journal = require('../src/company-journal');
 const Preflight = require('../src/installer-preflight');
+const Registry = require('../src/congty-ds');
 
 const fixture = t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-install-check-'));
@@ -54,4 +55,75 @@ test('kiểm tra binding trên bản chép, giữ nguyên file nguồn và từ 
   fs.writeFileSync(db + '-wal', 'pending');
   assert.throws(() => Preflight.readBinding(db), /nhật ký cần phục hồi/);
   assert.equal(fs.readFileSync(db + '-wal', 'utf8'), 'pending');
+});
+
+
+function companyFiles(t) {
+  const {dir} = fixture(t);
+  const profile = path.join(dir, 'profile');
+  const external = path.join(dir, 'data-on-second-volume');
+  fs.mkdirSync(profile);
+  fs.mkdirSync(external);
+  const db = path.join(profile, 'hakqn.sqlite');
+  const externalDb = path.join(external, 'hakqn.sqlite');
+  const first = Registry.them(Registry.docDs(profile), {mst:'0123456789'});
+  const registered = Registry.them(first, {mst:'1123456789', dataDir:external,
+    databaseId:'5d6dd0cc-dcc6-43e3-b27a-833bd48c53fd'});
+  Registry.ghiDs(profile, Registry.datHoatDong(registered, '0123456789'));
+  return {profile, external, db, externalDb};
+}
+
+test('Setup check-only detects a pending journal and a writer in an inactive company directory', t => {
+  const {profile, external, db, externalDb} = companyFiles(t);
+  const journal = externalDb + '.hakreplace-journal';
+  fs.writeFileSync(journal, 'pending cutover');
+  assert.throws(() => Preflight.assertIdle(profile, db), /chuyển dữ liệu/);
+  assert.throws(() => Preflight.acquireSetupLock(profile, db), /chuyển dữ liệu/);
+  assert.deepEqual(fs.readdirSync(external), [path.basename(journal)]);
+  assert.equal(fs.readFileSync(journal, 'utf8'), 'pending cutover');
+  assert.deepEqual(fs.readdirSync(profile), [Registry.FILE]);
+  fs.unlinkSync(journal);
+
+  const otherWriter = Lease.acquire(externalDb);
+  try {
+    assert.throws(() => Preflight.assertIdle(profile, db), {code:'SQLITE_BUSY'});
+    assert.throws(() => Preflight.acquireSetupLock(profile, db), {code:'SQLITE_BUSY'});
+    assert.deepEqual(fs.readdirSync(profile), [Registry.FILE]);
+  } finally { otherWriter.release(); }
+  Preflight.assertIdle(profile, db);
+  assert.equal(fs.existsSync(db), false);
+  assert.equal(fs.existsSync(externalDb), false);
+});
+
+test('Setup can hand off each registered database lease independently', t => {
+  const {profile, db, externalDb, external} = companyFiles(t);
+  const lock = Preflight.acquireSetupLock(profile, db);
+  let opened;
+  try {
+    assert.equal(lock.matchesDb(db), true);
+    assert.equal(lock.matchesDb(path.join(external, '.', path.basename(externalDb))), true);
+    assert.throws(() => Lease.acquire(db), {code:'DATABASE_IN_USE'});
+    assert.throws(() => Lease.acquire(externalDb), {code:'DATABASE_IN_USE'});
+    opened = lock.handoffDb(() => new Store(externalDb), externalDb);
+    assert.equal(opened.db.open, true);
+  } finally { lock.release(); }
+  try {
+    const selected = Lease.acquire(db);
+    selected.release();
+    assert.throws(() => Lease.acquire(externalDb), {code:'DATABASE_IN_USE'});
+  } finally { opened.close(); }
+  const externalLease = Lease.acquire(externalDb);
+  externalLease.release();
+});
+
+test('Setup fails closed on an unavailable registered database or malformed Registry', t => {
+  const {profile, external, db} = companyFiles(t);
+  fs.rmdirSync(external);
+  assert.throws(() => Preflight.assertIdle(profile, db), /Chưa kết nối/);
+  assert.equal(fs.existsSync(external), false);
+  const registryFile = path.join(profile, Registry.FILE);
+  fs.writeFileSync(registryFile, '{invalid');
+  assert.throws(() => Preflight.assertIdle(profile, db), /Không đọc được danh sách công ty/);
+  assert.deepEqual(fs.readdirSync(profile), [Registry.FILE]);
+  assert.equal(fs.readFileSync(registryFile, 'utf8'), '{invalid');
 });

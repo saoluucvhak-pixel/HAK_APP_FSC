@@ -353,7 +353,7 @@ function openStore() {
     }
     fs.mkdirSync(path.dirname(loc.dbFile), {recursive: true});
     store = setupLock?.matchesDb?.(loc.dbFile)
-      ? setupLock.handoffDb(() => new Store(loc.dbFile, {log, backupDir: loc.backupDir}))
+      ? setupLock.handoffDb(() => new Store(loc.dbFile, {log, backupDir: loc.backupDir}), loc.dbFile)
       : new Store(loc.dbFile, {log, backupDir: loc.backupDir});
     const lech = lechCongTyCuaStore(store);
     if (lech) {   // dữ liệu của công ty khác (vd chọn thư mục dữ liệu khác): không mở, không ghi đè mã số thuế gốc
@@ -2208,7 +2208,7 @@ async function taoDuLieuMoi(chon) {
       Settings.checkFolder(v.dich); Settings.checkSpace(v.dich, 0);
       if (fs.existsSync(file)) throw new Error('Thư mục “' + v.dich + '” vừa có file ' + Settings.DB_NAME + '; không ghi đè.');
       const st = setupLock?.matchesDb?.(file)
-        ? setupLock.handoffDb(() => new Store(file, {log, backupDir: path.join(v.dich, 'backups')}))
+        ? setupLock.handoffDb(() => new Store(file, {log, backupDir: path.join(v.dich, 'backups')}), file)
         : new Store(file, {log, backupDir: path.join(v.dich, 'backups')});
       try { CongTyGp.ganVaoStore(st, cfg); } finally { st.close(); }
     }
