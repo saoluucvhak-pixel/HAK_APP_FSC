@@ -6,7 +6,7 @@ RC2 uses a separate generated QA vault and pins its public key only in the QA ve
 
 Harness dùng License Center RC2 thật trên Chromium và app Lương nguồn trên Electron. Mỗi lần chạy dùng kho khóa QA mới và hồ sơ tạm chứa Install Admin cùng công ty giả lập. Khoá riêng ở trong vault tạm của trình duyệt. Cổng kích hoạt HAK V4 và cấu hình production không thay đổi.
 
-Kiểm thử dưới Linux với Node 24.22.3, Chromium 156, Electron 45.3.2 và Playwright 1.64.1. Dùng worktree Lương tại [bản sửa QA](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/7e55c6b9488c40636f44d89d572c2737992afc05), cài sẵn Playwright và Electron theo dự án. `ELECTRON_PATH` có thể bỏ nếu Electron đã được cài trong worktree Lương. Linux cần Xvfb hoặc phiên có màn hình.
+Kiểm thử dưới Linux với Chromium 156, Electron 45.3.2 và Playwright 1.64.1. Dùng worktree Lương đã cài Playwright và Electron. `ELECTRON_PATH` có thể bỏ nếu Electron đã được cài trong worktree Lương. Linux cần Xvfb hoặc phiên có màn hình. Lần chạy xác nhận hai luồng RC-57 dùng [Lương `be8d9c6`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/be8d9c646ad913b04d6af67f400a830aace5c39e) và HTML QA FSC `3bd30d558e8429e2788750bc434703b40c52e64f`.
 
 ```sh
 LUONG_APP=/path/to/LuongHAK_Offline \
@@ -22,11 +22,20 @@ xvfb-run -a node 10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs
 | RC-53 | PASS. Mật khẩu vault sai khiến thao tác ký bị từ chối. |
 | RC-54 | PASS. Khi trình duyệt trả lỗi ghi sổ, UI báo lỗi và không hiển thị mã. |
 | RC-57 Install Admin | PASS trên bản sửa QA. Electron tạo yêu cầu, Chromium ký, Electron đổi mật khẩu và đăng nhập lại. Sai độ dài mật khẩu không làm mất quyền dùng mã. Mật khẩu cũ và phản hồi đã dùng bị từ chối. |
-| RC-57 Company Admin | Đã chạy Electron tạo yêu cầu, Chromium ký và verifier Lương xác minh đúng công ty, DB và MST. Candidate chưa có bước áp dụng O04 đổi mật khẩu Company Admin trong app. |
+| RC-57 Company Admin | PASS. Electron tạo yêu cầu tại màn đăng nhập của công ty, Chromium ký, Electron đổi mật khẩu và thu hồi phiên cũ. Ca kiểm tra thêm việc từ chối dùng lại mã và giữ nguyên giấy phép, dữ liệu ngoài phạm vi. |
+
+Chạy ca Company Admin từ thư mục `LuongHAK_Offline` của worktree Lương. Cờ `RC2_LEGACY_COMPANY_PROBE=1` của harness FSC dành cho bản Lương cũ từng tạo yêu cầu Company Admin từ trình khởi động.
+
+```sh
+FSC_RC2_HTML=/path/to/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html \
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright \
+CHROMIUM_PATH=/usr/bin/chromium \
+xvfb-run -a node tests/e2e/o04-company-rc2.cjs
+```
 
 Trên [candidate #813](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/2a891abc5e1edeea70a5e466ec45a47059427df5), Electron tạo wire nhưng ô hiển thị trống. Chế độ chẩn đoán `RC2_DIAGNOSTIC_BASELINE=1` lấy wire từ thuộc tính DOM để xác nhận bản cũ còn từ chối phản hồi hợp lệ tại bước đặt lại mật khẩu.
 
-RC-38 có ca chạy riêng trên Linux. Đặt `RC2_ENOSPC=1` trước lệnh trên để hướng journal của hồ sơ tạm vào thiết bị `/dev/full`. Trước sửa (`d83d906`), Electron trả ENOSPC và giữ mật khẩu nhưng thay đổi tệp pending và grant. Sau sửa (`7e55c6b`), lỗi giữ nguyên credential, pending, grant và consumed. Cùng phản hồi đã cấp đổi mật khẩu được sau khi dỡ lỗi.
+RC-38 có ca chạy riêng trên Linux. Đặt `RC2_ENOSPC=1` trước lệnh trên để chuyển riêng lần ghi bổ sung vào journal của hồ sơ tạm sang thiết bị `/dev/full`. Trên `be8d9c6`, lỗi giữ nguyên credential, pending, grant và consumed. Cùng phản hồi đã cấp đổi mật khẩu được sau khi bỏ lỗi.
 
 QA đã xác minh lỗi ở bước ghi kết quả kiểm chữ ký vào journal, chưa kiểm chứng mất điện giữa ghi sổ grant và ghi credential. Trước khi ban hành cần nghiệm thu riêng tính nguyên tử và luồng phục hồi khi lỗi lưu trữ. Không dùng kết quả này để bật HAKR1 production.
 
@@ -53,13 +62,13 @@ node 10_LICENSE_CENTER/license-ledger-e2e.cjs
 | LC-31 | PASS. Hai tab ký đồng thời trên cùng origin tạo đúng hai bản ghi riêng và giữ nguyên lịch sử trước đó. |
 | LC-32 | PASS trên fixture. Gói AES-GCM có SHA-256 phục hồi danh mục công ty và cả hai sổ trên hồ sơ khác đã nạp đúng hai bản sao khóa. Mật khẩu sai, sai checksum, bản ghi xung đột và lỗi ghi từng phần đều bị chặn. Reload phục hồi dữ liệu từ journal. Hai vault byte-identical, không nằm trong gói quản trị. |
 | LC-33 | PASS cho dữ liệu QA đã kiểm. Mã trong ghi chú bị từ chối trước khi ghi. JSON ẩn mã ở ghi chú cũ. Nếu trường bắt buộc của sổ cũ chứa mã, bảng ẩn mã và cả JSON lẫn CSV dừng xuất, báo lỗi ngay tại sổ và giữ nguyên dữ liệu. CSV thêm tiền tố văn bản cho giá trị có thể được đọc thành công thức. |
-| LC-40 | PASS phần Web Crypto, tải lại và xử lý vault bị mất trên Chrome và Edge bản Windows trong lần chạy `47128028206` tại `cdbc8bab2fbb47a334d2f6515dbc0cc849588b59`. Phần cài và mở Lương phải đối chiếu riêng với SHA của bộ cài ứng viên. |
+| LC-40 | PASS phần Web Crypto, tải lại và xử lý vault bị mất trên Chrome và Edge bản Windows trong lần chạy `47271331261` tại `3bd30d558e8429e2788750bc434703b40c52e64f`. Phần cài và mở Lương phải đối chiếu riêng với SHA của bộ cài ứng viên. |
 
-Lệnh `recovery-qa-luong-e2e.cjs` ở trên cũng xác minh LC-33 cho hai trường của sổ khôi phục, cùng RC-51/52/53/54, RC-57 Install Admin và vô hiệu O04 khi `HAK_O04_QA=0`. Các bước chuẩn bị và kiểm chữ ký COMPANY_ADMIN đã chạy thực tế. Luồng áp dụng mật khẩu COMPANY_ADMIN vẫn chờ hoàn thiện.
+Lệnh `recovery-qa-luong-e2e.cjs` xác minh RC-51/52/53/54, RC-57 Install Admin và vô hiệu O04 khi `HAK_O04_QA=0`. Hai trường nhật ký đã lưu của sổ Recovery được kiểm riêng khi thử xuất sổ trong trình duyệt.
 
 
 ### Kiểm trên Windows
 
-Workflow `qa-license-center-vault.yml` dùng Google Chrome và Microsoft Edge được cài trên Windows Runner. Mỗi job chạy HTML QA trực tiếp qua địa chỉ loopback, tạo bộ khóa mới trong hồ sơ trình duyệt riêng và kiểm bằng dữ liệu giả lập. [Lần chạy Chrome và Edge tại cdbc8ba](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47128028206)
+Workflow `qa-license-center-vault.yml` dùng Google Chrome 158.0.8127.89 và Microsoft Edge 158.0.4370.45 được cài trên Windows Runner. Mỗi job chạy HTML QA trực tiếp qua địa chỉ loopback, tạo bộ khóa mới trong hồ sơ trình duyệt riêng và kiểm bằng dữ liệu giả lập. SHA-256 của bản HTML là `5600f7694f34d60c844192a069fd480da2d9c9ed777f3227a8022ebb5c1875d0` theo dòng CRLF trên Runner và `cdad5e9dd29c4ab12a007b0f7dd355a427d439c2ba5548cc00891f560bc9fedc` theo dòng LF trong Git. [Lần chạy Chrome và Edge tại 3bd30d5](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47271331261)
 
 Khi nhập gói quản trị, nạp đúng hai bản sao khóa riêng trước nếu gói ghi nhận cả hai kho. Gói quản trị được mã hóa bằng một mật khẩu riêng. Bản sao vẫn để nguyên cho đến khi kiểm tra trên hồ sơ khác thành công. UI hiện số bản ghi sẽ thêm trước khi xác nhận và dừng khi dữ liệu xung đột hoặc vault không khớp.
