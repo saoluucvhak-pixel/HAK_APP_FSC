@@ -1,0 +1,40 @@
+name: QA License Center vault and management archive
+on:
+  push:
+    branches: [qa/luong-rc2-vault-controls]
+    paths:
+      - '10_LICENSE_CENTER/**'
+      - '.github/workflows/qa-license-center-vault.yml'
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Chrome, Edge]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install QA test dependency
+        run: npm install --prefix "$env:RUNNER_TEMP/hak-qa" --no-audit --no-fund --ignore-scripts playwright@1.64.1
+      - name: Exercise installed Windows browser and Web Crypto
+        shell: pwsh
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          $paths = if ($env:BROWSER -eq 'Chrome') {
+            @('C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')
+          } else {
+            @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', 'C:\Program Files\Microsoft\Edge\Application\msedge.exe')
+          }
+          $env:CHROMIUM_BINARY = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $env:CHROMIUM_BINARY) { throw "Installed $env:BROWSER binary not found" }
+          (Get-Item -LiteralPath $env:CHROMIUM_BINARY).VersionInfo | Select-Object ProductName, ProductVersion
+          $env:PLAYWRIGHT_MODULE = "$env:RUNNER_TEMP/hak-qa/node_modules/playwright"
+          node 10_LICENSE_CENTER/license-ledger-e2e.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

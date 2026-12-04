@@ -145,6 +145,14 @@ async function run() {
     await page.evaluate((saved) => { Storage.prototype.setItem = window[saved]; delete window[saved]; }, originalWrite);
     console.log("PASS RC-54 · Ép lỗi ghi sổ và đối chiếu RC2 không báo thành công hoặc xuất mã");
 
+    for (const field of ["rqOperator", "rqReason"]) {
+      await prepare(vaultPassword);
+      await at(field).fill("Mã thử: " + request.slice(0, 90));
+      await at("rqSign").click();
+      await status(/Xóa mã cấp phép/);
+      await noIssue(0);
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), ledgerKey), null);
+    }
     await sign();
     await status(/Đã phát hành mã QA/);
     const response = await at("rqReply").inputValue();
@@ -152,58 +160,60 @@ async function run() {
     assert.equal(await count(), 1);
     await page.reload();
     assert.equal(await count(), 1, "Sổ phải đọc được sau khởi động lại trang");
-    await inspect(request);
-    await sign();
-    await status(/Yêu cầu đã cấp/);
-    await noIssue(1);
-
-    const companyRequest = await appPage.evaluate(() => window.hakRecoveryO04.request("COMPANY_ADMIN", ""));
-    assert.equal(companyRequest.ok, true, companyRequest.error);
-    await inspect(companyRequest.request);
-    await status(/Đã kiểm tra định dạng/);
-    const companyDetails = await at("rqDetails").textContent();
-    for (const identity of [co.id, co.databaseId, mst]) assert(companyDetails.includes(identity), "Thiếu thông tin đối chiếu công ty");
-    const originalLedger = await page.evaluate((key) => localStorage.getItem(key), ledgerKey);
-    const sensitiveText = response.slice(0, 90);
-    for (const field of ["rqOperator", "rqReason"]) {
-      await prepare(vaultPassword);
-      await at(field).fill("Mã thử: " + sensitiveText);
-      await at("rqSign").click();
-      await status(/Xóa mã cấp phép/);
-      await noIssue(1);
-      assert.equal(await page.evaluate((key) => localStorage.getItem(key), ledgerKey), originalLedger);
-    }
-    await sign();
-    await status(/Đã phát hành mã QA/);
-    const companyResponse = await at("rqReply").inputValue();
-    const companyVerifier = createO04Recovery({ publicKey, machine: () => machine, enabled: true, stateDir: root });
-    assert.equal(companyVerifier.verifyResponse(companyResponse, {
-      expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedMst: mst,
-      expectedCompanyId: co.id, expectedDatabaseId: co.databaseId
-    }).ok, true);
     await page.evaluate(({ key, note }) => {
       const entries = JSON.parse(localStorage.getItem(key));
       entries[0].operator = note;
       entries[0].reason = note;
       localStorage.setItem(key, JSON.stringify(entries));
-    }, { key: ledgerKey, note: sensitiveText });
+    }, { key: ledgerKey, note: response });
+    const legacyLedger = await page.evaluate((key) => localStorage.getItem(key), ledgerKey);
     const [ledgerFile] = await Promise.all([page.waitForEvent("download"), at("rqExport").click()]);
     const exported = JSON.parse(fs.readFileSync(await ledgerFile.path(), "utf8"));
-    assert.equal(exported.entries.length, 2);
-    assert.ok([exported.entries[0].operator, exported.entries[0].reason].every(text => text === "[Đã ẩn dữ liệu nhạy cảm]"));
-    assert.equal(JSON.stringify(exported).includes(sensitiveText), false);
-    console.log("PASS LC-33 · Không ghi mã vào trường kiểm toán RC2 và ẩn mã cũ khi xuất JSON");
-    console.log("PASS COMPANY_ADMIN · Wire từ Electron và phản hồi từ HTML RC2 đi qua verifier thật; candidate chưa có luồng đổi mật khẩu COMPANY_ADMIN qua O04");
+    assert.equal(exported.entries.length, 1);
+    assert.equal(exported.entries[0].operator, "[Đã ẩn dữ liệu nhạy cảm]");
+    assert.equal(exported.entries[0].reason, "[Đã ẩn dữ liệu nhạy cảm]");
+    assert.equal(JSON.stringify(exported).includes(response), false);
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), ledgerKey), legacyLedger);
+    console.log("PASS LC-33 · Trình ký từ chối mã trong hai trường kiểm toán. JSON ẩn mã đã lưu và giữ nguyên sổ cũ.");
+    await inspect(request);
+    await sign();
+    await status(/Yêu cầu đã cấp/);
+    await noIssue(1);
+
+    // Historical candidates generated the Company Admin request from the launcher.
+    // The current candidate exercises Company Admin from its own login screen in
+    // LuongHAK_Offline/tests/e2e/o04-company-rc2.cjs.
+    if (process.env.RC2_LEGACY_COMPANY_PROBE === "1") {
+      const companyRequest = await appPage.evaluate(() => window.hakRecoveryO04.request("COMPANY_ADMIN", ""));
+      assert.equal(companyRequest.ok, true, companyRequest.error);
+      await inspect(companyRequest.request);
+      await status(/Đã kiểm tra định dạng/);
+      const companyDetails = await at("rqDetails").textContent();
+      for (const identity of [co.id, co.databaseId, mst]) assert(companyDetails.includes(identity), "Thiếu thông tin đối chiếu công ty");
+      await sign();
+      await status(/Đã phát hành mã QA/);
+      const companyResponse = await at("rqReply").inputValue();
+      const companyVerifier = createO04Recovery({ publicKey, machine: () => machine, enabled: true, stateDir: root });
+      assert.equal(companyVerifier.verifyResponse(companyResponse, {
+        expectedScope: "COMPANY_ADMIN", expectedAccountId: "admin", expectedMst: mst,
+        expectedCompanyId: co.id, expectedDatabaseId: co.databaseId
+      }).ok, true);
+      console.log("PASS COMPANY_ADMIN · Wire từ Electron và phản hồi từ HTML RC2 đi qua verifier thật; candidate chưa có luồng đổi mật khẩu COMPANY_ADMIN qua O04");
+    }
 
     const passwordInput = recoveryDialog.getByPlaceholder(/Mật khẩu mới/);
+    const confirmationInput = recoveryDialog.getByLabel("Nhập lại mật khẩu mới");
+    const legacyCandidate = process.env.RC2_DIAGNOSTIC_BASELINE === "1" || process.env.RC2_LEGACY_COMPANY_PROBE === "1";
     await recoveryDialog.getByPlaceholder(/Dán phản hồi HAKRA1/).fill(response);
     const resetButton = recoveryDialog.getByRole("button", { name: "Đặt lại mật khẩu" });
     if (process.env.RC2_DIAGNOSTIC_BASELINE !== "1") {
       await passwordInput.fill("abc");
+      if (!legacyCandidate) await confirmationInput.fill("abc");
       await resetButton.click();
-      await recoveryDialog.getByText(/Mật khẩu mới tối thiểu/).waitFor();
+      await recoveryDialog.getByText(/Mật khẩu mới (?:tối thiểu 8|cần từ 8 đến 256) ký tự/).waitFor();
     }
     await passwordInput.fill(newPassword);
+    if (!legacyCandidate) await confirmationInput.fill(newPassword);
     await resetButton.click();
     await appPage.waitForFunction(() => {
       const visibleError = document.querySelector("#modal .warn");
@@ -215,8 +225,9 @@ async function run() {
     const login = (password) => appPage.evaluate(({ username: user, password: pw }) => window.hakCompany.loginInstallAdmin(user, pw), { username, password });
     assert.equal((await login(oldPassword)).ok, false);
     assert.equal((await login(newPassword)).ok, true);
-    const replay = await appPage.evaluate(({ response: wire, username: user }) =>
-      window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response, username });
+    const resetAsInstallAdmin = (wire, password) => appPage.evaluate(({ wire, username: user, password }) =>
+      window.hakRecoveryO04.resetInstallAdmin(wire, user, password, password), { wire, username, password });
+    const replay = await resetAsInstallAdmin(response, "FixtureLaterPassword2026");
     assert.equal(replay.ok, false);
     assert.match(replay.error, /chống phát lại/);
     assert.equal((await login(newPassword)).ok, true);
@@ -235,19 +246,32 @@ async function run() {
       await status(/Đã phát hành mã QA/);
       const nextResponse = await at("rqReply").inputValue();
       const names = ["install-admin.json", "o04-pending.json", "o04-grants.json", "o04-consumed.json"];
-      const snapshot = () => names.map((name) => fs.readFileSync(path.join(root, name), "utf8"));
+      const snapshot = () => names.map((name) => {
+        try {
+          return fs.readFileSync(path.join(root, name), "utf8");
+        } catch (error) {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        }
+      });
       const before = snapshot();
       const journalPath = path.join(root, "o04-journal.jsonl");
-      const originalJournal = journalPath + ".saved";
-      fs.renameSync(journalPath, originalJournal);
+      await app.evaluate((_, journal) => {
+        const nativeFs = process.getBuiltinModule("node:fs");
+        const append = nativeFs.appendFileSync;
+        globalThis.restoreRc2JournalAppend = () => { nativeFs.appendFileSync = append; };
+        nativeFs.appendFileSync = function (file, ...args) {
+          return append.call(this, file === journal ? "/dev/full" : file, ...args);
+        };
+      }, journalPath);
       let failed;
       try {
-        fs.symlinkSync("/dev/full", journalPath);
-        failed = await appPage.evaluate(({ response: wire, username: user }) =>
-          window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response: nextResponse, username });
+        failed = await resetAsInstallAdmin(nextResponse, "FixtureLaterPassword2026");
       } finally {
-        fs.rmSync(journalPath, { force: true });
-        fs.renameSync(originalJournal, journalPath);
+        await app.evaluate(() => {
+          globalThis.restoreRc2JournalAppend();
+          delete globalThis.restoreRc2JournalAppend;
+        });
       }
       assert.equal(failed.ok, false);
       assert.match(failed.error, /ENOSPC/);
@@ -255,8 +279,7 @@ async function run() {
       const changed = names.filter((_, i) => before[i] !== after[i]);
       assert.equal((await login(newPassword)).ok, true, "Mật khẩu hợp lệ phải giữ nguyên");
       assert.deepEqual(changed, [], "RC-38 · App chặn ENOSPC và giữ credential. Rollback chưa nguyên vẹn vì đã thay đổi: " + changed.join(", "));
-      const recovered = await appPage.evaluate(({ response: wire, username: user }) =>
-        window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response: nextResponse, username });
+      const recovered = await resetAsInstallAdmin(nextResponse, "FixtureLaterPassword2026");
       assert.equal(recovered.ok, true, recovered.error);
       assert.equal((await login("FixtureLaterPassword2026")).ok, true);
       console.log("PASS RC-38 · Electron giữ nguyên trạng thái khi journal gặp ENOSPC. Sau khi bỏ lỗi, cùng phản hồi đổi mật khẩu thành công");
