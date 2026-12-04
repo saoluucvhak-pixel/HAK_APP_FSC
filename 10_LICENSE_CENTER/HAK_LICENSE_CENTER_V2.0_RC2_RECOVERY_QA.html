@@ -236,7 +236,7 @@ function decodeRecoveryHistory(raw){
   return entries;
 }
 function saveHistory(a){localStorage.setItem(HISTORY,JSON.stringify(a));}
-function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst,r.kind,dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
+function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst,auditTextForLedger(r.kind),dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
 async function exclusiveIssue(fn){
   if(!navigator.locks)throw Error('Trình duyệt không hỗ trợ khóa nhiều tab; tạm dừng thao tác.');
   return navigator.locks.request('hak-license-center-issue', () => {
@@ -605,13 +605,13 @@ function saveCompanies(companies) {
   localStorage.setItem(profilesFormat, JSON.stringify(companyBackup(companies)));
 }
 
-function companyAction(action) {
+function companyAction(action, statusId = 'issueStatus') {
   return async (event) => {
     try {
       const message = await action(event);
-      if (message) report($('issueStatus'), message);
+      if (message) report($(statusId), message);
     } catch (error) {
-      report($('issueStatus'), error.message, true);
+      report($(statusId), error.message, true);
     }
   };
 }
@@ -689,7 +689,7 @@ function toolsForLedger(rows, recovery = false) {
     const value = row[field];
     if (typeof value !== 'string' && typeof value !== 'number') throw new Error('Sổ chứa trường không hợp lệ.');
     if (sensitive.has(field)) return [field, auditTextForLedger(value)];
-    requireSafeAuditText(value);
+    if (containsAuditSecret(value)) throw new Error('Sổ cũ chứa dữ liệu nhạy cảm trong trường bắt buộc. Tạm dừng xuất; giữ nguyên sổ để đối chiếu.');
     return [field, value];
   })));
 }
@@ -884,8 +884,21 @@ $('productList').textContent=Object.entries(PRODUCTS).map(([k,v])=>v+' — '+k).
 $('exportHistory').addEventListener('click', companyAction(() => {
   const records = toolsForLedger(readHistory());
   download('HAK-SoPhatHanh.json', { format: HISTORY, records });
-}));
-$('exportCsv').addEventListener('click',companyAction(()=>{const esc=x=>'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';const a=readHistory();const cols=['id','product','mst','kind','issuedAt','expiresAt','state','keyFingerprint'];const text='\ufeff'+[cols.join(','),...a.map(r=>cols.map(c=>esc(r[c])).join(','))].join('\r\n');const u=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const l=document.createElement('a');l.href=u;l.download='HAK-SoPhatHanh.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}));
+  return 'Đã yêu cầu tải sổ JSON.';
+}, 'historyStatus'));
+$('exportCsv').addEventListener('click', companyAction(() => {
+  const records = toolsForLedger(readHistory());
+  const columns = ['id','product','mst','kind','issuedAt','expiresAt','state','keyFingerprint'];
+  const escapeCell = value => '"' + String(value ?? '').replace(/^(?:\s*[=+@\-＝＋＠－]|[\t\r\n])/, "'$&").replace(/"/g, '""') + '"';
+  const text = '\ufeff' + [columns.join(','), ...records.map(row => columns.map(field => escapeCell(row[field])).join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'HAK-SoPhatHanh.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return 'Đã yêu cầu tải sổ CSV.';
+}, 'historyStatus'));
 refreshHistory();
 </script>
 <script>
@@ -987,7 +1000,7 @@ function vault(){const s=localStorage.getItem(VK);return s===null?null:validateQ
 function ledger(){return decodeRecoveryHistory(localStorage.getItem(LK));}
 function status(s,error=false){report(q('rqStatus'),s,error);}
 function clear(){q('rqReply').value='';q('rqResult').hidden=true;}
-function refresh(){const v=vault();q('rqKeyStatus').textContent=v?'Khóa QA đã tạo: '+v.publicKey.x:'Chưa có khóa QA. Tạo khóa mới, chỉ ghim public key vào verifier QA.';q('rqKeyForm').hidden=!!v;q('rqPublic').hidden=!v;q('rqVaultExport').hidden=!v;q('rqVaultRestore').hidden=!!v;const rows=ledger().slice().reverse().map(r=>{const tr=document.createElement('tr');for(const s of [dateText(r.issuedAt),PRODUCTS[r.product],r.scope,r.mst||'—',dateText(r.expiresAt),r.expiresAt<=now()?'Hết hạn':'Đã phát hành QA']){const td=document.createElement('td');td.textContent=s;tr.append(td);}return tr;});q('rqRows').replaceChildren(...rows);}
+function refresh(){const v=vault();q('rqKeyStatus').textContent=v?'Khóa QA đã tạo: '+v.publicKey.x:'Chưa có khóa QA. Tạo khóa mới, chỉ ghim public key vào verifier QA.';q('rqKeyForm').hidden=!!v;q('rqPublic').hidden=!v;q('rqVaultExport').hidden=!v;q('rqVaultRestore').hidden=!!v;const rows=ledger().slice().reverse().map(r=>{const tr=document.createElement('tr');for(const s of [dateText(r.issuedAt),PRODUCTS[r.product],auditTextForLedger(r.scope),auditTextForLedger(r.mst||'—'),dateText(r.expiresAt),r.expiresAt<=now()?'Hết hạn':'Đã phát hành QA']){const td=document.createElement('td');td.textContent=s;tr.append(td);}return tr;});q('rqRows').replaceChildren(...rows);}
 async function locked(fn){return exclusiveIssue(fn);}
 window.addEventListener('issuer-management-restored',refresh);
 q('rqKeyForm').addEventListener('submit',async e=>{e.preventDefault();const btn=e.currentTarget.querySelector('button');btn.disabled=true;try{const pw=q('rqNew').value,epoch=lockEpoch;if(pw.length<12||pw!==q('rqRepeat').value)fail('Mật khẩu không khớp hoặc quá ngắn');await locked(async()=>{if(vault())fail('Đã có khóa QA');const pair=await crypto.subtle.generateKey('Ed25519',true,['sign','verify']),{kty,crv,x}=await crypto.subtle.exportKey('jwk',pair.publicKey);if(x===prodX||x===readVault()?.publicKey.x)fail('Trùng khóa production');const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),priv=new Uint8Array(await crypto.subtle.exportKey('pkcs8',pair.privateKey));try{const enc=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(x)},await passwordKey(pw,salt),priv);const v={format:vaultFormat,publicKey:{kty,crv,x},salt:b64(salt),iv:b64(iv),encrypted:b64(enc)};await decryptVault(v,pw);requireCurrentOperation(epoch);localStorage.setItem(VK,JSON.stringify(v));}finally{priv.fill(0);}});refresh();status('Đã tạo kho khóa QA riêng. Xuất public key cho bản APP QA.');}catch(err){status(err.message,true);}finally{q('rqNew').value='';q('rqRepeat').value='';btn.disabled=false;}});

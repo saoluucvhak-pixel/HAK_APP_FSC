@@ -1,6 +1,6 @@
 # Recovery QA RC2
 
-Separate generated QA vault, no import of production private key. Supports existing BC and XH wire formats as distinct adapters, not a unified production protocol. QA public key must be pinned in actual test verifier only. Production V4 original script unchanged. Browser storage ledger has Web Locks and readback, not OS-level crash durability. No app E2E or browser execution performed in this commit. Do not deploy production. Sources: BC e36f43bfd0702f64100d131dfba3322cc40f3438; XH 98edcdb12ca1746ff1cb80660e93bec54a1598f9. Duplicate request denied, new request required. QA vault intentionally separate, no production import.
+RC2 uses a separate generated QA vault and pins its public key only in the QA verifier. It supports the existing BC and XH wire formats through distinct QA adapters. The browser ledger uses Web Locks and readback checks. Duplicate requests are denied and require a new request. The evidence below applies to QA. Adapter sources are BC `e36f43bfd0702f64100d131dfba3322cc40f3438` and XH `98edcdb12ca1746ff1cb80660e93bec54a1598f9`.
 
 ## Kiểm thử adapter Lương
 
@@ -52,14 +52,14 @@ node 10_LICENSE_CENTER/license-ledger-e2e.cjs
 | LC-30 | PASS. Lỗi ghi journal tại PREPARED và GENERATED không hiển thị phản hồi hoặc tải file. Lỗi ở GENERATED giữ bản ghi PREPARED. |
 | LC-31 | PASS. Hai tab ký đồng thời trên cùng origin tạo đúng hai bản ghi riêng và giữ nguyên lịch sử trước đó. |
 | LC-32 | PASS trên fixture. Gói AES-GCM có SHA-256 phục hồi danh mục công ty và cả hai sổ trên hồ sơ khác đã nạp đúng hai bản sao khóa. Mật khẩu sai, sai checksum, bản ghi xung đột và lỗi ghi từng phần đều bị chặn. Reload phục hồi dữ liệu từ journal. Hai vault byte-identical, không nằm trong gói quản trị. |
-| LC-33 | PASS cho dữ liệu QA đã kiểm. Mã trong ghi chú bị từ chối trước khi ghi. JSON ẩn mã trong trường cũ. CSV dùng phép thử dữ liệu có tiền tố công thức và xác minh giá trị được xuất dạng văn bản. |
-| LC-40 | PASS phần Chrome/Edge Web Crypto, reload và mất vault trên Linux. Cần gắn bằng chứng Windows với candidate đã duyệt để chốt toàn bộ tiêu chí. |
+| LC-33 | PASS cho dữ liệu QA đã kiểm. Mã trong ghi chú bị từ chối trước khi ghi. JSON ẩn mã ở ghi chú cũ. Nếu trường bắt buộc của sổ cũ chứa mã, bảng ẩn mã và cả JSON lẫn CSV dừng xuất, báo lỗi ngay tại sổ và giữ nguyên dữ liệu. CSV thêm tiền tố văn bản cho giá trị có thể được đọc thành công thức. |
+| LC-40 | PASS phần Web Crypto, tải lại và xử lý vault bị mất trên Chrome và Edge bản Windows trong lần chạy `47128028206` tại `cdbc8bab2fbb47a334d2f6515dbc0cc849588b59`. Phần cài và mở Lương phải đối chiếu riêng với SHA của bộ cài ứng viên. |
 
 Lệnh `recovery-qa-luong-e2e.cjs` ở trên cũng xác minh LC-33 cho hai trường của sổ khôi phục, cùng RC-51/52/53/54, RC-57 Install Admin và vô hiệu O04 khi `HAK_O04_QA=0`. Các bước chuẩn bị và kiểm chữ ký COMPANY_ADMIN đã chạy thực tế. Luồng áp dụng mật khẩu COMPANY_ADMIN vẫn chờ hoàn thiện.
 
 
 ### Kiểm trên Windows
 
-Workflow `qa-license-center-vault.yml` dùng Google Chrome và Microsoft Edge được cài trên Windows Runner. Mỗi job chạy HTML QA trực tiếp qua địa chỉ loopback, tạo bộ khóa mới trong hồ sơ trình duyệt riêng và kiểm bằng dữ liệu giả lập. Phần cài đặt và mở app Lương trên Windows do bộ kiểm thử LuongHAK đối chiếu theo SHA của bộ cài. LC-40 tổng hợp cả hai loại bằng chứng.
+Workflow `qa-license-center-vault.yml` dùng Google Chrome và Microsoft Edge được cài trên Windows Runner. Mỗi job chạy HTML QA trực tiếp qua địa chỉ loopback, tạo bộ khóa mới trong hồ sơ trình duyệt riêng và kiểm bằng dữ liệu giả lập. [Lần chạy Chrome và Edge tại cdbc8ba](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47128028206)
 
 Khi nhập gói quản trị, nạp đúng hai bản sao khóa riêng trước nếu gói ghi nhận cả hai kho. Gói quản trị được mã hóa bằng một mật khẩu riêng. Bản sao vẫn để nguyên cho đến khi kiểm tra trên hồ sơ khác thành công. UI hiện số bản ghi sẽ thêm trước khi xác nhận và dừng khi dữ liệu xung đột hoặc vault không khớp.

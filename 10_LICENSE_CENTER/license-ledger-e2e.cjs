@@ -372,7 +372,9 @@ async function main() {
       await p.evaluate(({ key, fixture }) => {
         const rows = JSON.parse(localStorage.getItem(key));
         rows[0].id = '=QA_SPREADSHEET_MARKER';
+        rows[0].kind = '＝QA_WIDE_SPREADSHEET_MARKER';
         rows[0].note = fixture;
+        rows[0].token = fixture;
         localStorage.setItem(key, JSON.stringify(rows));
       }, { key: historyKey, fixture: signedFixture });
       await select(p, 'history');
@@ -389,10 +391,47 @@ async function main() {
       }
       assert.equal(csv.includes('SYNTHETIC_QA_MARKER'), false);
       assert.ok(csv.includes(`"'=QA_SPREADSHEET_MARKER"`));
+      assert.ok(csv.includes(`"'＝QA_WIDE_SPREADSHEET_MARKER"`));
       const expected = /^"(?:'|[^=+@-])/;
       assert.ok(csv.split(/\r?\n/).slice(1).filter(Boolean).every(line => line.split(',').every(cell => expected.test(cell))));
+
+      // Old versions accepted arbitrary text in some ledger fields.
+      // Keep the raw record for review, but do not display or export its token.
+      await p.evaluate(({ key, fixture }) => {
+        const rows = JSON.parse(localStorage.getItem(key));
+        rows[0].kind = fixture;
+        localStorage.setItem(key, JSON.stringify(rows));
+      }, { key: historyKey, fixture: signedFixture });
+      const legacy = await raw(p, historyKey);
+      const blockedDownloads = downloads;
+      await p.reload();
+      assert.equal((await p.locator('#historyRows').textContent()).includes(signedFixture), false);
+      for (const format of ['#exportHistory', '#exportCsv']) {
+        await p.reload();
+        await select(p, 'history');
+        await p.locator(format).click();
+        await waitText(p, '#historyStatus.error', /Sổ cũ chứa dữ liệu nhạy cảm/);
+      }
+      assert.equal(downloads, blockedDownloads);
+      assert.equal(await raw(p, historyKey), legacy);
+
+      const recoveryLedger = 'hak-recovery-qa-ledger-v1';
+      await p.evaluate(({ key, fixture }) => {
+        const rows = JSON.parse(localStorage.getItem(key));
+        rows[0].scope = fixture;
+        rows[0].mst = fixture;
+        localStorage.setItem(key, JSON.stringify(rows));
+      }, { key: recoveryLedger, fixture: signedFixture });
+      const legacyRecovery = await raw(p, recoveryLedger);
+      await p.reload();
+      await select(p, 'recovery');
+      assert.equal((await p.locator('#rqRows').textContent()).includes(signedFixture), false);
+      await p.locator('#rqExport').click();
+      await waitText(p, '#rqStatus.error', /Sổ cũ chứa dữ liệu nhạy cảm/);
+      assert.equal(downloads, blockedDownloads);
+      assert.equal(await raw(p, recoveryLedger), legacyRecovery);
       assert.deepEqual(pageErrors, []);
-      return 'PASS token in audit note refused before write, existing token redacted from JSON, CSV omits notes and escapes formula-prefixed historical ID.';
+      return 'PASS audit token refused before write; old notes redacted; both ledgers hide legacy tokens and refuse unsafe export without rewriting the records; CSV defuses formula prefixes.';
     });
     await check('LC-29 and LC-40', async () => {
       await p.evaluate(k => localStorage.removeItem(k), vaultKey);
