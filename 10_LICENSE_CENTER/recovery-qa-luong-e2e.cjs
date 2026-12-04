@@ -202,14 +202,18 @@ async function run() {
     }
 
     const passwordInput = recoveryDialog.getByPlaceholder(/Mật khẩu mới/);
+    const confirmationInput = recoveryDialog.getByLabel("Nhập lại mật khẩu mới");
+    const legacyCandidate = process.env.RC2_DIAGNOSTIC_BASELINE === "1" || process.env.RC2_LEGACY_COMPANY_PROBE === "1";
     await recoveryDialog.getByPlaceholder(/Dán phản hồi HAKRA1/).fill(response);
     const resetButton = recoveryDialog.getByRole("button", { name: "Đặt lại mật khẩu" });
     if (process.env.RC2_DIAGNOSTIC_BASELINE !== "1") {
       await passwordInput.fill("abc");
+      if (!legacyCandidate) await confirmationInput.fill("abc");
       await resetButton.click();
       await recoveryDialog.getByText(/Mật khẩu mới (?:tối thiểu 8|cần từ 8 đến 256) ký tự/).waitFor();
     }
     await passwordInput.fill(newPassword);
+    if (!legacyCandidate) await confirmationInput.fill(newPassword);
     await resetButton.click();
     await appPage.waitForFunction(() => {
       const visibleError = document.querySelector("#modal .warn");
@@ -221,8 +225,9 @@ async function run() {
     const login = (password) => appPage.evaluate(({ username: user, password: pw }) => window.hakCompany.loginInstallAdmin(user, pw), { username, password });
     assert.equal((await login(oldPassword)).ok, false);
     assert.equal((await login(newPassword)).ok, true);
-    const replay = await appPage.evaluate(({ response: wire, username: user }) =>
-      window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response, username });
+    const resetAsInstallAdmin = (wire, password) => appPage.evaluate(({ wire, username: user, password }) =>
+      window.hakRecoveryO04.resetInstallAdmin(wire, user, password, password), { wire, username, password });
+    const replay = await resetAsInstallAdmin(response, "FixtureLaterPassword2026");
     assert.equal(replay.ok, false);
     assert.match(replay.error, /chống phát lại/);
     assert.equal((await login(newPassword)).ok, true);
@@ -261,8 +266,7 @@ async function run() {
       }, journalPath);
       let failed;
       try {
-        failed = await appPage.evaluate(({ response: wire, username: user }) =>
-          window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response: nextResponse, username });
+        failed = await resetAsInstallAdmin(nextResponse, "FixtureLaterPassword2026");
       } finally {
         await app.evaluate(() => {
           globalThis.restoreRc2JournalAppend();
@@ -275,8 +279,7 @@ async function run() {
       const changed = names.filter((_, i) => before[i] !== after[i]);
       assert.equal((await login(newPassword)).ok, true, "Mật khẩu hợp lệ phải giữ nguyên");
       assert.deepEqual(changed, [], "RC-38 · App chặn ENOSPC và giữ credential. Rollback chưa nguyên vẹn vì đã thay đổi: " + changed.join(", "));
-      const recovered = await appPage.evaluate(({ response: wire, username: user }) =>
-        window.hakRecoveryO04.resetInstallAdmin(wire, user, "FixtureLaterPassword2026"), { response: nextResponse, username });
+      const recovered = await resetAsInstallAdmin(nextResponse, "FixtureLaterPassword2026");
       assert.equal(recovered.ok, true, recovered.error);
       assert.equal((await login("FixtureLaterPassword2026")).ok, true);
       console.log("PASS RC-38 · Electron giữ nguyên trạng thái khi journal gặp ENOSPC. Sau khi bỏ lỗi, cùng phản hồi đổi mật khẩu thành công");

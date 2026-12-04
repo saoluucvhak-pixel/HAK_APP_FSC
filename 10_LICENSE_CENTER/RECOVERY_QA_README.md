@@ -6,7 +6,7 @@ RC2 uses a separate generated QA vault and pins its public key only in the QA ve
 
 Harness dùng License Center RC2 thật trên Chromium và app Lương nguồn trên Electron. Mỗi lần chạy dùng kho khóa QA mới và hồ sơ tạm chứa Install Admin cùng công ty giả lập. Khoá riêng ở trong vault tạm của trình duyệt. Cổng kích hoạt HAK V4 và cấu hình production không thay đổi.
 
-Kiểm thử dưới Linux với Chromium 156, Electron 45.3.2 và Playwright 1.64.1. Dùng worktree Lương đã cài Playwright và Electron. `ELECTRON_PATH` có thể bỏ nếu Electron đã được cài trong worktree Lương. Linux cần Xvfb hoặc phiên có màn hình. Lần chạy xác nhận hai luồng RC-57 dùng [Lương `be8d9c6`](https://github.com/saoluucvhak-pixel/HAK_LUONG_OFFLINE/commit/be8d9c646ad913b04d6af67f400a830aace5c39e) và HTML QA FSC `3bd30d558e8429e2788750bc434703b40c52e64f`.
+Kiểm thử dưới Linux với Chromium 156, Electron 45.3.2 và Playwright 1.64.1. Dùng worktree Lương đã cài Playwright và Electron. `ELECTRON_PATH` có thể bỏ nếu Electron đã được cài trong worktree Lương. Linux cần Xvfb hoặc phiên có màn hình. Harness hiện dùng trường xác nhận mật khẩu mới của RC-34. Hai luồng RC-57 đã chạy với mã sửa Lương `cc50c718dedbffb6e1ac261a51257b2566f1dbf4` và HTML QA FSC `3bd30d558e8429e2788750bc434703b40c52e64f`.
 
 ```sh
 LUONG_APP=/path/to/LuongHAK_Offline \
@@ -23,6 +23,7 @@ xvfb-run -a node 10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs
 | RC-54 | PASS. Khi trình duyệt trả lỗi ghi sổ, UI báo lỗi và không hiển thị mã. |
 | RC-57 Install Admin | PASS trên bản sửa QA. Electron tạo yêu cầu, Chromium ký, Electron đổi mật khẩu và đăng nhập lại. Sai độ dài mật khẩu không làm mất quyền dùng mã. Mật khẩu cũ và phản hồi đã dùng bị từ chối. |
 | RC-57 Company Admin | PASS. Electron tạo yêu cầu tại màn đăng nhập của công ty, Chromium ký, Electron đổi mật khẩu và thu hồi phiên cũ. Ca kiểm tra thêm việc từ chối dùng lại mã và giữ nguyên giấy phép, dữ liệu ngoài phạm vi. |
+| RC-34 Install Admin | PASS trong bộ kiểm thử Electron của Lương. Giao diện từ chối hai lần nhập lệch. IPC từ chối nếu nhập lệch hoặc thiếu xác nhận. Credential và tệp Recovery giữ nguyên, phản hồi còn dùng được khi xác nhận đúng. |
 
 Chạy ca Company Admin từ thư mục `LuongHAK_Offline` của worktree Lương. Cờ `RC2_LEGACY_COMPANY_PROBE=1` của harness FSC dành cho bản Lương cũ từng tạo yêu cầu Company Admin từ trình khởi động.
 
