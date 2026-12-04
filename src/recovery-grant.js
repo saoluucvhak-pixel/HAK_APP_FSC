@@ -390,8 +390,9 @@ class RecoveryGrant {
 
           const stagedHash = sha256Hex(fs.readFileSync(account.file));
           // 5. COMMITTED
-          journal = {...journal, state: 'COMMITTED', stagedHash, committedAt: nowSec};
-          this.#writeJournal(journal);
+          const committed = {...journal, state: 'COMMITTED', stagedHash, committedAt: nowSec};
+          this.#writeJournal(committed);
+          journal = committed;
           if (onPhase) await onPhase('COMMITTED', journal);
 
           // Consume + revoke session + final audit
@@ -425,8 +426,6 @@ class RecoveryGrant {
           try {
             this.#restoreSnapshot(snapshotHash, account.file);
             if (typeof account.reload === 'function') account.reload();
-          } catch (_) {}
-          try {
             this.#writeJournal({...journal, state: 'ROLLED_BACK'});
             this.#cleanupJournal();
           } catch (_) {}

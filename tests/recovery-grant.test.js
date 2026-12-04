@@ -180,3 +180,42 @@ test('Mandatory audit failure aborts pre-commit without mutating password', asyn
   assert.equal(res.ok, false);
   assert.ok((await new LocalAccount(accountDir).request('login', initial)).ok);
 });
+
+test('Failed COMMITTED write retains recovery files when credential rollback must wait', async t => {
+  const {dir, context, gate, issueResponse} = fixture(t);
+  const accountDir = path.join(dir, 'target');
+  const initial = {user: context.scope.accountId, password: oldPassword, confirm: oldPassword};
+  assert.ok((await new LocalAccount(accountDir, {requireSetup: true}).request('create', initial)).ok);
+  const account = new LocalAccount(accountDir);
+  const before = fs.readFileSync(account.file);
+  const request = gate.issue(context);
+  const reply = issueResponse(request.wire);
+  assert.ok(gate.authorize(reply, context).ok);
+
+  const rename = fs.renameSync;
+  let failedCommit = false;
+  fs.renameSync = function (source, target) {
+    if (target === gate.journalFile && JSON.parse(fs.readFileSync(source, 'utf8')).state === 'COMMITTED') {
+      failedCommit = true;
+      throw Object.assign(new Error('Journal write failed'), {code: 'ENOSPC'});
+    }
+    if (target === account.file && failedCommit) throw Object.assign(new Error('Restore write failed'), {code: 'EIO'});
+    return rename.call(this, source, target);
+  };
+  let result;
+  try {
+    result = await gate.reset(account, () => context, {password: newPassword, confirm: newPassword});
+  } finally {
+    fs.renameSync = rename;
+  }
+
+  assert.equal(result.code, 'ENOSPC');
+  assert.equal(gate.readJournalOrNull().state, 'COMMITTING');
+  assert.ok(fs.existsSync(gate.snapshotFile));
+  assert.equal(gate.isSpent(request.request.requestId), false);
+  assert.deepEqual(gate.recover(), {recovered: true, action: 'rolled_back', from: 'COMMITTING'});
+  assert.deepEqual(fs.readFileSync(account.file), before);
+  assert.equal(gate.authorize(reply, context).code, 'RECOVERY_NO_PENDING');
+  const next = gate.issue(context);
+  assert.ok(gate.authorize(issueResponse(next.wire), context).ok);
+});

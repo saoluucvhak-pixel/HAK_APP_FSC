@@ -526,12 +526,37 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   await w.click('#resetVerifyBtn');
   await w.waitForSelector('#resetNewForm:visible');
   const changedOwner='FSC-Company-QA-Recovery-2026!';
+  const companyCred=path.join(require('../src/company-account').accountDir(ud,'4001234567'),'local-account.json');
+  const credentialBeforeReset=fs.readFileSync(companyCred);
+  const recoveryDir=path.join(ud,'recovery-journal');
+  const journalFile=path.join(recoveryDir,'recovery-journal.json');
+  await app.evaluate(({app},{journalFile})=>{
+    if(app.isPackaged)throw Error('Recovery storage fixture requires a source build');
+    const fs=require('node:fs'), rename=fs.renameSync;
+    fs.renameSync=function(from,to,...args){
+      if(to===journalFile&&JSON.parse(fs.readFileSync(from,'utf8')).state==='COMMITTED'){
+        fs.renameSync=rename;
+        throw Object.assign(new Error('Giả lập hết chỗ khi ghi COMMITTED'),{code:'ENOSPC'});
+      }
+      return rename.call(this,from,to,...args);
+    };
+  },{journalFile});
+  const failedReset=await w.evaluate(password=>window.hak.account.resetSet({password,confirm:password}),changedOwner);
+  ok('HAKR1 QA: lỗi ghi COMMITTED giữ credential, không đánh dấu giao dịch đã commit và hồ sơ vẫn khóa',
+    failedReset.code==='ENOSPC'&&credentialBeforeReset.equals(fs.readFileSync(companyCred))&&
+    !fs.existsSync(journalFile)&&!fs.existsSync(path.join(recoveryDir,'spent'))&&
+    !(await w.evaluate(()=>window.hak.owners.list())).ok);
+  const retryRequest=await w.evaluate(()=>window.hak.account.resetRequest());
+  if(!retryRequest.ok)throw Error('Không tạo được yêu cầu mới sau lỗi ghi journal: '+retryRequest.error);
+  const committedCompanyReply=responseFor(retryRequest.wire);
+  const verifyRetry=await w.evaluate(reply=>window.hak.account.resetVerify(reply),committedCompanyReply);
+  if(!verifyRetry.ok)throw Error('Không xác minh lại được sau lỗi ghi journal: '+verifyRetry.error);
   await w.fill('#resetNew',changedOwner);
   await w.fill('#resetConfirm',changedOwner);
   await w.click('#resetSaveBtn');
   await w.waitForSelector('#accountForm:visible');
   ok('HAKR1 QA: phản hồi công ty đã dùng bị từ chối và không mở hồ sơ',
-    !(await w.evaluate(reply=>window.hak.account.resetVerify(reply),companyReply)).ok&&!(await w.evaluate(()=>window.hak.owners.list())).ok);
+    !(await w.evaluate(reply=>window.hak.account.resetVerify(reply),committedCompanyReply)).ok&&!(await w.evaluate(()=>window.hak.owners.list())).ok);
   await w.fill('#accountUser',admin.user);
   await w.fill('#accountPassword',changedOwner);
   await w.click('#accountForm button[type=submit]');
@@ -540,7 +565,6 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
     JSON.stringify(await w.evaluate(()=>window.hak.owners.list()))===JSON.stringify(beforeReset));
   await app.close();
 
-  const companyCred=path.join(require('../src/company-account').accountDir(ud,'4001234567'),'local-account.json');
   const companyCredBefore=fs.readFileSync(companyCred);
   app=await launch([],recoveryEnv);w=await app.firstWindow();
   await w.click('#installForgot');
@@ -548,7 +572,7 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   ok('HAKR1 QA: Launcher phát yêu cầu INSTALL_ADMIN',
     hakr1.parseRequest(installWire).request.scope.kind==='INSTALL_ADMIN');
   ok('HAKR1 QA: phản hồi COMPANY_ADMIN không dùng được cho INSTALL_ADMIN',
-    !(await w.evaluate(reply=>window.hak.installAdmin.resetVerify(reply),companyReply)).ok);
+    !(await w.evaluate(reply=>window.hak.installAdmin.resetVerify(reply),committedCompanyReply)).ok);
   await w.fill('#installResetReply',responseFor(installWire));
   await w.click('#installResetVerify button[type=submit]');
   await w.waitForSelector('#installResetSet:visible');
