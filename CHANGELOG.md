@@ -2,6 +2,11 @@
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
+- Giữ thông tin và bản nháp từng lô khi ghi tra cứu thất bại. Khôi phục riêng giữ danh mục công ty đang dùng.
+- Tách tệp in tạm theo công ty, cơ sở dữ liệu, tài khoản và lượt in.
+- Kiểm hồ sơ và SQLite ở thư mục ngoài đã đăng ký khi Setup kiểm tra trước.
+- Recovery QA giữ lại nhật ký nếu chưa hoàn tác được mật khẩu và chặn khi mất mốc thời gian đã lưu.
+
 - Ràng buộc bản JSON đối chứng xuyên suốt xem trước và xác nhận khôi phục.
 - Bổ sung kiểm thử giao diện phục hồi quản trị công ty và quản trị bản cài bằng khóa QA.
 - Chặn Setup khi HAKQN đang chạy hoặc còn nhật ký giao dịch ở vùng đã kiểm tra.

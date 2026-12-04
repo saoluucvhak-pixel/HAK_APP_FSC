@@ -1,3 +1,13 @@
+## Kiểm tra và tích hợp ngày 04/12/2026
+
+- CI #541 đã hoàn tất tại `f4e5efd0d5b4416e3237101b14a321f9e1f3a54a`. Chất lượng mã, Word/PDF và build Windows đều đạt. Windows chạy 156/156 bộ Electron với 3.256 kiểm tra đạt và 6 mục bỏ qua theo công cụ hoặc fixture. Word/PDF qua 159 kiểm tra. Job phát hành được bỏ qua. [CI #541](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47078452736)
+- Kiểm trực tiếp artifact 15708326916. EXE 132.968.080 byte có SHA-256 `1fa30c9593d995dfd8d27e780f239ac6dc1a35655d88c364a20edaf9277c1f5d`. BUILD_INFO và SHA256SUMS khớp. 96 tệp ứng dụng trong app.asar trùng mã nguồn, gói x64 dùng public key HAK V4 production và `qa=false`. Cài chồng silent từ 3.9.0 đạt trên hồ sơ chưa có giấy phép. [Artifact](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47078452736/artifacts/15708326916)
+- PR #122 đã nằm trong lịch sử PR #123. PR #124 và #125 là các nhánh của License Center QA. Khi tích hợp vault, giữ adapter FSC, hash, golden vectors và bộ kiểm thử hiện hữu. HAKR1 production tiếp tục tắt.
+- Nhóm thay đổi sau #541 gồm rollback Recovery khi lỗi ghi COMMITTED, kiểm mất mốc thời gian QA, kiểm Setup với SQLite ở thư mục ngoài, tách tệp in tạm theo hồ sơ và lượt in, ca khôi phục riêng bảo toàn bản nháp và danh mục, và các ca kiểm Setup repair, rollback, gỡ và cài lại. Bộ cài #541 dùng để tham chiếu SHA cũ.
+- SHA mã tích hợp `3eeac7d350eb411be1ba91ebc78b1c7a6ddb1a3f`. Unit Linux 1.160/1.160 đạt tại `f3aa2e1c574524afd64772dbcf5f293d8e091402`. Commit tiếp theo chỉ đổi cách fixture Electron truy cập filesystem trong main process. Đối chiếu trước đó của KCS áp dụng đúng `f4e5efd`. [Báo cáo KCS](HAK_KCS_INDEPENDENT_REPORT.md)
+- Electron Linux trên mã tích hợp đạt 361/361 trong 5 bộ, gồm `congty-giayphep` 197, `lorung` 60, `ux01-isolation` 22, `reports` 48 và `inde` 34. Ca lỗi ghi COMMITTED qua IPC giữ credential và trạng thái khóa. Ứng dụng nhận yêu cầu mới và đổi mật khẩu thành công sau khi bỏ lỗi ghi. Kiểm bằng khóa QA và lỗi chèn tại ghi journal.
+- Các cổng nghiệm thu còn mở gồm Windows trên candidate tích hợp, nâng cấp hồ sơ 3.9.0 đã kích hoạt, thử mất điện/ngắt ổ vật lý, OAuth thật, hợp nhất chọn lọc vault QA, và KCS trên artifact cuối. Mốc hiện tại có 3 PASS, 190 PARTIAL, 17 BLOCKED trên 210 dòng.
+
 ## Mốc kiểm tiếp theo ngày 03/12/2026
 
 - SHA `5050d7b1e6fc8b61b869ff74e306285ad5bc6c08` qua 3/3 job ở [CI 47036902331](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47036902331). Windows cài sạch, chạy, ghi, nâng cấp và kiểm Setup mở song song đạt. Windows Electron 156/156 bộ, 3.241 kiểm tra đạt, 6 mục bỏ qua theo công cụ hoặc fixture. Word/PDF chạy 159 kiểm tra.
