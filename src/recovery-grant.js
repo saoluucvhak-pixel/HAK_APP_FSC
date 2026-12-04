@@ -49,8 +49,9 @@ function validateJournal(j) {
 
 class RecoveryGrant {
   #grant = null;
+  #clockChecked = false;
 
-  constructor({publicKey, journalDir, protect, unprotect, clock = null, now = Date.now, audit = null} = {}) {
+  constructor({publicKey, journalDir, protect, unprotect, clock = null, requireClockAnchor = false, now = Date.now, audit = null} = {}) {
     if (!journalDir || typeof journalDir !== 'string') throw new Error('journalDir is required');
     this.key = typeof publicKey === 'object' && publicKey?.type === 'public'
       ? publicKey
@@ -59,7 +60,9 @@ class RecoveryGrant {
     this.journalDir = journalDir;
     this.protect = protect;
     this.unprotect = unprotect;
+    if (requireClockAnchor && !clock) throw new Error('Recovery requires a persisted clock');
     this.clock = clock;
+    this.requireClockAnchor = requireClockAnchor;
     this.now = now;
     this.audit = audit;
     this.journalFile = path.join(journalDir, 'recovery-journal.json');
@@ -73,12 +76,18 @@ class RecoveryGrant {
   trustedNowSec() {
     let ms;
     if (this.clock) {
-      const r = this.clock.check({force: true});
+      const requireExisting = this.requireClockAnchor && (this.#clockChecked ||
+        [this.pendingDir, this.spentDir, this.spentRespDir, this.journalFile, this.snapshotFile].some(file => {
+          try { return !!fs.lstatSync(file); }
+          catch (err) { if (err.code === 'ENOENT') return false; throw err; }
+        }));
+      const r = this.clock.check({force: true, requireExisting});
       if (!r.ok) {
         const err = new Error(r.error || 'Clock unavailable');
         err.code = r.code || 'CLOCK_UNAVAILABLE';
         throw err;
       }
+      this.#clockChecked = true;
       ms = r.now;
     } else {
       ms = this.now();

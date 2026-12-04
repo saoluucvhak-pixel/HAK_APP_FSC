@@ -219,3 +219,37 @@ test('Failed COMMITTED write retains recovery files when credential rollback mus
   const next = gate.issue(context);
   assert.ok(gate.authorize(issueResponse(next.wire), context).ok);
 });
+
+test('QA recovery denies a missing clock anchor in the same process and after restart', async t => {
+  const {dir, journalDir, context, protect, unprotect, key, issueResponse, nowSec} = fixture(t);
+  const clockOptions = {dir: journalDir, protect, unprotect, now: () => nowSec() * 1000};
+  const createGate = clock => new RecoveryGrant({
+    publicKey: key.publicKey, journalDir, protect, unprotect, clock, requireClockAnchor: true
+  });
+  const clock = new LicenseClock(clockOptions);
+  const gate = createGate(clock);
+  const request = gate.issue(context);
+  const response = issueResponse(request.wire);
+  const anchor = fs.readFileSync(clock.file);
+  const pending = fs.readFileSync(gate.pendingPath(context.scope));
+
+  fs.rmSync(clock.file);
+  assert.equal(gate.authorize(response, context).code, 'CLOCK_UNAVAILABLE');
+  const restarted = createGate(new LicenseClock(clockOptions));
+  assert.throws(() => restarted.issue(context), {code: 'CLOCK_UNAVAILABLE'});
+  assert.equal(restarted.authorize(response, context).code, 'CLOCK_UNAVAILABLE');
+  assert.deepEqual(fs.readFileSync(restarted.pendingPath(context.scope)), pending);
+  assert.equal(fs.existsSync(clock.file), false);
+
+  fs.writeFileSync(clock.file, anchor);
+  assert.equal(restarted.authorize(response, context).ok, true);
+  const accountDir = path.join(dir, 'clock-target');
+  const initial = {user: context.scope.accountId, password: oldPassword, confirm: oldPassword};
+  assert.equal((await new LocalAccount(accountDir, {requireSetup: true}).request('create', initial)).ok, true);
+  const account = new LocalAccount(accountDir);
+  const prior = fs.readFileSync(account.file);
+  fs.rmSync(clock.file);
+  const result = await restarted.reset(account, () => context, {password: newPassword, confirm: newPassword});
+  assert.equal(result.code, 'CLOCK_UNAVAILABLE');
+  assert.deepEqual(fs.readFileSync(account.file), prior);
+});

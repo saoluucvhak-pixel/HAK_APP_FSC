@@ -1942,20 +1942,18 @@ function getRecoveryGate() {
   const plain = dev && process.env.HAKQN_LICENSE_PLAIN === '1';
   const protect = s => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Máy này không có vùng lưu trữ được bảo vệ (safeStorage).'); return safeStorage.encryptString(s); };
   const unprotect = b => safeStorage.decryptString(b);
-  const bypassClock = LICENSE_POLICY.qa === true || (dev && process.env.HAKQN_LICENSE_ENFORCE !== '1');
-  if (!bypassClock && !sharedLicenseClock) {
-    sharedLicenseClock = new LicenseClock({
-      dir: baseDir,
-      protect: plain ? s => Buffer.from(s, 'utf8') : protect,
-      unprotect: plain ? b => b.toString('utf8') : unprotect
-    });
-  }
+  const journalDir = path.join(baseDir, 'recovery-journal');
+  const protection = {
+    protect: plain ? s => Buffer.from(s, 'utf8') : protect,
+    unprotect: plain ? b => b.toString('utf8') : unprotect
+  };
+  // The QA recovery clock is independent of V4 activation and must survive restart.
   recoveryGate = new RecoveryGrant({
     publicKey: pubKey,
-    journalDir: path.join(baseDir, 'recovery-journal'),
-    protect: plain ? s => Buffer.from(s, 'utf8') : protect,
-    unprotect: plain ? b => b.toString('utf8') : unprotect,
-    clock: bypassClock ? null : sharedLicenseClock,
+    journalDir,
+    ...protection,
+    clock: new LicenseClock({dir: journalDir, ...protection, tolerance: HAKR1.CLOCK_SKEW_SEC * 1000}),
+    requireClockAnchor: true,
     audit: evt => { log('INFO', 'AUTH_RESET_AUDIT ' + JSON.stringify(evt), true); return true; }
   });
   return recoveryGate;
