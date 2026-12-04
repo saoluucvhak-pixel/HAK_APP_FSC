@@ -1107,29 +1107,60 @@ function registerIpc() {
     const parsed = LoRung.parsePackage(pkg, sha); if (!parsed.ok) throw new Error(parsed.error);
     return {...store.applyLot(parsed.pkg, action), db: store.load(), rev: store.rev};
   })()));
-  /* IN TRONG APP: in một trang HTML do giao diện dựng (tóm tắt hồ sơ, báo cáo). Trang được ghi ra file tạm rồi nạp vào một cửa sổ ẩn KHÔNG chạy script, không có cầu nối với ứng dụng;
-   * hộp thoại in của hệ điều hành cho chọn máy in. Kiểm thử tự động: HAKQN_PRINT_DIR → ghi PDF vào thư mục đó thay cho hộp thoại in. */
+  /* Mỗi tài liệu in có thư mục tạm riêng trong phạm vi công ty, SQLite và tài khoản.
+   * Chromium chỉ cần CSS nội tuyến và ảnh tự chứa trong các biểu mẫu in. */
+  const openedPrintScopes = new Set();
+  const printCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">`;
   handle('print:html', async (e, html, ten) => {
-    let pw = null, tmp = '';
+    let pw = null, jobDir = '';
+    const current = workspaceSession();
+    if (!current()) return {ok: false, code: 'SESSION_CHANGED', error: 'Chưa mở phiên in báo cáo.'};
     try {
       if (typeof html !== 'string' || !html || html.length > 50 * 1024 * 1024) throw new Error('Nội dung in không hợp lệ.');
-      const safe = String(ten || 'ban-in').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 80) || 'ban-in', dir = path.join(app.getPath('userData'), 'in-tam');
-      fs.mkdirSync(dir, {recursive: true});
-      for (const n of fs.readdirSync(dir)) { try { fs.rmSync(path.join(dir, n), {force: true}); } catch (er) { /* file của lần in trước còn bị khóa: bỏ qua */ } }   // dọn file tạm còn sót của lần in trước
-      tmp = path.join(dir, safe + '-' + Date.now() + '.html'); fs.writeFileSync(tmp, html);
+      const safe = String(ten || 'ban-in').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 80) || 'ban-in';
+      const binding = CongTyGp.docTuDb(store.db);
+      const principal = memberSession ? ['member', memberSession.user] :
+        localAccount.mode === 'account' ? ['owner', localAccount.record.user] : ['single'];
+      const identity = [LICENSE_PRODUCT, accountScope, binding.databaseId || store.writerLease?.target || store.file, principal];
+      const scopeKey = require('node:crypto').createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+      const dir = path.join(app.getPath('userData'), 'in-tam', scopeKey);
+      fs.mkdirSync(dir, {recursive: true, mode: 0o700});
+      if (!openedPrintScopes.has(dir)) {
+        // Chỉ dọn thư mục của tác vụ in đã bị gián đoạn ở phiên trước, trong đúng phạm vi.
+        openedPrintScopes.add(dir);
+        for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+          if (entry.isDirectory() && /^job-[A-Za-z0-9]{6}$/.test(entry.name)) {
+            try { fs.rmSync(path.join(dir, entry.name), {recursive: true, force: true}); } catch (_) { /* thử lại lần mở sau */ }
+          }
+        }
+      }
+      jobDir = fs.mkdtempSync(path.join(dir, 'job-'));
+      const file = path.join(jobDir, safe + '.html');
+      fs.writeFileSync(file, '<!doctype html>' + printCsp + html.replace(/^\s*<!doctype html>/i, ''), {flag: 'wx', mode: 0o600});
       pw = new BrowserWindow({show: false, webPreferences: {javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false}});
-      pw.webContents.setWindowOpenHandler(() => ({action: 'deny'})); pw.webContents.on('will-navigate', ev => ev.preventDefault());
-      await pw.loadFile(tmp);
+      pw.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+      pw.webContents.on('will-frame-navigate', ev => ev.preventDefault());
+      pw.webContents.on('will-navigate', ev => ev.preventDefault());
+      await pw.loadFile(file);
+      if (!current()) return lookupSessionChanged();
       const pdfDir = process.env.HAKQN_PRINT_DIR;
-      if (pdfDir) { fs.mkdirSync(pdfDir, {recursive: true}); const f = path.join(pdfDir, safe + '.pdf'); fs.writeFileSync(f, await pw.webContents.printToPDF({printBackground: true, pageSize: 'A4'})); return {ok: true, file: f}; }
+      if (pdfDir) {
+        const pdf = await pw.webContents.printToPDF({printBackground: true, pageSize: 'A4'});
+        if (!current()) return lookupSessionChanged();
+        fs.mkdirSync(pdfDir, {recursive: true});
+        const dest = path.join(pdfDir, safe + '.pdf');
+        fs.writeFileSync(dest, pdf);
+        return {ok: true, file: dest};
+      }
       const r = await new Promise(res => pw.webContents.print({silent: false, printBackground: true}, (success, reason) => res({success, reason})));
       if (!r.success && /cancel/i.test(r.reason || '')) return {ok: false, canceled: true};
       return r.success ? {ok: true} : {ok: false, error: r.reason || 'máy in không nhận lệnh'};
     } catch (err) { log('ERROR', 'in: ' + err.message); return {ok: false, error: err.message}; }
     finally {
-      // Windows giữ khóa file tạm cho tới khi cửa sổ in đóng hẳn: chờ sự kiện 'closed' rồi mới xóa, có thử lại (CI Windows lượt 148: file tạm còn sót vì xóa ngay sau destroy)
-      try { if (pw && !pw.isDestroyed()) { const dong = new Promise(res => { pw.once('closed', res); setTimeout(res, 3000); }); pw.destroy(); await dong; } } catch (er) { /* bỏ qua */ }
-      try { if (tmp) fs.rmSync(tmp, {force: true, maxRetries: 20, retryDelay: 100}); } catch (er) { log('WARN', 'in: chưa xóa được file tạm ' + tmp + ': ' + er.message); }
+      // Trên Windows phải đóng cửa sổ trước khi xóa tài liệu tạm.
+      try { if (pw && !pw.isDestroyed()) { const dong = new Promise(res => { pw.once('closed', res); setTimeout(res, 3000); }); pw.destroy(); await dong; } } catch (_) { /* đã đóng */ }
+      try { if (jobDir) fs.rmSync(jobDir, {recursive: true, force: true, maxRetries: 20, retryDelay: 100}); }
+      catch (err) { log('WARN', 'in: chưa xóa được thư mục tạm của tác vụ in: ' + err.message); }
     }
   });
   handle('lookup:audit', () => wrap(() => ({audit: lookup.audit()}))());

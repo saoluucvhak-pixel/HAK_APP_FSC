@@ -32,6 +32,7 @@ const launch = (ud, extraEnv = {}) => electron.launch({
     ...process.env,
     HAKQN_USERDATA: ud,
     HAKQN_CLOSE: 'discard',
+    HAKQN_PRINT_DIR: path.join(base, 'pdf'),
     HAKQN_TEST_RELAUNCH: 'manual',
     HAKQN_LICENSE_ENFORCE: '1',
     HAKQN_LICENSE_ISSUER: KHOA.publicKey,
@@ -83,7 +84,7 @@ async function seedCompany(w, ownerId, ownerName, forestId, maRung) {
         forests: {
           [forestId]: {
             id: forestId,
-            info: {maRung, tenRung: 'Rừng ' + maRung, diaDiem: 'Thôn ' + maRung, dienTich: 2, dinhMucTanHa: 10, donGia: 340000, giayTo: []},
+            info: {maRung, tenRung: 'Rừng ' + maRung, diaDiem: 'Thôn ' + maRung, dienTich: 2, dinhMucTanHa: 10, donGia: 340000, giayTo: [{loai: 'Khác', ten: 'Hồ sơ ' + maRung, so: 'ATTACH-' + maRung}]},
             nc: [],
             dx: [],
             pc: [{stt: 1, ngay: '05/01/2026', bienSo: '92C-11111', soPhieu: 'P-' + maRung, kl: 12.5}],
@@ -95,6 +96,40 @@ async function seedCompany(w, ownerId, ownerName, forestId, maRung) {
   };
   const res = await w.evaluate(d => window.hak.save(d), db);
   return res;
+}
+
+async function printConcurrently(app, w) {
+  await app.evaluate(({BrowserWindow}) => {
+    const loadFile = BrowserWindow.prototype.loadFile;
+    let release;
+    const wait = new Promise(resolve => { release = resolve; });
+    const files = [];
+    globalThis.reportProbe = {files, release};
+    BrowserWindow.prototype.loadFile = async function (file, ...args) {
+      if (/[/\\]in-tam[/\\]/.test(file)) {
+        files.push(file);
+        await wait;
+      }
+      return loadFile.call(this, file, ...args);
+    };
+  });
+  const printed = w.evaluate(() => Promise.all(['A1', 'A2'].map(id =>
+    window.hak.inHtml('<!doctype html><html><head><title>' + id + '</title></head><body>REPORT-' + id + '</body></html>', 'report-' + id))));
+  let files = [];
+  try {
+    for (let tries = 0; tries < 50 && files.length !== 2; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      files = await app.evaluate(() => globalThis.reportProbe.files);
+    }
+    ok('Hai báo cáo đang in đồng thời giữ tệp HTML riêng, không xóa của nhau',
+      files.length === 2 && path.dirname(files[0]) !== path.dirname(files[1]) &&
+      files.every(f => fs.existsSync(f)) && files.every(f => fs.readFileSync(f, 'utf8').includes('Content-Security-Policy')));
+  } finally { await app.evaluate(() => globalThis.reportProbe.release()); }
+  const reports = await printed;
+  ok('Chromium xuất đủ hai PDF và dọn từng thư mục tạm sau khi đóng cửa sổ',
+    reports.every(r => r.ok && fs.readFileSync(r.file).subarray(0, 5).toString() === '%PDF-') &&
+    files.length === 2 && files.every(f => !fs.existsSync(path.dirname(f))));
+  return files[0] && path.dirname(path.dirname(files[0]));
 }
 
 async function withAdminPrompt(app, cred, fn) {
@@ -178,6 +213,7 @@ async function withAdminPrompt(app, cred, fn) {
     await w.click('#moBtn');
     await w.waitForSelector('#side', {timeout: 30000});
     const ownersA = await w.evaluate(() => window.hak.loadSync().db.rs);
+    const scopeA = await printConcurrently(app, w);
     ok('A->B->C->A: mở A (Single) không cần Install Admin hay mật khẩu, đúng dữ liệu A',
       ownersA.oa?.info?.ten === 'CHỦ RỪNG A' && !ownersA.ob && !ownersA.oc);
 
@@ -206,10 +242,11 @@ async function withAdminPrompt(app, cred, fn) {
       const dr = window.hak.draft.write('{"test":1}');
       const sv = await window.hak.save({v: 2, rs: {}});
       const gl = await window.hak.google.login();
-      return {dr, sv, gl};
+      const report = await window.hak.inHtml('<p>VIEW EXPORT</p>', 'denied');
+      return {dr, sv, gl, report};
     });
-    ok('Tài khoản view bị chặn draft:write, db:save và google:login ở IPC',
-      viewChecks.dr.code === 'FORBIDDEN' && viewChecks.sv.code === 'FORBIDDEN' && viewChecks.gl.code === 'FORBIDDEN');
+    ok('Tài khoản view bị chặn draft:write, db:save, google:login và print:html ở IPC',
+      viewChecks.dr.code === 'FORBIDDEN' && viewChecks.sv.code === 'FORBIDDEN' && viewChecks.gl.code === 'FORBIDDEN' && viewChecks.report.code === 'FORBIDDEN');
     await w.evaluate(() => window.hak.congTy.doi());
     await app.close();
 
@@ -250,6 +287,21 @@ async function withAdminPrompt(app, cred, fn) {
     ok('Công ty C không thấy bản nháp của B và chỉ thấy dữ liệu C',
       cCheck.draft.ok && cCheck.draft.data === null && cCheck.rs.oc?.info?.ten === 'CHỦ RỪNG C' && !cCheck.rs.oa && !cCheck.rs.ob);
 
+    await w.evaluate(() => window.hak.congTy.doi());
+    await app.close();
+
+    // 8. Trở về A sau B và C; kiểm tra hồ sơ giấy tờ và lượt in quay lại đúng phạm vi.
+    app = await launch(ud);
+    w = await app.firstWindow();
+    await w.waitForSelector('#dsCongTy .muc[data-mst="4001111111"]', {timeout: 30000});
+    await w.click('#dsCongTy .muc[data-mst="4001111111"]');
+    await w.click('#moBtn');
+    await w.waitForSelector('#side', {timeout: 30000});
+    const finalA = await w.evaluate(() => window.hak.loadSync().db.rs);
+    ok('A → B → C → A: hồ sơ giấy tờ của A giữ nguyên và không có hồ sơ B/C',
+      finalA.oa?.forests?.fa?.info.giayTo?.[0]?.so === 'ATTACH-RA1' && !finalA.ob && !finalA.oc);
+    const repeatedScopeA = await printConcurrently(app, w);
+    ok('A → B → C → A: cùng danh tính báo cáo qua hai tiến trình Electron', !!scopeA && scopeA === repeatedScopeA);
     await app.close();
   } finally {
     try { await app.close(); } catch (_) {}
