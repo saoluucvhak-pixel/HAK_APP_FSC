@@ -532,7 +532,7 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   const journalFile=path.join(recoveryDir,'recovery-journal.json');
   await app.evaluate(({app},{journalFile})=>{
     if(app.isPackaged)throw Error('Recovery storage fixture requires a source build');
-    const fs=require('node:fs'), rename=fs.renameSync;
+    const fs=process.getBuiltinModule('node:fs'), rename=fs.renameSync;
     fs.renameSync=function(from,to,...args){
       if(to===journalFile&&JSON.parse(fs.readFileSync(from,'utf8')).state==='COMMITTED'){
         fs.renameSync=rename;
