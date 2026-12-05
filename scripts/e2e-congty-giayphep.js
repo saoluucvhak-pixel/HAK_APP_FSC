@@ -34,6 +34,16 @@ const guiGiayPhep = async (w, cfg) => {
   await w.click('#activateBtn');
 };
 const duLieu = () => CT.docDuLieu(path.join(ud, 'hakqn.sqlite'));
+// Read-only verification must release its SQLite handle immediately. A retained
+// reader can keep WAL/SHM alive after Electron exits, especially on Windows,
+// causing the legitimate Setup check-only fence to reject the next operation.
+const docCongTyFixture = () => {
+  const Database = require('better-sqlite3');
+  const db = new Database(path.join(ud, 'hakqn.sqlite'), {readonly: true, fileMustExist: true});
+  try { return JSON.parse(db.prepare('SELECT data FROM companies').get().data); }
+  finally { db.close(); }
+};
+
 const lic = path.join(ud, 'license.haklic');
 /* Lần mở đầu tiên với giấy phép có công ty, máy chuyển sang danh sách công ty (companies.json, file license-<MST>.haklic, giữ license.haklic.bak).
  * Các bước dưới giả lập máy một công ty: đọc giấy phép đang dùng, xóa hẳn (cả danh sách), hoặc đặt lại một file license.haklic như bản cũ. */
@@ -113,12 +123,12 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   await w.click('#ctyForm button[type=submit]'); await w.waitForTimeout(900);
   await app.close();
   du = duLieu();
-  const ct0 = JSON.parse(require('better-sqlite3')(path.join(ud, 'hakqn.sqlite'), {readonly: true}).prepare('SELECT data FROM companies').get().data);
+  const ct0 = docCongTyFixture();
   ok('lưu tay các trường còn lại: có trong dữ liệu; các trường theo giấy phép giữ nguyên', ct0.nguoiDaiDien === 'Nguyễn Văn A' && ct0.chucVu === 'Giám đốc' && ct0.email === 'a@example.com' && ct0.ten === CT1.TenCty && ct0.mst === '4001234567' && Array.isArray(ct0.giayPhep), JSON.stringify(ct0));
   // sửa trái phép trực tiếp trong dữ liệu (ngoài giao diện): lần mở sau khôi phục theo giấy phép, trường sửa tay vẫn giữ
   { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load(); const id = Object.keys(d.congTy)[0]; d.congTy[id].ten = 'TÊN SỬA TRÁI PHÉP'; d.congTy[id].diaChi = 'Địa chỉ sai'; st.save(d); st.close(); }
   app = await launch(); w = await app.firstWindow(); await openCompany(w,false); await app.close();
-  const ct1 = JSON.parse(require('better-sqlite3')(path.join(ud, 'hakqn.sqlite'), {readonly: true}).prepare('SELECT data FROM companies').get().data);
+  const ct1 = docCongTyFixture();
   ok('sửa trái phép tên/địa chỉ trong dữ liệu: mở lại được khôi phục theo giấy phép, người đại diện sửa tay giữ nguyên', ct1.ten === CT1.TenCty && ct1.diaChi === CT1.DiaChi && ct1.nguoiDaiDien === 'Nguyễn Văn A', JSON.stringify(ct1));
 
   // ---- 3. giấy phép của công ty khác (MST khác) với dữ liệu hiện có ----
