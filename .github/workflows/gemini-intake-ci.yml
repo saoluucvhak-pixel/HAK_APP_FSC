@@ -125,3 +125,6 @@ jobs:
 
       - name: Fixed quota policy tests
         run: python3 tools/gemini/test_quota_policy.py -v
+
+      - name: Shared quota ledger tests
+        run: python3 tools/gemini/test_quota_ledger.py -v
