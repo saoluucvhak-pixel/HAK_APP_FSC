@@ -40,5 +40,61 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError): self.api.create_file("gemini-results/TEST-0001",".github/workflows/x.yml",b"x")
             req.assert_not_called()
 
+class PublicationEntrypointTests(unittest.TestCase):
+    def setUp(self):
+        import base64
+        raw=b"def add(a, b): return a + b"
+        self.env=dict(GITHUB_REPOSITORY="saoluucvhak-pixel/HAK_APP_FSC",
+                      GITHUB_REF="refs/heads/main",GITHUB_ACTOR_ID="307011516",
+                      GITHUB_RUN_ATTEMPT="1",GITHUB_SHA="a"*40,
+                      TASK="GM-05-add",TASK_ID="TEST-0001",GH_TOKEN="fake",
+                      CODE=base64.b64encode(raw).decode(),DIGEST=hashlib.sha256(raw).hexdigest())
+
+    def test_owner_only_and_no_replay(self):
+        import os
+        from publish_entrypoint import main
+        for key,value in (("GITHUB_REPOSITORY","other/repo"),
+                          ("GITHUB_REF","refs/heads/feature"),
+                          ("GITHUB_ACTOR_ID","1"),("GITHUB_RUN_ATTEMPT","2")):
+            with self.subTest(key=key), patch.dict(os.environ,self.env|{key:value},clear=True), patch("urllib.request.urlopen") as network:
+                with self.assertRaisesRegex(SystemExit,"DENIED"):
+                    main()
+                network.assert_not_called()
+
+    def test_invalid_payload_never_writes(self):
+        import os
+        from publish_entrypoint import main
+        for key,value,error in (("TASK_ID","../bad",ValueError),("DIGEST","0"*64,ValueError),
+                                ("TASK","unknown",ValueError),("CODE","x"*5465,SystemExit)):
+            with self.subTest(key=key), patch.dict(os.environ,self.env|{key:value},clear=True), patch("urllib.request.urlopen") as network:
+                with self.assertRaises(error):
+                    main()
+                network.assert_not_called()
+
+    def test_draft_confirmation_required(self):
+        import os
+        import contextlib
+        from publish_entrypoint import main
+        for result in ({"number":4,"draft":False},{"number":4},{"draft":True}):
+            with self.subTest(result=result), patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value=result) as publisher:
+                with self.assertRaisesRegex(RuntimeError,"Draft PR not confirmed"):
+                    main()
+                publisher.assert_called_once()
+        capture=io.StringIO()
+        with patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value={"number":4,"draft":True}) as publisher, contextlib.redirect_stdout(capture):
+            main()
+            publisher.assert_called_once()
+        self.assertIn("draft_pr=4 task_id=TEST-0001",capture.getvalue())
+
+    def test_partial_publication_never_retries(self):
+        import os
+        from publish_entrypoint import main
+        for replies in ([Response(b"{}"),TimeoutError()],
+                        [Response(b"{}"),Response(b"{}"),TimeoutError()]):
+            with patch.dict(os.environ,self.env,clear=True), patch("urllib.request.urlopen",side_effect=replies) as network:
+                with self.assertRaises(TimeoutError):
+                    main()
+                self.assertEqual(network.call_count,len(replies))
+
 if __name__=="__main__":
     unittest.main()
