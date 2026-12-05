@@ -1,0 +1,67 @@
+import unittest
+import tempfile
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
+
+class QueueTests(unittest.TestCase):
+    def test_persistence(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"queue.db"
+            q=Queue(path)
+            self.assertTrue(q.enqueue("TEST-0001","GM-05-add","1","sha"))
+            q.close()
+            q=Queue(path)
+            self.assertEqual(q.status("TEST-0001"),"QUEUED")
+            self.assertEqual(q.block_next(),"TEST-0001")
+            q.close()
+            q=Queue(path)
+            self.assertEqual(q.status("TEST-0001"),"BLOCKED_QUOTA_UNVERIFIED")
+            self.assertFalse(q.enqueue("TEST-0001","GM-05-clamp","2","sha"))
+            self.assertIsNone(q.block_next())
+            self.assertEqual(q.db.execute("SELECT count(*) FROM events").fetchone()[0],2)
+            q.close()
+    def test_concurrent(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"queue.db"
+            q=Queue(path)
+            q.close()
+            def invoke(action):
+                q=Queue(path)
+                try:
+                    if action=="enqueue":
+                        return q.enqueue("TEST-0002","GM-05-add","1","sha")
+                    return q.block_next()
+                finally:
+                    q.close()
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                self.assertEqual(sum(pool.map(invoke,["enqueue"]*16)),1)
+                self.assertEqual(list(pool.map(invoke,["block"]*16)).count("TEST-0002"),1)
+    def test_rollback(self):
+        with tempfile.TemporaryDirectory() as d:
+            q=Queue(Path(d)/"queue.db")
+            original=q.event
+            def fail(*args):
+                raise RuntimeError("fault injection")
+            q.event=fail
+            with self.assertRaises(RuntimeError):
+                q.enqueue("TEST-0003","GM-05-add","1","sha")
+            self.assertIsNone(q.status("TEST-0003"))
+            q.event=original
+            self.assertTrue(q.enqueue("TEST-0003","GM-05-add","1","sha"))
+            q.event=fail
+            with self.assertRaises(RuntimeError):
+                q.block_next()
+            self.assertEqual(q.status("TEST-0003"),"QUEUED")
+            q.close()
+    def test_invalid(self):
+        with tempfile.TemporaryDirectory() as d:
+            q=Queue(Path(d)/"queue.db")
+            with self.assertRaises(ValueError):
+                q.enqueue("../bad","GM-05-add","1","sha")
+            with self.assertRaises(ValueError):
+                q.enqueue("TEST-0004","UNKNOWN","1","sha")
+            q.close()
+
+if __name__=="__main__":
+    unittest.main()
