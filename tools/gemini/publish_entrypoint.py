@@ -3,6 +3,7 @@ import os
 import base64
 from publish_result import publish
 from github_transport import GitHubTransport
+from audit_entrypoint import audit
 
 def main():
     e=os.environ
@@ -16,6 +17,7 @@ def main():
     result=publish(e["TASK"],e["TASK_ID"],raw,e["DIGEST"],e["GITHUB_SHA"],GitHubTransport(e["GH_TOKEN"],e["GITHUB_REPOSITORY"]))
     if result.get("draft") is not True or not isinstance(result.get("number"),int):
         raise RuntimeError("Draft PR not confirmed")
+    audit("VALIDATED","DRAFT_CREATED",{"pr_number":result["number"]})
     print("draft_pr="+str(result["number"])+" task_id="+e["TASK_ID"])
 
 if __name__=="__main__":
