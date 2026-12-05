@@ -158,3 +158,22 @@ test('không ghi được dấu chặn nhưng xóa được token: đăng xuất
   mW.mock.restore();
   assert.equal(make().loadRefresh(), null, 'mở lại không nạp phiên cũ');
 });
+
+test('không ghi được dấu chặn VÀ không xóa được token: sau khi mở lại app không nạp lại phiên cũ', t => {
+  const {make} = fixture(t);
+  const a = make();
+  a.saveRefresh('fixture-a');
+  const write = fs.writeFileSync, unlink = fs.unlinkSync;
+  const mW = t.mock.method(fs, 'writeFileSync', (file, ...args) => {
+    if (file === a.logoutFile) throw Object.assign(Error('no space fixture'), {code: 'ENOSPC'});
+    return write(file, ...args);
+  });
+  const mU = t.mock.method(fs, 'unlinkSync', (file, ...args) => {
+    if (file === a.tokenFile) throw Object.assign(Error('locked fixture'), {code: 'EPERM'});
+    return unlink(file, ...args);
+  });
+  assert.throws(() => a.logout(), {code: 'token_storage'});
+  mW.mock.restore(); mU.mock.restore();
+  assert.equal(make().loadRefresh(), null, 'phiên cũ không được nạp sau khi mở lại');
+  assert.equal(make().status().signedIn, false);
+});

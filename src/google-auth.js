@@ -140,8 +140,16 @@ class GoogleAuth {
         try { fs.writeFileSync(this.logoutFile, 'logout-pending\n', {flag:'wx', mode:0o600, flush:true}); }
         catch (e) { if (e.code !== 'EEXIST') marked = false; }
         // Không ghi được dấu chặn: vẫn thử xóa token. Xóa được thì không còn token nào để nạp lại sau khi mở app; không xóa được thì báo lỗi.
+        if (!marked) {
+          try { unlinkIfPresent(this.tokenFile); }
+          catch (e) {
+            // Không có dấu chặn và không xóa được token: cắt token về 0 byte để không còn nạp lại được sau khi mở app (cắt không cần thêm dung lượng).
+            try { fs.truncateSync(this.tokenFile, 0); } catch (_) { /* không cắt được: báo lỗi bên dưới */ }
+            throw e;
+          }
+          return;
+        }
         unlinkIfPresent(this.tokenFile);
-        if (!marked) return;
       }
       unlinkIfPresent(this.logoutFile);
     } catch (_) {
