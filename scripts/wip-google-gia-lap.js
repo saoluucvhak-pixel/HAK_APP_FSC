@@ -1,5 +1,5 @@
 'use strict';
-/* TRẠNG THÁI: CHƯA ĐẠT. Chưa thêm vào scripts/e2e-all.js. Lỗi còn lại: app khởi động lại nhiều lần khi tạo công ty và tài khoản, harness chưa xử lý hết. */
+/* TRẠNG THÁI: CHƯA ĐẠT. Đã sửa: khởi động lại giả (không có), cửa sổ thay đổi, quyền quản trị bản cài. Còn lỗi: google:login làm mất kết nối Playwright, auth hits=0; chưa xác định nguyên nhân. */
 /* E2E Electron (Windows/Linux) — Google GIẢ LẬP trong bộ kiểm thử, chỉ nhánh thử OAuth.
  * Kiểm: (1) mở lại app không nạp token Google cũ, vẫn vào được FSC và dữ liệu offline;
  * (2) đăng nhập Google lại rồi dùng Sheets. Số lần đăng nhập đo bằng GIẢ LẬP, không phải số lần Google thật hỏi.
@@ -14,6 +14,7 @@ const KHOA = taoKhoaThu(), MAY = b64(crypto.randomBytes(16));
 const CTA = {TenCty: 'CÔNG TY GOOGLE THỬ A', DiaChi: 'Quảng Nam', MST: '4005555555', SDT: ''};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
+const T0 = Date.now(); const ts = () => ((Date.now() - T0) / 1000).toFixed(1) + 's';
 const launch = (ud, gBase) => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env,
   HAKQN_USERDATA: ud, HAKQN_CLOSE: 'discard', HAKQN_LICENSE_ENFORCE: '1', HAKQN_LICENSE_ISSUER: KHOA.publicKey, HAKQN_LICENSE_PLAIN: '1',
   HAKQN_LICENSE_MACHINE: MAY, HAKQN_TEST_GOOGLE_BASE: gBase, HAKQN_TEST_RELAUNCH: 'manual',
@@ -22,6 +23,7 @@ const launch = (ud, gBase) => electron.launch({executablePath: require('electron
 
 // Sau khi tạo dữ liệu/tài khoản, app chuyển công ty bằng cách thoát và khởi động lại (chế độ manual): script mở lại và chọn công ty A.
 async function moLaiCongTy(app, ud, gBase) {
+  console.log('[' + ts() + '] moLaiCongTy bắt đầu');
   await new Promise(r => { const p = app.process(); if (p.exitCode !== null) return r(); p.once('exit', r); setTimeout(r, 60000); });
   try { await app.close(); } catch (_) { /* đã thoát */ }
   await new Promise(r => setTimeout(r, 3000));
@@ -37,8 +39,30 @@ async function moLaiCongTy(app, ud, gBase) {
   return {app: app2, w: w2};
 }
 
+// Cửa sổ nghiệp vụ hiện tại (có #side). App có thể thay cửa sổ sau khi đổi trạng thái; luôn lấy lại handle đang sống.
+async function cur(app) {
+  for (let i = 0; i < 120; i++) {
+    for (const x of app.windows()) { if (!x.isClosed() && await x.$('#side').catch(() => null)) return x; }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  throw new Error('không thấy cửa sổ #side');
+}
+const installCred = {user: 'install-admin', password: 'Install-Admin-2026!', confirm: 'Install-Admin-2026!'};
+const credGG = {user: 'gg-admin', password: 'Google-Thu-2026!', confirm: 'Google-Thu-2026!'};
+// Thao tác cần quyền quản trị bản cài: app mở cửa sổ xác nhận; script nhập đúng tài khoản quản trị rồi chờ kết quả.
+async function withAdminPrompt(app, cred, fn) {
+  const popupPromise = app.waitForEvent('window', {timeout: 15000});
+  const opPromise = fn();
+  const popup = await popupPromise;
+  await popup.waitForSelector('#adminUser', {timeout: 10000});
+  await popup.fill('#adminUser', cred.user);
+  await popup.fill('#adminPassword', cred.password);
+  await popup.click('#adminSubmit');
+  return await opPromise;
+}
 (async () => {
   const fake = new GoogleGiaLap(); const gBase = await fake.start();
+  const dbgLaunch = launch; 
   const ud = path.join(base, 'ud');
   let app = await launch(ud, gBase);
   try {
@@ -50,45 +74,69 @@ async function moLaiCongTy(app, ud, gBase) {
     await w.setInputFiles('#setupFile', {name: 'HAK.haksetup', mimeType: 'application/json', buffer: taoFileGoc(wire, KHOA, {config: CTA})});
     await w.click('#activateBtn');
     await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000});
-    console.log('BƯỚC taoBtn'); await w.click('#taoBtn');
-    // Tạo dữ liệu công ty xong, app chuyển sang công ty (khởi động lại)
-    ({app, w} = await moLaiCongTy(app, ud, gBase));
-    console.log('BƯỚC account'); await w.selectOption('#accountMode', 'single');
+    console.log('[' + ts() + '] BƯỚC taoBtn'); await w.click('#taoBtn');
+    await w.waitForSelector('#accountForm:not([hidden])', {timeout: 30000});
+    app.process().on('exit', c => console.log('[' + ts() + '] THOÁT code=' + c));
+    console.log('[' + ts() + '] BƯỚC account'); await w.selectOption('#accountMode', 'single');
     await w.fill('#accountUser', 'gg-admin'); await w.fill('#accountPassword', 'Google-Thu-2026!'); await w.fill('#accountConfirm', 'Google-Thu-2026!');
     await w.click('#accountForm button[type=submit]');
-    const thoat = await Promise.race([new Promise(r => app.process().once('exit', () => r(true))), new Promise(r => setTimeout(() => r(false), 15000))]);
-    if (thoat) { const r2 = await moLaiCongTy(app, ud, gBase); app = r2.app; w = r2.w; }
-    await w.waitForSelector('#side', {timeout: 30000});
-    console.log('BƯỚC setSheet'); const sheet = await w.evaluate(() => window.hak.lookup.setSheet('https://docs.google.com/spreadsheets/d/ABCGG1/edit'));
+    await new Promise(r => setTimeout(r, 1500));
+    let side = null;
+    for (let i = 0; i < 60 && !side; i++) {   // cửa sổ có thể được thay sau khi tạo tài khoản: lấy đúng cửa sổ đang có #side
+      for (const x of app.windows()) { if (!x.isClosed() && await x.$('#side').catch(() => null)) { side = x; break; } }
+      if (!side) await new Promise(r => setTimeout(r, 500));
+    }
+    if (!side) throw new Error('không thấy cửa sổ #side sau tạo tài khoản');
+    w = side;
+    console.log('[' + ts() + '] cửa sổ #side: ' + (await w.title()));
+    console.log('[' + ts() + '] BƯỚC probe');
+    try { console.log('PROBE hak=' + await (await cur(app)).evaluate(() => typeof window.hak + ' ' + location.href)); } catch (e) { console.log('PROBE LỖI ' + e.message.slice(0,120)); }
+    const instCreate = await withAdminPrompt(app, credGG, () => (async () => (await cur(app)).evaluate(c => window.hak.installAdmin.create(c), installCred))());
+    console.log('[' + ts() + '] tạo quản trị bản cài: ' + JSON.stringify(instCreate).slice(0, 120));
+    const sheet = await withAdminPrompt(app, credGG, () => (async () => (await cur(app)).evaluate(() => window.hak.lookup.setSheet('https://docs.google.com/spreadsheets/d/ABCGG1/edit')))());
     ok('đặt liên kết Sheets (không cần đăng nhập)', !!sheet && sheet.ok !== false, JSON.stringify(sheet).slice(0, 160));
-    console.log('BƯỚC status0'); const st0 = await w.evaluate(() => window.hak.google.status());
+    console.log('BƯỚC status0'); const st0 = await (await cur(app)).evaluate(() => window.hak.google.status());
     ok('lần đầu: chưa có phiên Google', st0.signedIn === false, JSON.stringify(st0).slice(0, 160));
-    const lg1 = await w.evaluate(() => window.hak.google.login());
+    console.log('CỬA SỔ: ' + JSON.stringify(await Promise.all(app.windows().map(async x => ({closed: x.isClosed(), url: x.url().slice(-40)})))));
+    // Sau khi tạo quản trị bản cài, app ở chế độ tài khoản và khóa: đăng nhập lại bằng tài khoản vừa tạo (nếu màn đăng nhập hiện)
+    await new Promise(r => setTimeout(r, 1000));
+    for (let i = 0; i < 30; i++) {
+      const cwin = app.windows().find(x => !x.isClosed());
+      if (cwin && await cwin.$('#accountForm:not([hidden])').catch(() => null)) {
+        await cwin.fill('#accountUser', credGG.user); await cwin.fill('#accountPassword', credGG.password);
+        await cwin.click('#accountForm button[type=submit]');
+        console.log('[' + ts() + '] đăng nhập lại tài khoản quản trị');
+        break;
+      }
+      await new Promise(r => setTimeout(r, 300));
+    }
+    await new Promise(r => setTimeout(r, 1500));
+    let lg1; try { lg1 = await (await cur(app)).evaluate(() => window.hak.google.login()); } catch (e) { console.log('LOGIN LỖI: ' + e.message.slice(0,300) + ' | GOOGLE BASE=' + gBase + ' | auth hits=' + fake.authPrompts + ' tok=' + fake.tokenRequests); throw e; }
     ok('đăng nhập Google lần 1 (giả lập) thành công', lg1 && lg1.ok === true, JSON.stringify(lg1).slice(0, 200));
     ok('giả lập: app mở đăng nhập đúng 1 lần', fake.authPrompts === 1, 'authPrompts=' + fake.authPrompts);
-    const s1 = await w.evaluate(() => window.hak.lookup.sync());
-    const s2 = await w.evaluate(() => window.hak.lookup.sync());
+    const s1 = await (await cur(app)).evaluate(() => window.hak.lookup.sync());
+    const s2 = await (await cur(app)).evaluate(() => window.hak.lookup.sync());
     ok('dùng Sheets hai lần khi đã đăng nhập: không hỏi lại, cả hai thành công', s1 && s2 && fake.exports === 2 && fake.authPrompts === 1, 'exports=' + fake.exports + ' auth=' + fake.authPrompts + ' s1=' + JSON.stringify(s1).slice(0, 120));
-    const ownersTruoc = await w.evaluate(async () => (await window.hak.owners.list()).owners.length);
+    const ownersTruoc = await (await cur(app)).evaluate(async () => (await window.hak.owners.list()).owners.length);
     await app.close();
 
     // Mở lại app: không được nạp token cũ
     app = await launch(ud, gBase);
     w = await app.firstWindow();
     await w.waitForSelector('#accountForm:not([hidden])', {timeout: 30000});
-    await w.fill('#accountUser', 'gg-admin'); await w.fill('#accountPassword', 'Google-Thu-2026!');
-    await w.click('#accountForm button[type=submit]');
+    await (await cur(app)).fill('#accountUser', 'gg-admin'); await (await cur(app)).fill('#accountPassword', 'Google-Thu-2026!');
+    await (await cur(app)).click('#accountForm button[type=submit]');
     await w.waitForSelector('#side', {timeout: 30000});
-    const st2 = await w.evaluate(() => window.hak.google.status());
+    const st2 = await (await cur(app)).evaluate(() => window.hak.google.status());
     ok('mở lại app: KHÔNG tự nạp phiên Google cũ', st2.signedIn === false, JSON.stringify(st2).slice(0, 160));
-    const syncKhiMo = await w.evaluate(() => window.hak.lookup.sync());
+    const syncKhiMo = await (await cur(app)).evaluate(() => window.hak.lookup.sync());
     ok('mở lại app: dùng Sheets khi chưa đăng nhập báo lỗi, không xuất file', !(syncKhiMo && syncKhiMo.ok) && fake.exports === 2, 'exports=' + fake.exports + ' sync=' + JSON.stringify(syncKhiMo).slice(0, 160));
-    const ownersSau = await w.evaluate(async () => (await window.hak.owners.list()).owners.length);
+    const ownersSau = await (await cur(app)).evaluate(async () => (await window.hak.owners.list()).owners.length);
     ok('mở lại app: vẫn vào FSC và dữ liệu offline còn nguyên', ownersSau === ownersTruoc && ownersSau > 0, ownersTruoc + ' -> ' + ownersSau);
 
-    const lg2 = await w.evaluate(() => window.hak.google.login());
+    const lg2 = await (await cur(app)).evaluate(() => window.hak.google.login());
     ok('đăng nhập Google lại (giả lập): thành công', lg2 && lg2.ok === true, JSON.stringify(lg2).slice(0, 160));
-    const s3 = await w.evaluate(() => window.hak.lookup.sync());
+    const s3 = await (await cur(app)).evaluate(() => window.hak.lookup.sync());
     ok('sau khi đăng nhập lại: Sheets hoạt động bình thường', s3 && s3.ok !== false && fake.exports === 3, 'exports=' + fake.exports + ' ' + JSON.stringify(s3).slice(0, 120));
     console.log('SỐ LIỆU GIẢ LẬP: authPrompts=' + fake.authPrompts + ' tokenRequests=' + fake.tokenRequests + ' exports=' + fake.exports);
     await app.close();
@@ -97,6 +145,7 @@ async function moLaiCongTy(app, ud, gBase) {
     try { await app.close(); } catch (_) {}
   } finally {
     await fake.stop();
+    console.log('GIỮ: ' + base);
     if (!process.env.KEEP_GG) fs.rmSync(base, {recursive: true, force: true});
   }
   console.log(fail ? 'KẾT QUẢ: CÓ LỖI' : 'KẾT QUẢ: ĐẠT');
