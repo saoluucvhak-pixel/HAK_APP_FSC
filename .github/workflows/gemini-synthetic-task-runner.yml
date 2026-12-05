@@ -110,10 +110,13 @@ jobs:
           PY
   validate:
     needs: [intake, generate]
+    outputs:
+      validated_sha256: ${{ steps.validate.outputs.validated_sha256 }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - env:
+      - id: validate
+        env:
           TASK: ${{ needs.intake.outputs.task }}
           CODE: ${{ needs.generate.outputs.code }}
         run: |
@@ -138,4 +141,9 @@ jobs:
           else:
               assert [ns["clamp"](x) for x in [-1,0,5,10,11]]==[0,0,5,10,10]
           print("Synthetic task validated:",task)
+          import hashlib
+          digest=hashlib.sha256(raw).hexdigest()
+          if os.environ.get('GITHUB_OUTPUT'):
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+                  out.write('validated_sha256='+digest+'\n')
           PY
