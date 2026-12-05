@@ -27,7 +27,7 @@ class Tests(unittest.TestCase):
         r=self.step(self.step(self.step(self.record,"RESERVED"),"API_ATTEMPTED",model="synthetic-test"),"GENERATED")
         with self.assertRaises(ValueError): self.step(r,"VALIDATED",test_result="PASS")
     def test_missing_pr(self):
-        r=dict(self.record,status="VALIDATED")
+        r=dict(self.record,status="VALIDATED",api_calls=1,test_result="PASS")
         for val in (0,True,None):
             with self.assertRaises(ValueError): self.step(r,"DRAFT_CREATED",pr_number=val)
     def test_terminal_block(self):
