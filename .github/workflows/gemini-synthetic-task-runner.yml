@@ -1,0 +1,80 @@
+# Gemini Task Runner V1 — synthetic candidate
+name: Gemini synthetic task runner
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Approved synthetic task
+        required: true
+        type: choice
+        options:
+          - GM-05-add
+          - GM-05-clamp
+      free_tier_confirmed:
+        description: Confirm project billing is disabled and free quota is available
+        required: true
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: gemini-coding-pilot
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.actor == 'saoluucvhak-pixel' && inputs.free_tier_confirmed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.generate.outputs.code }}
+    steps:
+      - id: generate
+        env:
+          GEMINI_API_KEY: ${{ secrets.HAP_APP_FSC_KEY }}
+          TASK: ${{ inputs.task }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,base64
+          tasks={
+              "GM-05-add":"Return only Python source: def add(a, b): return a + b",
+              "GM-05-clamp":"Return only Python source: def clamp(x): return min(10, max(0, x))"
+          }
+          task=os.environ["TASK"]
+          prompt=tasks[task]
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",data=json.dumps({"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"temperature":0,"maxOutputTokens":1024}}).encode(),headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"})
+          try:
+              with urllib.request.urlopen(req,timeout=90) as response:
+                  result=json.load(response)
+          except urllib.error.HTTPError as exc:
+              raise SystemExit("Gemini HTTP "+str(exc.code)+"; no retry")
+          code="".join(p.get("text","") for p in result["candidates"][0]["content"]["parts"] if not p.get("thought"))
+          if len(code)>4096: raise SystemExit("Output too large")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("code="+base64.b64encode(code.encode()).decode()+"\n")
+          PY
+  validate:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          TASK: ${{ inputs.task }}
+          CODE: ${{ needs.generate.outputs.code }}
+        run: |
+          python3 - <<'PY'
+          import os,ast,base64
+          expected={
+              "GM-05-add":"def add(a, b): return a + b",
+              "GM-05-clamp":"def clamp(x): return min(10, max(0, x))"
+          }
+          task=os.environ["TASK"]
+          tree=ast.parse(base64.b64decode(os.environ["CODE"],validate=True).decode())
+          if ast.dump(tree)!=ast.dump(ast.parse(expected[task])):
+              raise SystemExit("Rejected: AST not allowlisted")
+          ns={}
+          exec(compile(tree,"<synthetic>","exec"),{"__builtins__":{},"min":min,"max":max},ns)
+          if task=="GM-05-add":
+              assert ns["add"](2,3)==5 and ns["add"](-2,3)==1
+          else:
+              assert [ns["clamp"](x) for x in [-1,0,5,10,11]]==[0,0,5,10,10]
+          print("Synthetic task validated:",task)
+          PY
