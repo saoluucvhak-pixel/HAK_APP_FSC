@@ -263,7 +263,19 @@ const openCompany = async (w, setup, mst='4001234567') => {
   ok('sau khi bị từ chối: cấu hình về như cũ (vẫn dùng thư mục dữ liệu mặc định), app mở bình thường', st9.ok && !st9.settings.customData, JSON.stringify(st9).slice(0, 200)); await app.close();
   app = await launch([], {HAKQN_PICK_DIR: cung}); w = await app.firstWindow(); await openCompany(w,false);
   const r9b = await w.evaluate(() => window.hak.data.pickOther());
-  ok('chọn thư mục dữ liệu CÙNG công ty (cùng MST): được phép', r9b.ok === true, JSON.stringify(r9b).slice(0, 300)); await app.close();
+  ok('chọn thư mục cùng MST khác UUID: từ chối, giữ nguyên định danh đăng ký', r9b.ok === false && /định danh/.test(r9b.error || ''), JSON.stringify(r9b).slice(0, 300)); await app.close();
+  const moved=path.join(base,'du-lieu-di-chuyen-cung-uuid');
+  fs.mkdirSync(moved,{recursive:true});
+  // Copy the existing registered database after closing its connection; this is relocation, not a new identity.
+  const source=path.join(ud,'hakqn.sqlite'), target=path.join(moved,'hakqn.sqlite');
+  const binding=CT.docDuLieu(source), other=CT.docDuLieu(path.join(cung,'hakqn.sqlite'));
+  ok('hai database cùng MST độc lập có UUID khác nhau', !!binding.databaseId && !!other.databaseId && binding.databaseId!==other.databaseId);
+  const Database=require('better-sqlite3'), db9=new Database(source,{fileMustExist:true});
+  try {await db9.backup(target);} finally {db9.close();}
+  ok('snapshot di chuyển giữ nguyên UUID',CT.docDuLieu(target).databaseId===binding.databaseId);
+  app=await launch([], {HAKQN_PICK_DIR:moved});w=await app.firstWindow();await openCompany(w,false);
+  const r9c=await w.evaluate(()=>window.hak.data.pickOther());
+  ok('chọn snapshot cùng MST và cùng UUID: được phép',r9c.ok===true,JSON.stringify(r9c).slice(0,300));await app.close();
 
   // ---- 10. nhập dữ liệu (gói lô / .json) của công ty KHÁC: bị chặn; cùng công ty: được nhận ----
   app = await launch(); w = await app.firstWindow(); await openCompany(w,false);

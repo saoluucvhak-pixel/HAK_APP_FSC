@@ -22,6 +22,13 @@ class LocalAccount {
       if (r?.version !== 1 || !['single', 'account'].includes(r.mode) ||
           ((r.mode === 'account' || (r.mode === 'single' && (r.user !== undefined || r.salt !== undefined || r.hash !== undefined))) && (!userName(r.user) || typeof r.salt !== 'string' || typeof r.hash !== 'string' ||
             !/^[\da-f]{64}$/.test(r.salt) || !/^[\da-f]{64}$/.test(r.hash)))) throw new Error('invalid account');
+      if (r.lockout !== undefined) {
+        const l = r.lockout;
+        if (!l || !Number.isInteger(l.failures) || l.failures < 0 || l.failures > 4 ||
+            !Number.isSafeInteger(l.retryAt) || l.retryAt < 0) throw new Error('invalid lockout');
+        this.failures = l.failures;
+        this.retryAt = l.retryAt;
+      }
       this.record = r;
       this.mode = r.mode;
     } catch (e) {
@@ -36,7 +43,8 @@ class LocalAccount {
       ...(this.mode === 'single' && {protectedSingle: !!this.record?.hash})};
   }
 
-  persist(record, {unlock = true} = {}) {
+  persist(record, {unlock = true, lockout = {failures: this.failures, retryAt: this.retryAt}} = {}) {
+    record = {...record, lockout};
     const temp = this.file + '.' + randomBytes(8).toString('hex') + '.tmp';
     try {
       fs.mkdirSync(path.dirname(this.file), {recursive: true});
@@ -46,6 +54,8 @@ class LocalAccount {
       try { fs.rmSync(temp, {force: true}); } catch (_) { /* không ghi đè cấu hình đang dùng */ }
     }
     this.record = record;
+    this.failures = lockout.failures;
+    this.retryAt = lockout.retryAt;
     this.mode = record.mode;
     if (unlock) this.unlocked = true;
   }
@@ -62,9 +72,7 @@ class LocalAccount {
     try {
       const salt = randomBytes(32).toString('hex');
       const hash = (await derive(password, Buffer.from(salt, 'hex'), 32, COST)).toString('hex');
-      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash}, {unlock: false});
-      this.failures = 0;
-      this.retryAt = 0;
+      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash}, {unlock: false, lockout: {failures: 0, retryAt: 0}});
       return {ok: true, user: this.record.user};
     } catch (_) {
       return bad('Không lưu được mật khẩu mới. Kiểm tra quyền ghi và dung lượng rồi thử lại.');
@@ -111,14 +119,19 @@ class LocalAccount {
         const candidate = validPassword(password) ? password : '';
         const hash = await derive(candidate, Buffer.from(this.record.salt, 'hex'), 32, COST);
         if (!timingSafeEqual(hash, Buffer.from(this.record.hash, 'hex')) || user !== this.record.user) {
-          if (++this.failures >= 5) { this.retryAt = this.now() + 30000; this.failures = 0; }
+          const failures = this.failures + 1;
+          const lockout = failures >= 5 ? {failures: 0, retryAt: this.now() + 30000} : {failures, retryAt: 0};
+          try { this.persist(this.record, {unlock: false, lockout}); }
+          catch (e) { this.mode = 'unavailable'; this.unlocked = false; throw e; }
           return bad('Tên đăng nhập hoặc mật khẩu không đúng.');
         }
-        this.failures = 0;
-        this.retryAt = 0;
-        if (action === 'disable') this.persist({...this.record, mode: 'single'});
-        else if (protectedConversion) this.persist({...this.record, mode: 'account'});
-        else if (!singleVerify) this.unlocked = true;
+        const lockout = {failures: 0, retryAt: 0};
+        if (action === 'disable') this.persist({...this.record, mode: 'single'}, {lockout});
+        else if (protectedConversion) this.persist({...this.record, mode: 'account'}, {lockout});
+        else {
+          if (this.failures || this.retryAt) this.persist(this.record, {unlock: false, lockout});
+          if (!singleVerify) this.unlocked = true;
+        }
       }
       return {ok: true, ...this.status()};
     } catch (_) {

@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC",
+    "baseBranch": "main",
+    "baseSha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
+    "workBranch": "chatgpt/fsc-v33-durable-lockout",
+    "headSha": "0b9eea74ac0ab81366d399312ab3451ec4ce39b8",
+    "pullRequest": 122,
+    "sourceVersion": "3.9.0",
+    "latestPublishedRelease": "3.8.0",
+    "targetVersion": "3.9.0",
+    "targetApproved": false
+  },
+  "permissions": {
+    "commit": true,
+    "push": true,
+    "pullRequest": true,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": "Hồ sơ khai thác FSC",
+    "productId": "com.hakgroup.hakqn",
+    "appId": "vn.hakgroup.hakqn.hosokhaithac",
+    "databaseIdStrategy": "SQLite UUID v4 pinned in registry v1; strict registered identity guard; replacement/legacy restore workflow pending"
+  },
+  "runtime": {
+    "stack": "SQLite (better-sqlite3) + Electron",
+    "versions": {
+      "electron": "^45.3.2"
+    }
+  },
+  "storage": {
+    "dbEngine": "SQLite (better-sqlite3)",
+    "schemaVersions": [],
+    "modules": [
+      "src/store.js",
+      "src/congty-ds.js",
+      "src/company-account.js",
+      "src/company-users.js",
+      "src/company-journal.js",
+      "src/license-clock.js",
+      "src/local-account.js",
+      "src/account-permissions.js",
+      "src/giayphep.js",
+      "src/main.js",
+      "src/google-auth.js",
+      "src/backup.js",
+      "src/khosaoluu.js",
+      "src/phanbophieu.js",
+      "src/nhatkytruyxuat.js",
+      "src/bannhap.js",
+      "src/bieumau.js"
+    ],
+    "registry": "src/congty-ds.js (v1)",
+    "accountStore": "src/company-account.js, src/company-users.js, src/local-account.js",
+    "backup": [
+      "src/backup.js",
+      "src/khosaoluu.js"
+    ],
+    "dataRoots": []
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup",
+    "recovery": "legacy V4; HAKR1 DRAFT/BLOCKED pending approved spec",
+    "issuerPublicFingerprint": null,
+    "lockedFields": [],
+    "clockPolicy": "src/license-clock.js"
+  },
+  "auth": {
+    "roles": [
+      "admin",
+      "entry",
+      "view"
+    ],
+    "installAdmin": "internal account",
+    "kdf": "scrypt N=131072, r=8, p=1, maxmem=192 MiB",
+    "lockout": "Persistent LocalAccount + per-member CompanyUsers; legacy/unknown-name shared throttle; CI pending"
+  },
+  "migration": {
+    "supportedSources": [],
+    "previousProductionInstaller": "v3.8.0",
+    "journal": null,
+    "rollback": null
+  },
+  "build": {
+    "commands": {
+      "test": "npm test",
+      "e2e": "npm run test:e2e",
+      "dist": "npm run dist"
+    },
+    "ciWorkflows": [
+      ".github/workflows/build-windows.yml"
+    ]
+  },
+  "business": {
+    "appSpecificTests": [
+      "FSC-01",
+      "FSC-02",
+      "FSC-03",
+      "FSC-04",
+      "FSC-05",
+      "FSC-06",
+      "FSC-07",
+      "FSC-08",
+      "FSC-09",
+      "FSC-10",
+      "FSC-11",
+      "FSC-12",
+      "FSC-13",
+      "FSC-14",
+      "FSC-15",
+      "FSC-16",
+      "FSC-17",
+      "FSC-18",
+      "FSC-19",
+      "FSC-20",
+      "FSC-21",
+      "FSC-22",
+      "FSC-23",
+      "FSC-24",
+      "FSC-25",
+      "FSC-26",
+      "FSC-27",
+      "FSC-28",
+      "FSC-29",
+      "FSC-30"
+    ]
+  },
+  "evidence": {
+    "ciRuns": [
+      {
+        "id": 46647882388,
+        "sha": "47f3314699f0b133ddee3f78c93b21af2bf778e7",
+        "status": "in_progress"
+      },
+      {
+        "id": 46650983862,
+        "sha": "375e0cc5f29b1d62814019d5fc808259247375fc",
+        "status": "queued"
+      },
+      {
+        "id": 46652472015,
+        "sha": "fc253dd19e3ede13f162750a8e6b1a556e4b1c60",
+        "status": "queued at pre-update verification"
+      },
+      {
+        "id": 46653029134,
+        "sha": "96a6d01a5a62b55415da30603143a54e03f78bc5",
+        "status": "queued at verification"
+      },
+      {
+        "id": 46653738397,
+        "sha": "0f89ec2f0dd0699c1e6817a576a9a18d565facbe",
+        "status": "queued at pre-update verification"
+      },
+      {
+        "id": 46654319569,
+        "sha": "73aa2022957cb262c1786ce354be64a6be253479",
+        "status": "queued at verification"
+      },
+      {
+        "id": 46654849438,
+        "sha": "3378adc14b13a466796454f1f0ca6557f763282f",
+        "status": "queued at pre-update verification"
+      },
+      {
+        "id": 46657369010,
+        "sha": "b6b531a38adab891f172f2a08fcc980acfc63f9d",
+        "status": "failure",
+        "windows": {
+          "tests": 1080,
+          "pass": 1067,
+          "fail": 10,
+          "skip": 3
+        },
+        "linux": {
+          "tests": 1080,
+          "pass": 1069,
+          "fail": 10,
+          "skip": 1
+        }
+      },
+      {
+        "id": 46664547051,
+        "sha": "0b9eea74ac0ab81366d399312ab3451ec4ce39b8",
+        "status": "failure",
+        "windows": {
+          "tests": 1080,
+          "pass": 1077,
+          "fail": 0,
+          "skip": 3
+        },
+        "linux": {
+          "tests": 1080,
+          "pass": 1079,
+          "fail": 0,
+          "skip": 1
+        },
+        "e2e": {
+          "suites": 155,
+          "failedSuites": 1,
+          "failedChecks": 2
+        }
+      }
+    ],
+    "independentTests": "NOT_RUN"
+  },
+  "progress": {
+    "blockers": [
+      "Recovery hiện dùng CP.phienMoi V4; chưa có purpose/account binding đã ký; giữ RC BLOCKED cho tới khi giao thức chính thức được duyệt.",
+      "Có Install Admin nội bộ; tách credential và scope recovery; không cấp quyền nghiệp vụ khi phục hồi bản cài.",
+      "Registry v1 đã có chống MST trùng và chồng lấn; bổ sung databaseId, schema, LKG, canonical paths và journal các thao tác còn thiếu; giữ migration tài khoản chỉ cho MST đã xác minh.",
+      "Kiểm tra last-admin, lockout bền, session/step-up từng IPC và khóa ghi khi license hết hạn; chưa kết luận các cơ chế này thiếu hay đạt hoàn toàn.",
+      "Journal hiện có snapshot và checksum; kiểm tra crash thật, replay, license renewal, move, restore; không coi checksum là xác thực chống sửa chủ động.",
+      "PR #120 so app.asar QA/production, báo 1056 pass/1 lỗi do xlsx thay thế; chạy lại với dependency đúng, CI Windows và upgrade từ bộ cài 3.8.0."
+    ],
+    "notes": "Auto backup manifest and external import preservation; CI pending. Manual backup manifest and hash verification candidate; tests pending. Storage guard and path checks added; candidate tests NOT_RUN. Registry guards added in next commit; current exact SHA from PR #122. Tests NOT_RUN at candidate. headSha is the verified pre-update checkpoint; actual candidate head is PR #122 current HEAD. Source standards 203ea17ff50e43312d45e9d649f4e8a1c0915dd8. No conformance PASS claimed."
+  },
+  "notes": "Template only: null means unverified, not N/A. Do not put secrets, passwords, private keys or real licenses here. Permissions false until explicitly granted."
+}

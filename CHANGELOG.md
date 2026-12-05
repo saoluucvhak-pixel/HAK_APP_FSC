@@ -2,6 +2,31 @@
 
 ## 3.9.0 — Nhiều công ty trên một máy
 
+### Nâng cấp HAK V3.3 — ứng viên 3.9.0, chưa nghiệm thu
+
+- Sửa thông báo MST và E2E phân biệt cùng MST khác UUID với snapshot cùng UUID.
+
+
+- Manifest sao lưu tự động, kiểm tra định danh và hash khi làm mới/chép sang ổ thứ hai; bảo toàn manifest nhập SQLite ngoài.
+
+- Backup toàn bộ: manifest SHA-256 theo file có định danh, đồng bộ JSON từ SQLite, xác minh bản chép ổ thứ hai.
+
+- Bảo vệ định danh tại tầng di chuyển/restore SQLite, kiểm tra vùng đường dẫn dành riêng; bổ sung test snapshot và UUID.
+
+- Registry: giữ databaseId, kiểm tra định danh trước mở/chọn lại/di chuyển/restore SQLite; chưa có luồng xác nhận thay thế databaseId.
+
+- SQLite: UUID và Product ID trong marker; kiểm tra dữ liệu trước Store, chặn tạo DB trắng cho hồ sơ đã đăng ký.
+
+- Siết xác minh chủ sở hữu DB legacy khi mở/gắn/chọn lại; lockout riêng thành viên, giữ tương thích throttle legacy.
+
+- Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.
+
+- PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy, chờ CI.
+- Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí; không đổi phiên bản, giao thức cấp phép hoặc công thức FSC.
+
+- Sửa hồi quy CI: dọn sidecar SQLite rỗng của bản sao, giữ mã lỗi đường dẫn và kiểm thử lockout bền.
+
+
 Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.
 
 - Danh sách công ty trên máy lưu ở `companies.json`. Mỗi công ty có giấy phép riêng `license-<MST>.haklic` và thư mục dữ liệu riêng.

@@ -16,6 +16,16 @@ const fs = require('node:fs');
 const Database = require('better-sqlite3');
 
 const KEY = 'lk:congTyGp';
+const PRODUCT_ID = 'com.hakgroup.hakqn';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function readBinding(value) {
+  const v = JSON.parse(value);
+  if (!chuanMst(v?.mst)) throw Error('invalid MST');
+  if (v.productId !== undefined && v.productId !== PRODUCT_ID) throw Error('invalid product');
+  if (v.databaseId !== undefined && !UUID.test(v.databaseId)) throw Error('invalid databaseId');
+  if ((v.productId === undefined) !== (v.databaseId === undefined)) throw Error('incomplete binding');
+  return v;
+}
 const TRUONG = {TenCty: 200, DiaChi: 300, MST: 40, SDT: 40, DiaChiThuMua: 300, MaHS: 32, NhaMay: 80};
 /* Đồng bộ định dạng đầu vào với CapPhep; giữ định danh nội bộ 10/13 chữ số để không đổi tên file hiện có. */
 const chuanMst = v => {
@@ -57,11 +67,23 @@ function doiChieu(gp, du) {
     cts.slice(0, 3).map(c => hienMst(c.mst) || 'chưa có MST').join(', ') + (cts.length > 3 ? ', …' : '') + '). Cần HAK cấp lại giấy phép đúng công ty của dữ liệu này.');
 }
 
+/* Strict owner check for opening/attaching a database, not for importing partner records.
+ * A partner list is not authoritative when it contains conflicting or missing MSTs.
+ */
+function doiChieuChuSoHuu(gp, du) {
+  const r = doiChieu(gp, du);
+  if (!r.ok || du?.marker) return r;
+  const companies = Array.isArray(du?.companies) ? du.companies : [];
+  if ((!companies.length && du?.coDuLieu) || (companies.length && !companies.every(c => chuanMst(c?.mst) === gp.mst)))
+    return loi('GP_CHUA_RO_CHU_SO_HUU', 'Chưa xác minh được chủ sở hữu dữ liệu cũ. Không tự gắn MST; cần xác minh hồ sơ nguồn.');
+  return r;
+}
+
 /* Đọc từ một kết nối SQLite đang mở (chỉ đọc, không đổi gì). */
 function docTuDb(db) {
   const out = {marker: null, markerTen: '', companies: [], coDuLieu: false, coFile: true};
   const has = n => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
-  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = JSON.parse(r.value); out.marker = chuanMst(v.mst); if (!out.marker) throw new Error('invalid marker'); out.markerTen = String(v.ten || ''); } catch (e) { throw new Error('MST gốc trong dữ liệu bị hỏng; cần xác minh trước khi mở.'); } } }
+  if (has('meta')) { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY); if (r) { try { const v = readBinding(r.value); out.marker = chuanMst(v.mst); if (v.databaseId) { out.databaseId = v.databaseId; out.productId = v.productId; } if (!out.marker) throw new Error('invalid marker'); out.markerTen = String(v.ten || ''); } catch (e) { throw new Error('MST gốc trong dữ liệu bị hỏng; cần xác minh trước khi mở.'); } } }
   if (has('companies')) out.companies = db.prepare('SELECT id, ten, mst FROM companies').all();
   if (has('owners')) out.coDuLieu = !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
   return out;
@@ -90,10 +112,10 @@ function ganVaoStore(store, gp, now, ketQua) {
   db.transaction(() => {
     const rows = db.prepare('SELECT id, mst, data FROM companies').all();
     const goc = db.prepare('SELECT value FROM meta WHERE key=?').get(KEY);
+    let binding;
     if (goc) {
-      let mst;
-      try { mst = chuanMst(JSON.parse(goc.value).mst); } catch (_) { /* marker invalid */ }
-      if (!mst || mst !== gp.mst) throw new Error('Không được thay đổi MST gốc của dữ liệu.');
+      try { binding = readBinding(goc.value); } catch (_) { throw new Error('MST gốc hoặc định danh dữ liệu không hợp lệ.'); }
+      if (chuanMst(binding.mst) !== gp.mst) throw new Error('Không được thay đổi MST gốc của dữ liệu.');
     }
     const daCoGoc = !!goc;
     const coDuLieu = rows.length > 0 || !!db.prepare('SELECT 1 FROM owners LIMIT 1').get();
@@ -120,7 +142,7 @@ function ganVaoStore(store, gp, now, ketQua) {
     const data = JSON.stringify(o);
     db.prepare(`INSERT INTO companies(id,ten,mst,data,hash,updated_at) VALUES(?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET ten=excluded.ten,mst=excluded.mst,data=excluded.data,hash=excluded.hash,updated_at=excluded.updated_at`).run(o.id, o.ten, o.mst, data, sha(data), t);
-    db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY, JSON.stringify({mst: gp.mst, ten: ct.ten, at: t}));
+    db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY, JSON.stringify({mst: gp.mst, ten: ct.ten, at: t, productId: PRODUCT_ID, databaseId: binding?.databaseId || crypto.randomUUID()}));
     ghi = o;
   })();
   if (ketQua && Array.isArray(ketQua.thongBao)) ketQua.thongBao.push(...thongBao);
@@ -138,4 +160,4 @@ function lechDuLieuNgoai(gp, companies, marker) {
   const khac = marker ? hienMst(marker) : cts.slice(0, 3).map(c => hienMst(c.mst) || 'chưa có MST').join(', ') + (cts.length > 3 ? ', …' : '');
   return 'Không khôi phục/nhập: dữ liệu này thuộc công ty khác (MST ' + khac + ') với giấy phép HAK (MST ' + hienMst(gp.mst) + ' – ' + gp.congTy.ten + '). Dữ liệu hiện tại không bị thay đổi.';
 }
-module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, docDuLieu, docTuDb, ganVaoStore, lechDuLieuNgoai};
+module.exports = {truongKhoa, KEY, chuanMst, hienMst, docCauHinh, doiChieu, doiChieuChuSoHuu, docDuLieu, docTuDb, ganVaoStore, lechDuLieuNgoai};
