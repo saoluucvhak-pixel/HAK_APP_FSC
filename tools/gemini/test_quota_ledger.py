@@ -57,7 +57,7 @@ class ReservationEntrypointTests(unittest.TestCase):
         self.output=Path(self.temp.name)/"output"
         self.env=dict(GITHUB_REPOSITORY="saoluucvhak-pixel/HAK_APP_FSC",
                       GITHUB_REF="refs/heads/main",GITHUB_ACTOR_ID="307011516",
-                      GITHUB_RUN_ATTEMPT="1",TASK="GM-05-add",TASK_ID="TEST-0001",
+                      GITHUB_RUN_ATTEMPT="1",GITHUB_RUN_ID="123",GITHUB_SHA="a"*40,TASK="GM-05-add",TASK_ID="TEST-0001",
                       GH_TOKEN="fake",GITHUB_OUTPUT=str(self.output))
 
     def test_local_reservation_never_confirms_provider(self):
@@ -65,7 +65,7 @@ class ReservationEntrypointTests(unittest.TestCase):
         import contextlib
         from reserve_entrypoint import main
         capture=io.StringIO()
-        with patch.dict(os.environ,self.env,clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger, contextlib.redirect_stdout(capture):
+        with patch.dict(os.environ,self.env,clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger, patch("reserve_entrypoint.audit") as audit, contextlib.redirect_stdout(capture):
             ledger.return_value.reserve.return_value="LOCAL_RESERVED"
             main()
             ledger.assert_called_once_with("fake")
@@ -73,8 +73,20 @@ class ReservationEntrypointTests(unittest.TestCase):
             self.assertEqual(args[0],"TEST-0001")
             self.assertEqual(args[2],2048)
             self.assertIsNotNone(args[1].tzinfo)
+            audit.assert_called_once_with("QUEUED","RESERVED",{})
         self.assertEqual(self.output.read_text(),"local_reserved=true\n")
         self.assertIn("provider_authorized=false",capture.getvalue())
+
+    def test_audit_failure_never_emits_reservation_success(self):
+        import os
+        from reserve_entrypoint import main
+        with patch.dict(os.environ,self.env,clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger, patch("reserve_entrypoint.audit",side_effect=TimeoutError()) as audit:
+            ledger.return_value.reserve.return_value="LOCAL_RESERVED"
+            with self.assertRaises(TimeoutError):
+                main()
+            ledger.return_value.reserve.assert_called_once()
+            audit.assert_called_once()
+            self.assertFalse(self.output.exists())
 
     def test_identity_scope_denied_without_ledger_access(self):
         import os
