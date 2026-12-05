@@ -128,3 +128,6 @@ jobs:
 
       - name: Shared quota ledger tests
         run: python3 tools/gemini/test_quota_ledger.py -v
+
+      - name: Task lifecycle audit tests
+        run: python3 tools/gemini/test_task_audit.py -v
