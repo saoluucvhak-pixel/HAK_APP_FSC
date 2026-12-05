@@ -20,12 +20,16 @@ permissions: {}
 jobs:
   intake:
     if: github.actor_id == '307011516' && (github.event_name == 'workflow_dispatch' || (github.event.issue.number == 121 && startsWith(github.event.comment.body, '/gemini run ')))
+    outputs:
+      task: ${{ steps.intake.outputs.task }}
+      task_id: ${{ steps.intake.outputs.task_id }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - env:
+      - id: intake
+        env:
           ACTOR_ID: ${{ github.actor_id }}
           SENDER_ID: ${{ github.event.sender.id }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
@@ -67,9 +71,13 @@ jobs:
           except (TimeoutError,urllib.error.URLError):
               raise SystemExit('BLOCKED: ambiguous ledger write; no retry')
           print(f'task={task} task_id={tid} run={e["GITHUB_RUN_ID"]} sha={e["GITHUB_SHA"]} model=UNVERIFIED result=BLOCKED_QUOTA_UNVERIFIED')
+          if e.get('GITHUB_OUTPUT'):
+              with open(e['GITHUB_OUTPUT'],'a') as out:
+                  out.write(f'task={task}\ntask_id={tid}\n')
           raise SystemExit('No verified free quota ledger; no API request permitted')
           PY
   generate:
+    needs: intake
     if: false # P0 fail closed until provider quota and persistent ledger are verified
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -79,7 +87,7 @@ jobs:
       - id: generate
         env:
           GEMINI_API_KEY: ${{ secrets.HAP_APP_FSC_KEY }}
-          TASK: ${{ inputs.task }}
+          TASK: ${{ needs.intake.outputs.task }}
         run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,base64
@@ -101,12 +109,12 @@ jobs:
               f.write("code="+base64.b64encode(code.encode()).decode()+"\n")
           PY
   validate:
-    needs: generate
+    needs: [intake, generate]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - env:
-          TASK: ${{ inputs.task }}
+          TASK: ${{ needs.intake.outputs.task }}
           CODE: ${{ needs.generate.outputs.code }}
         run: |
           python3 - <<'PY'
