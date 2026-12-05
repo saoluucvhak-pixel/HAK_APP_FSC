@@ -51,9 +51,9 @@ jobs:
           else: raise SystemExit('DENIED: input')
           # Atomic create-only task marker: never overwrite or retry ambiguous writes.
           import json,urllib.request,urllib.error,base64
-          record=dict(task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='BLOCKED_QUOTA_UNVERIFIED')
+          record=dict(schema=1,task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='BLOCKED_QUOTA_UNVERIFIED',test_result='NOT_RUN',api_calls=0)
           url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
-          # Dedicated ledger branch must be provisioned separately by owner.
+          # Dedicated ledger branch; create-only reservation, never update task IDs.
           body=json.dumps(dict(message='Gemini task '+tid,branch='gemini-task-ledger',content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
           req=urllib.request.Request(url,data=body,method='PUT',headers={'Authorization':'Bearer '+e['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
           try:
@@ -113,7 +113,11 @@ jobs:
               "GM-05-clamp":"def clamp(x): return min(10, max(0, x))"
           }
           task=os.environ["TASK"]
-          tree=ast.parse(base64.b64decode(os.environ["CODE"],validate=True).decode())
+          encoded=os.environ['CODE']
+          if len(encoded)>5464: raise SystemExit('Rejected: encoded output too large')
+          raw=base64.b64decode(encoded,validate=True)
+          if len(raw)>4096: raise SystemExit('Rejected: output too large')
+          tree=ast.parse(raw.decode('utf-8'))
           if ast.dump(tree)!=ast.dump(ast.parse(expected[task])):
               raise SystemExit("Rejected: AST not allowlisted")
           ns={}
