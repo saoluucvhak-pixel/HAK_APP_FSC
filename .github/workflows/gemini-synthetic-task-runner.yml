@@ -150,7 +150,9 @@ jobs:
   publish:
     needs: [intake, generate, validate]
     if: false # Publication remains blocked pending independent KCS and owner policy
-    permissions: {}
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -170,8 +172,20 @@ jobs:
           if len(raw)>4096 or hashlib.sha256(raw).hexdigest()!=e['DIGEST']: raise SystemExit('Payload mismatch')
           if ast.dump(ast.parse(raw.decode('utf-8')))!=ast.dump(ast.parse(expected[e['TASK']])): raise SystemExit('Unsafe payload')
           # Canonical synthetic source only; no generated comments or arbitrary paths.
-          print('Publication preflight validated; actual PR write disabled')
+          print('Publication preflight validated')
           PY
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          CODE: ${{ needs.generate.outputs.code }}
+          DIGEST: ${{ needs.validate.outputs.validated_sha256 }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/publish_entrypoint.py
   quota_preflight:
     needs: intake
     permissions:
