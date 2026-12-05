@@ -63,5 +63,40 @@ class QueueTests(unittest.TestCase):
                 q.enqueue("TEST-0004","UNKNOWN","1","sha")
             q.close()
 
+    def test_quota_simulation(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"queue.db"
+            q=Queue(path)
+            for i in range(16):
+                q.enqueue(f"QUOTA-{i:04d}","GM-05-add","1","sha")
+            q.close()
+            def reserve(i):
+                q=Queue(path)
+                try:
+                    return q.simulate_reservation(f"QUOTA-{i:04d}","SIM-DAY",3)
+                finally:
+                    q.close()
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results=list(pool.map(reserve,range(16)))
+            self.assertEqual(results.count("SIM_RESERVED"),3)
+            self.assertEqual(results.count("EXHAUSTED"),13)
+            q=Queue(path)
+            winner=results.index("SIM_RESERVED")
+            self.assertEqual(q.simulate_reservation(f"QUOTA-{winner:04d}","SIM-DAY",3),"DUPLICATE")
+            self.assertEqual(q.db.execute("SELECT SUM(units) FROM quota_reservation").fetchone()[0],3)
+            self.assertIsNotNone(q.block_next())
+            self.assertEqual(q.status("QUOTA-0000"),"BLOCKED_QUOTA_UNVERIFIED")
+            q.close()
+    def test_quota_zero_and_invalid(self):
+        with tempfile.TemporaryDirectory() as d:
+            q=Queue(Path(d)/"queue.db")
+            q.enqueue("QUOTA-0001","GM-05-add","1","sha")
+            self.assertEqual(q.simulate_reservation("QUOTA-0001","SIM-ZERO",0),"EXHAUSTED")
+            with self.assertRaises(ValueError):
+                q.simulate_reservation("QUOTA-0001","LIVE",100)
+            with self.assertRaises(ValueError):
+                q.simulate_reservation("QUOTA-0001","SIM-ZERO",10,-1)
+            q.close()
+
 if __name__=="__main__":
     unittest.main()
