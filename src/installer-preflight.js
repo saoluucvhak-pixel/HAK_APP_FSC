@@ -33,8 +33,12 @@ function registeredDatabases(userDir, dbFile) {
     const st = statIfPresent(located);
     if (st && (!st.isFile() || st.nlink !== 1)) throw Error('SQLite đã đăng ký không phải tệp thường độc lập.');
     const file = canonical(located);
-    // A pinned database on a detached volume cannot be inspected safely.
-    if (entry.databaseId && !statIfPresent(path.dirname(file))) throw Error('Chưa kết nối thư mục dữ liệu công ty đã đăng ký.');
+    // A pinned database may be missing even if its containing volume/directory is online.
+    // Never allow Setup to treat that identity as an empty, not-yet-created profile.
+    if (entry.databaseId) {
+      if (!statIfPresent(path.dirname(file))) throw Error('Chưa kết nối thư mục dữ liệu công ty đã đăng ký.');
+      if (!st || st.size === 0) throw Error('Thiếu tệp SQLite hợp lệ của công ty đã đăng ký. Giữ nguyên dữ liệu và danh sách công ty.');
+    }
     files.add(file);
   }
   return {selected, files};

@@ -9,6 +9,7 @@ const Lease = require('../src/database-lease');
 const Journal = require('../src/company-journal');
 const Preflight = require('../src/installer-preflight');
 const Registry = require('../src/congty-ds');
+const Company = require('../src/congtygp');
 
 const fixture = t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-install-check-'));
@@ -66,20 +67,28 @@ function companyFiles(t) {
   fs.mkdirSync(external);
   const db = path.join(profile, 'hakqn.sqlite');
   const externalDb = path.join(external, 'hakqn.sqlite');
+  const fixtureStore = new Store(externalDb);
+  let databaseId;
+  try {
+    Company.ganVaoStore(fixtureStore, Company.docCauHinh({TenCty:'Fixture B', DiaChi:'QA', MST:'1123456789'}));
+    databaseId = Company.docTuDb(fixtureStore.db).databaseId;
+  } finally { fixtureStore.close(); }
+  assert.ok(databaseId);
   const first = Registry.them(Registry.docDs(profile), {mst:'0123456789'});
-  const registered = Registry.them(first, {mst:'1123456789', dataDir:external,
-    databaseId:'5d6dd0cc-dcc6-43e3-b27a-833bd48c53fd'});
+  const registered = Registry.them(first, {mst:'1123456789', dataDir:external, databaseId});
   Registry.ghiDs(profile, Registry.datHoatDong(registered, '0123456789'));
   return {profile, external, db, externalDb};
 }
 
 test('Setup check-only detects a pending journal and a writer in an inactive company directory', t => {
   const {profile, external, db, externalDb} = companyFiles(t);
+  const originalEntries = fs.readdirSync(external).sort();
+  const originalDb = fs.readFileSync(externalDb);
   const journal = externalDb + '.hakreplace-journal';
   fs.writeFileSync(journal, 'pending cutover');
   assert.throws(() => Preflight.assertIdle(profile, db), /chuyển dữ liệu/);
   assert.throws(() => Preflight.acquireSetupLock(profile, db), /chuyển dữ liệu/);
-  assert.deepEqual(fs.readdirSync(external), [path.basename(journal)]);
+  assert.deepEqual(fs.readdirSync(external).sort(), [...originalEntries, path.basename(journal)].sort());
   assert.equal(fs.readFileSync(journal, 'utf8'), 'pending cutover');
   assert.deepEqual(fs.readdirSync(profile), [Registry.FILE]);
   fs.unlinkSync(journal);
@@ -92,7 +101,7 @@ test('Setup check-only detects a pending journal and a writer in an inactive com
   } finally { otherWriter.release(); }
   Preflight.assertIdle(profile, db);
   assert.equal(fs.existsSync(db), false);
-  assert.equal(fs.existsSync(externalDb), false);
+  assert.deepEqual(fs.readFileSync(externalDb), originalDb);
 });
 
 test('Setup can hand off each registered database lease independently', t => {
@@ -118,7 +127,7 @@ test('Setup can hand off each registered database lease independently', t => {
 
 test('Setup fails closed on an unavailable registered database or malformed Registry', t => {
   const {profile, external, db} = companyFiles(t);
-  fs.rmdirSync(external);
+  fs.rmSync(external, {recursive:true});
   assert.throws(() => Preflight.assertIdle(profile, db), /Chưa kết nối/);
   assert.equal(fs.existsSync(external), false);
   const registryFile = path.join(profile, Registry.FILE);
@@ -126,4 +135,30 @@ test('Setup fails closed on an unavailable registered database or malformed Regi
   assert.throws(() => Preflight.assertIdle(profile, db), /Không đọc được danh sách công ty/);
   assert.deepEqual(fs.readdirSync(profile), [Registry.FILE]);
   assert.equal(fs.readFileSync(registryFile, 'utf8'), '{invalid');
+});
+
+test('Setup rejects missing or empty pinned SQLite even on an online inactive-company volume', t => {
+  const {profile, external, db, externalDb} = companyFiles(t);
+  const registryFile = path.join(profile, Registry.FILE);
+  const registryBefore = fs.readFileSync(registryFile);
+  const saved = fs.readFileSync(externalDb);
+  fs.unlinkSync(externalDb);
+  const entriesWithoutDb = fs.readdirSync(external).sort();
+  const checkDenied = () => {
+    assert.throws(() => Preflight.assertIdle(profile, db), /Thiếu tệp SQLite hợp lệ/);
+    assert.throws(() => Preflight.acquireSetupLock(profile, db), /Thiếu tệp SQLite hợp lệ/);
+    assert.deepEqual(fs.readFileSync(registryFile), registryBefore);
+    assert.deepEqual(fs.readdirSync(profile), [Registry.FILE]);
+    assert.equal(fs.existsSync(db), false);
+  };
+  checkDenied();
+  assert.deepEqual(fs.readdirSync(external).sort(), entriesWithoutDb);
+  fs.writeFileSync(externalDb, Buffer.alloc(0), {flag:'wx'});
+  checkDenied();
+  assert.equal(fs.statSync(externalDb).size, 0);
+  // Restoring the exact original bytes permits the normal preflight again.
+  fs.writeFileSync(externalDb, saved);
+  Preflight.assertIdle(profile, db);
+  assert.deepEqual(fs.readFileSync(externalDb), saved);
+  assert.deepEqual(fs.readFileSync(registryFile), registryBefore);
 });
