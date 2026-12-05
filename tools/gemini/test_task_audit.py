@@ -36,5 +36,26 @@ class Tests(unittest.TestCase):
     def test_unknown_evidence(self):
         with self.assertRaises(ValueError): self.step(self.record,"RESERVED",secret="dummy")
 
+    def test_corrupt_api_count(self):
+        for count in (None,False,True,-1,1,2,"0",0.0):
+            with self.subTest(count=count):
+                with self.assertRaisesRegex(ValueError,"inconsistent audit API count"):
+                    self.step(dict(self.record,api_calls=count),"RESERVED")
+                with self.assertRaisesRegex(ValueError,"inconsistent audit API count"):
+                    self.step(dict(self.record,api_calls=count),"BLOCKED_QUOTA_UNVERIFIED",reason="not verified")
+        for count in (0,False,True,2,"1",None):
+            with self.subTest(post_attempt=count),self.assertRaisesRegex(ValueError,"inconsistent audit API count"):
+                self.step(dict(self.record,status="API_ATTEMPTED",api_calls=count),"GENERATED")
+
+    def test_corrupt_history(self):
+        for history in (None,{}, "QUEUED"):
+            with self.subTest(history=history),self.assertRaisesRegex(ValueError,"invalid audit history"):
+                self.step(dict(self.record,history=history),"RESERVED")
+
+    def test_publication_requires_prior_pass(self):
+        record=dict(self.record,status="VALIDATED",api_calls=1,test_result="NOT_RUN")
+        with self.assertRaisesRegex(ValueError,"missing prior validation evidence"):
+            self.step(record,"DRAFT_CREATED",pr_number=123)
+
 if __name__=="__main__":
     unittest.main()
