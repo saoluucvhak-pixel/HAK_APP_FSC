@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/gemini-*.yml'
+      - 'tools/gemini/**'
 permissions:
   contents: read
 jobs:
@@ -70,3 +71,6 @@ jobs:
           check('ledger forbidden',{},'HTTP 403',1,urllib.error.HTTPError('https://example.invalid',403,'forbidden',{},io.BytesIO()))
 
           PY
+
+      - name: Transactional queue tests
+        run: python3 tools/gemini/test_queue.py -v
