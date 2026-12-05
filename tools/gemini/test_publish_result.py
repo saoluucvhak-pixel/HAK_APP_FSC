@@ -46,7 +46,7 @@ class PublicationEntrypointTests(unittest.TestCase):
         raw=b"def add(a, b): return a + b"
         self.env=dict(GITHUB_REPOSITORY="saoluucvhak-pixel/HAK_APP_FSC",
                       GITHUB_REF="refs/heads/main",GITHUB_ACTOR_ID="307011516",
-                      GITHUB_RUN_ATTEMPT="1",GITHUB_SHA="a"*40,
+                      GITHUB_RUN_ATTEMPT="1",GITHUB_RUN_ID="123",GITHUB_SHA="a"*40,
                       TASK="GM-05-add",TASK_ID="TEST-0001",GH_TOKEN="fake",
                       CODE=base64.b64encode(raw).decode(),DIGEST=hashlib.sha256(raw).hexdigest())
 
@@ -81,9 +81,10 @@ class PublicationEntrypointTests(unittest.TestCase):
                     main()
                 publisher.assert_called_once()
         capture=io.StringIO()
-        with patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value={"number":4,"draft":True}) as publisher, contextlib.redirect_stdout(capture):
+        with patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value={"number":4,"draft":True}) as publisher, patch("publish_entrypoint.audit") as audit, contextlib.redirect_stdout(capture):
             main()
             publisher.assert_called_once()
+            audit.assert_called_once_with("VALIDATED","DRAFT_CREATED",{"pr_number":4})
         self.assertIn("draft_pr=4 task_id=TEST-0001",capture.getvalue())
 
     def test_partial_publication_never_retries(self):
