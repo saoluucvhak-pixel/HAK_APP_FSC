@@ -19,7 +19,7 @@ jobs:
           from unittest.mock import patch
           src=pathlib.Path('.github/workflows/gemini-synthetic-task-runner.yml').read_text()
           script=textwrap.dedent(src.split("python3 - <<'PY'\n",1)[1].split("\n          PY",1)[0])
-          base=dict(ACTOR_ID='307011516',SENDER_ID='307011516',TRIGGERING_ACTOR='saoluucvhak-pixel',RUN_ATTEMPT='1',EVENT='issue_comment',COMMENT='/gemini run GM-05-add TEST-0001',ISSUE='121',TASK='',TASK_ID='',GH_TOKEN='dummy',GITHUB_RUN_ID='123',GITHUB_SHA='fake',GITHUB_REPOSITORY='example/test')
+          base=dict(ACTOR_ID='307011516',SENDER_ID='307011516',TRIGGERING_ACTOR='saoluucvhak-pixel',RUN_ATTEMPT='1',REF='refs/heads/main',EVENT='issue_comment',COMMENT='/gemini run GM-05-add TEST-0001',ISSUE='121',TASK='',TASK_ID='',GH_TOKEN='dummy',GITHUB_RUN_ID='123',GITHUB_SHA='fake',GITHUB_REPOSITORY='example/test')
           class Response:
               status=201
               def __enter__(self): return self
@@ -37,6 +37,7 @@ jobs:
           check('wrong sender',{'SENDER_ID':'1'},'DENIED',0)
           check('wrong issue',{'ISSUE':'122'},'DENIED',0)
           check('injection',{'COMMENT':'/gemini run GM-05-add TEST-0001; echo x'},'DENIED',0)
+          check('non-default ref',{'REF':'refs/heads/feature'},'DENIED',0)
           check('replay',{'RUN_ATTEMPT':'2'},'DENIED',0)
           check('manual',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'TEST-0001'},'No verified free quota',1)
           check('bad manual ID',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'../bad'},'DENIED',0)
@@ -63,6 +64,7 @@ jobs:
           output('side effect denied','GM-05-add',enc('def add(a,b): return open("x")'),False)
           output('malformed base64','GM-05-add','!!!',False)
           output('malformed python','GM-05-add',enc('def'),False)
+          output('oversized code','GM-05-add',enc('x'*4097),False)
           output('unknown task','UNKNOWN',enc('def add(a,b): return a+b'),False)
           check('ledger conflict',{},'HTTP 409',1,urllib.error.HTTPError('https://example.invalid',409,'conflict',{},io.BytesIO()))
           check('ledger forbidden',{},'HTTP 403',1,urllib.error.HTTPError('https://example.invalid',403,'forbidden',{},io.BytesIO()))
