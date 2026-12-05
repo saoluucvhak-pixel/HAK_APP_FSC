@@ -97,8 +97,27 @@ jobs:
           TASK: ${{ needs.intake.outputs.task }}
           TASK_ID: ${{ needs.intake.outputs.task_id }}
         run: PYTHONPATH=tools/gemini python3 tools/gemini/reserve_entrypoint.py
+  audit_attempt:
+    needs: [intake, reserve_quota]
+    if: needs.reserve_quota.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: attempt
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
   generate:
-    needs: [intake, worker, reserve_quota]
+    needs: [intake, worker, reserve_quota, audit_attempt]
     if: false # P0 fail closed until provider quota and persistent ledger are verified
     concurrency:
       group: hak-gemini-free-project-generation
@@ -135,8 +154,46 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
               f.write("code="+base64.b64encode(code.encode()).decode()+"\n")
           PY
+  audit_generated:
+    needs: [intake, audit_attempt, generate]
+    if: always() && needs.audit_attempt.result == 'success' && needs.generate.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: generated
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  audit_generation_unknown:
+    needs: [intake, audit_attempt, generate]
+    if: always() && needs.audit_attempt.result == 'success' && needs.generate.result != 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: generation_unknown
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
   validate:
-    needs: [intake, generate]
+    needs: [intake, generate, audit_generated]
     outputs:
       validated_sha256: ${{ steps.validate.outputs.validated_sha256 }}
     runs-on: ubuntu-latest
@@ -174,8 +231,47 @@ jobs:
               with open(os.environ['GITHUB_OUTPUT'],'a') as out:
                   out.write('validated_sha256='+digest+'\n')
           PY
+  audit_validated:
+    needs: [intake, validate]
+    if: needs.validate.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: validated
+          DIGEST: ${{ needs.validate.outputs.validated_sha256 }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  audit_validation_failed:
+    needs: [intake, audit_generated, validate]
+    if: always() && needs.audit_generated.result == 'success' && needs.validate.result != 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: validation_failed
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
   publish:
-    needs: [intake, generate, validate]
+    needs: [intake, generate, validate, audit_validated]
     if: false # Publication remains blocked pending independent KCS and owner policy
     permissions:
       contents: write
