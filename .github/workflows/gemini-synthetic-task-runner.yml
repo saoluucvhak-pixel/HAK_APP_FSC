@@ -76,8 +76,29 @@ jobs:
                   out.write(f'task={task}\ntask_id={tid}\n')
           raise SystemExit(0)
           PY
-  generate:
+  reserve_quota:
     needs: [intake, worker]
+    if: false # Provider eligibility must be independently verified first
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      local_reserved: ${{ steps.reserve.outputs.local_reserved }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/reserve_entrypoint.py
+  generate:
+    needs: [intake, worker, reserve_quota]
     if: false # P0 fail closed until provider quota and persistent ledger are verified
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -88,9 +109,11 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.HAP_APP_FSC_KEY }}
           TASK: ${{ needs.intake.outputs.task }}
+          LOCAL_RESERVED: ${{ needs.reserve_quota.outputs.local_reserved }}
         run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,base64
+          if os.environ.get('LOCAL_RESERVED')!='true': raise SystemExit('DENIED: missing local reservation')
           tasks={
               "GM-05-add":"Return only Python source: def add(a, b): return a + b",
               "GM-05-clamp":"Return only Python source: def clamp(x): return min(10, max(0, x))"
