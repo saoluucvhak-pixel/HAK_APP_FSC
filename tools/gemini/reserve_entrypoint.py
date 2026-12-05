@@ -2,6 +2,7 @@
 import os
 from datetime import datetime, timezone
 from quota_ledger import QuotaLedger
+from audit_entrypoint import audit
 
 def main():
     e=os.environ
@@ -14,6 +15,7 @@ def main():
     result=QuotaLedger(e["GH_TOKEN"]).reserve(e["TASK_ID"],datetime.now(timezone.utc),2048)
     if result!="LOCAL_RESERVED":
         raise SystemExit("BLOCKED: "+result)
+    audit("QUEUED","RESERVED",{})
     print("local_reservation=confirmed provider_authorized=false")
     with open(e["GITHUB_OUTPUT"],"a") as output:
         output.write("local_reserved=true\n")
