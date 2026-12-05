@@ -1,6 +1,9 @@
 name: Gemini coding pilot
 on:
   workflow_dispatch:
+concurrency:
+  group: gemini-coding-pilot
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -16,21 +19,47 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, json, urllib.request, urllib.error, ast
+          import os, json, urllib.request, urllib.error, urllib.parse, ast, time, re
           key = os.environ["GEMINI_API_KEY"]
           base = "https://generativelanguage.googleapis.com/v1beta/"
           def request(path, payload=None):
               req = urllib.request.Request(base + path, data=None if payload is None else json.dumps(payload).encode(), headers={"x-goog-api-key": key, "Content-Type": "application/json"})
-              try:
-                  with urllib.request.urlopen(req, timeout=90) as response:
-                      return json.load(response)
-              except urllib.error.HTTPError as exc:
-                  raise SystemExit("Gemini HTTP " + str(exc.code))
-          models = request("models").get("models", [])
-          names = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"] and not any(x in m["name"] for x in ("image", "audio", "preview", "experimental", "exp-"))]
-          if not names:
-              raise SystemExit("No eligible Flash model")
-          model = sorted(names)[-1]
+              for attempt in range(2):
+                  try:
+                      with urllib.request.urlopen(req, timeout=90) as response:
+                          return json.load(response)
+                  except urllib.error.HTTPError as exc:
+                      try:
+                          details = json.loads(exc.read(65536)).get("error", {}).get("details", [])
+                      except (ValueError, TypeError):
+                          details = []
+                      violations = [v for d in details if isinstance(d, dict) for v in d.get("violations", []) if isinstance(v, dict)]
+                      ids = [str(v.get("quotaId", "")) for v in violations]
+                      for q in ids:
+                          if re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", q):
+                              print("Quota ID:", q)
+                      daily = any("perday" in q.lower() or "daily" in q.lower() for q in ids)
+                      zero = any(str(v.get("quotaValue", "")) == "0" for v in violations)
+                      minute = any("perminute" in q.lower() for q in ids)
+                      if exc.code == 429 and attempt == 0 and minute and not daily and not zero:
+                          time.sleep(65)
+                          continue
+                      raise SystemExit("Gemini HTTP " + str(exc.code) + "; no further retry")
+          models = []
+          token = ""
+          for _ in range(20):
+              page = request("models?" + urllib.parse.urlencode({"pageSize":100, "pageToken":token}))
+              models.extend(page.get("models", []))
+              token = page.get("nextPageToken", "")
+              if not token:
+                  break
+          else:
+              raise SystemExit("Model listing pagination limit")
+          matches = [m["name"] for m in models if m.get("displayName", "").strip().casefold() == "gemini 3.5 flash lite" and "generateContent" in m.get("supportedGenerationMethods", []) and re.fullmatch(r"models/[A-Za-z0-9_.-]+", m.get("name", ""))]
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one Gemini 3.5 Flash Lite model; no automatic fallback")
+          model = matches[0]
+          print("Selected model:", model)
           result = request(model + ":generateContent", {"contents":[{"parts":[{"text":"Return only Python source, no markdown: fix def add(a, b): return a - b so it adds its two arguments. No imports or other statements."}]}],"generationConfig":{"temperature":0,"maxOutputTokens":2048}})
           parts = result["candidates"][0]["content"]["parts"]
           code = "".join(p.get("text","") for p in parts if not p.get("thought"))
