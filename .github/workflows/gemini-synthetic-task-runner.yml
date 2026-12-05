@@ -235,36 +235,15 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
       - env:
           TASK: ${{ needs.intake.outputs.task }}
           TASK_ID: ${{ needs.intake.outputs.task_id }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - <<'PY'
-          import os,re,json,base64,urllib.request,urllib.error
-          e=os.environ
-          tid=e['TASK_ID']
-          if not re.fullmatch(r'[A-Z0-9-]{8,64}',tid): raise SystemExit('Invalid task ID')
-          if e['TASK'] not in ('GM-05-add','GM-05-clamp'): raise SystemExit('Invalid task')
-          url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
-          headers={'Authorization':'Bearer '+e['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'}
-          try:
-              with urllib.request.urlopen(urllib.request.Request(url+'?ref=gemini-task-ledger',headers=headers),timeout=20) as response:
-                  blob=json.load(response)
-              record=json.loads(base64.b64decode(blob['content']))
-              if any(record.get(k)!=v for k,v in dict(schema=1,task_id=tid,task=e['TASK'],run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],status='QUEUED',api_calls=0).items()):
-                  raise SystemExit('DENIED: ledger identity or state mismatch')
-              record['status']='BLOCKED_QUOTA_UNVERIFIED'
-              record['history'].append({'status':record['status'],'reason':'provider quota not verified'})
-              body=json.dumps(dict(message='Block Gemini task '+tid,branch='gemini-task-ledger',sha=blob['sha'],content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
-              with urllib.request.urlopen(urllib.request.Request(url,data=body,method='PUT',headers=headers),timeout=20) as response:
-                  if response.status!=200: raise SystemExit('BLOCKED: unexpected ledger response')
-          except urllib.error.HTTPError as exc:
-              raise SystemExit('BLOCKED: ledger HTTP '+str(exc.code))
-          except (TimeoutError,urllib.error.URLError):
-              raise SystemExit('BLOCKED: ambiguous ledger operation; no retry')
-          print('task='+tid+' result=BLOCKED_QUOTA_UNVERIFIED api_calls=0')
-          raise SystemExit('No verified free quota ledger; no API request permitted')
-          PY
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/block_worker.py
