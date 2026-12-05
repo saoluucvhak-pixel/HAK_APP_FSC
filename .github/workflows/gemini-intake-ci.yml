@@ -69,6 +69,23 @@ jobs:
           output('unknown task','UNKNOWN',enc('def add(a,b): return a+b'),False)
           check('ledger conflict',{},'HTTP 409',1,urllib.error.HTTPError('https://example.invalid',409,'conflict',{},io.BytesIO()))
           check('ledger forbidden',{},'HTTP 403',1,urllib.error.HTTPError('https://example.invalid',403,'forbidden',{},io.BytesIO()))
+          import hashlib
+          publish=textwrap.dedent(scripts[3].split("\n          PY",1)[0])
+          raw=b'def add(a, b): return a + b'
+          good=dict(TASK='GM-05-add',TASK_ID='TEST-0001',CODE=base64.b64encode(raw).decode(),DIGEST=hashlib.sha256(raw).hexdigest())
+          def preflight(name, change, allowed):
+              with patch.dict(os.environ,good|change,clear=True):
+                  try: exec(compile(publish,'<publish>','exec'),{})
+                  except (SystemExit,ValueError,SyntaxError,KeyError):
+                      if allowed: raise
+                  else: assert allowed,name
+                  print(name,'OK')
+          preflight('publication valid',{},True)
+          preflight('publication tampered digest',{'DIGEST':'0'*64},False)
+          preflight('publication invalid task id',{'TASK_ID':'../bad'},False)
+          bad=b'import os'
+          preflight('publication unsafe even with matching digest',{'CODE':base64.b64encode(bad).decode(),'DIGEST':hashlib.sha256(bad).hexdigest()},False)
+          assert 'if: false # Publication remains blocked' in src
 
           PY
 
