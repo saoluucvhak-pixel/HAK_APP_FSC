@@ -1,0 +1,103 @@
+# Tích hợp FSC 3.9.1 — phục hồi SQLite
+
+QA có xác thực quản trị và hiển thị UUID trước/sau, kiểm SHA-256 nguồn đã duyệt, staging và journal. Khi khởi động ứng dụng, journal thay SQLite ở đường dẫn Registry được xử lý trước journal công ty. Nếu lỗi trước commit, giữ hoặc phục hồi dữ liệu cũ. Sau commit bền vững, hoàn tất Registry và hậu kiểm. Nếu mất ổ hoặc journal hỏng, giữ nguyên tệp và liên hệ KCS. Thử mất điện vật lý vẫn còn mở.
+---
+
+# HAK V3.3 — checkpoint 01/12/2026
+
+Baseline main: `47f3314699f0b133ddee3f78c93b21af2bf778e7`. Pre-update PR #122 HEAD: `375e0cc5f29b1d62814019d5fc808259247375fc`. Source standards: `203ea17ff50e43312d45e9d649f4e8a1c0915dd8`. Candidate HEAD: xem PR #122; không dùng SHA trước để xác nhận bản mới.
+
+Kế thừa src/company-account.js, src/company-journal.js, src/store.js, src/datamove.js và docs/superpowers/specs/2026-11-30-nhieu-cong-ty-design.md. Lockout thêm trường tùy chọn vào JSON v1, không đổi DB/schema/hash credential; file cũ thiếu trường vẫn đọc được. Không tự xóa lockout, không downgrade để bỏ guard. Rollback code chỉ sau sao lưu và đánh giá tương thích; giữ nguồn. Crash/migration/restore đầy đủ NOT_RUN; cần TC-13/15/37/57/58/59/63/68.
+
+
+## Checkpoint registry — baseline PR #122 fc253dd19e3ede13f162750a8e6b1a556e4b1c60
+- Phát hiện registry v1 không kiểm tra duplicate canonical MST, version, tên license hợp lệ nhưng lệch MST hoặc dùng chung legacy license. Bổ sung guard read/write/mutation; semantic conflict trả lỗi thay vì tự dựng lại, giữ file gốc và .bad. Giữ luồng phục hồi JSON lỗi cú pháp hiện hành và chuẩn hóa tên file sai định dạng theo test cũ.
+- Thêm 2 test hồi quy; chưa chạy CI tại SHA mới. TC-03/39 PARTIAL, databaseId và legacy owner migration còn cần làm. Không đổi license protocol hoặc nghiệp vụ.
+
+
+## Checkpoint P0 — legacy ownership & member lockout
+Base candidate: `96a6d01a5a62b55415da30603143a54e03f78bc5`. Thêm kiểm tra owner trước mở/gắn/chọn lại DB: marker đúng ưu tiên; DB cũ có hồ sơ mà thiếu MST hoặc danh mục MST xung đột thì từ chối; không đổi logic nhập danh mục đối tác. Lockout từng thành viên lưu bền; đăng nhập thành viên khác không xóa khóa đích; giữ bucket throttle chung cho tên không tồn tại và trạng thái chung legacy. Thêm 2 test hồi quy. TC-36/39/63 PARTIAL, chưa chạy test đúng candidate SHA. Chưa hoàn tất databaseId, path isolation, full backup identity và E2E; không đổi license/protocol/business/version. CI trước đang queued; run mới cần xác minh.
+
+
+## P0 database identity / preflight
+Base `0f89ec2f0dd0699c1e6817a576a9a18d565facbe`. Bổ sung UUID v4 và Product ID vào marker SQLite hiện hữu; giữ UUID khi cập nhật giấy phép cùng MST, từ chối marker sai/incomplete; legacy marker vẫn đọc được. Trước openStore kiểm tra DB chỉ đọc qua DM.inspect + owner guard, không tạo DB trắng cho hồ sơ đã đăng ký. 1 regression test mới, chưa chạy. TC-35/36/57 PARTIAL: chưa ràng buộc registry databaseId, restore manifest, relocation và toàn bộ paths; không coi đây là hoàn tất. Không đổi giao thức hoặc key. CI trước queued; cần test đúng HEAD mới.
+
+
+## P0 registry binding — checkpoint 73aa2022957cb262c1786ce354be64a6be253479
+Bổ sung databaseId duy nhất và bất biến trong registry v1; pin sau khi xác minh MST/Product ID và mở DB production-policy hợp lệ. Kiểm tra trước mở, chọn lại thư mục, reattach, relocation có đích sẵn, restore toàn bộ SQLite. DB cùng MST khác UUID hoặc backup cũ thiếu UUID bị chặn tạm thời, chưa có workflow xác nhận thay thế/legacy recovery; không coi TC-35 PASS. QA bypass giữ nguyên. JSON/partial restore, backup manifest, fault injection và path isolation còn thiếu. Thêm một test registry; chưa chạy đúng SHA mới. CI trước queued. Không đổi key/ID/V4/phiên bản/công thức.
+
+
+## P0 — storage-level identity and path guards
+Checkpoint parent `3378adc14b13a466796454f1f0ca6557f763282f`. Validate SQLite binding at storage relocation source/destination/staging/open and full SQLite restore; preserve existing unbound compatibility only when both are unbound. Reject mismatch rather than silently replacing UUID. Add reserved-path and foreign backup overlap checks to new/reattach/open/relocation paths; retain legacy direct MST child exception. Add 3 regression tests (identity mismatch, logical snapshot and UUID copy, paths). Existing fault tests remain. NOT_RUN on new SHA; missing-drive/migration crash/Windows upgrade still require exact-head evidence. JSON/partial restore, full manifest, confirmed admin replacement, TOCTOU and all-path audit remain incomplete. No production key/protocol/business/version change.
+
+
+## P0 manual backup integrity — parent 47ed42a55b211061615a86188efc9a95ec256008
+Added per-file versioned .hakmanifest for bound full manual JSON/SQLite backups (MST, product, databaseId, schema/app version, UTC, size, SHA-256); verify on backup inspection and SQLite staging. Always derive successful paired JSON from SQLite snapshot; second-drive copy checks SHA-256. Added 2 regression tests. Unbound legacy backup compatibility preserved; manifest absence is not proof of origin. Limitations: automatic/pre-migration backup manifests, external import sidecar preservation, trusted JSON restore authorization, same-MST different-UUID confirmation, recovery, fault/E2E/Windows upgrade remain incomplete. Hash is not authentication. No tests executed at candidate; CI pending. No key/protocol/version/business change.
+
+
+## P0 automatic backup and imported manifest
+Parent `d506da76fa028e7aea8fe8888827f9c43ecc6c4b`. Automatic bound SQLite backups now generate/verify manifest, preserve old pair during replacement, check same binding before overwriting and verify secondary drive hashes. Imported SQLite preserves verified source sidecar with renamed file entry; pruning/deletion removes corresponding sidecar. Added one regression test. Pair publication fail-closed on mismatch, not a fully journaled crash-recovery protocol; interrupted pair may need manual recovery. No manifest for old unbound or pre-migration backups yet. Trusted JSON restore, admin UUID replacement and exact-head CI remain incomplete. No PASS claimed.
+
+
+## CI regression checkpoint
+Run #46657369010, HEAD `b6b531a38adab891f172f2a08fcc980acfc63f9d`: Windows 1067/1080 pass, 10 fail, 3 skip; Linux 1069/1080 pass, 10 fail, 1 skip. Quality and production audit pass; installer/E2E skipped. Identical failures: 6 backup/relocation sidecar tests, 2 path diagnostics, 1 CHANGELOG, 1 protected single conversion expectation. Fix empty sidecars on owned backup/staging only; preserve security policy; test asserts same credentials plus persisted throttle. Existing corruption diagnostic restored before path check, still rejects unsafe paths. Candidate not yet tested. New backup manifest/fault tests passed at parent where observed, no full acceptance PASS. Journal crash replay, admin restore and production upgrade pending.
+
+
+## P0 backup journal candidate — separate stacked branch
+Base `0b9eea74ac0ab81366d399312ab3451ec4ce39b8`; CI #46664547051 queued at verification. Add write-ahead per-destination journal, fsync files (directory fsync on non-Windows), hash-verified old pair, idempotent replay on automatic backup/copy, block restore/delete/prune with unresolved journal. Five pure filesystem tests for simulated crash at journal/manifest/payload, malformed journal, unexpected bytes. No test run yet at this head. Limitations: Windows actual power loss and concurrent processes not certified; pre-migration/JSON admin recovery and A-B-C-A remain pending. No key/protocol/version/business change.
+
+
+## Local evidence — backup journal fault tests
+Linux Node v22.16.0, source HEAD `9b233748b005de1fa6a42bb158ef850298c6d65f`, verified Git blob src/backup-manifest.js `5668831df776736f2875b37aa8b927dfa0644595`, original test blob `bb03c95e48c700d62fbed2b6579d120bd240daf5`. `node --test tests/backup-journal.test.js`: original 5/5 PASS (218 ms); expanded suite 7/7 PASS (331 ms), zero failures/skips. Added real filesystem directory rename/unavailable with injected EIO, reconnect, missing rollback copy then retry. This is temporary test payload, not physical unplug or Windows power loss. Full repo clone blocked by DNS, no SQLite/Electron/full upgrade certification. No release. Admin restore and legacy recovery still pending.
+
+
+## P0 restore step-up and migration snapshot candidate
+Parent `856ed5a6ee3050f21ece82d9eff2bee91dceb04f`. Added owner account step-up primitive and member admin reauthentication scoped to current session/company/store for restore/import/delete IPC. Existing protected single step-up preserved. Bound snapshots before migration and other Store snapshots get SHA-256 manifest and journal publication; check source/stage hash and SQLite integrity, close database on constructor failure, verify deduplicated bound snapshot. Added 2 tests. Not yet executed on exact HEAD. Different UUID and ambiguous legacy restore still blocked; trusted JSON source binding and partial restore lineage remain pending. CI #46664547051 in progress; Windows upgrade and physical failure not certified. No key/protocol/version/business changes.
+
+
+## P0 restore source validation candidate
+Parent `cab7f07bac5b2c050fd1f5f91d882cba7a85b607`: reject nonempty WAL, nonregular backup files, and mismatched SQLite binding in partial restore; verify bound JSON manifest and scope exact JSON hash to main-process current store/account/session, consume once before import. Two new tests; no execution at candidate HEAD yet. Legacy bound restore without matching manifest and transformed UI JSON are deliberately blocked pending verified legacy and UI compatibility workflow. JSON manifest is integrity metadata, not cryptographic provenance. Physical drive, A-B-C-A and production upgrade pending. CI parent still running. No release.
+
+
+## CI #46664547051 — regression checkpoint
+Exact HEAD `0b9eea74ac0ab81366d399312ab3451ec4ce39b8`: Windows 1077 pass/0 fail/3 skip; Linux 1079 pass/0 fail/1 skip. Quality and Linux upgrade/PDF passed. E2E 155 suites, one failed suite, two failed checks. Wrong-MST diagnostic and same-MST different UUID expectation corrected in `0b61f887275fbfedfc2df90e8de61f98ea39c9b8`; CI #46683272973 pending. Stacked candidate incorporates that checkpoint, no release.
+
+
+## Restore staging identity and three-company module test
+Parent `212abcde2aa8b86b87d25a52d23482d9a7f6d36b`: fix undefined DM reference in restore source guard; recheck SQLite binding on staged bytes and JSON hash/identity on actual read; add A-B-C-A Store reopen and cross-company partial restore test. Module test only, not full Electron session isolation. Tests not yet executed. CI #46683272973 running on PR122; PR123 no run observed. Legacy and UUID replacement remain blocked; no release.
+
+
+## CI coverage and recovery classification
+Parent `7b3b91478584cc9326f1bbf93b2a18a54a6cde7f`: enable full existing workflow for stacked PR base and exact backup-journal branch push; release condition unchanged (tag or explicit release dispatch only). Existing production predecessor v3.8.0 installer SHA pin remains unchanged. Add recovery classification and seven assertions: same UUID, independent same MST, legacy marker, ambiguous legacy, foreign MST/product, unverified target. Classification does not grant restore authorization or modify registry; legacy/UUID replacement remain blocked until explicit authenticated recovery is implemented. No new test results yet; full Electron A-B-C-A pending. Prior local journal test claims not independently verified; require CI evidence. No release.
+
+
+## CI #46690903739 — corrective checkpoint
+Exact HEAD `5f25e3bfab4df73c2d6175be71974f588fc463fc` failed quality and unit tests. Windows 765 tests, 731 pass/33 fail/1 skip; Linux logs identify same Store syntax error. Root cause: malformed regex replacement in snapshotFile duplicated a large suffix of store.js and omitted declarations. Reconstruct Store from verified PR122 checkpoint `0b61f887275fbfedfc2df90e8de61f98ea39c9b8`, retain only intended constructor/snapshot changes, restore regex and binding/schema declarations; reject pending journal in dedup. No tests disabled. E2E, installer and predecessor upgrade skipped for PR123. PR122 E2E, installer smoke and relocation passed, predecessor 3.8.0 step running at observation. New head requires full CI; legacy and UUID replacement still blocked. No release.
+
+
+## CI #46694610738 — restore guard order
+Exact tested SHA `f291ad533b6aa9230ab3b86df05a57793a615f15`: quality PASS; Windows 1093 tests (1089 pass, 1 fail, 3 skip), Linux 1093 (1091 pass, 1 fail, 1 skip). Same failure: live DB rejected by WAL guard before expected active-file diagnostic. Fix active database identity check before inspection, including hard-link alias, retain WAL rejection and original assertions. Add alias regression. Existing A-B-C-A module, recovery classification and journal tests passed in this run; no full Electron A-B-C-A evidence. PR122 CI #46683272973 all non-release jobs passed, including official 3.8.0 installer check and QA predecessor data upgrade (not equivalent to live licensed production migration). PR123 E2E/installer skipped; new head pending CI. Legacy/UUID override remains blocked. No release.
+
+
+## Exceptional recovery candidate
+Parent `2b4fae643cbf9fdd5d4494d6097d79e9775d70a7`: add one-shot staged SQLite business-data recovery for legacy original MST marker with consistent company rows, or same-MST different UUID with verified manifest. Native warning shows source/target UUID and SHA, cancel default; fresh admin authentication and session/registry checks before commit. Target UUID remains unchanged: NOT physical database replacement. Unverified legacy, foreign identities, external exceptional import and legacy JSON remain blocked. Legacy provenance is operator attestation, not signature. Add injected write rollback/one-shot/UUID preservation test; not executed yet. Full Electron A-B-C-A and 210-criteria acceptance pending. No release.
+
+
+## External exceptional SQLite and Electron isolation candidate
+Parent `f3020daac1b89ff2e816e869afba500dacb019b5`: external SQLite pick now permits eligible exceptional sources only into the backup repository after staged digest/identity checks; actual restore still requires native confirmation and fresh admin authentication. No automatic data write. Legacy JSON remains blocked. Add real Electron third-company setup and A-B-C-A launches with distinct owner fixtures and UUID checks; role/token/draft isolation and native dialog cancel/approve tests still pending. New tests not executed. Matrix remains PARTIAL/BLOCKED; no release.
+
+
+## Native recovery cancellation E2E candidate
+Parent `5f73d90c195d01ff8584bd0bf6d08e365b29d72b`: add external legacy fixture with original MST marker, actual Electron restorePick and restore IPC, real admin credential window, intercept only native dialog response to simulate Cancel. Assert default/cancel index, MST/UUID/SHA text, unchanged owners and UUID. Approval/wrong-password and different roles remain untested in Electron. Matrix inventory: 210 criteria; TC 63 PARTIAL/9 BLOCKED; LC 40 PARTIAL/8 BLOCKED; FSC 30 PARTIAL; RC 60 BLOCKED. No PASS promoted. CI pending.
+
+
+## Recovery approval and negative authentication E2E
+Parent `7bed75cca9b84f5666fd99408ffdf6e400879cda`: subscribe to admin window before IPC and before first credential submission to avoid missing second prompt; add second-prompt cancel, incorrect password and correct password cases with unchanged owner list on denial and UUID preserved on success. Revalidate registry binding after asynchronous confirmation/authentication. OS dialog response simulated, actual Electron IPC and credential windows. No new PASS; tests pending CI. Session-switch, role/token/draft/backup isolation, legacy JSON and physical UUID replacement remain outstanding. Previous CI runs canceled are not evidence. No release.
+
+
+## Recovery session and backup isolation checkpoint
+Parent `eb6518b80172bd6061855cff5a16cc553a1f4d8a`: block company switching while admin prompt is active, recheck full session state before exceptional commit; bind verified JSON to actual manifest identity, target UUID and 120-second expiry. Add Electron concurrent switch denial and A-B-C-A auto backup list/foreign backup verify IPC assertions. New tests not executed. This is switch prevention, not a forced session-change fault injection. Account/role/token/draft isolation, legacy JSON provenance and physical UUID replacement remain outstanding. CI #46776273487 quality passed, other jobs running at observation; no new PASS promoted. No release.
+
+
+## Legacy JSON counterpart and scoped member E2E
+Parent `c9b541301f76192a35553e19ab5d32df7cb613ac`: permit manifest-less JSON only if complete serialized payload matches a same-UUID SQLite sibling with verified manifest; no trust in company rows alone. Existing verified JSON one-shot/session expiry and admin gate retained. Exact serialization deliberately conservative; standalone legacy JSON and different UUID JSON remain blocked. Add unit fixture and real Electron A-B-C-A member registry/role/owner-only denial assertions. Token/draft isolation, physical replacement journal and fault injection still pending. No tests executed for this commit; no new acceptance PASS. No release.

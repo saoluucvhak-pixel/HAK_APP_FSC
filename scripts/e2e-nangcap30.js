@@ -9,6 +9,7 @@
  *  - lô đã chốt: không đổi một byte, vẫn nguyên vẹn, vẫn chỉ đọc.
  * Chạy: xvfb-run -a node scripts/e2e-nangcap30.js */
 const {_electron: electron} = require('playwright-core');
+const Database = require('better-sqlite3');
 const path = require('path'), fs = require('fs'), os = require('os');
 const root = path.join(__dirname, '..');
 const {Store, MIGRATIONS} = require(path.join(root, 'src', 'store.js'));
@@ -18,7 +19,11 @@ const src = fs.readFileSync(path.join(__dirname, 'e2e-inan2.js'), 'utf8');
 const {nv, xe, lot, seed, P} = new Function(src.slice(src.indexOf('const nv ='), src.indexOf('const plain =')) + '; return {nv, xe, lot, seed, P};')();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-nc30-')), file = path.join(dir, 'd.sqlite'), bkDir = path.join(dir, 'backups');
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
-const doc = q => { const s = new Store(file, {migrations: MIGRATIONS}); try { return q(s); } finally { s.close(); } };
+// Electron keeps the Store writer lease. The migration assertions only read SQLite.
+const doc = q => {
+  const db = new Database(file, {readonly: true, fileMustExist: true});
+  try { return q(db); } finally { db.close(); }
+};
 
 (async () => {
   // 1. dữ liệu v2.3.0
@@ -38,7 +43,7 @@ const doc = q => { const s = new Store(file, {migrations: MIGRATIONS}); try { re
   D.dmDoiTac = [{id: 'dn:dv1', loai: 'doanhnghiep', ten: 'CÔNG TY VT A', mst: '0401234567', daiDien: 'NGUYỄN ĐẠI', chucVu: 'Giám đốc'}];
   { const s14 = new Store(file, {migrations: MIGRATIONS.slice(0, 14)}); s14.save(D); s14.close(); }
   const truoc = (() => { const s14 = new Store(file, {migrations: MIGRATIONS.slice(0, 14)}); try { return {db: s14.load(), lo: s14.db.prepare('SELECT id, data FROM forests ORDER BY id').all()}; } finally { s14.close(); } })();
-  const ver0 = (() => { const Db = require('better-sqlite3'), d = new Db(file); try { return d.pragma('user_version', {simple: true}); } finally { d.close(); } })();
+  const ver0 = doc(d => d.pragma('user_version', {simple: true}));
   ok('dữ liệu thử ở cấu trúc v14 (v2.3.0)', ver0 === 14, 'v' + ver0);
 
   // 2. mở bằng bản 3.0
@@ -62,19 +67,19 @@ const doc = q => { const s = new Store(file, {migrations: MIGRATIONS}); try { re
   const boCC = f => { const x = bo30(JSON.parse(JSON.stringify(f))); delete x.cc; delete x.canDoiChieu; return x; };
   ok('lô đang lập: phần dữ liệu gốc không đổi (bỏ ID dòng, liên kết, chấm công đã chuyển khóa)', JSON.stringify(boCC(fa)) === JSON.stringify(boCC(goc)));
   const fbGoc = truoc.lo.find(r => r.id === 'fb').data;
-  ok('lô đã chốt: không đổi một byte, dấu vân tay khớp, vẫn chỉ đọc', doc(s => s.db.prepare("SELECT data FROM forests WHERE id = 'fb'").get().data) === fbGoc && V.bamDuLieu(fb) === fb.chot.hashDL);
+  ok('lô đã chốt: không đổi một byte, dấu vân tay khớp, vẫn chỉ đọc', doc(d => d.prepare("SELECT data FROM forests WHERE id = 'fb'").get().data) === fbGoc && V.bamDuLieu(fb) === fb.chot.hashDL);
   await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.evaluate(() => { const d = document.querySelector('.rungTomTat'); if (d) d.open = true; }); await w.click('[data-forest=fb]'); await w.click('[data-ftab=nc]'); await w.waitForTimeout(300);
   ok('lô đã chốt mở ra chỉ đọc, không báo khác bản đã chốt', !!(await w.$('#loKhoaBar')) && !/khác bản đã chốt/.test(await w.innerText('#loKhoaBar')));
   ok('màn mới mở được: danh sách hợp đồng của lô đang lập', await (async () => { await w.evaluate(() => { const d = document.querySelector('.rungTomTat'); if (d) d.open = true; }); await w.click('[data-forest=fa]'); await w.click('[data-ftab=nc]'); await w.waitForTimeout(200); return !!(await w.$('#dsHdNcTbl')); })());
   ok('không có lỗi JavaScript', w.errs.length === 0, w.errs.join('|'));
   await app.close();
-  const kq = doc(s => ({ver: s.db.pragma('user_version', {simple: true}), data: s.db.prepare('SELECT id, hash FROM forests ORDER BY id').all(), dm: s.db.prepare('SELECT kind, ord, hash FROM danh_muc ORDER BY kind, ord').all()}));
+  const kq = doc(d => ({ver: d.pragma('user_version', {simple: true}), data: d.prepare('SELECT id, hash FROM forests ORDER BY id').all(), dm: d.prepare('SELECT kind, ord, hash FROM danh_muc ORDER BY kind, ord').all()}));
   ok('SQLite ở cấu trúc mới nhất (v' + MIGRATIONS.length + ')', kq.ver === MIGRATIONS.length, 'v' + kq.ver);
 
   // 3. mở lại: không chuyển đổi lại, không đổi dữ liệu
   ({app, w} = await launch()); await app.close();
   const bk2 = fs.readdirSync(bkDir).filter(n => /^truoc-nang-cap/.test(n));
-  const kq2 = doc(s => ({data: s.db.prepare('SELECT id, hash FROM forests ORDER BY id').all(), dm: s.db.prepare('SELECT kind, ord, hash FROM danh_muc ORDER BY kind, ord').all()}));
+  const kq2 = doc(d => ({data: d.prepare('SELECT id, hash FROM forests ORDER BY id').all(), dm: d.prepare('SELECT kind, ord, hash FROM danh_muc ORDER BY kind, ord').all()}));
   ok('mở lại lần hai: không sao lưu nâng cấp lần nữa, dữ liệu lô và danh mục giữ nguyên', bk2.length === 1 && JSON.stringify(kq2) === JSON.stringify({data: kq.data, dm: kq.dm}), JSON.stringify(bk2));
   console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

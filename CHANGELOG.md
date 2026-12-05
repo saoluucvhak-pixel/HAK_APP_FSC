@@ -1,5 +1,74 @@
 # Nhật ký thay đổi
 
+## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
+
+- Giữ thông tin và bản nháp từng lô khi ghi tra cứu thất bại. Khôi phục riêng giữ danh mục công ty đang dùng.
+- Tách tệp in tạm theo công ty, cơ sở dữ liệu, tài khoản và lượt in.
+- Kiểm hồ sơ và SQLite ở thư mục ngoài đã đăng ký khi Setup kiểm tra trước.
+- Recovery QA giữ lại nhật ký nếu chưa hoàn tác được mật khẩu và chặn khi mất mốc thời gian đã lưu.
+
+- Ràng buộc bản JSON đối chứng xuyên suốt xem trước và xác nhận khôi phục.
+- Bổ sung kiểm thử giao diện phục hồi quản trị công ty và quản trị bản cài bằng khóa QA.
+- Chặn Setup khi HAKQN đang chạy hoặc còn nhật ký giao dịch ở vùng đã kiểm tra.
+- Tách lựa chọn bảng Google Sheets, Excel đang chờ và token theo phiên FSC; tránh tự khôi phục token legacy đã đăng xuất.
+
+- Tách bản nháp desktop theo công ty, cơ sở dữ liệu và tài khoản. Giữ lại bản nháp cũ thiếu thông tin để tự động gán tài khoản.
+- Setup kiểm tra giấy phép ở chế độ chỉ đọc. Dừng nếu SQLite đang giữ khóa ghi hoặc còn giao dịch chờ phục hồi.
+- Giữ khóa ghi xuyên suốt quá trình đổi thư mục dữ liệu và phục hồi các file đã đổi tên nếu thao tác chưa commit thất bại.
+
+### Nâng cấp HAK V3.3
+
+- Đối chứng JSON legacy với SQLite có manifest cùng UUID; bổ sung E2E tài khoản và vai trò riêng từng công ty.
+
+- Chặn đổi công ty khi xác thực quản trị, ràng buộc JSON theo UUID và thời hạn, bổ sung E2E cách ly backup.
+
+- Kiểm thử xác nhận phục hồi, hủy xác thực, sai mật khẩu; kiểm tra lại Registry trước ghi.
+
+- Bổ sung E2E hủy xác nhận phục hồi legacy ngoài kho, đối chiếu UUID và dữ liệu.
+
+- Nhận nguồn SQLite legacy đủ điều kiện vào kho staging và bổ sung E2E ba công ty.
+
+- Phục hồi đặc biệt SQLite qua xác nhận riêng và xác thực quản trị, giữ UUID đích.
+
+- Chặn phục hồi từ database đang mở hoặc hard link của nó trước khi kiểm tra WAL.
+
+- Khắc phục lỗi cú pháp snapshotFile, loại bỏ mã Store bị lặp và kiểm tra journal trước tái sử dụng snapshot.
+
+- Bổ sung phân loại nguồn phục hồi và kích hoạt CI cho nhánh backup journal.
+
+- Kiểm tra lại định danh trên snapshot staging và bổ sung test cách ly A-B-C-A.
+
+- Sửa thông báo MST và E2E phân biệt cùng MST khác UUID với snapshot cùng UUID.
+
+- Chặn restore sai định danh từng phần, kiểm tra WAL và nguồn JSON theo phiên.
+
+- Xác thực lại quản trị khi restore và manifest snapshot trước migration; đóng SQLite khi migration lỗi.
+
+- Kiểm thử journal: thư mục biến mất, bản rollback thiếu và phục hồi lại khi có bản đúng.
+
+- Journal backup ghi trước thay thế, kiểm tra hash và phục hồi giao dịch dang dở.
+
+
+- Manifest sao lưu tự động, kiểm tra định danh và hash khi làm mới/chép sang ổ thứ hai; bảo toàn manifest nhập SQLite ngoài.
+
+- Backup toàn bộ: manifest SHA-256 theo file có định danh, đồng bộ JSON từ SQLite, xác minh bản chép ổ thứ hai.
+
+- Bảo vệ định danh tại tầng di chuyển/restore SQLite, kiểm tra vùng đường dẫn dành riêng; bổ sung test snapshot và UUID.
+
+- Registry: giữ databaseId, kiểm tra định danh trước mở/chọn lại/di chuyển/restore SQLite; chưa có luồng xác nhận thay thế databaseId.
+
+- SQLite: UUID và Product ID trong marker; kiểm tra dữ liệu trước Store, chặn tạo DB trắng cho hồ sơ đã đăng ký.
+
+- Siết xác minh chủ sở hữu DB legacy khi mở/gắn/chọn lại; lockout riêng thành viên, giữ tương thích throttle legacy.
+
+- Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.
+
+- PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy.
+- Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí.
+
+- Sửa hồi quy CI: dọn sidecar SQLite rỗng của bản sao, giữ mã lỗi đường dẫn và kiểm thử lockout bền.
+
+
 ## 3.9.0 — Nhiều công ty trên một máy
 
 Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.

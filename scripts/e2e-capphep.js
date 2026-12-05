@@ -115,6 +115,8 @@ const openAccount = async (w, setup) => {
   ok('đúng mã phản hồi + file: mở khóa, vào giao diện làm việc', (await w.$('#side')) !== null);
   const st = await w.evaluate(async () => ({s: await window.hak.license.status(), a: await window.hak.account.status(), l: window.hak.loadSync()}));
   ok('sau kích hoạt: trạng thái giấy phép hợp lệ, có hạn dùng; kênh dữ liệu hoạt động', st.s.valid === true && !!st.s.expiresAt && st.l.ok === true, JSON.stringify(st).slice(0, 200));
+  const expiryWarning = await w.waitForSelector('#licenseWarning:visible');
+  ok('giấy phép ký còn dưới một ngày: giao diện hiện số ngày và giờ hết hạn', /còn 1 ngày, hết hạn lúc/.test(await expiryWarning.innerText()) && st.s.warningDays === 1);
   ok('sau kích hoạt: không tạo mã yêu cầu mới được nữa', (await w.evaluate(() => window.hak.license.request())).ok === false);
   ok('đã lưu file giấy phép (license-<MST>.haklic) và danh sách công ty trong thư mục dữ liệu', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && fs.existsSync(path.join(ud, 'companies.json')), fs.readdirSync(ud).join(','));
   await app.close();
@@ -167,14 +169,30 @@ const openAccount = async (w, setup) => {
   ok('--hakqn-license-check khi chưa kích hoạt: thoát mã 1, không hiện cửa sổ', c === 1, String(c));
   app = await launch(['--hakqn-activate-install'], {}, ud2); w = await app.firstWindow(); await w.waitForSelector('#requestCode');
   ok('--hakqn-activate-install: hiện màn kích hoạt (không mở hồ sơ)', (await w.$('#side')) === null && /kích hoạt/i.test(await w.innerText('#appName')));
+  c = await chay(['--hakqn-license-check'], {}, ud2);
+  ok('Setup check dùng cùng khóa hồ sơ với tiến trình HAKQN: thoát mã 3', c === 3, String(c));
   const w4 = await layMa(w);
   const done = exitCode(app);
   await kichHoat(w, maPhanHoi(w4, KHOA), taoFile(w4, KHOA));
   await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 30000}); await w.click('#taoBtn');
   c = await Promise.race([done, sleep(20000).then(() => 'quá giờ')]);
   ok('--hakqn-activate-install: kích hoạt, tạo dữ liệu xong thì thoát mã 0 và đã lưu giấy phép', c === 0 && fs.existsSync(path.join(ud2, 'license-4001234567.haklic')), String(c));
+  const beforeCheck = name => {
+    const f = path.join(ud2, name);
+    return fs.existsSync(f) ? crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex') : null;
+  };
+  const names = ['companies.json', 'settings.json', 'license-4001234567.haklic', 'license-clock.bin'];
+  const before = names.map(beforeCheck);
   c = await chay(['--hakqn-license-check'], {}, ud2);
-  ok('--hakqn-license-check sau kích hoạt: thoát mã 0', c === 0, String(c));
+  ok('--hakqn-license-check sau kích hoạt thoát mã 0, giữ nguyên Registry, cấu hình, giấy phép và đồng hồ',
+    c === 0 && JSON.stringify(before) === JSON.stringify(names.map(beforeCheck)), String(c));
+  const journal = path.join(ud2, require('../src/company-journal').FILE);
+  fs.writeFileSync(journal, 'pending installer test');
+  try {
+    c = await chay(['--hakqn-license-check'], {}, ud2);
+    ok('Setup check từ chối journal dang dở, giữ nguyên file bằng chứng',
+      c === 3 && fs.readFileSync(journal, 'utf8') === 'pending installer test', String(c));
+  } finally { fs.unlinkSync(journal); }
   c = await chay(['--hakqn-license-check'], {HAKQN_LICENSE_MACHINE: b64(crypto.randomBytes(16))}, ud2);
   ok('--hakqn-license-check trên máy khác: thoát mã 1', c === 1, String(c));
   app = await launch(['--hakqn-activate-install'], {}, path.join(base, 'ud3')); w = await app.firstWindow(); await w.waitForSelector('#requestCode');

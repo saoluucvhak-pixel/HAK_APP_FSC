@@ -12,20 +12,32 @@ const validPassword = value => typeof value === 'string' && value.length >= 8 &&
 class LocalAccount {
   constructor(userDir, {requireSetup = false, now = Date.now} = {}) {
     this.file = path.join(userDir, 'local-account.json');
+    this.requireSetup = requireSetup;
     this.now = now;
+    this.busy = false;
+    this.reload();
+  }
+
+  reload() {
     this.failures = 0;
     this.retryAt = 0;
-    this.busy = false;
     this.record = null;
     try {
       const r = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (r?.version !== 1 || !['single', 'account'].includes(r.mode) ||
           ((r.mode === 'account' || (r.mode === 'single' && (r.user !== undefined || r.salt !== undefined || r.hash !== undefined))) && (!userName(r.user) || typeof r.salt !== 'string' || typeof r.hash !== 'string' ||
             !/^[\da-f]{64}$/.test(r.salt) || !/^[\da-f]{64}$/.test(r.hash)))) throw new Error('invalid account');
+      if (r.lockout !== undefined) {
+        const l = r.lockout;
+        if (!l || !Number.isInteger(l.failures) || l.failures < 0 || l.failures > 4 ||
+            !Number.isSafeInteger(l.retryAt) || l.retryAt < 0) throw new Error('invalid lockout');
+        this.failures = l.failures;
+        this.retryAt = l.retryAt;
+      }
       this.record = r;
       this.mode = r.mode;
     } catch (e) {
-      this.mode = e.code === 'ENOENT' ? (requireSetup ? 'setup' : 'single') : 'unavailable';
+      this.mode = e.code === 'ENOENT' ? (this.requireSetup ? 'setup' : 'single') : 'unavailable';
     }
     this.unlocked = this.mode === 'single';
   }
@@ -36,7 +48,8 @@ class LocalAccount {
       ...(this.mode === 'single' && {protectedSingle: !!this.record?.hash})};
   }
 
-  persist(record, {unlock = true} = {}) {
+  persist(record, {unlock = true, lockout = {failures: this.failures, retryAt: this.retryAt}} = {}) {
+    record = {...record, lockout};
     const temp = this.file + '.' + randomBytes(8).toString('hex') + '.tmp';
     try {
       fs.mkdirSync(path.dirname(this.file), {recursive: true});
@@ -46,6 +59,8 @@ class LocalAccount {
       try { fs.rmSync(temp, {force: true}); } catch (_) { /* không ghi đè cấu hình đang dùng */ }
     }
     this.record = record;
+    this.failures = lockout.failures;
+    this.retryAt = lockout.retryAt;
     this.mode = record.mode;
     if (unlock) this.unlocked = true;
   }
@@ -62,9 +77,7 @@ class LocalAccount {
     try {
       const salt = randomBytes(32).toString('hex');
       const hash = (await derive(password, Buffer.from(salt, 'hex'), 32, COST)).toString('hex');
-      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash}, {unlock: false});
-      this.failures = 0;
-      this.retryAt = 0;
+      this.persist({version: 1, mode: 'account', user: this.record.user, salt, hash}, {unlock: false, lockout: {failures: 0, retryAt: 0}});
       return {ok: true, user: this.record.user};
     } catch (_) {
       return bad('Không lưu được mật khẩu mới. Kiểm tra quyền ghi và dung lượng rồi thử lại.');
@@ -85,6 +98,11 @@ class LocalAccount {
     return this.request('verify-single', credentials);
   }
 
+  async verifyAdmin(credentials) {
+    if (this.mode !== 'account' || !this.unlocked || !this.record?.hash) return bad('Cần đăng nhập quản trị trước khi xác thực lại.');
+    return this.request('verify-admin', credentials);
+  }
+
   async request(action, credentials) {
     if (this.mode === 'unavailable') return bad('Không đọc được cấu hình tài khoản trên máy. Kiểm tra quyền truy cập hoặc liên hệ quản trị viên.');
     if (this.busy) return bad('Đang xử lý tài khoản. Vui lòng đợi.');
@@ -92,7 +110,8 @@ class LocalAccount {
     const protectedConversion = action === 'create' && this.mode === 'single' && !!this.record?.hash;
     const create = singleCreate || (action === 'create' && (this.mode === 'setup' || (this.mode === 'single' && !this.record?.hash)));
     const singleVerify = action === 'verify-single' && this.mode === 'single' && !!this.record?.hash;
-    const verify = protectedConversion || singleVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
+    const adminVerify = action === 'verify-admin' && this.mode === 'account' && this.unlocked && !!this.record?.hash;
+    const verify = protectedConversion || singleVerify || adminVerify || (this.mode === 'account' && (action === 'login' ? !this.unlocked : action === 'disable' && this.unlocked));
     if (!create && !verify) return bad('Thao tác tài khoản không khả dụng ở chế độ hiện tại.');
     if (verify && this.retryAt > this.now()) return bad('Bạn đã nhập sai nhiều lần. Hãy đợi 30 giây rồi thử lại.');
 
@@ -111,14 +130,19 @@ class LocalAccount {
         const candidate = validPassword(password) ? password : '';
         const hash = await derive(candidate, Buffer.from(this.record.salt, 'hex'), 32, COST);
         if (!timingSafeEqual(hash, Buffer.from(this.record.hash, 'hex')) || user !== this.record.user) {
-          if (++this.failures >= 5) { this.retryAt = this.now() + 30000; this.failures = 0; }
+          const failures = this.failures + 1;
+          const lockout = failures >= 5 ? {failures: 0, retryAt: this.now() + 30000} : {failures, retryAt: 0};
+          try { this.persist(this.record, {unlock: adminVerify && this.unlocked, lockout}); }
+          catch (e) { this.mode = 'unavailable'; this.unlocked = false; throw e; }
           return bad('Tên đăng nhập hoặc mật khẩu không đúng.');
         }
-        this.failures = 0;
-        this.retryAt = 0;
-        if (action === 'disable') this.persist({...this.record, mode: 'single'});
-        else if (protectedConversion) this.persist({...this.record, mode: 'account'});
-        else if (!singleVerify) this.unlocked = true;
+        const lockout = {failures: 0, retryAt: 0};
+        if (action === 'disable') this.persist({...this.record, mode: 'single'}, {lockout});
+        else if (protectedConversion) this.persist({...this.record, mode: 'account'}, {lockout});
+        else {
+          if (this.failures || this.retryAt) this.persist(this.record, {unlock: false, lockout});
+          if (!singleVerify) this.unlocked = true;
+        }
       }
       return {ok: true, ...this.status()};
     } catch (_) {

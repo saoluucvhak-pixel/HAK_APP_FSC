@@ -155,24 +155,97 @@ test('tự sao lưu làm mới bản của hôm nay (refresh): chứa dữ liệ
   assert.ok(AB.copyTo(r1.file, bk2, 7).ok);
   const db = s.load(); db.rs.o1.forests.f1.pc[0].kl = 77; s.save(db);
   const r2 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 17)}); assert.ok(r2.skipped && r2.reason === 'today', 'không refresh: giữ hành vi cũ');
-  let b = new Store(r1.file); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 10); b.close();
+  const kl = file => K.docBanSqlite(file).data.rs.o1.forests.f1.pc[0].kl;
+  assert.strictEqual(kl(r1.file), 10);
   const r3 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 17), refresh: true}); assert.ok(r3.ok && r3.refreshed && r3.file === r1.file, JSON.stringify(r3));
-  b = new Store(r3.file); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 77); b.close();
+  assert.strictEqual(kl(r3.file), 77);
   assert.deepStrictEqual(fs.readdirSync(bk).filter(n => !/^tu-dong-2026-11-14\.sqlite$/.test(n) && !/-(wal|shm)$/.test(n)), []);
-  assert.ok(AB.copyTo(r3.file, bk2, 7).ok); b = new Store(path.join(bk2, 'tu-dong-2026-11-14.sqlite')); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 10, 'không overwrite: giữ bản đã chép'); b.close();
-  assert.ok(AB.copyTo(r3.file, bk2, 7, {overwrite: true}).ok); b = new Store(path.join(bk2, 'tu-dong-2026-11-14.sqlite')); assert.strictEqual(b.load().rs.o1.forests.f1.pc[0].kl, 77); b.close();
+  assert.ok(AB.copyTo(r3.file, bk2, 7).ok); assert.strictEqual(kl(path.join(bk2, path.basename(r3.file))), 10, 'không overwrite: giữ bản đã chép');
+  assert.ok(AB.copyTo(r3.file, bk2, 7, {overwrite: true}).ok); assert.strictEqual(kl(path.join(bk2, path.basename(r3.file))), 77);
   // lỗi giữa chừng (cơ sở dữ liệu đã đóng): bản của hôm nay còn nguyên
   const truoc = md5(r3.file); s.close();
   const r4 = await AB.daily(s, {dir: bk, now: day(2026, 11, 14, 18), refresh: true}); assert.strictEqual(r4.ok, false); assert.strictEqual(md5(r3.file), truoc);
 });
 
-test('bản tự tạo trước khi khôi phục chỉ giữ 20 bản gần nhất, không đụng loại khác', () => {
+test('bản tự tạo trước khi khôi phục giữ các file cũ chưa xác minh dù có cùng tiền tố', () => {
   const d = tmp(), bk = path.join(d, 'backups'), s = new Store(path.join(d, 'a.sqlite')); s.save(duLieu()); fs.mkdirSync(bk, {recursive: true});
   for (let i = 0; i < 25; i++) fs.writeFileSync(path.join(bk, 'truoc-khoi-phuc-2020-01-' + String(i + 1).padStart(2, '0') + 'T00-00-00-000Z.sqlite'), 'x');
   ['truoc-khoi-phuc-lo-2020-01-01T00-00-00-000Z.sqlite', 'truoc-nang-cap-v1-len-v2-2020-01-01T00-00-00-000Z.sqlite', 'tu-dong-2020-01-01.sqlite'].forEach(n => fs.writeFileSync(path.join(bk, n), 'x'));
   s.applyImport(duLieu(), 'replace');
   const ns = fs.readdirSync(bk), kp = ns.filter(n => /^truoc-khoi-phuc-\d{4}/.test(n)).sort();
-  assert.strictEqual(kp.length, 20); assert.ok(kp[kp.length - 1] > 'truoc-khoi-phuc-2021', 'bản mới nhất còn'); assert.ok(!kp.includes('truoc-khoi-phuc-2020-01-01T00-00-00-000Z.sqlite'));
+  assert.strictEqual(kp.length, 26); assert.ok(kp[kp.length - 1] > 'truoc-khoi-phuc-2021', 'bản mới nhất còn'); assert.ok(kp.includes('truoc-khoi-phuc-2020-01-01T00-00-00-000Z.sqlite'));
   assert.ok(['truoc-khoi-phuc-lo-2020-01-01T00-00-00-000Z.sqlite', 'truoc-nang-cap-v1-len-v2-2020-01-01T00-00-00-000Z.sqlite', 'tu-dong-2020-01-01.sqlite'].every(n => ns.includes(n)));
   s.close();
+});
+
+test('partial restore rejects foreign database UUID and unverified JSON',async t=>{
+ const d=tmp(), CT=require('../src/congtygp'), M=require('../src/backup-manifest'), a=new Store(path.join(d,'a.sqlite')), b=new Store(path.join(d,'b.sqlite'));
+ t.after(()=>{a.close();b.close();fs.rmSync(d,{recursive:true,force:true});});
+ const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'});
+ a.save(duLieu());b.save(duLieu());CT.ganVaoStore(a,gp);CT.ganVaoStore(b,gp);
+ const snap=await AB.daily(b,{dir:path.join(d,'other'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
+ const before=a.load();assert.throws(()=>K.khoiPhucChuRong(a,snap.file,'o1','overwrite',SCHEMA_VERSION));assert.throws(()=>K.khoiPhucLoRungTuBanSao(a,snap.file,'o1','f1','overwrite',SCHEMA_VERSION));
+ const j=path.join(d,'HoSoKhaiThac_SaoLuu_1.json');fs.writeFileSync(j,JSON.stringify(a.load()));assert.throws(()=>K.khoiPhucChuRong(a,j,'o1','overwrite',SCHEMA_VERSION),/manifest/);
+ M.write(j,CT.docTuDb(a.db),SCHEMA_VERSION,new Date().toISOString(),'3.9.0');assert.doesNotThrow(()=>K.assertRestoreSource(a,j));assert.deepStrictEqual(a.load(),before);
+});
+test('raw snapshot rejects nonempty WAL and symlink',t=>{
+ const d=tmp();t.after(()=>fs.rmSync(d,{recursive:true,force:true}));const f=path.join(d,'backup.sqlite');fs.writeFileSync(f,'fixture');fs.writeFileSync(f+'-wal','uncheckpointed');assert.throws(()=>K.assertSnapshot(f),/WAL/);
+ fs.unlinkSync(f+'-wal');assert.doesNotThrow(()=>K.assertSnapshot(f));
+ if(process.platform!=='win32'){const link=path.join(d,'link.sqlite');fs.symlinkSync(f,link);assert.throws(()=>K.assertSnapshot(link),/file thường/);}
+});
+
+test('A B C A: isolated snapshots and rejected cross-company partial restore',async t=>{
+ const root=tmp(),CT=require('../src/congtygp'), ids=['0400000001','0400000002','0400000003'], snapshots=[], expected=[];
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ for(let i=0;i<3;i++){
+  const dir=path.join(root,String(i));fs.mkdirSync(dir);const s=new Store(path.join(dir,'hakqn.sqlite'));
+  try{const data=duLieu();data.rs.o1.info.ten='OWNER '+i;data.congTy.c1.mst=ids[i];s.save(data);CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Company '+i,DiaChi:'Test address',MST:ids[i]}));expected.push(s.load());const b=await AB.daily(s,{dir:path.join(dir,'backups'),now:day(2026,11,14)});assert.ok(b.ok,b.error);snapshots.push(b.file);}finally{s.close();}
+ }
+ for(const i of [0,1,2,0]){const s=new Store(path.join(root,String(i),'hakqn.sqlite'));try{assert.deepStrictEqual(s.load(),expected[i]);K.assertRestoreSource(s,snapshots[i]);for(let j=0;j<3;j++)if(j!==i){assert.throws(()=>K.khoiPhucChuRong(s,snapshots[j],'o1','overwrite',SCHEMA_VERSION));assert.throws(()=>K.khoiPhucLoRungTuBanSao(s,snapshots[j],'o1','f1','overwrite',SCHEMA_VERSION));}assert.deepStrictEqual(s.load(),expected[i]);}finally{s.close();}}
+});
+
+test('recovery classification never equates legacy MST with database UUID',()=>{
+ const a={marker:'0400000001',productId:'com.hakgroup.hakqn',databaseId:'11111111-1111-4111-8111-111111111111'};
+ assert.equal(K.classifyRecovery(a,a),'same-database');
+ assert.equal(K.classifyRecovery(a,{...a,databaseId:'22222222-2222-4222-8222-222222222222'}),'different-uuid-confirmation-required');
+ assert.equal(K.classifyRecovery(a,{marker:a.marker}),'legacy-marker-confirmation-required');
+ assert.equal(K.classifyRecovery(a,{companies:[{mst:a.marker}]}),'ambiguous-legacy');
+ assert.equal(K.classifyRecovery(a,{...a,marker:'0400000002'}),'foreign-company');
+ assert.equal(K.classifyRecovery(a,{...a,productId:'other'}),'foreign-product');
+ assert.equal(K.classifyRecovery({},a),'unverified-target');
+});
+
+test('restore rejects hard-link alias of active database before WAL inspection',t=>{
+ const d=tmp(),s=new Store(path.join(d,'active.sqlite')),alias=path.join(d,'alias.sqlite');
+ t.after(()=>{s.close();fs.rmSync(d,{recursive:true,force:true});});
+ s.save(duLieu());const before=s.load();fs.linkSync(s.file,alias);
+ assert.throws(()=>K.khoiPhuc(s,alias,SCHEMA_VERSION),/đang dùng/);
+ assert.throws(()=>K.assertRestoreSource(s,alias),/đang dùng/);
+ assert.deepStrictEqual(s.load(),before);
+});
+
+test('exceptional recovery is one-shot, keeps target UUID, rolls back failed writes',async t=>{
+ const d=tmp(),CT=require('../src/congtygp'),a=new Store(path.join(d,'a.sqlite'),{backupDir:path.join(d,'before')}),b=new Store(path.join(d,'b.sqlite'));
+ t.after(()=>{a.close();b.close();fs.rmSync(d,{recursive:true,force:true});});
+ const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'});
+ a.save(duLieu());const src=duLieu();src.rs.o1.info.ten='Recovered owner';b.save(src);CT.ganVaoStore(a,gp);CT.ganVaoStore(b,gp);
+ const snap=await AB.daily(b,{dir:path.join(d,'source'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
+ const before=a.load(), id=CT.docTuDb(a.db).databaseId, plan=K.prepareRecovery(a,snap.file,SCHEMA_VERSION);assert.equal(plan.kind,'different-uuid-confirmation-required');
+ assert.throws(()=>K.commitRecovery(a,{...plan}),/hết hạn/);
+ a.db.exec("CREATE TEMP TRIGGER fail_restore BEFORE INSERT ON owners BEGIN SELECT RAISE(ABORT, 'injected restore failure'); END");
+ assert.throws(()=>K.commitRecovery(a,plan),/injected restore failure/);assert.deepStrictEqual(a.load(),before);assert.equal(CT.docTuDb(a.db).databaseId,id);
+ assert.throws(()=>K.commitRecovery(a,plan),/hết hạn/);a.db.exec('DROP TRIGGER fail_restore');
+ K.commitRecovery(a,K.prepareRecovery(a,snap.file,SCHEMA_VERSION));assert.equal(a.load().rs.o1.info.ten,'Recovered owner');assert.equal(CT.docTuDb(a.db).databaseId,id);
+});
+
+test('legacy JSON requires exact same-UUID manifest-verified SQLite counterpart',async t=>{
+ const d=tmp(),CT=require('../src/congtygp'),s=new Store(path.join(d,'active.sqlite'));
+ t.after(()=>{s.close();fs.rmSync(d,{recursive:true,force:true});});
+ s.save(duLieu());CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0400000001'}));
+ const snap=await AB.daily(s,{dir:path.join(d,'source'),now:day(2026,11,14)});assert.ok(snap.ok,snap.error);
+ const b=K.docBanSqlite(snap.file),data=Object.assign({},b.data,b.goi.length?{goiLichSu:b.goi}:{}),json=snap.file.replace(/\.sqlite$/i,'.json');
+ const reordered=Object.fromEntries(Object.entries(data).reverse());
+ fs.writeFileSync(json,JSON.stringify(reordered));assert.equal(K.verifyLegacyJson(s,json,reordered,SCHEMA_VERSION).databaseId,CT.docTuDb(s.db).databaseId);
+ const altered=JSON.parse(JSON.stringify(data));altered.rs.o1.info.ten='tampered';assert.throws(()=>K.verifyLegacyJson(s,json,altered,SCHEMA_VERSION),/không khớp/);
+ const lone=path.join(d,'unverified.json');fs.writeFileSync(lone,JSON.stringify(data));assert.throws(()=>K.verifyLegacyJson(s,lone,data,SCHEMA_VERSION),/đối chứng/);
 });

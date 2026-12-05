@@ -53,3 +53,15 @@ test('corrupted clock or failed protection blocks authorization',t=>{
   assert.equal(c.check().code,'CLOCK_UNAVAILABLE');
   assert.equal(fs.existsSync(c.file),false);
 });
+test('check-only kiểm tra đồng hồ mà không tạo hoặc cập nhật mốc thời gian', t => {
+  const f = fixture(t), check = f.make({readOnly:true}), writer = f.make();
+  assert.equal(check.check({force:true}).ok, true);
+  assert.equal(fs.existsSync(check.file), false);
+  assert.equal(writer.check().ok, true);
+  const before = fs.readFileSync(writer.file);
+  f.advance(60001);
+  assert.equal(f.make({readOnly:true}).check({force:true}).ok, true);
+  assert.deepEqual(fs.readFileSync(writer.file), before);
+  f.advance(-240001);
+  assert.equal(f.make({readOnly:true}).check().code, 'CLOCK_ROLLBACK');
+});

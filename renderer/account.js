@@ -65,10 +65,16 @@ const $ = id => document.getElementById(id);
 const say = (text, ok) => { feedback.textContent = text || ''; feedback.className = ok ? 'ok' : ''; };
 function forgotFlow(status) {
   const loginTitle = title.textContent, forgot = $('forgotBtn');
+  let activeProtocol = 'HAK4';
   forgot.hidden = false;
   async function newRequest() {
     $('resetRequestBox').hidden = false; $('resetVerifyBox').hidden = false; $('resetNewForm').hidden = true; $('resetReply').value = ''; $('resetFile').value = '';
     const r = await window.hak.account.resetRequest();
+    activeProtocol = r?.protocol || 'HAK4';
+    const isHakr1 = activeProtocol === 'HAKR1';
+    $('resetFileBox').hidden = isHakr1;
+    $('resetReplyLabel').textContent = isHakr1 ? 'Mã phản hồi (HAKRA1.…)' : 'Mã phản hồi (HAKA4.…)';
+    $('resetReply').placeholder = isHakr1 ? 'HAKRA1.…' : 'HAKA4.…';
     $('resetRequest').value = r?.ok ? r.wire : '';
     $('resetVerifyBtn').disabled = !r?.ok;
     say(r?.ok ? '' : (r?.error || 'Không tạo được mã yêu cầu.'));
@@ -85,7 +91,7 @@ function forgotFlow(status) {
   });
   if(status.recoveryOnly) $('resetBack').textContent='Về danh sách công ty';
   $('resetBack').addEventListener('click', async () => {
-    if(!status.recoveryOnly) {showLogin('');return;}
+    if(!status.recoveryOnly) { await window.hak.account.resetCancel?.(); showLogin(''); return; }
     try {const r=await window.hak.account.resetBack();if(!r?.ok)say(r?.error||'Chưa quay lại được.');}
     catch(_){say('Không kết nối được với ứng dụng.');}
   });
@@ -95,13 +101,18 @@ function forgotFlow(status) {
   });
   $('resetVerifyBtn').addEventListener('click', async () => {
     const file = $('resetFile').files[0], reply = $('resetReply').value;
-    if (!reply.trim() || !file) { say('Cần dán mã phản hồi HAKA4 và chọn file .haksetup do HAK cấp.'); return; }
-    if (file.size === 0 || file.size > 32768) { say('File .haksetup không hợp lệ (rỗng hoặc quá 32 KB).'); return; }
+    if (activeProtocol === 'HAKR1') {
+      if (!reply.trim()) { say('Cần dán mã phản hồi HAKRA1 do HAK cấp.'); return; }
+    } else {
+      if (!reply.trim() || !file) { say('Cần dán mã phản hồi HAKA4 và chọn file .haksetup do HAK cấp.'); return; }
+      if (file.size === 0 || file.size > 32768) { say('File .haksetup không hợp lệ (rỗng hoặc quá 32 KB).'); return; }
+    }
     $('resetVerifyBtn').disabled = true; say('Đang kiểm tra…', true);
     try {
-      const r = await window.hak.account.resetVerify(reply, new Uint8Array(await file.arrayBuffer()));
+      const fileBytes = file ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array(0);
+      const r = await window.hak.account.resetVerify(reply, fileBytes);
       if (r?.ok) { $('resetRequestBox').hidden = true; $('resetVerifyBox').hidden = true; $('resetNewForm').hidden = false; say('HAK đã phê duyệt. Đặt mật khẩu quản trị mới.', true); $('resetNew').focus(); return; }
-      say(r?.error || 'Chưa xác minh được. Kiểm tra lại mã phản hồi và file.');
+      say(r?.error || 'Chưa xác minh được. Kiểm tra lại mã phản hồi.');
     } catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
     $('resetVerifyBtn').disabled = false;
   });

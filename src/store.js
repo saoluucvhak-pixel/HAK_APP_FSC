@@ -188,11 +188,16 @@ class Store {
     this.migrations = opts.migrations || MIGRATIONS;
     this.target = this.migrations.length;
     const existed = file !== ':memory:' && fs.existsSync(file);
-    this.db = new Database(file);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('foreign_keys = ON');
-    this.migrate(existed);
-    this._bump();
+    this.writerLease = require('./database-lease').acquire(file);
+    try {
+      this.db = new Database(file);
+      const closeDb = this.db.close.bind(this.db);
+      this.db.close = () => { const result = closeDb(); this.writerLease.release(); return result; };
+      this.db.pragma('journal_mode = WAL');
+      this.db.pragma('foreign_keys = ON');
+      this.migrate(existed);
+      this._bump();
+    } catch(e) {try{if(this.db)this.db.close();}finally{this.writerLease.release();} throw e;}
   }
 
   migrate(existed) {
@@ -214,20 +219,36 @@ class Store {
     const [checkpoint] = this.db.pragma('wal_checkpoint(TRUNCATE)');
     if (checkpoint.busy) throw new Error('SQLite đang bận. Đợi thao tác đang chạy hoàn tất rồi thử lại.');
     const re = new RegExp('^' + tag + '-\\d{4}-.*\\.sqlite$');
+    const Manifest=require('./backup-manifest'), CT=require('./congtygp');
+    const binding=CT.docTuDb(this.db), schema=this.db.pragma('user_version',{simple:true});
     if (opts.dedupByHash) {
       const srcHash = crypto.createHash('sha256').update(fs.readFileSync(this.file)).digest('hex');
       const existing = fs.readdirSync(this.backupDir).filter(n => re.test(n)).sort().reverse();
       for (const n of existing) {
         const p = path.join(this.backupDir, n);
-        try { if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') === srcHash) return p; } catch (_) {}
+        try { if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') === srcHash && !fs.existsSync(Manifest.journal(p)) && (!binding.databaseId || Manifest.verify(p,binding))) return p; } catch (_) {}
       }
     }
     const out = path.join(this.backupDir, tag + '-' + now().replace(/[:.]/g, '-') + '.sqlite'), tmp = out + '.tmp-' + process.pid;
-    try { fs.copyFileSync(this.file, tmp); fs.renameSync(tmp, out); }
-    catch (e) { try { fs.unlinkSync(tmp); } catch (_) {} throw e; }
+    try {
+      const before=Manifest.digest(this.file);
+      fs.copyFileSync(this.file,tmp,fs.constants.COPYFILE_EXCL);
+      const copied=Manifest.digest(tmp), after=Manifest.digest(this.file);
+      if(before.sha256!==copied.sha256||before.size!==copied.size||before.sha256!==after.sha256||before.size!==after.size)throw Error('Snapshot trước thay đổi không khớp SHA-256.');
+      const dm=require('./datamove'), check=dm.inspect(tmp,schema,{cleanSidecars:true});
+      if(!check.ok||check.version!==schema)throw Error('Snapshot không qua kiểm tra: '+check.error);
+      if(binding.databaseId){
+        dm.assertSameBinding(binding,CT.docDuLieu(tmp));dm.cleanSidecars(tmp);
+        const doc=Manifest.create(tmp,binding,schema,now(),require('../package.json').version,'safety');
+        Manifest.publish(tmp,out,doc,{replace:false});
+      }else Manifest.publish(tmp,out,null);
+    } catch(e) {try{fs.rmSync(tmp,{force:true});}catch(_){}throw e;}
     if (opts.keep > 0) {
-      const old = fs.readdirSync(this.backupDir).filter(n => re.test(n)).sort();
-      old.slice(0, Math.max(0, old.length - opts.keep)).forEach(n => { try { fs.unlinkSync(path.join(this.backupDir, n)); } catch (e) { /* bỏ qua */ } });
+      const old = fs.readdirSync(this.backupDir).filter(n => re.test(n)).sort()
+        .map(n=>path.join(this.backupDir,n)).filter(p=>Manifest.managedSqlite(p,binding,'safety'));
+      old.slice(0, Math.max(0, old.length - opts.keep)).forEach(p => {
+        try { fs.unlinkSync(p); fs.rmSync(Manifest.sidecar(p),{force:true}); } catch (e) { /* bỏ qua */ }
+      });
     }
     return out;
   }
