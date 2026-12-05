@@ -172,8 +172,25 @@ jobs:
           # Canonical synthetic source only; no generated comments or arbitrary paths.
           print('Publication preflight validated; actual PR write disabled')
           PY
-  worker:
+  quota_preflight:
     needs: intake
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/quota_preflight.py
+  worker:
+    needs: [intake, quota_preflight]
+    if: always() && needs.intake.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-latest
