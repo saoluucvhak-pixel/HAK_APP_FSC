@@ -46,7 +46,9 @@ async function lkLoad(kind) {
 
 function lkGoogleHtml() {
   const g = lk.g; if (!g) return '';
-  return '<div class="row" style="margin-top:8px"><span class="mut">Bảng tính giới hạn quyền xem:</span> ' + (g.signedIn
+  return '<div class="row" style="margin-top:8px"><span class="mut">Bảng tính giới hạn quyền xem:</span> ' + (g.logoutPending
+    ? '<span class="pill">Chưa hoàn tất đăng xuất Google</span><button class="btn ghost sm" data-act="lkGLogout">Thử đăng xuất lại</button>'
+    : g.signedIn
     ? '<span class="pill ok">Đã đăng nhập Google' + (g.email ? ': ' + esc(g.email) : '') + (g.persistent ? '' : ' (chỉ trong phiên này)') + '</span><button class="btn ghost sm" data-act="lkGLogout">Đăng xuất</button>'
     : (g.configured ? '<button class="btn ghost sm" data-act="lkGLogin"' + (lk.busy ? ' disabled' : '') + '>Đăng nhập Google (chỉ đọc)</button>' : '<span class="pill">Chưa cấu hình OAuth Google — xem docs/GOOGLE_OAUTH.md</span>')) + '</div>';
 }
