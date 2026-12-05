@@ -48,6 +48,7 @@ function exportUrl(link) {
 }
 let gauth = null;
 let googleBusy = 0;
+let googleLogoutEpoch = 0;
 let pendingTabs = null;
 function workspaceSession() {
   const currentStore = store, currentLookup = lookup, account = localAccount, member = memberSession, gp = license;
@@ -76,7 +77,8 @@ async function googleTask(fn) {
   if (googleBusy || !current()) return {ok: false, code: 'DANG_BAN', error: 'Chưa mở công ty hoặc đang xử lý một thao tác Google.'};
   const auth = googleForWorkspace(current);
   if (!auth) return lookupSessionChanged();
-  const activeTask = () => current() && gauth === auth;
+  const epoch = googleLogoutEpoch;
+  const activeTask = () => current() && gauth === auth && epoch === googleLogoutEpoch;
   googleBusy++;
   try {
     const result = await fn(auth, activeTask);
@@ -102,6 +104,10 @@ const fetchPublic = async (url, signal) => {
  * Bản tra cứu chỉ được thay khi lookup.load đọc và kiểm tra đủ 3 tab; mọi lỗi đều giữ bản cũ. */
 async function syncSheets(targetAuth, current) {
   const targetLookup = lookup;
+  if (targetAuth.logoutPending()) {
+    const error = 'Chưa hoàn tất đăng xuất Google. Hãy thử đăng xuất lại.';
+    return {ok:false, code:'token_storage', error, errors:[error]};
+  }
   const link = targetLookup.getMeta('sheetUrl') || DEFAULT_SHEET, url = exportUrl(link);
   if (!url) return targetLookup.failAttempt('google', link, 'Liên kết Google Sheets không hợp lệ');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
@@ -113,7 +119,7 @@ async function syncSheets(targetAuth, current) {
         const buf = await targetAuth.exportXlsx(fileIdOf(link), ctl.signal);
         return loadLookup(buf, 'google', link + ' (tài khoản Google)', sheetKeyOf(link), current);
       }
-      catch (e) { apiErr = e; if (e.code === 'aborted' || !current()) return lookupSessionChanged(); if (e.code === 'network' || e.code === 'timeout') return fail(e.message); }
+      catch (e) { apiErr = e; if (e.code === 'aborted' || !current()) return lookupSessionChanged(); if (e.code === 'network' || e.code === 'timeout' || e.code === 'token_storage') return fail(e.message); }
     }
     try {
       const buf = await fetchPublic(url, ctl.signal);
@@ -1199,11 +1205,18 @@ function registerIpc() {
   handle('google:logout', () => {
     const auth = googleForWorkspace(workspaceSession());
     if (!auth) return lookupSessionChanged();
-    const status = auth.logout();
-    auth.abort();
-    gauth = null;
+    googleLogoutEpoch++;
     if (pendingTabs?.source === 'google') pendingTabs = null;
-    return {ok: true, status};
+    try {
+      const status = auth.logout();
+      auth.abort();
+      gauth = null;
+      return {ok: true, status};
+    } catch (e) {
+      // Do not rebuild the blocked instance and silently reload a retained token.
+      log('WARN', 'google logout: ' + (e.code || 'unknown'));
+      return {ok:false, code:e.code || 'token_storage', error:e.message, status:auth.status()};
+    }
   });
   handle('lookup:search', (e, q, tab, opts) => checkQuery(q) || wrap(() => lookup.search(q || '', tab || '', cleanSearchOpts(opts)))());
   handle('lookup:candidates', (e, tab, row) => { try { return lookup.candidates(tab, row); } catch (err) { log('ERROR', err.message); return {ok: false, error: err.message}; } });

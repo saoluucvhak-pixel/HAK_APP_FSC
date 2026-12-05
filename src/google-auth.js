@@ -82,10 +82,12 @@ class GoogleAuth {
     this.mem = null; // {access, exp, refresh?, email?}
     this.aborted = false;
     this.generation = 0;
+    this.refreshBlocked = false;
     this._activeLogin = null;
     this.tokenFile = this.context
       ? path.join(this.o.dir, 'google-tokens', contextKey(this.context) + '.bin')
       : path.join(this.o.dir, 'google-token.bin');
+    this.logoutFile = this.tokenFile + '.logout-pending';
   }
 
   config() {
@@ -101,8 +103,13 @@ class GoogleAuth {
   isCurrent(gen = this.generation) {
     return !this.aborted && gen === this.generation && (!this.o.isCurrent || this.o.isCurrent());
   }
+  logoutPending() {
+    if (this.refreshBlocked) return true;
+    try { fs.lstatSync(this.logoutFile); return true; }
+    catch (e) { return e.code !== 'ENOENT'; }
+  }
   loadRefresh() {
-    if (!this.isCurrent() || !this.canPersist()) return null;
+    if (!this.isCurrent() || this.logoutPending() || !this.canPersist()) return null;
     try {
       const plain = this.o.safeStorage.decryptString(fs.readFileSync(this.tokenFile));
       if (!this.context) return plain || null;
@@ -112,12 +119,32 @@ class GoogleAuth {
     } catch (e) { return null; }
   }
   saveRefresh(t) {
-    if (!this.isCurrent() || !this.canPersist() || !t) return false;
+    if (!this.isCurrent() || this.logoutPending() || !this.canPersist() || !t) return false;
     const payload = this.context ? JSON.stringify({v: 1, context: this.context, refresh: t}) : t;
     atomicWrite(this.tokenFile, this.o.safeStorage.encryptString(payload));
     return true;
   }
-  clearRefresh() { try { fs.unlinkSync(this.tokenFile); } catch (e) { /* không có */ } }
+  clearRefresh() {
+    if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
+    const unlinkIfPresent = file => {
+      try { fs.unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    };
+    try {
+      let present = false;
+      try { fs.lstatSync(this.tokenFile); present = true; }
+      catch (e) { if (e.code !== 'ENOENT') throw e; }
+      if (present) {
+        // Presence alone is a denial marker. Write it before attempting deletion,
+        // so another instance cannot load a retained token after a failed logout.
+        try { fs.writeFileSync(this.logoutFile, 'logout-pending\n', {flag:'wx', mode:0o600, flush:true}); }
+        catch (e) { if (e.code !== 'EEXIST') throw e; }
+        unlinkIfPresent(this.tokenFile);
+      }
+      unlinkIfPresent(this.logoutFile);
+    } catch (_) {
+      throw new GoogleError('token_storage', 'Không xóa được phiên Google đã lưu. Kiểm tra quyền hoặc tệp đang bị khóa rồi đăng xuất lại.');
+    }
+  }
 
   abort() {
     this.aborted = true;
@@ -141,6 +168,7 @@ class GoogleAuth {
   status() {
     if (!this.isCurrent()) return {configured: false, signedIn: false, email: '', persistent: this.canPersist(), scope: SCOPE};
     const cfg = this.config();
+    if (this.logoutPending()) return {configured: !!cfg, signedIn: false, email: '', persistent: this.canPersist(), scope: SCOPE, logoutPending: true};
     const refresh = (this.mem && this.mem.refresh) || this.loadRefresh();
     return {configured: !!cfg, signedIn: !!(this.mem && this.mem.access) || !!refresh, email: (this.mem && this.mem.email) || '', persistent: this.canPersist(), scope: SCOPE};
   }
@@ -164,6 +192,7 @@ class GoogleAuth {
   /* Đăng nhập: mở trình duyệt, chờ mã về 127.0.0.1, đổi lấy token */
   async login(timeoutMs = 180000) {
     if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
+    if (this.logoutPending()) throw new GoogleError('token_storage', 'Cần hoàn tất đăng xuất Google trước khi đăng nhập lại.');
     this._assertEndpoints();
     const cfg = this.config();
     if (!cfg) throw new GoogleError('no_config', 'Chưa cấu hình OAuth Google. Cần tạo "OAuth client ID" loại Desktop app và đặt client id/secret (xem docs/GOOGLE_OAUTH.md).');
@@ -229,15 +258,19 @@ class GoogleAuth {
   }
 
   logout() {
+    if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
     this.generation++;
     if (this._activeLogin) { try { this._activeLogin.abort(); } catch (_) {} this._activeLogin = null; }
     this.mem = null;
+    this.refreshBlocked = true;
     this.clearRefresh();
+    this.refreshBlocked = false;
     return this.status();
   }
 
   async accessToken(force) {
     if (!this.isCurrent()) throw new GoogleError('aborted', 'Phiên làm việc đã đóng.');
+    if (this.logoutPending()) throw new GoogleError('token_storage', 'Chưa hoàn tất đăng xuất Google.');
     this._assertEndpoints();
     const gen = this.generation;
     const now = this.o.now ? this.o.now() : Date.now();
@@ -295,6 +328,7 @@ class GoogleAuth {
 /* Di chuyển token legacy (google-token.bin ở userData) chỉ khi đã xác minh chủ sở hữu; dùng marker để không bao giờ chia sẻ cho nhiều công ty. */
 GoogleAuth.migrateLegacyToken = function ({legacyDir, targetAuth, verifiedOwner}) {
   if (!verifiedOwner || !targetAuth || !targetAuth.context || !targetAuth.canPersist()) return {migrated: false, reason: 'unverified'};
+  if (!targetAuth.isCurrent() || targetAuth.logoutPending()) return {migrated: false, reason: 'inactive'};
   const legacyFile = path.join(legacyDir, 'google-token.bin');
   if (!fs.existsSync(legacyFile)) return {migrated: false, reason: 'missing'};
   const marker = path.join(legacyDir, 'google-token-migration.json');
