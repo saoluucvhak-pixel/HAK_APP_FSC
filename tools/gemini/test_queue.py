@@ -2,7 +2,7 @@ import unittest
 import tempfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from queue import Queue
+from task_queue import Queue
 
 class QueueTests(unittest.TestCase):
     def test_persistence(self):
