@@ -1,0 +1,152 @@
+name: Gemini intake offline tests
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/gemini-*.yml'
+      - 'tools/gemini/**'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import pathlib, textwrap, os, urllib.request, urllib.error, io
+          from unittest.mock import patch
+          src=pathlib.Path('.github/workflows/gemini-synthetic-task-runner.yml').read_text()
+          script=textwrap.dedent(src.split("python3 - <<'PY'\n",1)[1].split("\n          PY",1)[0])
+          base=dict(ACTOR_ID='307011516',SENDER_ID='307011516',TRIGGERING_ACTOR='saoluucvhak-pixel',RUN_ATTEMPT='1',REF='refs/heads/main',EVENT='issue_comment',COMMENT='/gemini run GM-05-add TEST-0001',ISSUE='121',TASK='',TASK_ID='',GH_TOKEN='dummy',GITHUB_RUN_ID='123',GITHUB_SHA='fake',GITHUB_REPOSITORY='example/test')
+          class Response:
+              status=201
+              def __enter__(self): return self
+              def __exit__(self,*args): pass
+          def check(name, changes, expected, calls, error=None):
+              with patch.dict(os.environ,base|changes,clear=True), patch('urllib.request.urlopen',return_value=Response(),side_effect=error) as request:
+                  try: exec(compile(script,'<intake>','exec'),{})
+                  except SystemExit as exc:
+                      assert expected in str(exc), (name,str(exc))
+                  else: raise AssertionError(name)
+                  assert request.call_count==calls,(name,request.call_count)
+                  print(name,'OK')
+          check('owner valid',{},'0',1)
+          check('wrong owner',{'ACTOR_ID':'1'},'DENIED',0)
+          check('wrong sender',{'SENDER_ID':'1'},'DENIED',0)
+          check('wrong issue',{'ISSUE':'122'},'DENIED',0)
+          check('injection',{'COMMENT':'/gemini run GM-05-add TEST-0001; echo x'},'DENIED',0)
+          check('non-default ref',{'REF':'refs/heads/feature'},'DENIED',0)
+          check('replay',{'RUN_ATTEMPT':'2'},'DENIED',0)
+          check('manual',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'TEST-0001'},'0',1)
+          check('bad manual ID',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'../bad'},'DENIED',0)
+          check('duplicate',{},'HTTP 422',1,urllib.error.HTTPError('https://example.invalid',422,'exists',{},io.BytesIO()))
+          check('timeout',{},'ambiguous ledger write',1,TimeoutError())
+          assert 'if: false # P0 fail closed' in src
+          print('Live Gemini remains disabled')
+          # Verify the blocked and reserved branches are mutually exclusive, with no
+          # dependence on the terminal blocked worker and no manual bypass of the gate.
+          def job(name):
+              import re
+              return re.split(r'\n  [A-Za-z_][A-Za-z0-9_-]*:\n',src.split('\n  '+name+':\n',1)[1],maxsplit=1)[0]
+          gate=job('provider_gate')
+          assert "echo 'provider_authorized=false'" in gate
+          assert 'secrets.' not in gate and 'inputs.' not in gate
+          reserve=job('reserve_quota')
+          assert 'needs: [intake, quota_preflight, provider_gate]' in reserve
+          assert "needs.provider_gate.outputs.provider_authorized == 'true'" in reserve
+          assert "needs.quota_preflight.result == 'success'" in reserve
+          worker=job('worker')
+          assert "needs.provider_gate.outputs.provider_authorized != 'true'" in worker
+          assert "needs.quota_preflight.result != 'success'" in worker
+          assert 'needs: [intake, reserve_quota, audit_attempt]' in job('generate')
+          assert 'if: false # P0 fail closed' in job('generate')
+          assert 'if: false # Publication remains blocked' in job('publish')
+          print('Provider gate and workflow dependency regression OK')
+          import base64
+          scripts=src.split("python3 - <<'PY'\n")[1:]
+          validate=textwrap.dedent(scripts[2].split("\n          PY",1)[0])
+          def output(name, task, code, allowed):
+              with patch.dict(os.environ,{'TASK':task,'CODE':code},clear=True):
+                  try: exec(compile(validate,'<validate>','exec'),{})
+                  except (SystemExit,ValueError,SyntaxError,KeyError) as exc:
+                      if allowed: raise
+                  else:
+                      assert allowed, name
+                  print(name,'OK')
+          def enc(s): return base64.b64encode(s.encode()).decode()
+          output('valid add','GM-05-add',enc('def add(a, b): return a + b'),True)
+          output('valid clamp','GM-05-clamp',enc('def clamp(x): return min(10, max(0, x))'),True)
+          output('import denied','GM-05-add',enc('import os\ndef add(a,b): return a+b'),False)
+          output('wrong result denied','GM-05-add',enc('def add(a,b): return a-b'),False)
+          output('side effect denied','GM-05-add',enc('def add(a,b): return open("x")'),False)
+          output('malformed base64','GM-05-add','!!!',False)
+          output('malformed python','GM-05-add',enc('def'),False)
+          output('oversized code','GM-05-add',enc('x'*4097),False)
+          output('unknown task','UNKNOWN',enc('def add(a,b): return a+b'),False)
+          check('ledger conflict',{},'HTTP 409',1,urllib.error.HTTPError('https://example.invalid',409,'conflict',{},io.BytesIO()))
+          check('ledger forbidden',{},'HTTP 403',1,urllib.error.HTTPError('https://example.invalid',403,'forbidden',{},io.BytesIO()))
+          import hashlib
+          publish=textwrap.dedent(scripts[3].split("\n          PY",1)[0])
+          raw=b'def add(a, b): return a + b'
+          good=dict(TASK='GM-05-add',TASK_ID='TEST-0001',CODE=base64.b64encode(raw).decode(),DIGEST=hashlib.sha256(raw).hexdigest())
+          def preflight(name, change, allowed):
+              with patch.dict(os.environ,good|change,clear=True):
+                  try: exec(compile(publish,'<publish>','exec'),{})
+                  except (SystemExit,ValueError,SyntaxError,KeyError):
+                      if allowed: raise
+                  else: assert allowed,name
+                  print(name,'OK')
+          preflight('publication valid',{},True)
+          preflight('publication tampered digest',{'DIGEST':'0'*64},False)
+          preflight('publication invalid task id',{'TASK_ID':'../bad'},False)
+          bad=b'import os'
+          preflight('publication unsafe even with matching digest',{'CODE':base64.b64encode(bad).decode(),'DIGEST':hashlib.sha256(bad).hexdigest()},False)
+          assert 'if: false # Publication remains blocked' in src
+          # Exercise the shared worker entrypoint, including the same transport failure cases.
+          import sys
+          sys.path.insert(0, 'tools/gemini')
+          import block_worker
+          from unittest.mock import Mock
+          worker_env=dict(GITHUB_REPOSITORY='saoluucvhak-pixel/HAK_APP_FSC',GITHUB_REF='refs/heads/main',GITHUB_ACTOR_ID='307011516',GITHUB_RUN_ATTEMPT='1',TASK='GM-05-add',TASK_ID='TEST-0001',GH_TOKEN='dummy',GITHUB_RUN_ID='123',GITHUB_SHA='b'*40)
+          for changes in ({'GITHUB_ACTOR_ID':'1'},{'GITHUB_REF':'refs/heads/test'},{'GITHUB_RUN_ATTEMPT':'2'},{'GITHUB_REPOSITORY':'other/repo'}):
+              with patch.dict(os.environ,worker_env|changes,clear=True),patch.object(block_worker,'AuditLedger') as ledger:
+                  try: block_worker.main()
+                  except SystemExit as exc: assert 'DENIED' in str(exc)
+                  else: raise AssertionError('authorization bypass')
+                  ledger.assert_not_called()
+          with patch.dict(os.environ,worker_env,clear=True),patch.object(block_worker,'AuditLedger') as ledger:
+              try: block_worker.main()
+              except SystemExit as exc: assert 'No verified free quota' in str(exc)
+              else: raise AssertionError('worker must deny live provider')
+              args=ledger.return_value.update.call_args.args
+              assert args[:6]==('TEST-0001','GM-05-add','123','b'*40,'QUEUED','BLOCKED_QUOTA_UNVERIFIED')
+          for error in (ValueError('identity mismatch'),ValueError('invalid transition'),urllib.error.HTTPError('https://example.invalid',409,'conflict',{},None),TimeoutError()):
+              with patch.dict(os.environ,worker_env,clear=True),patch.object(block_worker,'AuditLedger') as ledger:
+                  ledger.return_value.update.side_effect=error
+                  try: block_worker.main()
+                  except type(error): pass
+                  else: raise AssertionError('ledger failure must propagate')
+                  ledger.return_value.update.assert_called_once()
+
+          PY
+
+      - name: Transactional queue tests
+        run: python3 tools/gemini/test_queue.py -v
+
+      - name: Draft publication transport tests
+        run: python3 tools/gemini/test_publish_result.py -v
+
+      - name: Fixed quota policy tests
+        run: python3 tools/gemini/test_quota_policy.py -v
+
+      - name: Shared quota ledger tests
+        run: python3 tools/gemini/test_quota_ledger.py -v
+
+      - name: Task lifecycle audit tests
+        run: python3 tools/gemini/test_task_audit.py -v
+
+      - name: Task audit ledger tests
+        run: python3 tools/gemini/test_task_audit_ledger.py -v
