@@ -44,4 +44,27 @@ jobs:
           check('timeout',{},'ambiguous ledger write',1,TimeoutError())
           assert 'if: false # P0 fail closed' in src
           print('Live Gemini remains disabled')
+          import base64
+          scripts=src.split("python3 - <<'PY'\n")[1:]
+          validate=textwrap.dedent(scripts[2].split("\n          PY",1)[0])
+          def output(name, task, code, allowed):
+              with patch.dict(os.environ,{'TASK':task,'CODE':code},clear=True):
+                  try: exec(compile(validate,'<validate>','exec'),{})
+                  except (SystemExit,ValueError,SyntaxError,KeyError) as exc:
+                      if allowed: raise
+                  else:
+                      assert allowed, name
+                  print(name,'OK')
+          def enc(s): return base64.b64encode(s.encode()).decode()
+          output('valid add','GM-05-add',enc('def add(a, b): return a + b'),True)
+          output('valid clamp','GM-05-clamp',enc('def clamp(x): return min(10, max(0, x))'),True)
+          output('import denied','GM-05-add',enc('import os\ndef add(a,b): return a+b'),False)
+          output('wrong result denied','GM-05-add',enc('def add(a,b): return a-b'),False)
+          output('side effect denied','GM-05-add',enc('def add(a,b): return open("x")'),False)
+          output('malformed base64','GM-05-add','!!!',False)
+          output('malformed python','GM-05-add',enc('def'),False)
+          output('unknown task','UNKNOWN',enc('def add(a,b): return a+b'),False)
+          check('ledger conflict',{},'HTTP 409',1,urllib.error.HTTPError('https://example.invalid',409,'conflict',{},io.BytesIO()))
+          check('ledger forbidden',{},'HTTP 403',1,urllib.error.HTTPError('https://example.invalid',403,'forbidden',{},io.BytesIO()))
+
           PY
