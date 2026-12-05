@@ -103,7 +103,7 @@ jobs:
               except SystemExit as exc: assert 'No verified free quota' in str(exc)
               else: raise AssertionError('worker must deny live provider')
               args=ledger.return_value.update.call_args.args
-              assert args[:6]==('TEST-0001','GM-05-add','123','b'*40','QUEUED','BLOCKED_QUOTA_UNVERIFIED')
+              assert args[:6]==('TEST-0001','GM-05-add','123','b'*40,'QUEUED','BLOCKED_QUOTA_UNVERIFIED')
           for error in (ValueError('identity mismatch'),ValueError('invalid transition'),urllib.error.HTTPError('https://example.invalid',409,'conflict',{},None),TimeoutError()):
               with patch.dict(os.environ,worker_env,clear=True),patch.object(block_worker,'AuditLedger') as ledger:
                   ledger.return_value.update.side_effect=error
