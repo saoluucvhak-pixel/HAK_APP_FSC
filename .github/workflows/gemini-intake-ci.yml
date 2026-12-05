@@ -33,14 +33,14 @@ jobs:
                   else: raise AssertionError(name)
                   assert request.call_count==calls,(name,request.call_count)
                   print(name,'OK')
-          check('owner valid',{},'No verified free quota',1)
+          check('owner valid',{},'0',1)
           check('wrong owner',{'ACTOR_ID':'1'},'DENIED',0)
           check('wrong sender',{'SENDER_ID':'1'},'DENIED',0)
           check('wrong issue',{'ISSUE':'122'},'DENIED',0)
           check('injection',{'COMMENT':'/gemini run GM-05-add TEST-0001; echo x'},'DENIED',0)
           check('non-default ref',{'REF':'refs/heads/feature'},'DENIED',0)
           check('replay',{'RUN_ATTEMPT':'2'},'DENIED',0)
-          check('manual',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'TEST-0001'},'No verified free quota',1)
+          check('manual',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'TEST-0001'},'0',1)
           check('bad manual ID',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'../bad'},'DENIED',0)
           check('duplicate',{},'HTTP 422',1,urllib.error.HTTPError('https://example.invalid',422,'exists',{},io.BytesIO()))
           check('timeout',{},'ambiguous ledger write',1,TimeoutError())
@@ -86,6 +86,34 @@ jobs:
           bad=b'import os'
           preflight('publication unsafe even with matching digest',{'CODE':base64.b64encode(bad).decode(),'DIGEST':hashlib.sha256(bad).hexdigest()},False)
           assert 'if: false # Publication remains blocked' in src
+          import json
+          worker=textwrap.dedent(scripts[4].split("\n          PY",1)[0])
+          record=dict(schema=1,task_id='TEST-0001',task='GM-05-add',run_id='123',sha='fake',status='QUEUED',api_calls=0,history=[{'status':'QUEUED'}])
+          class ReadResponse(io.BytesIO):
+              pass
+          class Updated(Response):
+              status=200
+          def worker_case(name, changes, expected, writes, fail=None):
+              data=record|changes
+              blob=dict(sha='blob-sha',content=base64.b64encode(json.dumps(data).encode()).decode())
+              replies=[ReadResponse(json.dumps(blob).encode()),fail or Updated()]
+              env=dict(TASK='GM-05-add',TASK_ID='TEST-0001',GH_TOKEN='dummy',GITHUB_RUN_ID='123',GITHUB_SHA='fake',GITHUB_REPOSITORY='example/test')
+              with patch.dict(os.environ,env,clear=True),patch('urllib.request.urlopen',side_effect=replies) as req:
+                  try: exec(compile(worker,'<worker>','exec'),{})
+                  except SystemExit as exc: assert expected in str(exc),(name,str(exc))
+                  else: raise AssertionError(name)
+                  assert req.call_count==1+writes
+                  if writes:
+                      payload=json.loads(req.call_args.args[0].data)
+                      assert payload['sha']=='blob-sha'
+                      updated=json.loads(base64.b64decode(payload['content']))
+                      assert updated['status']=='BLOCKED_QUOTA_UNVERIFIED' and updated['api_calls']==0
+                  print(name,'OK')
+          worker_case('worker quota denied',{},'No verified free quota',1)
+          worker_case('worker wrong run',{'run_id':'other'},'identity or state mismatch',0)
+          worker_case('worker replay',{'status':'BLOCKED_QUOTA_UNVERIFIED'},'identity or state mismatch',0)
+          worker_case('worker CAS conflict',{},'HTTP 409',1,urllib.error.HTTPError('https://example.invalid',409,'conflict',{},io.BytesIO()))
+          worker_case('worker ambiguous write',{},'ambiguous ledger operation',1,TimeoutError())
 
           PY
 
