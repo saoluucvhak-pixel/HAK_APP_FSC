@@ -147,3 +147,28 @@ jobs:
               with open(os.environ['GITHUB_OUTPUT'],'a') as out:
                   out.write('validated_sha256='+digest+'\n')
           PY
+  publish:
+    needs: [intake, generate, validate]
+    if: false # Publication remains blocked pending independent KCS and owner policy
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          CODE: ${{ needs.generate.outputs.code }}
+          DIGEST: ${{ needs.validate.outputs.validated_sha256 }}
+        run: |
+          python3 - <<'PY'
+          import os,base64,hashlib,re,ast
+          e=os.environ
+          expected={'GM-05-add':'def add(a, b): return a + b','GM-05-clamp':'def clamp(x): return min(10, max(0, x))'}
+          if not re.fullmatch(r'[A-Z0-9-]{8,64}',e['TASK_ID']): raise SystemExit('Invalid task ID')
+          if len(e['CODE'])>5464: raise SystemExit('Oversized payload')
+          raw=base64.b64decode(e['CODE'],validate=True)
+          if len(raw)>4096 or hashlib.sha256(raw).hexdigest()!=e['DIGEST']: raise SystemExit('Payload mismatch')
+          if ast.dump(ast.parse(raw.decode('utf-8')))!=ast.dump(ast.parse(expected[e['TASK']])): raise SystemExit('Unsafe payload')
+          # Canonical synthetic source only; no generated comments or arbitrary paths.
+          print('Publication preflight validated; actual PR write disabled')
+          PY
