@@ -7,7 +7,8 @@ ALLOWED={
     "RESERVED":{"API_ATTEMPTED","BLOCKED"},
     "API_ATTEMPTED":{"GENERATED","FAILED","AMBIGUOUS"},
     "GENERATED":{"VALIDATED","FAILED"},
-    "VALIDATED":{"DRAFT_CREATED","FAILED","AMBIGUOUS"},
+    "VALIDATED":{"PUBLISHING","FAILED","AMBIGUOUS"},
+    "PUBLISHING":{"DRAFT_CREATED","AMBIGUOUS"},
 }
 def transition(record, expected, target, now, evidence):
     if record.get("status")!=expected or target not in ALLOWED.get(expected,set()):
@@ -25,12 +26,18 @@ def transition(record, expected, target, now, evidence):
         raise ValueError("inconsistent audit API count")
     if not isinstance(record.get("history"),list):
         raise ValueError("invalid audit history")
-    if expected=="VALIDATED" and record.get("test_result")!="PASS":
+    if expected in ("VALIDATED","PUBLISHING") and record.get("test_result")!="PASS":
         raise ValueError("missing prior validation evidence")
     if target=="API_ATTEMPTED" and (record.get("api_calls")!=0 or not re.fullmatch(r"[a-z0-9.-]{1,100}",evidence.get("model",""))):
         raise ValueError("invalid API attempt")
     if target=="VALIDATED" and (evidence.get("test_result")!="PASS" or not re.fullmatch(r"[a-f0-9]{64}",evidence.get("digest",""))):
         raise ValueError("missing validation evidence")
+    if target=="PUBLISHING":
+        digest=evidence.get("digest")
+        if not isinstance(digest,str) or not re.fullmatch(r"[a-f0-9]{64}",digest) or digest!=record.get("validated_digest"):
+            raise ValueError("publication digest not bound to validation")
+    if expected=="PUBLISHING" and (not isinstance(record.get("validated_digest"),str) or not re.fullmatch(r"[a-f0-9]{64}",record["validated_digest"])):
+        raise ValueError("missing prior validation digest")
     if target=="DRAFT_CREATED" and (not isinstance(evidence.get("pr_number"),int) or isinstance(evidence.get("pr_number"),bool) or evidence["pr_number"]<=0):
         raise ValueError("missing draft evidence")
     result=dict(record)
@@ -41,4 +48,7 @@ def transition(record, expected, target, now, evidence):
         result["model"]=evidence["model"]
     if target=="VALIDATED":
         result["test_result"]="PASS"
+        result["validated_digest"]=evidence["digest"]
+    if target=="DRAFT_CREATED":
+        result["pr_number"]=evidence["pr_number"]
     return result

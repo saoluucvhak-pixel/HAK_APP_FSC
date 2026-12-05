@@ -46,6 +46,25 @@ jobs:
           check('timeout',{},'ambiguous ledger write',1,TimeoutError())
           assert 'if: false # P0 fail closed' in src
           print('Live Gemini remains disabled')
+          # Verify the blocked and reserved branches are mutually exclusive, with no
+          # dependence on the terminal blocked worker and no manual bypass of the gate.
+          def job(name):
+              import re
+              return re.split(r'\n  [A-Za-z_][A-Za-z0-9_-]*:\n',src.split('\n  '+name+':\n',1)[1],maxsplit=1)[0]
+          gate=job('provider_gate')
+          assert "echo 'provider_authorized=false'" in gate
+          assert 'secrets.' not in gate and 'inputs.' not in gate
+          reserve=job('reserve_quota')
+          assert 'needs: [intake, quota_preflight, provider_gate]' in reserve
+          assert "needs.provider_gate.outputs.provider_authorized == 'true'" in reserve
+          assert "needs.quota_preflight.result == 'success'" in reserve
+          worker=job('worker')
+          assert "needs.provider_gate.outputs.provider_authorized != 'true'" in worker
+          assert "needs.quota_preflight.result != 'success'" in worker
+          assert 'needs: [intake, reserve_quota, audit_attempt]' in job('generate')
+          assert 'if: false # P0 fail closed' in job('generate')
+          assert 'if: false # Publication remains blocked' in job('publish')
+          print('Provider gate and workflow dependency regression OK')
           import base64
           scripts=src.split("python3 - <<'PY'\n")[1:]
           validate=textwrap.dedent(scripts[2].split("\n          PY",1)[0])

@@ -13,10 +13,13 @@ class Tests(unittest.TestCase):
         r=self.step(r,"API_ATTEMPTED",model="synthetic-test")
         r=self.step(r,"GENERATED")
         r=self.step(r,"VALIDATED",digest="a"*64,test_result="PASS")
+        self.assertEqual(r["validated_digest"],"a"*64)
+        r=self.step(r,"PUBLISHING",digest="a"*64)
         r=self.step(r,"DRAFT_CREATED",pr_number=123)
+        self.assertEqual(r["pr_number"],123)
         self.assertEqual(r["api_calls"],1)
         self.assertEqual(r["test_result"],"PASS")
-        self.assertEqual(len(r["history"]),5)
+        self.assertEqual(len(r["history"]),6)
         self.assertEqual(self.record["history"],[])
     def test_skip(self):
         with self.assertRaises(ValueError): self.step(self.record,"VALIDATED",test_result="PASS",digest="a"*64)
@@ -27,7 +30,7 @@ class Tests(unittest.TestCase):
         r=self.step(self.step(self.step(self.record,"RESERVED"),"API_ATTEMPTED",model="synthetic-test"),"GENERATED")
         with self.assertRaises(ValueError): self.step(r,"VALIDATED",test_result="PASS")
     def test_missing_pr(self):
-        r=dict(self.record,status="VALIDATED",api_calls=1,test_result="PASS")
+        r=dict(self.record,status="PUBLISHING",api_calls=1,test_result="PASS",validated_digest="a"*64)
         for val in (0,True,None):
             with self.assertRaises(ValueError): self.step(r,"DRAFT_CREATED",pr_number=val)
     def test_terminal_block(self):
@@ -55,7 +58,21 @@ class Tests(unittest.TestCase):
     def test_publication_requires_prior_pass(self):
         record=dict(self.record,status="VALIDATED",api_calls=1,test_result="NOT_RUN")
         with self.assertRaisesRegex(ValueError,"missing prior validation evidence"):
-            self.step(record,"DRAFT_CREATED",pr_number=123)
+            self.step(record,"PUBLISHING",digest="a"*64)
+
+    def test_publication_claim_requires_matching_digest(self):
+        r=self.step(self.step(self.step(self.step(self.record,"RESERVED"),"API_ATTEMPTED",model="synthetic-test"),"GENERATED"),"VALIDATED",digest="a"*64,test_result="PASS")
+        for digest in (None,"b"*64,"invalid"):
+            with self.subTest(digest=digest),self.assertRaisesRegex(ValueError,"publication digest"):
+                self.step(r,"PUBLISHING",digest=digest)
+        with self.assertRaises(ValueError):
+            self.step(r,"DRAFT_CREATED",pr_number=123)
+        claimed=self.step(r,"PUBLISHING",digest="a"*64)
+        with self.assertRaises(ValueError):
+            self.step(claimed,"PUBLISHING",digest="a"*64)
+        uncertain=self.step(claimed,"AMBIGUOUS",reason="publication unconfirmed")
+        with self.assertRaises(ValueError):
+            self.step(uncertain,"PUBLISHING",digest="a"*64)
 
 if __name__=="__main__":
     unittest.main()

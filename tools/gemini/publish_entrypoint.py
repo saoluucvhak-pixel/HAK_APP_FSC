@@ -1,7 +1,7 @@
 """Trusted publication entrypoint; invoked only by separately authorized job."""
 import os
 import base64
-from publish_result import publish
+from publish_result import publish, validate_payload
 from github_transport import GitHubTransport
 from audit_entrypoint import audit
 
@@ -14,10 +14,20 @@ def main():
     if len(e["CODE"])>5464:
         raise SystemExit("DENIED: oversized output")
     raw=base64.b64decode(e["CODE"],validate=True)
-    result=publish(e["TASK"],e["TASK_ID"],raw,e["DIGEST"],e["GITHUB_SHA"],GitHubTransport(e["GH_TOKEN"],e["GITHUB_REPOSITORY"]))
-    if result.get("draft") is not True or not isinstance(result.get("number"),int):
-        raise RuntimeError("Draft PR not confirmed")
-    audit("VALIDATED","DRAFT_CREATED",{"pr_number":result["number"]})
+    validate_payload(e["TASK"],e["TASK_ID"],raw,e["DIGEST"],e["GITHUB_SHA"])
+    api=GitHubTransport(e["GH_TOKEN"],e["GITHUB_REPOSITORY"])
+    # Compare-and-swap the durable state before any branch or PR creation.
+    # A lost or conflicting claim response must not start publication.
+    audit("VALIDATED","PUBLISHING",{"digest":e["DIGEST"]})
+    try:
+        result=publish(e["TASK"],e["TASK_ID"],raw,e["DIGEST"],e["GITHUB_SHA"],api)
+        if not isinstance(result,dict) or result.get("draft") is not True or type(result.get("number")) is not int or result["number"]<=0:
+            raise RuntimeError("Draft PR not confirmed")
+    except Exception:
+        # May have created a branch, file or PR: never repeat publication automatically.
+        audit("PUBLISHING","AMBIGUOUS",{"reason":"publication not confirmed; reconcile without retry"})
+        raise
+    audit("PUBLISHING","DRAFT_CREATED",{"pr_number":result["number"]})
     print("draft_pr="+str(result["number"])+" task_id="+e["TASK_ID"])
 
 if __name__=="__main__":

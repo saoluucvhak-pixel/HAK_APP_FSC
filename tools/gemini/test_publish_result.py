@@ -2,7 +2,7 @@ import unittest
 import hashlib
 import io
 import json
-from unittest.mock import patch
+from unittest.mock import patch, call
 from publish_result import publish
 from github_transport import GitHubTransport
 
@@ -75,16 +75,17 @@ class PublicationEntrypointTests(unittest.TestCase):
         import os
         import contextlib
         from publish_entrypoint import main
-        for result in ({"number":4,"draft":False},{"number":4},{"draft":True}):
-            with self.subTest(result=result), patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value=result) as publisher:
+        for result in ({"number":4,"draft":False},{"number":4},{"draft":True},{"number":True,"draft":True},{"number":0,"draft":True}):
+            with self.subTest(result=result), patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value=result) as publisher, patch("publish_entrypoint.audit") as audit:
                 with self.assertRaisesRegex(RuntimeError,"Draft PR not confirmed"):
                     main()
                 publisher.assert_called_once()
+                self.assertEqual(audit.call_args_list,[call("VALIDATED","PUBLISHING",{"digest":self.env["DIGEST"]}),call("PUBLISHING","AMBIGUOUS",{"reason":"publication not confirmed; reconcile without retry"})])
         capture=io.StringIO()
         with patch.dict(os.environ,self.env,clear=True), patch("publish_entrypoint.publish",return_value={"number":4,"draft":True}) as publisher, patch("publish_entrypoint.audit") as audit, contextlib.redirect_stdout(capture):
             main()
             publisher.assert_called_once()
-            audit.assert_called_once_with("VALIDATED","DRAFT_CREATED",{"pr_number":4})
+            self.assertEqual(audit.call_args_list,[call("VALIDATED","PUBLISHING",{"digest":self.env["DIGEST"]}),call("PUBLISHING","DRAFT_CREATED",{"pr_number":4})])
         self.assertIn("draft_pr=4 task_id=TEST-0001",capture.getvalue())
 
     def test_partial_publication_never_retries(self):
@@ -92,10 +93,31 @@ class PublicationEntrypointTests(unittest.TestCase):
         from publish_entrypoint import main
         for replies in ([Response(b"{}"),TimeoutError()],
                         [Response(b"{}"),Response(b"{}"),TimeoutError()]):
-            with patch.dict(os.environ,self.env,clear=True), patch("urllib.request.urlopen",side_effect=replies) as network:
+            with patch.dict(os.environ,self.env,clear=True), patch("urllib.request.urlopen",side_effect=replies) as network, patch("publish_entrypoint.audit") as audit:
                 with self.assertRaises(TimeoutError):
                     main()
                 self.assertEqual(network.call_count,len(replies))
+                self.assertEqual(audit.call_args_list,[call("VALIDATED","PUBLISHING",{"digest":self.env["DIGEST"]}),call("PUBLISHING","AMBIGUOUS",{"reason":"publication not confirmed; reconcile without retry"})])
+
+    def test_unconfirmed_claim_never_creates_branch(self):
+        import os
+        from publish_entrypoint import main
+        for failure in (ValueError("wrong digest"),TimeoutError(),RuntimeError("write unconfirmed")):
+            with self.subTest(failure=failure),patch.dict(os.environ,self.env,clear=True),patch("publish_entrypoint.audit",side_effect=failure) as audit,patch("publish_entrypoint.publish") as publisher,patch("urllib.request.urlopen") as network:
+                with self.assertRaises(type(failure)):
+                    main()
+                audit.assert_called_once_with("VALIDATED","PUBLISHING",{"digest":self.env["DIGEST"]})
+                publisher.assert_not_called()
+                network.assert_not_called()
+
+    def test_confirmation_audit_failure_never_retries_publication(self):
+        import os
+        from publish_entrypoint import main
+        with patch.dict(os.environ,self.env,clear=True),patch("publish_entrypoint.audit",side_effect=[{},TimeoutError()]) as audit,patch("publish_entrypoint.publish",return_value={"number":4,"draft":True}) as publisher:
+            with self.assertRaises(TimeoutError):
+                main()
+            publisher.assert_called_once()
+            self.assertEqual(audit.call_count,2)
 
 if __name__=="__main__":
     unittest.main()
