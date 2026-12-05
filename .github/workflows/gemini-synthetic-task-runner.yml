@@ -58,7 +58,7 @@ jobs:
           else: raise SystemExit('DENIED: input')
           # Atomic create-only task marker: never overwrite or retry ambiguous writes.
           import json,urllib.request,urllib.error,base64
-          record=dict(schema=1,task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='BLOCKED_QUOTA_UNVERIFIED',test_result='NOT_RUN',api_calls=0,history=[{'status':'QUEUED'},{'status':'BLOCKED_QUOTA_UNVERIFIED','reason':'provider quota not verified'}])
+          record=dict(schema=1,task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='QUEUED',test_result='NOT_RUN',api_calls=0,history=[{'status':'QUEUED'}])
           url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
           # Dedicated ledger branch; create-only reservation, never update task IDs.
           body=json.dumps(dict(message='Gemini task '+tid,branch='gemini-task-ledger',content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
@@ -70,14 +70,14 @@ jobs:
               raise SystemExit('BLOCKED: duplicate or ledger unavailable HTTP '+str(exc.code))
           except (TimeoutError,urllib.error.URLError):
               raise SystemExit('BLOCKED: ambiguous ledger write; no retry')
-          print(f'task={task} task_id={tid} run={e["GITHUB_RUN_ID"]} sha={e["GITHUB_SHA"]} model=UNVERIFIED result=BLOCKED_QUOTA_UNVERIFIED')
+          print(f'task={task} task_id={tid} run={e["GITHUB_RUN_ID"]} sha={e["GITHUB_SHA"]} model=UNVERIFIED result=QUEUED')
           if e.get('GITHUB_OUTPUT'):
               with open(e['GITHUB_OUTPUT'],'a') as out:
                   out.write(f'task={task}\ntask_id={tid}\n')
-          raise SystemExit('No verified free quota ledger; no API request permitted')
+          raise SystemExit(0)
           PY
   generate:
-    needs: intake
+    needs: [intake, worker]
     if: false # P0 fail closed until provider quota and persistent ledger are verified
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -171,4 +171,42 @@ jobs:
           if ast.dump(ast.parse(raw.decode('utf-8')))!=ast.dump(ast.parse(expected[e['TASK']])): raise SystemExit('Unsafe payload')
           # Canonical synthetic source only; no generated comments or arbitrary paths.
           print('Publication preflight validated; actual PR write disabled')
+          PY
+  worker:
+    needs: intake
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,re,json,base64,urllib.request,urllib.error
+          e=os.environ
+          tid=e['TASK_ID']
+          if not re.fullmatch(r'[A-Z0-9-]{8,64}',tid): raise SystemExit('Invalid task ID')
+          if e['TASK'] not in ('GM-05-add','GM-05-clamp'): raise SystemExit('Invalid task')
+          url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
+          headers={'Authorization':'Bearer '+e['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'}
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url+'?ref=gemini-task-ledger',headers=headers),timeout=20) as response:
+                  blob=json.load(response)
+              record=json.loads(base64.b64decode(blob['content']))
+              if any(record.get(k)!=v for k,v in dict(schema=1,task_id=tid,task=e['TASK'],run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],status='QUEUED',api_calls=0).items()):
+                  raise SystemExit('DENIED: ledger identity or state mismatch')
+              record['status']='BLOCKED_QUOTA_UNVERIFIED'
+              record['history'].append({'status':record['status'],'reason':'provider quota not verified'})
+              body=json.dumps(dict(message='Block Gemini task '+tid,branch='gemini-task-ledger',sha=blob['sha'],content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
+              with urllib.request.urlopen(urllib.request.Request(url,data=body,method='PUT',headers=headers),timeout=20) as response:
+                  if response.status!=200: raise SystemExit('BLOCKED: unexpected ledger response')
+          except urllib.error.HTTPError as exc:
+              raise SystemExit('BLOCKED: ledger HTTP '+str(exc.code))
+          except (TimeoutError,urllib.error.URLError):
+              raise SystemExit('BLOCKED: ambiguous ledger operation; no retry')
+          print('task='+tid+' result=BLOCKED_QUOTA_UNVERIFIED api_calls=0')
+          raise SystemExit('No verified free quota ledger; no API request permitted')
           PY
