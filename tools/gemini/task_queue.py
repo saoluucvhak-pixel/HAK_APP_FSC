@@ -18,6 +18,9 @@ class Queue:
           id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL,
           run_id TEXT, sha TEXT, result TEXT
         );
+        CREATE TABLE IF NOT EXISTS quota_reservation(
+          task_id TEXT PRIMARY KEY, bucket TEXT NOT NULL, units INTEGER NOT NULL CHECK(units>0)
+        );
         CREATE TABLE IF NOT EXISTS events(
           seq INTEGER PRIMARY KEY, task_id TEXT NOT NULL,
           status TEXT NOT NULL, detail TEXT NOT NULL
@@ -56,6 +59,25 @@ class Queue:
             self.db.execute("UPDATE task SET status='BLOCKED_QUOTA_UNVERIFIED',result='NOT_RUN' WHERE id=?",(tid,))
             self.event(tid,"BLOCKED_QUOTA_UNVERIFIED","zero provider calls")
             return tid
+    def simulate_reservation(self, tid, bucket, limit, units=1):
+        """Test-only accounting. Never authorizes a live provider request."""
+        if not isinstance(limit,int) or not isinstance(units,int) or limit<0 or units<=0:
+            raise ValueError("invalid quota")
+        if not re.fullmatch(r"SIM-[A-Z0-9-]{1,64}",bucket):
+            raise ValueError("simulation bucket required")
+        with self.tx():
+            row=self.db.execute("SELECT status FROM task WHERE id=?",(tid,)).fetchone()
+            if not row or row[0]!="QUEUED":
+                return "DENIED"
+            if self.db.execute("SELECT 1 FROM quota_reservation WHERE task_id=?",(tid,)).fetchone():
+                return "DUPLICATE"
+            used=self.db.execute("SELECT COALESCE(SUM(units),0) FROM quota_reservation WHERE bucket=?",(bucket,)).fetchone()[0]
+            if used+units>limit:
+                self.event(tid,"SIM_QUOTA_EXHAUSTED","no reservation")
+                return "EXHAUSTED"
+            self.db.execute("INSERT INTO quota_reservation VALUES(?,?,?)",(tid,bucket,units))
+            self.event(tid,"SIM_QUOTA_RESERVED","offline only")
+            return "SIM_RESERVED"
     def status(self, tid):
         row=self.db.execute("SELECT status FROM task WHERE id=?",(tid,)).fetchone()
         return row[0] if row else None
