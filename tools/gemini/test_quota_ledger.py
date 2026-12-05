@@ -47,5 +47,78 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError): self.ledger.reserve("TASK-0001",self.now,2048)
             self.assertEqual(req.call_count,1)
 
+class ReservationEntrypointTests(unittest.TestCase):
+    """Exercise the actual workflow entrypoint with no network or Gemini secret."""
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.output=Path(self.temp.name)/"output"
+        self.env=dict(GITHUB_REPOSITORY="saoluucvhak-pixel/HAK_APP_FSC",
+                      GITHUB_REF="refs/heads/main",GITHUB_ACTOR_ID="307011516",
+                      GITHUB_RUN_ATTEMPT="1",TASK="GM-05-add",TASK_ID="TEST-0001",
+                      GH_TOKEN="fake",GITHUB_OUTPUT=str(self.output))
+
+    def test_local_reservation_never_confirms_provider(self):
+        import os
+        import contextlib
+        from reserve_entrypoint import main
+        capture=io.StringIO()
+        with patch.dict(os.environ,self.env,clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger, contextlib.redirect_stdout(capture):
+            ledger.return_value.reserve.return_value="LOCAL_RESERVED"
+            main()
+            ledger.assert_called_once_with("fake")
+            args=ledger.return_value.reserve.call_args.args
+            self.assertEqual(args[0],"TEST-0001")
+            self.assertEqual(args[2],2048)
+            self.assertIsNotNone(args[1].tzinfo)
+        self.assertEqual(self.output.read_text(),"local_reserved=true\n")
+        self.assertIn("provider_authorized=false",capture.getvalue())
+
+    def test_identity_scope_denied_without_ledger_access(self):
+        import os
+        from reserve_entrypoint import main
+        for key,value in (("GITHUB_REPOSITORY","other/repo"),
+                          ("GITHUB_REF","refs/heads/feature"),
+                          ("GITHUB_ACTOR_ID","1"),
+                          ("GITHUB_RUN_ATTEMPT","2"),
+                          ("TASK","arbitrary-source")):
+            with self.subTest(key=key), patch.dict(os.environ,self.env|{key:value},clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger:
+                with self.assertRaisesRegex(SystemExit,"DENIED"):
+                    main()
+                ledger.assert_not_called()
+                self.assertFalse(self.output.exists())
+
+    def test_duplicate_and_exhaustion_never_emit_success(self):
+        import os
+        from reserve_entrypoint import main
+        for result in ("DUPLICATE","EXHAUSTED"):
+            with self.subTest(result=result), patch.dict(os.environ,self.env,clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger:
+                ledger.return_value.reserve.return_value=result
+                with self.assertRaisesRegex(SystemExit,"BLOCKED"):
+                    main()
+                ledger.return_value.reserve.assert_called_once()
+                self.assertFalse(self.output.exists())
+
+    def test_uncertain_reservation_not_retried(self):
+        import os
+        from reserve_entrypoint import main
+        with patch.dict(os.environ,self.env,clear=True), patch("reserve_entrypoint.QuotaLedger") as ledger:
+            ledger.return_value.reserve.side_effect=TimeoutError()
+            with self.assertRaises(TimeoutError):
+                main()
+            ledger.return_value.reserve.assert_called_once()
+            self.assertFalse(self.output.exists())
+
+    def test_bad_task_id_rejected_by_real_ledger_before_network(self):
+        import os
+        from reserve_entrypoint import main
+        with patch.dict(os.environ,self.env|{"TASK_ID":"../bad"},clear=True), patch("urllib.request.urlopen") as network:
+            with self.assertRaisesRegex(ValueError,"invalid task ID"):
+                main()
+            network.assert_not_called()
+            self.assertFalse(self.output.exists())
+
 if __name__=="__main__":
     unittest.main()
