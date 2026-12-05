@@ -12,17 +12,15 @@ on:
         options:
           - GM-05-add
           - GM-05-clamp
-      free_tier_confirmed:
-        description: Confirm project billing is disabled and free quota is available
+      task_id:
+        description: Unique task ID (same namespace as comment commands)
         required: true
-        type: boolean
-        default: false
+        type: string
 permissions: {}
-concurrency:
-  group: gemini-coding-pilot
-  cancel-in-progress: false
 jobs:
   intake:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -34,19 +32,37 @@ jobs:
           COMMENT: ${{ github.event.comment.body }}
           ISSUE: ${{ github.event.issue.number }}
           TASK: ${{ inputs.task }}
+          TASK_ID: ${{ inputs.task_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import os,re
           e=os.environ
-          if e['ACTOR_ID']!='307011516' or e['SENDER_ID']!='307011516' or e['TRIGGERING_ACTOR']!='saoluucvhak-pixel':
+          if e['ACTOR_ID']!='307011516' or e['SENDER_ID']!='307011516' or e['TRIGGERING_ACTOR']!='saoluucvhak-pixel' or e['RUN_ATTEMPT']!='1':
               raise SystemExit('DENIED: owner')
           if e['EVENT']=='issue_comment':
               m=re.fullmatch(r'/gemini run (GM-05-add|GM-05-clamp) ([A-Z0-9-]{8,64})',e['COMMENT'])
               if e['ISSUE']!='121' or not m: raise SystemExit('DENIED: scope or syntax')
               task,tid=m.groups()
           elif e['EVENT']=='workflow_dispatch' and e['TASK'] in ('GM-05-add','GM-05-clamp'):
-              task,tid=e['TASK'],e['GITHUB_RUN_ID']
+              task,tid=e['TASK'],e['TASK_ID']
+              if not re.fullmatch(r'[A-Z0-9-]{8,64}',tid): raise SystemExit('DENIED: task ID')
           else: raise SystemExit('DENIED: input')
+          # Atomic create-only task marker: never overwrite or retry ambiguous writes.
+          import json,urllib.request,urllib.error,base64
+          record=dict(task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='BLOCKED_QUOTA_UNVERIFIED')
+          url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
+          # Dedicated ledger branch must be provisioned separately by owner.
+          body=json.dumps(dict(message='Gemini task '+tid,branch='gemini-task-ledger',content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
+          req=urllib.request.Request(url,data=body,method='PUT',headers={'Authorization':'Bearer '+e['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as response:
+                  if response.status!=201: raise SystemExit('BLOCKED: unexpected ledger response')
+          except urllib.error.HTTPError as exc:
+              raise SystemExit('BLOCKED: duplicate or ledger unavailable HTTP '+str(exc.code))
+          except (TimeoutError,urllib.error.URLError):
+              raise SystemExit('BLOCKED: ambiguous ledger write; no retry')
           print(f'task={task} task_id={tid} run={e["GITHUB_RUN_ID"]} sha={e["GITHUB_SHA"]} model=UNVERIFIED result=BLOCKED_QUOTA_UNVERIFIED')
           raise SystemExit('No verified free quota ledger; no API request permitted')
           PY
