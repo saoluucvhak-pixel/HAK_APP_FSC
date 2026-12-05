@@ -1,6 +1,8 @@
 # Gemini Task Runner V1 — synthetic candidate
 name: Gemini synthetic task runner
 on:
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       task:
@@ -20,8 +22,36 @@ concurrency:
   group: gemini-coding-pilot
   cancel-in-progress: false
 jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          ACTOR_ID: ${{ github.actor_id }}
+          SENDER_ID: ${{ github.event.sender.id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          EVENT: ${{ github.event_name }}
+          COMMENT: ${{ github.event.comment.body }}
+          ISSUE: ${{ github.event.issue.number }}
+          TASK: ${{ inputs.task }}
+        run: |
+          python3 - <<'PY'
+          import os,re
+          e=os.environ
+          if e['ACTOR_ID']!='307011516' or e['SENDER_ID']!='307011516' or e['TRIGGERING_ACTOR']!='saoluucvhak-pixel':
+              raise SystemExit('DENIED: owner')
+          if e['EVENT']=='issue_comment':
+              m=re.fullmatch(r'/gemini run (GM-05-add|GM-05-clamp) ([A-Z0-9-]{8,64})',e['COMMENT'])
+              if e['ISSUE']!='121' or not m: raise SystemExit('DENIED: scope or syntax')
+              task,tid=m.groups()
+          elif e['EVENT']=='workflow_dispatch' and e['TASK'] in ('GM-05-add','GM-05-clamp'):
+              task,tid=e['TASK'],e['GITHUB_RUN_ID']
+          else: raise SystemExit('DENIED: input')
+          print(f'task={task} task_id={tid} run={e["GITHUB_RUN_ID"]} sha={e["GITHUB_SHA"]} model=UNVERIFIED result=BLOCKED_QUOTA_UNVERIFIED')
+          raise SystemExit('No verified free quota ledger; no API request permitted')
+          PY
   generate:
-    if: github.actor == 'saoluucvhak-pixel' && inputs.free_tier_confirmed
+    if: false # P0 fail closed until provider quota and persistent ledger are verified
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
