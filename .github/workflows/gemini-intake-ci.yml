@@ -131,3 +131,6 @@ jobs:
 
       - name: Task lifecycle audit tests
         run: python3 tools/gemini/test_task_audit.py -v
+
+      - name: Task audit ledger tests
+        run: python3 tools/gemini/test_task_audit_ledger.py -v
