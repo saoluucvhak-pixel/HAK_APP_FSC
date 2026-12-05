@@ -122,3 +122,6 @@ jobs:
 
       - name: Draft publication transport tests
         run: python3 tools/gemini/test_publish_result.py -v
+
+      - name: Fixed quota policy tests
+        run: python3 tools/gemini/test_quota_policy.py -v
