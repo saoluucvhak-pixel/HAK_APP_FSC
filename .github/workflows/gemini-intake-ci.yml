@@ -1,0 +1,47 @@
+name: Gemini intake offline tests
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/gemini-*.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import pathlib, textwrap, os, urllib.request, urllib.error, io
+          from unittest.mock import patch
+          src=pathlib.Path('.github/workflows/gemini-synthetic-task-runner.yml').read_text()
+          script=textwrap.dedent(src.split("python3 - <<'PY'\n",1)[1].split("\n          PY",1)[0])
+          base=dict(ACTOR_ID='307011516',SENDER_ID='307011516',TRIGGERING_ACTOR='saoluucvhak-pixel',RUN_ATTEMPT='1',EVENT='issue_comment',COMMENT='/gemini run GM-05-add TEST-0001',ISSUE='121',TASK='',TASK_ID='',GH_TOKEN='dummy',GITHUB_RUN_ID='123',GITHUB_SHA='fake',GITHUB_REPOSITORY='example/test')
+          class Response:
+              status=201
+              def __enter__(self): return self
+              def __exit__(self,*args): pass
+          def check(name, changes, expected, calls, error=None):
+              with patch.dict(os.environ,base|changes,clear=True), patch('urllib.request.urlopen',return_value=Response(),side_effect=error) as request:
+                  try: exec(compile(script,'<intake>','exec'),{})
+                  except SystemExit as exc:
+                      assert expected in str(exc), (name,str(exc))
+                  else: raise AssertionError(name)
+                  assert request.call_count==calls,(name,request.call_count)
+                  print(name,'OK')
+          check('owner valid',{},'No verified free quota',1)
+          check('wrong owner',{'ACTOR_ID':'1'},'DENIED',0)
+          check('wrong sender',{'SENDER_ID':'1'},'DENIED',0)
+          check('wrong issue',{'ISSUE':'122'},'DENIED',0)
+          check('injection',{'COMMENT':'/gemini run GM-05-add TEST-0001; echo x'},'DENIED',0)
+          check('replay',{'RUN_ATTEMPT':'2'},'DENIED',0)
+          check('manual',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'TEST-0001'},'No verified free quota',1)
+          check('bad manual ID',{'EVENT':'workflow_dispatch','TASK':'GM-05-add','TASK_ID':'../bad'},'DENIED',0)
+          check('duplicate',{},'HTTP 422',1,urllib.error.HTTPError('https://example.invalid',422,'exists',{},io.BytesIO()))
+          check('timeout',{},'ambiguous ledger write',1,TimeoutError())
+          assert 'if: false # P0 fail closed' in src
+          print('Live Gemini remains disabled')
+          PY
