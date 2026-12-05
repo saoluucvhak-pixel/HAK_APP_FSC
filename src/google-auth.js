@@ -83,6 +83,8 @@ class GoogleAuth {
     this.aborted = false;
     this.generation = 0;
     this.refreshBlocked = false;
+    // Không tự nối lại phiên Google khi mở lại app: token đã lưu chỉ được nạp sau khi người dùng đăng nhập Google trong tiến trình này.
+    this.resumeAllowed = false;
     this._activeLogin = null;
     this.tokenFile = this.context
       ? path.join(this.o.dir, 'google-tokens', contextKey(this.context) + '.bin')
@@ -109,7 +111,7 @@ class GoogleAuth {
     catch (e) { return e.code !== 'ENOENT'; }
   }
   loadRefresh() {
-    if (!this.isCurrent() || this.logoutPending() || !this.canPersist()) return null;
+    if (!this.resumeAllowed || !this.isCurrent() || this.logoutPending() || !this.canPersist()) return null;
     try {
       const plain = this.o.safeStorage.decryptString(fs.readFileSync(this.tokenFile));
       if (!this.context) return plain || null;
@@ -252,6 +254,7 @@ class GoogleAuth {
     const t = await this.tokenRequest({grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: this.redirect});
     if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi; hủy lưu token.');
     this.mem = {access: t.access_token, exp: (this.o.now ? this.o.now() : Date.now()) + (t.expires_in || 3600) * 1000 - 60000, refresh: t.refresh_token || (this.mem && this.mem.refresh), email: ''};
+    this.resumeAllowed = true;   // đăng nhập thành công trong tiến trình này: được dùng và lưu token
     this.saveRefresh(this.mem.refresh);
     await this.fetchEmail(gen);
     if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');

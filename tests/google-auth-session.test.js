@@ -47,6 +47,7 @@ test('failed logout blocks current and reopened account; retry affects only that
     await assert.rejects(instance.accessToken(), {code:'token_storage'});
     await assert.rejects(instance.login(), {code:'token_storage'});
   }
+  b.resumeAllowed = true;   // mô phỏng đăng nhập Google thành công trong tiến trình này
   assert.equal(b.loadRefresh(), 'fixture-b');
   mock.mock.restore();
   const reopened = make();
@@ -64,6 +65,7 @@ test('stale session cannot delete a token written by replacement session', t => 
   old.abort();
   const replacement = make();
   replacement.saveRefresh('fixture-new');
+  replacement.resumeAllowed = true;   // mô phỏng đăng nhập trong tiến trình này
   assert.throws(() => old.logout(), {code:'aborted'});
   assert.equal(replacement.loadRefresh(), 'fixture-new');
 });
@@ -77,6 +79,7 @@ test('failed logout invalidates a late token exchange before it repopulates memo
     return new Promise(resolve => { finish = resolve; });
   }});
   a.saveRefresh('fixture-refresh');
+  a.resumeAllowed = true;   // mô phỏng đăng nhập trong tiến trình này
   const pending = a.accessToken(true);
   await requested;
   const unlink = fs.unlinkSync;
@@ -176,4 +179,30 @@ test('không ghi được dấu chặn VÀ không xóa được token: sau khi m
   mW.mock.restore(); mU.mock.restore();
   assert.equal(make().loadRefresh(), null, 'phiên cũ không được nạp sau khi mở lại');
   assert.equal(make().status().signedIn, false);
+});
+
+test('mở lại app không tự nối lại phiên Google: token đã lưu không được nạp cho tới khi đăng nhập Google trong tiến trình này', t => {
+  const {make} = fixture(t);
+  const a = make();
+  a.saveRefresh('fixture-a');
+  assert.equal(make().loadRefresh(), null, 'instance mới sau khi mở lại không nạp token');
+  assert.equal(make().status().signedIn, false);
+  assert.equal(fs.existsSync(a.tokenFile), true, 'token vẫn có trên đĩa, chỉ không được nạp tự động');
+});
+
+test('kho phiên không ghi, xóa hay làm rỗng được (ghi dấu, xóa, cắt đều lỗi): mở lại app không nạp phiên cũ', t => {
+  const {make} = fixture(t);
+  const a = make();
+  a.saveRefresh('fixture-a');
+  a.resumeAllowed = true;
+  const write = fs.writeFileSync, unlink = fs.unlinkSync, trunc = fs.truncateSync;
+  const mW = t.mock.method(fs, 'writeFileSync', (file, ...args) => { if (file === a.logoutFile) throw Object.assign(Error('no space fixture'), {code:'ENOSPC'}); return write(file, ...args); });
+  const mU = t.mock.method(fs, 'unlinkSync', (file, ...args) => { if (file === a.tokenFile) throw Object.assign(Error('locked fixture'), {code:'EPERM'}); return unlink(file, ...args); });
+  const mT = t.mock.method(fs, 'truncateSync', (file, ...args) => { if (file === a.tokenFile) throw Object.assign(Error('locked fixture'), {code:'EPERM'}); return trunc(file, ...args); });
+  assert.throws(() => a.logout(), {code:'token_storage'});
+  mW.mock.restore(); mU.mock.restore(); mT.mock.restore();
+  const reopened = make();
+  assert.equal(reopened.loadRefresh(), null, 'không nạp phiên cũ sau khi mở lại');
+  assert.equal(reopened.status().signedIn, false);
+  assert.equal(reopened.status().logoutPending === undefined || reopened.status().logoutPending === true, true);
 });
