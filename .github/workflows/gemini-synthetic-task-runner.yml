@@ -100,6 +100,10 @@ jobs:
   generate:
     needs: [intake, worker, reserve_quota]
     if: false # P0 fail closed until provider quota and persistent ledger are verified
+    concurrency:
+      group: hak-gemini-free-project-generation
+      cancel-in-progress: false
+    permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
