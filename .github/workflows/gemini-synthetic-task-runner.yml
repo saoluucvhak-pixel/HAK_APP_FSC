@@ -58,7 +58,7 @@ jobs:
           else: raise SystemExit('DENIED: input')
           # Atomic create-only task marker: never overwrite or retry ambiguous writes.
           import json,urllib.request,urllib.error,base64
-          record=dict(schema=1,task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='BLOCKED_QUOTA_UNVERIFIED',test_result='NOT_RUN',api_calls=0)
+          record=dict(schema=1,task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='BLOCKED_QUOTA_UNVERIFIED',test_result='NOT_RUN',api_calls=0,history=[{'status':'QUEUED'},{'status':'BLOCKED_QUOTA_UNVERIFIED','reason':'provider quota not verified'}])
           url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
           # Dedicated ledger branch; create-only reservation, never update task IDs.
           body=json.dumps(dict(message='Gemini task '+tid,branch='gemini-task-ledger',content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
