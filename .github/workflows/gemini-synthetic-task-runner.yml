@@ -76,9 +76,23 @@ jobs:
                   out.write(f'task={task}\ntask_id={tid}\n')
           raise SystemExit(0)
           PY
+  provider_gate:
+    needs: [intake, quota_preflight]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      provider_authorized: ${{ steps.policy.outputs.provider_authorized }}
+    steps:
+      - id: policy
+        # This candidate cannot independently prove Google project billing or available free quota.
+        # No manual input, local capacity, pilot result or secret presence can authorize a live call.
+        run: |
+          echo 'provider_authorized=false' >> "$GITHUB_OUTPUT"
+          echo 'BLOCKED_QUOTA_UNVERIFIED: provider verification not implemented'
   reserve_quota:
-    needs: [intake, worker]
-    if: false # Provider eligibility must be independently verified first
+    needs: [intake, quota_preflight, provider_gate]
+    if: needs.provider_gate.result == 'success' && needs.provider_gate.outputs.provider_authorized == 'true' && needs.quota_preflight.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -117,7 +131,7 @@ jobs:
           AUDIT_STAGE: attempt
         run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
   generate:
-    needs: [intake, worker, reserve_quota, audit_attempt]
+    needs: [intake, reserve_quota, audit_attempt]
     if: false # P0 fail closed until provider quota and persistent ledger are verified
     concurrency:
       group: hak-gemini-free-project-generation
@@ -326,8 +340,8 @@ jobs:
           TASK_ID: ${{ needs.intake.outputs.task_id }}
         run: PYTHONPATH=tools/gemini python3 tools/gemini/quota_preflight.py
   worker:
-    needs: [intake, quota_preflight]
-    if: always() && needs.intake.result == 'success'
+    needs: [intake, quota_preflight, provider_gate]
+    if: always() && needs.intake.result == 'success' && (needs.provider_gate.result != 'success' || needs.provider_gate.outputs.provider_authorized != 'true' || needs.quota_preflight.result != 'success')
     permissions:
       contents: write
     runs-on: ubuntu-latest
