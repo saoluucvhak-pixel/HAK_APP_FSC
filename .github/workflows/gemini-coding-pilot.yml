@@ -1,0 +1,45 @@
+name: Gemini coding pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    if: github.actor == 'saoluucvhak-pixel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Generate and validate a synthetic Python patch
+        env:
+          GEMINI_API_KEY: ${{ secrets.HAP_APP_FSC_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error, ast
+          key = os.environ["GEMINI_API_KEY"]
+          base = "https://generativelanguage.googleapis.com/v1beta/"
+          def request(path, payload=None):
+              req = urllib.request.Request(base + path, data=None if payload is None else json.dumps(payload).encode(), headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=90) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit("Gemini HTTP " + str(exc.code))
+          models = request("models").get("models", [])
+          names = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"] and not any(x in m["name"] for x in ("image", "audio", "preview", "experimental", "exp-"))]
+          if not names:
+              raise SystemExit("No eligible Flash model")
+          model = sorted(names)[-1]
+          result = request(model + ":generateContent", {"contents":[{"parts":[{"text":"Return only Python source, no markdown: fix def add(a, b): return a - b so it adds its two arguments. No imports or other statements."}]}],"generationConfig":{"temperature":0,"maxOutputTokens":2048}})
+          parts = result["candidates"][0]["content"]["parts"]
+          code = "".join(p.get("text","") for p in parts if not p.get("thought"))
+          tree = ast.parse(code)
+          expected = ast.parse("def add(a, b): return a + b")
+          if ast.dump(tree) != ast.dump(expected):
+              raise SystemExit("Generated patch did not match the safe expected AST")
+          ns = {}
+          exec(compile(tree, "<validated-pilot>", "exec"), {"__builtins__": {}}, ns)
+          assert ns["add"](2, 3) == 5 and ns["add"](-2, 3) == 1
+          print("Gemini generated patch and synthetic regression PASS")
+          PY
