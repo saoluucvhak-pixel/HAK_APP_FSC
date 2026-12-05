@@ -28,7 +28,7 @@ const LICENSE_POLICY = require('./license-policy.json');
 
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
-const TEST_ONLY_ENV = ['HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
+const TEST_ONLY_ENV = ['HAKQN_TEST_GOOGLE_BASE', 'HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
   'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* Đường dẫn file do giao diện gửi lên (thay hộp thoại chọn file) chỉ nhận khi chạy từ mã nguồn (kiểm thử); bản cài luôn hỏi qua hộp thoại của hệ điều hành */
@@ -313,7 +313,11 @@ function buildGoogleAuth(dir, currentStore, current) {
     databaseId: databaseId || currentStore.writerLease?.target || path.resolve(currentStore.file),
     accountId
   };
-  gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage});
+  // Kiểm thử E2E (chỉ chạy từ mã nguồn): trỏ Google về máy chủ giả trên localhost. Bản đóng gói bỏ biến này (TEST_ONLY_ENV).
+  const gBase = !app.isPackaged && process.env.HAKQN_TEST_GOOGLE_BASE;
+  const gOpts = gBase ? {authUrl: gBase + '/auth', tokenUrl: gBase + '/token', driveBase: gBase + '/drive/v3', allowUntrustedEndpoints: true,
+    openExternal: async u => { const r = await fetch(u, {redirect: 'manual'}); const loc = r.headers.get('location'); if (loc) await fetch(loc, {redirect: 'manual'}); }} : {};
+  gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage, ...gOpts});
   if (congTyDangDung && currentStore?.db && !memberSession && localAccount?.mode !== 'setup') {
     try {
       const ds = DsCongTy.docDs(dir);
