@@ -136,9 +136,12 @@ class GoogleAuth {
       if (present) {
         // Presence alone is a denial marker. Write it before attempting deletion,
         // so another instance cannot load a retained token after a failed logout.
+        let marked = true;
         try { fs.writeFileSync(this.logoutFile, 'logout-pending\n', {flag:'wx', mode:0o600, flush:true}); }
-        catch (e) { if (e.code !== 'EEXIST') throw e; }
+        catch (e) { if (e.code !== 'EEXIST') marked = false; }
+        // Không ghi được dấu chặn: vẫn thử xóa token. Xóa được thì không còn token nào để nạp lại sau khi mở app; không xóa được thì báo lỗi.
         unlinkIfPresent(this.tokenFile);
+        if (!marked) return;
       }
       unlinkIfPresent(this.logoutFile);
     } catch (_) {

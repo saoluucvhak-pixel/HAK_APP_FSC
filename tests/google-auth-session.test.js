@@ -102,21 +102,25 @@ test('logout is idempotent when scoped token already absent', t => {
   assert.equal(fs.existsSync(a.logoutFile), false);
 });
 
-test('failure to persist denial marker is reported and current session stays blocked', async t => {
+test('không ghi được dấu chặn VÀ không xóa được token: báo lỗi, phiên hiện tại vẫn bị chặn, token còn lại', async t => {
   const {make} = fixture(t);
   const a = make();
   a.saveRefresh('fixture-a');
-  const write = fs.writeFileSync;
-  const mock = t.mock.method(fs, 'writeFileSync', (file,...args) => {
+  const write = fs.writeFileSync, unlink = fs.unlinkSync;
+  const mW = t.mock.method(fs, 'writeFileSync', (file,...args) => {
     if (file === a.logoutFile) throw Object.assign(Error('no space fixture'), {code:'ENOSPC'});
     return write(file,...args);
+  });
+  const mU = t.mock.method(fs, 'unlinkSync', (file,...args) => {
+    if (file === a.tokenFile) throw Object.assign(Error('locked fixture'), {code:'EPERM'});
+    return unlink(file,...args);
   });
   assert.throws(() => a.logout(), {code:'token_storage'});
   assert.equal(a.status().logoutPending, true);
   assert.equal(a.loadRefresh(), null);
   await assert.rejects(a.accessToken(), {code:'token_storage'});
   assert.equal(fs.existsSync(a.tokenFile), true);
-  mock.mock.restore();
+  mW.mock.restore(); mU.mock.restore();
   a.logout();
   assert.equal(make().loadRefresh(), null);
 });
@@ -138,4 +142,19 @@ test('pending marker left after token deletion blocks login until cleanup succee
   mock.mock.restore();
   assert.equal(b.logout().signedIn, false);
   assert.equal(fs.existsSync(b.logoutFile), false);
+});
+
+test('không ghi được dấu chặn nhưng xóa được token: đăng xuất thành công và mở lại app không nạp phiên cũ', t => {
+  const {make} = fixture(t);
+  const a = make();
+  a.saveRefresh('fixture-a');
+  const write = fs.writeFileSync;
+  const mW = t.mock.method(fs, 'writeFileSync', (file, ...args) => {
+    if (file === a.logoutFile) throw Object.assign(Error('no space fixture'), {code: 'ENOSPC'});
+    return write(file, ...args);
+  });
+  assert.doesNotThrow(() => a.logout());
+  assert.equal(fs.existsSync(a.tokenFile), false, 'token đã bị xóa');
+  mW.mock.restore();
+  assert.equal(make().loadRefresh(), null, 'mở lại không nạp phiên cũ');
 });
