@@ -119,3 +119,6 @@ jobs:
 
       - name: Transactional queue tests
         run: python3 tools/gemini/test_queue.py -v
+
+      - name: Draft publication transport tests
+        run: python3 tools/gemini/test_publish_result.py -v
