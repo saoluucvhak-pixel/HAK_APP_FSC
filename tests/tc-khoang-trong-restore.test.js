@@ -18,6 +18,10 @@ const Manifest = require('../src/backup-manifest');
 const DsCongTy = require('../src/congty-ds');
 const CompanyJournal = require('../src/company-journal');
 
+/* Dọn thư mục tạm của test: trên Windows tệp SQLite vừa đóng có thể còn bị giữ ngắn; thử lại và không để lỗi dọn dẹp làm hỏng test */
+function rmq(p) { try { fs.rmSync(p, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch (_) { /* thư mục tạm, hệ điều hành sẽ dọn */ } }
+
+
 const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const day = (y, m, d) => () => new Date(y, m - 1, d, 8, 0, 0);
 const lo = (id, ma, kl) => ({id, info: {maRung: ma, tenRung: 'Rừng ' + ma, giayTo: []}, nc: [{stt: 1, ten: 'NGƯỜI ' + ma, cccd: '049000000011', vaiTro: 'Tổ trưởng'}], dx: [], pc: [{stt: 1, ngay: '05/01/2026', bienSo: '92C-00001', soPhieu: ma + '-1', kl}], exp: {}});
@@ -34,7 +38,7 @@ function dich(t, {mst = '0400000001', tag = 'A'} = {}) {
   s.save(duLieu(tag)); CT.ganVaoStore(s, gp(mst, 'Công ty ' + tag));
   const ds = DsCongTy.them(DsCongTy.docDs(userDir), {mst, ten: 'Công ty ' + tag, dataDir, databaseId: CT.docTuDb(s.db).databaseId});
   DsCongTy.ghiDs(userDir, ds);
-  t.after(() => { try { s.close(); } catch (_) {} fs.rmSync(root, {recursive: true, force: true}); });
+  t.after(() => { try { s.close(); } catch (_) {} rmq(root); });
   const registry = path.join(userDir, DsCongTy.FILE);
   const flush = () => s.db.pragma('wal_checkpoint(TRUNCATE)');
   const state = () => { flush(); return {db: sha(s.file), registry: sha(registry), load: JSON.stringify(s.load()), dataFiles: fs.readdirSync(dataDir).sort(), bkFiles: fs.existsSync(bk) ? fs.readdirSync(bk).sort() : [], users: fs.readdirSync(userDir).sort()}; };
@@ -43,7 +47,7 @@ function dich(t, {mst = '0400000001', tag = 'A'} = {}) {
 /* Bản sao lưu hợp lệ (có manifest) của MỘT cơ sở dữ liệu khác, tạo bằng đường tự sao lưu thật */
 async function banSao(t, {mst, tag, ten = 'Công ty khác', dir}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tcrs-src-'));
-  t.after(() => fs.rmSync(d, {recursive: true, force: true}));
+  t.after(() => rmq(d));
   const s = new Store(path.join(d, 'hakqn.sqlite'));
   try { s.save(duLieu(tag, 2)); CT.ganVaoStore(s, gp(mst, ten)); const r = await AB.daily(s, {dir: dir || path.join(d, 'bk'), now: day(2026, 11, 14)}); assert.ok(r.ok, r.error); return {file: r.file, binding: CT.docTuDb(s.db), data: s.load()}; }
   finally { s.close(); }
@@ -95,7 +99,7 @@ test('TC-11 khôi phục riêng chủ rừng/lô từ MST khác cũng không đ�
 /* Bản nguồn CÙNG MST, CÙNG databaseId với đích, chỉ khác productId: chỉ productId là lý do từ chối */
 async function banKhacProduct(t, d) {
   const r = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tcrs-prod-'));
-  t.after(() => fs.rmSync(r, {recursive: true, force: true}));
+  t.after(() => rmq(r));
   const bind = CT.docTuDb(d.s.db);
   const s = new Store(path.join(r, 'hakqn.sqlite'));
   s.save(duLieu('P', 2)); CT.ganVaoStore(s, gp(bind.marker, 'Công ty P'));
@@ -148,7 +152,7 @@ const enospc = () => Object.assign(new Error('ENOSPC: no space left on device, w
 /* Bản sao lưu hợp lệ (manifest thật) CÙNG MST và CÙNG databaseId với đích nhưng dữ liệu khác: đi hết nhánh khôi phục toàn bộ tới bước ghi. */
 async function banCungUuid(t, d, tag, nOwners) {
   const r = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tcrs-uuid-'));
-  t.after(() => fs.rmSync(r, {recursive: true, force: true}));
+  t.after(() => rmq(r));
   const bind = CT.docTuDb(d.s.db), copy = path.join(r, 'hakqn.sqlite');
   await d.s.db.backup(copy);
   const s2 = new Store(copy);
@@ -201,8 +205,8 @@ test('TC-19 restore hết dung lượng khi chép bản sao lưu ra thư mục t
   const d = dich(t);
   const file = await banCungUuid(t, d, 'S', 3);
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tcrs-tmp-'));
-  t.after(() => fs.rmSync(tmpRoot, {recursive: true, force: true}));
-  const oldTmp = process.env.TMPDIR; process.env.TMPDIR = tmpRoot;   // os.tmpdir() của khosaoluu.docBanSqlite trỏ vào thư mục riêng để đếm chính xác
+  t.after(() => rmq(tmpRoot));
+  const oldEnv = {TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP}; process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmpRoot;   // Windows đọc TEMP/TMP, Linux đọc TMPDIR;   // os.tmpdir() của khosaoluu.docBanSqlite trỏ vào thư mục riêng để đếm chính xác
   const before = d.state();
   const undo = ganFs('copyFileSync', real => function (from, to, ...r) {
     if (String(to).startsWith(tmpRoot)) { real.call(this, from, to, ...r); fs.truncateSync(to, 512); throw enospc(); }
@@ -212,7 +216,7 @@ test('TC-19 restore hết dung lượng khi chép bản sao lưu ra thư mục t
     assert.throws(() => K.khoiPhuc(d.s, file, SCHEMA_VERSION), e => e.code === 'ENOSPC');
     assert.throws(() => K.xemTruoc(d.s, file, SCHEMA_VERSION), e => e.code === 'ENOSPC');
     assert.deepEqual(fs.readdirSync(tmpRoot), [], 'thư mục staging được dọn dù chép dở');
-  } finally { undo(); if (oldTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = oldTmp; }
+  } finally { undo(); for (const [k, v] of Object.entries(oldEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
   const after = d.state();
   assert.equal(after.db, before.db); assert.equal(after.registry, before.registry); assert.equal(after.load, before.load); assert.deepEqual(after.bkFiles, before.bkFiles);
 });
@@ -220,7 +224,7 @@ test('TC-19 restore hết dung lượng khi chép bản sao lưu ra thư mục t
 /* replaceDatabase (thay file SQLite vật lý từ bản sao lưu) với ENOSPC được tiêm tại từng pha, qua hook hooks.step có sẵn trong mã */
 async function hienTruongReplace(t, {coDich = true} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tcrs-rep-'));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  t.after(() => rmq(dir));
   const MST = '0123456789', userDir = path.join(dir, 'ud'), targetDir = path.join(dir, 'target'), backupDir = path.join(dir, 'bk');
   [userDir, targetDir, backupDir].forEach(x => fs.mkdirSync(x));
   const targetFile = path.join(targetDir, 'hakqn.sqlite'), sourceFile = path.join(dir, 'source.sqlite');
