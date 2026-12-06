@@ -171,6 +171,9 @@ class GoogleAuth {
 
   revokeSession() { this.abort(); }
 
+  // Mọi yêu cầu tới Google có thời hạn: Google không phản hồi không được làm treo thao tác (và khóa bận của Google).
+  _timeoutSignal() { return AbortSignal.timeout(this.o.requestTimeoutMs || 30000); }
+
   _assertEndpoints() {
     const allow = !!this.o.allowUntrustedEndpoints;
     for (const u of [this.o.authUrl, this.o.tokenUrl, this.o.driveBase]) {
@@ -191,8 +194,8 @@ class GoogleAuth {
     const cfg = this.config();
     const body = new URLSearchParams(Object.assign({client_id: cfg.clientId}, cfg.clientSecret ? {client_secret: cfg.clientSecret} : {}, params));
     let res;
-    try { res = await this.fetch(this.o.tokenUrl, {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body, redirect: 'manual'}); }
-    catch (e) { throw new GoogleError('network', 'Không kết nối được máy chủ Google (' + e.message + ')'); }
+    try { res = await this.fetch(this.o.tokenUrl, {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body, redirect: 'manual', signal: this._timeoutSignal()}); }
+    catch (e) { throw e.name === 'AbortError' || e.name === 'TimeoutError' ? new GoogleError('timeout', 'Google không phản hồi kịp thời. Thử lại sau.') : new GoogleError('network', 'Không kết nối được máy chủ Google (' + e.message + ')'); }
     if (res.status >= 300 && res.status < 400) throw new GoogleError('untrusted_endpoint', 'Máy chủ token chuyển hướng không hợp lệ.');
     let j = {}; try { j = await res.json(); } catch (e) { /* không phải JSON */ }
     if (!res.ok) {
@@ -264,7 +267,7 @@ class GoogleAuth {
   async fetchEmail(gen = this.generation) {
     try {
       if (!this.isCurrent(gen) || !this.mem) return;
-      const r = await this.fetch(this.o.driveBase + '/about?fields=user(emailAddress)', {headers: {authorization: 'Bearer ' + this.mem.access}, redirect: 'manual'});
+      const r = await this.fetch(this.o.driveBase + '/about?fields=user(emailAddress)', {headers: {authorization: 'Bearer ' + this.mem.access}, redirect: 'manual', signal: this._timeoutSignal()});
       if (!r.ok) return;
       const body = await r.json();
       if (this.isCurrent(gen) && this.mem) this.mem.email = body.user?.emailAddress || '';
