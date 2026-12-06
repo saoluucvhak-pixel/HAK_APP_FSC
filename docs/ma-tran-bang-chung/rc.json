@@ -1,0 +1,544 @@
+{
+ "RC-01": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 createRequest / parseRequest / verifyResponse roundtrip for COMPANY_ADMIN and INSTALL_ADMIN",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-01, GV-02)",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: COMPANY_ADMIN có mã đúng scope và nút xác minh thấy được"
+  ],
+  "actual": "Với cả COMPANY_ADMIN và INSTALL_ADMIN: createRequest trả wire bắt đầu \"HAKR1.\", độ dài <= MAX_REQUEST_WIRE (2048), expiresAt = createdAt + 86400; parseRequest(wire) cho cùng requestHash. Vector vàng GV-01/02 xác minh hợp lệ. E2E Electron thật: yêu cầu do app phát parse được, đúng product FSC, scope, MST và databaseId.",
+  "gap": ""
+ },
+ "RC-02": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 createRequest / parseRequest / verifyResponse roundtrip for COMPANY_ADMIN and INSTALL_ADMIN",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-01, GV-02)",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "scripts/e2e-recovery-qa.js :: TC-56: phản hồi HAKRA1 do issuer HTML thật ký"
+  ],
+  "actual": "signResponse -> verifyResponse với khóa ghim trả body.requestId khớp request và grantExpiresAt = now+300s cho cả 2 scope; HTML License Center RC2 (Chromium) ký HAKRA1 và RecoveryGrant.authorize của FSC chấp nhận (auth.ok === true).",
+  "gap": ""
+ },
+ "RC-03": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (wrong key)",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-03)"
+  ],
+  "actual": "Phản hồi ký bằng khóa riêng lạ (kid của khóa ghim) bị verifyResponse ném lỗi /Chữ ký Ed25519/; GV-03 yêu cầu mã RECOVERY_SIGNATURE.",
+  "gap": ""
+ },
+ "RC-04": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (wrong key)",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-03)",
+   "scripts/e2e-datlai-mat-khau.js :: mã phản hồi do khóa lạ ký → từ chối (luồng HAK4, không phải HAKR1)"
+  ],
+  "actual": "Test chỉ chứng minh chữ ký sai (khóa riêng lạ, kid của khóa đúng) bị từ chối với RECOVERY_SIGNATURE.",
+  "gap": "Nhánh RECOVERY_KEY (kid/khóa công khai của phản hồi không khớp khóa ghim) không có assertion trong test đã commit. Đã thử ad-hoc: verifyResponse với khóa ghim khác và với phản hồi ký bằng cặp khóa lạ đều ném RECOVERY_KEY, nhưng chưa có test lưu lại. Cần thêm ca có assert code RECOVERY_KEY."
+ },
+ "RC-05": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (wrong domain)",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-04)"
+  ],
+  "actual": "Phản hồi ký với tiền tố miền \"hak-unlock-v4\\n\" (miền HAKA4) bị từ chối /Chữ ký Ed25519/; GV-04 yêu cầu RECOVERY_SIGNATURE.",
+  "gap": ""
+ },
+ "RC-06": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override {purpose:\"ACTIVATE\"})",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-05)"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng purpose bị đổi thành ACTIVATE bị từ chối; GV-05 assert mã RECOVERY_PURPOSE (đã kiểm ad-hoc: ca H2 cũng ra RECOVERY_PURPOSE).",
+  "gap": "Ca H2 chỉ assert \"có ném lỗi\" không assert mã; mã được khóa bởi GV-05."
+ },
+ "RC-07": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override scope: kind INSTALL_ADMIN / MST+companyId / databaseId / accountId)",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-06)"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng scope bị sửa (kind, MST/companyId, databaseId, accountId) đều bị từ chối; GV-06 assert RECOVERY_SCOPE.",
+  "gap": "Ca H2 chỉ assert có ném lỗi; mã RECOVERY_SCOPE được khóa ở GV-06."
+ },
+ "RC-08": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override {requestId})"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng requestId ngẫu nhiên khác bị verifyResponse từ chối (đã kiểm ad-hoc mã RECOVERY_REQUEST_ID).",
+  "gap": "Chỉ assert có ném lỗi, không assert mã."
+ },
+ "RC-09": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (non-canonical, duplicate key, unknown field, padding \"=\")"
+  ],
+  "actual": "Wire có khoảng trắng đầu (không chuẩn tắc), khóa \"v\" trùng lặp, trường lạ \"zExtra\", hoặc đệm \"=\" Base64URL đều bị parseRequest từ chối với thông báo /chuẩn tắc/, /đặc tả/, /Base64URL/.",
+  "gap": ""
+ },
+ "RC-10": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (HAKR1. + \"A\"x2050)"
+  ],
+  "actual": "Wire request dài 2056 ký tự (> MAX_REQUEST_WIRE 2048) bị parseRequest từ chối /không hợp lệ/ (kiểm độ dài chạy trước giải mã, src/hakr1.js:214). Ca roundtrip còn assert wire hợp lệ <= 2048 (request) và <= 4096 (response).",
+  "gap": "Không có ca response HAKRA1 > MAX_RESPONSE_WIRE (4096) bị từ chối trong test đã commit (đã thử ad-hoc: RECOVERY_INVALID); không có ca đúng biên 2048/2049."
+ },
+ "RC-11": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override {product})"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng sản phẩm khác (com.hakgroup.baocaongay) bị verifyResponse từ chối (đã kiểm ad-hoc mã RECOVERY_PRODUCT).",
+  "gap": "Test commit chỉ assert có ném lỗi, không assert mã."
+ },
+ "RC-12": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override {machine})"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng mã máy ngẫu nhiên khác bị verifyResponse từ chối (đã kiểm ad-hoc mã RECOVERY_MACHINE).",
+  "gap": "Test commit chỉ assert có ném lỗi, không assert mã."
+ },
+ "RC-13": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override {installationId})"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng installationId ngẫu nhiên khác bị verifyResponse từ chối (đã kiểm ad-hoc mã RECOVERY_INSTALL_ID).",
+  "gap": "Test commit chỉ assert có ném lỗi, không assert mã."
+ },
+ "RC-14": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override scope {mst:\"0309999999\", companyId:\"0309999999\"})",
+   "scripts/e2e-recovery-qa.js :: TC-33: phản hồi của công ty B (issuer thật) bị app của công ty A từ chối"
+  ],
+  "actual": "Phản hồi cấp cho scope công ty khác (companyId và MST đổi cùng lúc) bị từ chối ở cả unit và E2E Electron với issuer HTML thật; credential A giữ nguyên.",
+  "gap": "Các ca đổi companyId và mst đồng thời; không có ca chỉ đổi riêng companyId. Đã thử ad-hoc: chỉ đổi companyId -> RECOVERY_SCOPE \"Mã công ty khôi phục không khớp MST\", nhưng chưa có test lưu lại."
+ },
+ "RC-15": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override scope {mst:\"0309999999\", companyId:\"0309999999\"})",
+   "scripts/e2e-recovery-qa.js :: TC-33: phản hồi của công ty B (issuer thật) bị app của công ty A từ chối"
+  ],
+  "actual": "Phản hồi mang MST khác bị từ chối ở unit và E2E (xem RC-14).",
+  "gap": "MST luôn đổi cùng companyId, không cô lập riêng MST. Cần ca chỉ đổi mst (ad-hoc cho RECOVERY_SCOPE)."
+ },
+ "RC-16": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override scope {accountId:\"other-user\"})"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng accountId = \"other-user\" bị verifyResponse từ chối (RECOVERY_SCOPE, kiểm ad-hoc).",
+  "gap": "Chỉ assert có ném lỗi, không assert mã."
+ },
+ "RC-17": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-recovery-qa.js :: TC-50: phản hồi COMPANY_ADMIN (issuer thật) không đặt lại được Install Admin",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: phản hồi COMPANY_ADMIN không dùng được cho INSTALL_ADMIN",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-06)"
+  ],
+  "actual": "Phản hồi HAKRA1 hợp lệ của COMPANY_ADMIN, nộp qua installAdmin.resetVerify của app Electron thật, trả ok === false; mật khẩu Install Admin không đổi.",
+  "gap": ""
+ },
+ "RC-18": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override scope kind sang INSTALL_ADMIN trên yêu cầu COMPANY_ADMIN)",
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected (GV-06)"
+  ],
+  "actual": "Phản hồi mang scope.kind INSTALL_ADMIN cho yêu cầu COMPANY_ADMIN bị từ chối RECOVERY_SCOPE (GV-06).",
+  "gap": "Chỉ kiểm ở mức unit/vector; chưa có E2E chiều ngược (nộp phản hồi INSTALL_ADMIN thật vào account.resetVerify của hồ sơ công ty)."
+ },
+ "RC-19": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits (override {product:\"com.hakgroup.baocaongay\"})"
+  ],
+  "actual": "Phản hồi ký hợp lệ nhưng product là app khác (baocaongay) bị từ chối (RECOVERY_PRODUCT, kiểm ad-hoc).",
+  "gap": "Chỉ assert có ném lỗi; chưa có E2E giữa hai app thật (phần Lương cần HAK_LUONG_ROOT, không chạy được ở đây)."
+ },
+ "RC-20": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-20)"
+  ],
+  "actual": "gate.authorize(\"HAKA4.\" + 64 byte ngẫu nhiên, ctx).ok === false trong khi có request đang chờ.",
+  "gap": "Chuỗi HAKA4 trong test là byte ngẫu nhiên, không phải HAKA4 ký thật; phần bác bỏ chữ ký miền hak-unlock-v4 được phủ ở RC-05 (GV-04). Không assert mã lỗi."
+ },
+ "RC-21": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-21)"
+  ],
+  "actual": "Sau khi tiến thời gian 24h + 120s (> 24h + 60s dung sai), gate.authorize phản hồi của request đó trả ok === false.",
+  "gap": "Không assert mã lỗi; chưa kiểm biên 24h+60s chính xác."
+ },
+ "RC-22": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-22)"
+  ],
+  "actual": "Phản hồi ký rồi chờ 16 phút 5 giây (> 15 phút + 60s) bị gate.authorize từ chối (ok === false). Unit HAKR1 ad-hoc: RECOVERY_EXPIRED.",
+  "gap": "Không assert mã lỗi; chưa kiểm biên."
+ },
+ "RC-23": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca)",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks) (Replay rejected)",
+   "scripts/e2e-recovery-qa.js :: TC-56: phát lại cùng phản hồi bị từ chối",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: phản hồi công ty đã dùng bị từ chối và không mở hồ sơ"
+  ],
+  "actual": "Sau reset thành công, authorize lại cùng wire trả ok === false; file spent/<requestId>.spent được ghi đúng scope; E2E Electron: resetVerify lại cùng phản hồi bị từ chối và hồ sơ vẫn khóa.",
+  "gap": ""
+ },
+ "RC-24": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: Pending survives restart without extending TTL; new request supersedes old"
+  ],
+  "actual": "Phát request r1 rồi r2: authorize phản hồi của r1 trả ok === false; getPending trả r2.",
+  "gap": ""
+ },
+ "RC-25": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca) (Promise.all hai gate.reset cùng lúc)",
+   "tests/recovery-grant.test.js :: khóa recovery mồ côi (tiến trình đã chết) được dọn; khóa của tiến trình sống vẫn RECOVERY_BUSY"
+  ],
+  "actual": "Hai gate.reset song song cùng credentials: đúng một ok, một không ok; callback thu hồi phiên chỉ chạy 1 lần (revocations = [scopeKind]). Ca khóa recovery.lock: khóa của tiến trình chết được dọn, khóa của tiến trình sống/hỏng trả RECOVERY_BUSY.",
+  "gap": "Đồng thời trong cùng tiến trình + khóa tệp; không có ca hai tiến trình Electron thật."
+ },
+ "RC-26": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-26)"
+  ],
+  "actual": "Lùi đồng hồ 300s (> dung sai 120s): gate.authorize trả ok === false với code === \"CLOCK_ROLLBACK\".",
+  "gap": ""
+ },
+ "RC-27": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA recovery denies a missing clock anchor in the same process and after restart",
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-27: ghi đè clock file bằng chuỗi hỏng; assert.throws gate2.issue)"
+  ],
+  "actual": "Xóa file mốc clock: authorize trả CLOCK_UNAVAILABLE trong phiên, issue ném CLOCK_UNAVAILABLE và authorize vẫn CLOCK_UNAVAILABLE sau khởi động lại; pending không đổi; sau khôi phục mốc xác thực lại ok; xóa mốc trước reset -> CLOCK_UNAVAILABLE và local-account.json giữ nguyên từng byte. File clock bị ghi chuỗi hỏng làm issue ném lỗi.",
+  "gap": ""
+ },
+ "RC-28": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/recovery-grant.test.js :: Pending survives restart without extending TTL; new request supersedes old"
+  ],
+  "actual": "Sau khi khởi động lại (RecoveryGrant mới cùng journalDir, +100s), getPending trả đúng request cũ với expiresAt không đổi (không gia hạn TTL).",
+  "gap": "Grant đã cấp (#grant) chỉ nằm trong bộ nhớ nên mất khi khởi động lại; test không assert hành vi phiên đã authorize sau restart (phải xin phản hồi lại, không được dùng grant cũ)."
+ },
+ "RC-29": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-29)"
+  ],
+  "actual": "gate.cancel(ctx) rồi authorize phản hồi hợp lệ của request đã hủy trả ok === false.",
+  "gap": ""
+ },
+ "RC-30": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account (đoạn RC-30)"
+  ],
+  "actual": "Sau khi authorize thành công, xóa local-account.json rồi reload: gate.reset trả ok === false (không commit đổi mật khẩu).",
+  "gap": "Không assert mã lỗi; không assert journal/audit sau lỗi."
+ },
+ "RC-31": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca)",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "scripts/e2e-recovery-qa.js :: TC-56 (COMPANY_ADMIN) và TC-50 (INSTALL_ADMIN)",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: chủ hồ sơ đăng nhập bằng mật khẩu mới, dữ liệu giữ nguyên"
+  ],
+  "actual": "Chu trình issue -> HAKRA1 -> authorize -> reset -> đăng nhập: reset ok, mật khẩu mới đăng nhập được, tài khoản khác không đổi, cho cả COMPANY_ADMIN và INSTALL_ADMIN; E2E Electron + issuer HTML thật cũng đạt.",
+  "gap": ""
+ },
+ "RC-32": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca)",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "scripts/e2e-recovery-qa.js :: TC-54: mật khẩu cũ không còn dùng được sau recovery"
+  ],
+  "actual": "Sau reset, login bằng mật khẩu cũ trả ok false, mật khẩu mới ok true (unit, Chromium E2E và Electron E2E).",
+  "gap": ""
+ },
+ "RC-33": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact (đoạn RC-33)"
+  ],
+  "actual": "Sau authorize, gate.reset với mật khẩu \"short\" trả code \"RECOVERY_INPUT\"; grant chưa bị tiêu thụ: reset tiếp với mật khẩu hợp lệ vẫn ok.",
+  "gap": ""
+ },
+ "RC-34": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact (đoạn RC-34)"
+  ],
+  "actual": "gate.reset với confirm khác password trả code \"RECOVERY_INPUT\" và không commit; grant vẫn dùng được cho lần nhập hợp lệ sau đó.",
+  "gap": ""
+ },
+ "RC-35": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed (đoạn 1: crash tại STAGED)"
+  ],
+  "actual": "Ném lỗi mô phỏng tại phase STAGED: reset trả ok false; gate.recover() trả {recovered:true, action:\"rolled_back\", from:\"STAGED\"}; đăng nhập bằng mật khẩu cũ vẫn ok.",
+  "gap": "Crash được mô phỏng bằng ngoại lệ trong hook onPhase, không kill tiến trình thật. Ca lỗi ghi COMMITTED (G5, C) cũng cho thấy rollback bảo toàn credential."
+ },
+ "RC-36": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed (đoạn 2: crash tại COMMITTED)"
+  ],
+  "actual": "Ném lỗi mô phỏng sau COMMITTED: reset trả ok true (roll-forward), recover() trả recovered:false (đã dọn), authorize lại phản hồi cũ ok false (không replay), đăng nhập bằng mật khẩu mới ok.",
+  "gap": "Mô phỏng bằng ngoại lệ, không kill tiến trình."
+ },
+ "RC-37": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: Failed COMMITTED write retains recovery files when credential rollback must wait",
+   "tests/recovery-grant.test.js :: Mandatory audit failure aborts pre-commit without mutating password",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: lỗi ghi COMMITTED giữ credential, không đánh dấu giao dịch đã commit và hồ sơ vẫn khóa"
+  ],
+  "actual": "Ép lỗi ghi journal COMMITTED (ENOSPC) và lỗi khôi phục (EIO): kết quả code \"ENOSPC\", journal ở COMMITTING, bản chụp còn, requestId chưa bị đánh dấu spent, recover() rollback đưa local-account.json về đúng byte ban đầu. Ép audit bắt buộc lỗi: reset ok false, mật khẩu cũ vẫn đăng nhập được. E2E Electron: credential giữ nguyên, hồ sơ vẫn khóa.",
+  "gap": ""
+ },
+ "RC-38": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: Failed COMMITTED write retains recovery files when credential rollback must wait",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: lỗi ghi COMMITTED giữ credential, không đánh dấu giao dịch đã commit và hồ sơ vẫn khóa"
+  ],
+  "actual": "Chèn ENOSPC vào rename journal COMMITTED: code ENOSPC, credential và snapshot được giữ; sau khi bỏ lỗi, recover/phát request mới hoạt động bình thường. E2E Electron cùng kết quả. Ma trận cũng nêu 10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs (RC-38 dùng /dev/full, RC2_ENOSPC=1), có ID RC-38 nhưng thuộc app Lương.",
+  "gap": "Ca Lương cần LUONG_APP, không chạy được ở môi trường này. Lỗi ghi tiêm bằng stub fs.renameSync, không dùng ổ đầy thật."
+ },
+ "RC-39": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed (đoạn 3: journal hỏng)"
+  ],
+  "actual": "Ghi \"{corrupt\" vào recovery-journal.json: gate.recover() ném lỗi và gate.issue() ném lỗi (fail closed).",
+  "gap": ""
+ },
+ "RC-40": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca)"
+  ],
+  "actual": "Sau reset tài khoản đích, local-account.json của tài khoản không liên quan (other) giữ nguyên từng byte (assert.deepEqual Buffer trước/sau).",
+  "gap": ""
+ },
+ "RC-41": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca) (account.unlocked === false sau reset)",
+   "scripts/e2e-recovery-qa.js :: TC-33: credential của A không đổi, hồ sơ vẫn khóa (owners.list bị từ chối trước reset)",
+   "scripts/e2e-datlai-mat-khau.js :: chưa có phê duyệt của HAK: đặt mật khẩu mới bị từ chối; dữ liệu vẫn khóa (luồng HAK4)"
+  ],
+  "actual": "Sau reset thành công account.unlocked vẫn false, không tự đăng nhập; trước khi có phản hồi hợp lệ owners.list/dữ liệu bị từ chối.",
+  "gap": "Không có assertion cho trạng thái giữa \"resetVerify thành công\" và \"đã đổi mật khẩu\" của HAKR1 (kênh dữ liệu phải bị từ chối). Phần chặn kênh ở src/main.js (recoveryChannels) chưa có test trực tiếp. Evidence doc chỉ trỏ vào mã nguồn."
+ },
+ "RC-42": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-42, RC-43, Last-Admin Protection: permissions default deny & standalone last-admin protection",
+   "scripts/e2e-recovery-qa.js :: TC-33/TC-50 (gọi trực tiếp window.hak.account.resetVerify / installAdmin.resetVerify / owners.list qua IPC)",
+   "scripts/e2e-datlai-mat-khau.js :: đang đăng nhập: không đặt lại mật khẩu bằng đường quên mật khẩu (kênh bị từ chối)"
+  ],
+  "actual": "Bảng quyền: allows(\"install-admin\",\"db:load\") = false, allows(\"view\",\"account:resetSet\") = false, allows(\"entry\",\"users:add\") = false, allows(null,\"account:status\") = false. E2E: gọi IPC trực tiếp từ renderer khi chưa được cấp quyền đều trả ok false.",
+  "gap": ""
+ },
+ "RC-43": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-42, RC-43, Last-Admin Protection: permissions default deny & standalone last-admin protection"
+  ],
+  "actual": "Bảng quyền mặc định từ chối với vai trò thấp (view/entry/null/install-admin) cho kênh reset/quản trị.",
+  "gap": "Không có test mô phỏng renderer tự khai vai trò admin/scope trong tham số IPC (mô hình tin cậy là main process tự suy ra vai trò). Evidence doc trỏ src/main.js nhưng không có assertion."
+ },
+ "RC-44": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-recovery-qa.js :: TC-54: giấy phép hết hạn → vào chế độ chỉ-khôi-phục-quản-trị / màn khôi phục báo giấy phép vẫn hết hạn / sau reset giấy phép VẪN hết hạn / nghiệp vụ vẫn khóa / ghi-đọc dữ liệu bị từ chối"
+  ],
+  "actual": "Với giấy phép V4 thật hết hạn, app vào chế độ recoveryOnly; reset xong thông báo \"vẫn hết hạn\"; license.status valid=false sau khởi động lại; owners.list và loadSync bị từ chối.",
+  "gap": "Ca \"expired license\" trong tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact thực ra dùng giấy phép còn hạn tại now=1500 (iat 1000, exp 2000) nên không phải bằng chứng cho hết hạn. Script TC-54 cần bản sửa chưa commit ở working tree (xem lưu ý)."
+ },
+ "RC-45": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks) (5 lần login sai rồi reset)",
+   "scripts/e2e-recovery-qa.js :: TC-54: sau recovery lockout được xóa, đăng nhập mật khẩu mới vào lại hồ sơ"
+  ],
+  "actual": "Sau 5 lần đăng nhập sai (khóa), reset bằng HAKRA1 rồi đăng nhập mật khẩu mới ok ngay; E2E Electron cùng kết quả.",
+  "gap": "Chưa có assertion lockout KHÔNG bị xóa khi reset lỗi/crash trước commit, hay chỉ xóa lockout của tài khoản đích (không đụng tài khoản khác sau lockout)."
+ },
+ "RC-46": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN / INSTALL_ADMIN (2 ca) (revocations deepEqual [scopeKind])",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks) (revoked === true)"
+  ],
+  "actual": "Callback revokeSession được gọi đúng một lần với scope.kind đúng sau commit; account.unlocked false.",
+  "gap": "Chỉ kiểm callback, chưa kiểm phiên đăng nhập cũ của tài khoản đích thực sự bị vô hiệu trong app Electron khi đang đăng nhập (clearAccountSession ở src/main.js)."
+ },
+ "RC-47": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-recovery-qa.js :: TC-50: mật khẩu mới vào được Install Admin; hồ sơ công ty vẫn khóa, credential công ty nguyên vẹn",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: Install Admin dùng mật khẩu mới, hồ sơ công ty vẫn khóa và credential công ty nguyên vẹn",
+   "tests/recovery-rc01-rc60.test.js :: RC-42, RC-43, Last-Admin Protection: permissions default deny & standalone last-admin protection (allows(\"install-admin\",\"db:load\") = false)"
+  ],
+  "actual": "Sau reset Install Admin, owners.list vẫn bị từ chối (hồ sơ công ty khóa) và local-account.json của công ty giữ nguyên byte.",
+  "gap": ""
+ },
+ "RC-48": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact (đoạn RC-48)",
+   "scripts/e2e-datlai-mat-khau.js :: tài khoản giữ nguyên (tên đăng nhập, chế độ, phiên bản); chỉ muối và bản băm đổi (luồng HAK4)"
+  ],
+  "actual": "Sau reset HAKR1 account.mode vẫn \"account\" và unlocked false.",
+  "gap": "Assertion HAKR1 chỉ kiểm mode, chưa so sánh các trường còn lại (user, version) cho HAKR1."
+ },
+ "RC-49": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact (đoạn RC-49)",
+   "scripts/e2e-recovery-qa.js :: TC-54: sau reset khi hết hạn, giấy phép VẪN hết hạn"
+  ],
+  "actual": "Tệp giấy phép V4 có nội dung nguyên byte trước/sau reset (deepEqual Buffer). E2E: trạng thái giấy phép hết hạn không đổi sau reset.",
+  "gap": "Unit không nối RecoveryGrant với GiayPhep (reset không tham chiếu tệp này) nên chỉ chứng minh gián tiếp; E2E là bằng chứng chính."
+ },
+ "RC-50": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: chủ hồ sơ đăng nhập bằng mật khẩu mới, dữ liệu giữ nguyên",
+   "scripts/e2e-datlai-mat-khau.js :: dữ liệu giữ nguyên sau khi đặt lại mật khẩu (luồng HAK4)"
+  ],
+  "actual": "owners.list sau reset HAKR1 (COMPANY_ADMIN) bằng JSON.stringify với bản trước reset; E2E HAK4 cũng giữ dữ liệu nguyên.",
+  "gap": "So sánh chỉ ở danh sách chủ rừng, không băm toàn bộ SQLite. Evidence doc dựa vào việc recovery-grant.js chỉ ghi local-account.json và recovery-journal."
+ },
+ "RC-51": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs :: \"PASS RC-51\" (app Lương)",
+   "10_LICENSE_CENTER/tests/luong-recovery-rc2.test.js :: RC2 HTML signs real Luong requests for both scopes and fails closed (đổi product com.hakgroup.vccost: #rqSign disabled)"
+  ],
+  "actual": "Yêu cầu có product chưa đăng ký (\"com.hakgroup.unregistered\") làm #rqSign bị vô hiệu, trạng thái \"APP chưa có adapter Recovery QA\", không tạo phản hồi và không ghi sổ. Tôi chạy ad-hoc (ngoài repo, /tmp/claude-0/matrix/scr/rc2.js) trên HTML RC2 bằng Chromium Linux và kết quả đúng như vậy.",
+  "gap": "Ca có assertion thật cần app Lương (LUONG_APP/HAK_LUONG_ROOT) nên chưa chạy được ở môi trường này; repo FSC chưa có test tự chứa. Không nên để BLOCKED nếu chỉ vì lý do production: đây là hành vi trang QA. Cần thêm test FSC tự chứa."
+ },
+ "RC-52": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs :: \"PASS RC-52\" (app Lương)"
+  ],
+  "actual": "Không tích ô xác minh độc lập: #rqVerified.validity.valueMissing === true, không hiện kết quả, sổ không có bản ghi. Ad-hoc ngoài repo trên HTML RC2 cho cùng kết quả.",
+  "gap": "Ca có assertion cần app Lương, chưa chạy được ở đây; chưa có test tự chứa trong repo FSC."
+ },
+ "RC-53": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs :: \"PASS RC-53\" (app Lương)",
+   "10_LICENSE_CENTER/tests/luong-recovery-rc2.test.js :: RC2 HTML signs ... (mật khẩu kho sai -> response rỗng)"
+  ],
+  "actual": "Nhập sai mật khẩu kho: trạng thái \"Sai mật khẩu hoặc file sao lưu khóa HAK bị lỗi.\", ô phản hồi rỗng, không ghi sổ (ad-hoc xác nhận).",
+  "gap": "Hai ca assertion cần HAK_LUONG_ROOT/LUONG_APP nên chưa chạy ở đây; chưa có test tự chứa trong FSC."
+ },
+ "RC-54": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs :: \"PASS RC-54\" (app Lương)",
+   "10_LICENSE_CENTER/tests/luong-recovery-rc2.test.js :: RC2 HTML signs ... (ledger write failure, ledger bị hỏng \"{\")",
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-30 (sổ phát hành chính, đã chạy PASS)"
+  ],
+  "actual": "Ép Storage.setItem ném QuotaExceededError với khóa hak-recovery-qa-ledger-v1: trạng thái \"Lỗi ghi sổ QA\", không có phản hồi, không báo thành công, sổ vẫn null (ad-hoc xác nhận). LC-30 (đã chạy PASS) kiểm lỗi ghi sổ cho luồng cấp phép chính, không phải sổ recovery.",
+  "gap": "Assertion cho sổ recovery cần app Lương; chưa có test tự chứa trong FSC."
+ },
+ "RC-55": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact (đoạn RC-55: gpValid.nhan(haka4, setupBuf).ok === true)",
+   "tests/capphep.test.js + tests/giayphep-ten-file.test.js (48 ca cùng các test license khác, pass)",
+   "scripts/e2e-datlai-mat-khau.js :: HTML quản trị của HAK nhận mã HAK4. ... cấp HAKA4 + .haksetup (issuer HTML thật)"
+  ],
+  "actual": "Kích hoạt V4 hợp lệ (HAKA4 + .haksetup có ký, thời gian trong hạn) vẫn nhận thành công khi module HAKR1 có mặt; luồng HAK4 với HTML issuer thật ở e2e-datlai-mat-khau đạt.",
+  "gap": "Fixture V4 trong ca R2 được sinh ra tại chỗ, không phải tệp golden đã đóng băng; tests/fixtures/hak-capphep chỉ là HTML issuer."
+ },
+ "RC-56": {
+  "status": "PRODUCTION_OFF",
+  "tests": [],
+  "actual": "src/main.js getRecoveryGate() trả null khi không có khóa QA (production không có hakr1Enabled trong license-policy.json, qa=false: đã xác nhận bằng node scripts/license-policy.js check). Capability HAKR1 bị chặn ở bản production vì sản xuất còn tắt.",
+  "gap": "Không có test tự động assert getRecoveryGate()===null / recoveryQa=false cho bản packaged hoặc khi thiếu khóa. Trong ngữ cảnh \"issuer mới, verifier chưa hỗ trợ\" nên giữ PRODUCTION_OFF kèm yêu cầu thêm test cổng tắt; ca tương đương của Lương (HAK_O04_QA=0 -> O04_DISABLED) cần app Lương."
+ },
+ "RC-57": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "scripts/e2e-recovery-qa.js (toàn bộ)",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA (COMPANY_ADMIN và INSTALL_ADMIN)"
+  ],
+  "actual": "HTML RC2 trong Chromium tạo kho khóa QA, ký HAKRA1 cho cả hai scope; RecoveryGrant thật của FSC authorize, reset, replay bị từ chối, mật khẩu cũ bị từ chối, mật khẩu mới ok, kể cả sau lockout. Cấp lần hai cho cùng request bị trang từ chối (\"đã cấp\"). Electron thật với issuer HTML đạt cả hai scope.",
+  "gap": "Phần Lương (luong-recovery-rc2.test.js, recovery-qa-luong-e2e.cjs) cần checkout Lương, chưa chạy ở đây. Dùng khóa thử QA."
+ },
+ "RC-58": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/capphep.test.js :: khóa công khai chính thức của HAK ... chính sách bản phát hành là qa=false",
+   "tests/ci-compare-asar.test.js (chỉ license-policy.json được khác)"
+  ],
+  "actual": "license-policy.json trong git: qa=false, khóa công khai chính thức, không có hakr1Enabled/hakr1PublicKey; \"node scripts/license-policy.js check\" thoát 0. Khóa recovery QA chỉ nạp qua HAKQN_RECOVERY_HAKR1_KEY khi !app.isPackaged.",
+  "gap": "Không có test kiểm bản đóng gói thật (asar) không chứa khóa test/HAKR1 bật; kiểm tra thuộc cổng CI/Windows và phê duyệt phát hành. Giữ PRODUCTION_OFF."
+ },
+ "RC-59": {
+  "status": "NO_TEST",
+  "tests": [
+   "scripts/ci-license-upgrade.js (Windows, win32 assert, không chạy được trên Linux)"
+  ],
+  "actual": "Không có test nâng cấp từ bản production trước cho dữ liệu recovery (local-account.json, recovery-journal) trên Linux. ci-license-upgrade.js chỉ kiểm giấy phép V4/DPAPI từ 3.8.0, không đề cập recovery.",
+  "gap": "Cần ca nâng cấp có credential/journal/license/dữ liệu và chạy trên Windows CI."
+ },
+ "RC-60": {
+  "status": "PARTIAL",
+  "tests": [
+   "Toàn bộ các file trên"
+  ],
+  "actual": "Trên Linux đã chạy đạt: 4 file node:test (15 ca) + 7 file license/tài khoản/clock (48 ca) + e2e-datlai-mat-khau + e2e-congty-giayphep + e2e-recovery-qa + license-ledger-e2e (LC-25..40).",
+  "gap": "Là dòng tổng hợp: cần bằng chứng đúng SHA cho từng app (FSC + Lương), Windows và KCS độc lập; Lương chưa chạy được. Không thể COVERED chỉ bằng Linux."
+ },
+ "_meta": {
+  "runs": {
+   "node --test hakr1+recovery-grant+recovery-rc01-rc60+recovery-license-center-e2e": "15/15 đạt (Chromium thật chạy, google-chrome)",
+   "node --test capphep, giayphep-ten-file, license-clock, account-permissions, local-account, license-runtime-expiry, datlai-mat-khau": "48/48 đạt",
+   "scripts/e2e-datlai-mat-khau.js": "đạt toàn bộ",
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs": "EXIT 0 (LC-25..33,29,40 PASS)",
+   "scripts/e2e-recovery-qa.js": "lần 1 LỖI ở TC-54 giấy phép hết hạn (Execution context was destroyed, race điều hướng khi gọi congTy.recovery); lần 2 đạt toàn bộ — lần 2 chạy với bản sửa CHƯA COMMIT trong working tree (git diff scripts/e2e-recovery-qa.js, không phải do tôi sửa)",
+   "scripts/e2e-congty-giayphep.js": "lần 1 LỖI ở dòng 369 (click #adminCancel, page đóng, luồng legacy-recovery không liên quan HAKR1); lần 2 đạt 197 kiểm tra, EXIT 0 — nghi flaky",
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs, tests/luong-recovery-rc2.test.js": "KHÔNG chạy được: cần LUONG_APP / HAK_LUONG_ROOT (checkout Lương) không có ở môi trường",
+   "ad-hoc ngoài repo": "/tmp/claude-0/matrix/scr/rc2.js (RC-51..54 trên HTML RC2) và scr/codes.js (mã lỗi từng override) — chỉ để xác nhận, không phải bằng chứng đã commit"
+  },
+  "production": "license-policy.json qa=false, không có hakr1Enabled/hakr1PublicKey; node scripts/license-policy.js check thoát 0; getRecoveryGate() trả null nếu không có khóa QA; HAKR1/HAKRA1 production vẫn TẮT",
+  "kcs_39_dong_khong_co_ID": "Chỉ 3 khối test mang ID RC-nn (rc01-rc60.test.js). Ánh xạ trên chỉ ra các dòng còn lại có phủ qua tên ca nhưng KHÔNG có ID trong test; nên đưa ID vào tên ca/ghi chú assert để đối chiếu tự động.",
+  "goi_y_BLOCKED": "RC-51..54: không phải do production; đã có assertion (Lương, chạy được khi có LUONG_APP) và ad-hoc xác nhận trên HTML RC2; đề xuất PARTIAL thay vì BLOCKED, và bổ sung test FSC tự chứa."
+ }
+}
