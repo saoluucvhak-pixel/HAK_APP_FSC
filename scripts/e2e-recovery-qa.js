@@ -165,8 +165,11 @@ function wireTuPhamVi(scope) {
     await sleep(Math.max(0, (het + 2) * 1000 - Date.now()));
     app = await launch(ud2, recEnv); w = await app.firstWindow();
     await w.waitForSelector('#dsCongTy');
-    const rec = await w.evaluate(m => window.hak.congTy.recovery(m), CT1.MST);
-    ok('TC-54: giấy phép hết hạn → vào chế độ chỉ-khôi-phục-quản-trị', rec.ok === true, JSON.stringify(rec));
+    // Thành công thì app tải account.html ngay trong lúc IPC trả lời → ngữ cảnh trang cũ bị hủy; coi là thành công CHỈ khi trang đích đúng là chế độ chỉ-khôi-phục.
+    const rec = await w.evaluate(m => window.hak.congTy.recovery(m), CT1.MST).catch(e => /context was destroyed|navigation/i.test(e.message) ? {ok: true, dieuHuong: true} : {ok: false, error: e.message});
+    await w.waitForURL(/account\.html/, {timeout: 20000});
+    const trangThai = await w.evaluate(() => window.hak.account.status());
+    ok('TC-54: giấy phép hết hạn → vào chế độ chỉ-khôi-phục-quản-trị', rec.ok === true && trangThai.recoveryOnly === true && trangThai.mst === CT1.MST, JSON.stringify({rec, trangThai}));
     await w.waitForSelector('#resetPanel:visible, #forgotBtn:visible', {timeout: 20000});
     if (await w.isVisible('#forgotBtn')) await w.click('#forgotBtn');
     await w.waitForFunction(() => document.getElementById('resetRequest')?.value.startsWith('HAKR1.'));
