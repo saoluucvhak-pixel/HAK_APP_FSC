@@ -17,7 +17,7 @@ const shaStr = s => crypto.createHash('sha256').update(s).digest('hex');
 /* root/ud = thư mục người dùng (được phép); root/outside = thư mục NGOÀI allowlist chứa file nạn nhân */
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tc68-'));
-  t.after(() => try { fs.rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch (_) { /* thư mục tạm */ });
+  t.after(() => { try { fs.rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch (_) { /* thư mục tạm */ } });
   const dir = path.join(root, 'ud'), outside = path.join(root, 'outside');
   fs.mkdirSync(dir); fs.mkdirSync(outside);
   fs.writeFileSync(path.join(dir, 'companies.json'), '{"active":"4001234567"}');
