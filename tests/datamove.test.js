@@ -204,3 +204,29 @@ test('khởi động lần đầu (chưa cấu hình, chưa có file) là bình 
   assert.strictEqual(Settings.checkConfigured(userDir, {HAKQN_DB: '/x/y.sqlite'}).state, 'ok');
   assert.strictEqual(Settings.checkConfigured(userDir).state, 'unavailable');
 });
+
+test('bound database relocation rejects same-MST different UUID without changing either database',async()=>{
+  const CT=require('../src/congtygp'), sc=scene({dest:'plain',choice:'overwrite'});
+  const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'});
+  try {
+    CT.ganVaoStore(sc.src,gp);
+    const dest=new Store(sc.dest); try {CT.ganVaoStore(dest,gp);} finally {dest.close();}
+    const before=fs.readFileSync(sc.dest), sourceBefore=sc.src.load();
+    await failsWith(sc.run(),'DB_ID_MISMATCH');
+    assert.deepStrictEqual(fs.readFileSync(sc.dest),before);
+    assert.deepStrictEqual(sc.src.load(),sourceBefore);
+    assert.strictEqual(sc.cfg.dataDir,'');
+  } finally {sc.src.close();fs.rmSync(sc.root,{recursive:true,force:true});}
+});
+test('bound database copy preserves UUID and logical snapshot',async()=>{
+  const CT=require('../src/congtygp'), sc=scene();
+  const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'});
+  let result;
+  try {
+    CT.ganVaoStore(sc.src,gp); const before=sc.src.load(), id=CT.docTuDb(sc.src.db).databaseId;
+    result=await sc.run();
+    assert.strictEqual(CT.docTuDb(result.newStore.db).databaseId,id);
+    assert.deepStrictEqual(result.newStore.load(),before);
+    assert.deepStrictEqual(sc.src.load(),before);
+  } finally {if(result)result.newStore.close();sc.src.close();fs.rmSync(sc.root,{recursive:true,force:true});}
+});

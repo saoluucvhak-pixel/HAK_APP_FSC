@@ -77,3 +77,16 @@ test('Lô 6 (T-10): cleanStaleTmp xóa file .tmp-<pid> quá 1 ngày, giữ file 
   assert.ok(fs.existsSync(newTmp));
   assert.ok(fs.existsSync(keepFile));
 });
+
+test('bound automatic backup publishes manifest, preserves it on second drive and refreshes safely',async()=>{
+  const CT=require('../src/congtygp'), M=require('../src/backup-manifest'),d=tmp(),s=withData(path.join(d,'a.sqlite')),bk=path.join(d,'bk'),b2=path.join(d,'b2');
+  try {
+    CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
+    const opts={dir:bk,now:day(2026,11,14)}, binding=CT.docTuDb(s.db);
+    const first=await AB.daily(s,opts);assert.ok(first.ok,first.error);assert.ok(M.verify(first.file,binding));
+    const copy=AB.copyTo(first.file,b2,2);assert.ok(copy.ok,copy.error);assert.ok(M.verify(copy.file,binding));
+    const next=s.load();next.rs.o1.info.ten='Updated';s.save(next);
+    const refreshed=await AB.daily(s,{...opts,refresh:true});assert.ok(refreshed.ok,refreshed.error);assert.ok(M.verify(refreshed.file,binding));
+    fs.appendFileSync(refreshed.file,'tamper');assert.strictEqual((await AB.daily(s,opts)).ok,false);
+  }finally{s.close();fs.rmSync(d,{recursive:true,force:true});}
+});

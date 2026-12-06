@@ -16,6 +16,7 @@
  * Bản chụp của các lần chốt trước (bảng chot_goi) trong bản sao lưu được chép thêm cho các lô còn tồn tại, trong cùng giao dịch đó. Bản tra cứu Google Sheets của máy giữ nguyên. */
 const fs = require('fs'), path = require('path'), os = require('os');
 const DM = require('./datamove');
+const Manifest = require('./backup-manifest');
 
 const LOAI = [
   {ma: 'tudong', ten: 'Tự động hằng ngày', re: /^tu-dong-\d{4}-\d{2}-\d{2}\.sqlite$/},
@@ -62,6 +63,8 @@ const demHoSo = db => { const c = {owners: 0, forests: 0, nc: 0, dx: 0, pc: 0}; 
  *  - .json:   đọc được, đúng định dạng sao lưu toàn bộ; kèm số chủ rừng / lô / nhân công / xe / phiếu cân.
  * Trả {ok, dinhDang, version?, counts, size, mtime, error}. */
 function kiemTra(file, supportedVersion) {
+  try { Manifest.verify(file, /\.sqlite$/i.test(file) && fs.existsSync(Manifest.sidecar(file)) ? require('./congtygp').docDuLieu(file) : undefined); }
+  catch(e) { return {ok:false,dinhDang:/\.json$/i.test(file)?'json':'sqlite',counts:{},size:0,mtime:null,error:e.message}; }
   if (/\.json$/i.test(file)) {
     try {
       const st = fs.statSync(file), o = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -82,6 +85,9 @@ function docBanSqlite(file, o) {
   let s = null;
   try {
     fs.copyFileSync(file, tmp);
+    const a=Manifest.digest(file), b=Manifest.digest(tmp);
+    if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao staging không khớp SHA-256.');
+    Manifest.verify(file,fs.existsSync(Manifest.sidecar(file))?require('./congtygp').docDuLieu(tmp):undefined);
     s = new Store(tmp, {backupDir: path.join(tmpDir, 'bk')});
     const data = s.load({kemGoi: true});
     const goi = s._coBangGoi() ? s.db.prepare('SELECT forest_id, phien_ban, hash, at, data FROM chot_goi').all() : [];
@@ -105,6 +111,9 @@ function khoiPhuc(store, file, supportedVersion) {
   const kt = kiemTra(file, supportedVersion);
   if (!kt.ok) throw Object.assign(new Error('Bản sao lưu không dùng được: ' + kt.error + ' Dữ liệu trên máy chưa bị thay đổi.'), {code: 'BAN_HONG'});
   if (store.file !== ':memory:' && cungFile(store.file, file)) throw new Error('Đây chính là cơ sở dữ liệu đang dùng, không phải bản sao lưu.');
+  const CT = require('./congtygp');
+  const DM = require('./datamove');
+  DM.assertSameBinding(CT.docTuDb(store.db), CT.docDuLieu(file));
   const b = docBanSqlite(file);
   /* kiểm toàn vẹn lô đã chốt → sao lưu truoc-khoi-phuc → ghi hồ sơ VÀ lịch sử bản chụp của các lần chốt trước trong MỘT giao dịch (Store.save goiLichSu):
    * lỗi ở bất kỳ bước ghi nào thì hoàn tác tất cả, dữ liệu đang dùng và các bản chụp của nó còn nguyên. */
@@ -117,6 +126,7 @@ function xoa(dirs, file, dbFile) {
   const it = timTrongKho(dirs, file);
   if (dbFile && cungFile(it.file, dbFile)) throw new Error('Không xóa cơ sở dữ liệu đang dùng.');
   fs.unlinkSync(it.file);
+  fs.rmSync(Manifest.sidecar(it.file),{force:true});
   for (const x of ['-wal', '-shm']) { try { fs.unlinkSync(it.file + x); } catch (e) { /* không có */ } }
   return {name: it.name, size: it.size};
 }

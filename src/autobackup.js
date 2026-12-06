@@ -11,6 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
+const Manifest=require('./backup-manifest');
+const CT=require('./congtygp');
 
 const PREFIX = 'tu-dong-';
 const pad = n => String(n).padStart(2, '0');
@@ -44,7 +46,7 @@ function list(dir, chuKy) {
 /* chỉ xóa bản tự động CÙNG chu kỳ, vượt quá `keep` bản; không đụng bản chu kỳ khác hay các bản "trước …" */
 function prune(dir, keep, chuKy) {
   const removed = [];
-  list(dir, chuKy).slice(keep).forEach(b => { try { fs.unlinkSync(b.file); removed.push(b.name); } catch (e) { /* để lần sau */ } });
+  list(dir, chuKy).slice(keep).forEach(b => { try { fs.unlinkSync(b.file); fs.rmSync(Manifest.sidecar(b.file),{force:true}); removed.push(b.name); } catch (e) { /* để lần sau */ } });
   return removed;
 }
 /* lô 6 (T-10): dọn các file tạm *.tmp-<pid> mồ côi cũ hơn 1 ngày trong thư mục sao lưu */
@@ -71,14 +73,28 @@ async function tuDong(store, opts = {}) {
     if (!store || !store.db || store.file === ':memory:') return {ok: true, skipped: true, reason: 'memory', removed: []};
     if (store.isEmpty()) return {ok: true, skipped: true, reason: 'empty', removed: []};
     const coRoi = fs.existsSync(out);
-    if (coRoi && !opts.refresh) return {ok: true, skipped: true, reason: 'today', file: out, removed: prune(dir, keep, chuKy)};
+    const binding=CT.docTuDb(store.db);
+    if(coRoi && !opts.refresh) {
+      const existing=CT.docDuLieu(out);
+      require('./datamove').cleanSidecars(out);
+      require('./datamove').assertSameBinding(binding,existing);
+      const verified=Manifest.verify(out,existing);
+      if(!binding.databaseId || verified) return {ok:true,skipped:true,reason:'today',file:out,removed:prune(dir,keep,chuKy)};
+    }
     fs.mkdirSync(dir, {recursive: true});
     await store.db.backup(tmp);
     // bản sao mang chế độ WAL của nguồn: chuyển về một file độc lập (DELETE) rồi kiểm tra, để không sinh -wal/-shm cạnh bản sao lưu
     const chk = new Database(tmp, {fileMustExist: true});
     let res; try { chk.pragma('journal_mode = DELETE'); res = chk.pragma('quick_check', {simple: true}); } finally { chk.close(); }
     if (res !== 'ok') throw new Error('bản sao không qua kiểm tra (' + res + ')');
-    fs.renameSync(tmp, out);   // thay bản cũ của hôm nay (nếu có) bằng một lần đổi tên
+    const snapshot=CT.docDuLieu(tmp);
+    require('./datamove').assertSameBinding(binding,snapshot);
+    if(coRoi) {require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));require('./datamove').cleanSidecars(out);}
+    if(snapshot.databaseId) {
+      const meta=Manifest.write(tmp,snapshot,require('./datamove').inspect(tmp,undefined,{cleanSidecars:true}).version,nowDate.toISOString(),require('../package.json').version);
+      const doc=Manifest.verify(tmp,snapshot);
+      try {Manifest.publish(tmp,out,doc);} finally {fs.rmSync(meta,{force:true});}
+    } else Manifest.publish(tmp,out,null);
     return {ok: true, file: out, refreshed: coRoi, chuKy, removed: prune(dir, keep, chuKy)};
   } catch (e) {
     for (const x of ['', '-wal', '-shm', '-journal']) { try { fs.unlinkSync(tmp + x); } catch (e2) { /* không có file tạm */ } }
@@ -95,7 +111,12 @@ function copyTo(file, dir2, keep, opts = {}) {
     if (path.resolve(out) === path.resolve(file)) return {ok: true, file: out, skipped: true, removed: []};
     fs.mkdirSync(dir2, {recursive: true});
     /* overwrite: bản của hôm nay vừa được làm mới thì bản ở thư mục thứ hai cũng thay theo */
-    if (opts.overwrite || !fs.existsSync(out)) { try { fs.copyFileSync(file, tmp); fs.renameSync(tmp, out); } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* không có file tạm */ } throw e; } }
+    const binding=CT.docDuLieu(file), doc=Manifest.verify(file,binding);
+    require('./datamove').cleanSidecars(file);
+    if(binding.databaseId && !doc) throw Error('Bản tự động thiếu manifest.');
+    if(fs.existsSync(out)) {require('./datamove').assertSameBinding(binding,CT.docDuLieu(out));require('./datamove').cleanSidecars(out);}
+    if (opts.overwrite || !fs.existsSync(out)) { try { fs.copyFileSync(file, tmp); const a=Manifest.digest(file),b=Manifest.digest(tmp);if(a.size!==b.size||a.sha256!==b.sha256)throw Error('SHA-256 không khớp.');Manifest.publish(tmp,out,doc); } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* không có file tạm */ } throw e; } }
+    else if(doc) {if(!Manifest.verify(out,binding))throw Error('Bản ở ổ thứ hai thiếu manifest.');}
     return {ok: true, file: out, removed: prune(dir2, Math.max(1, Math.min(60, parseInt(keep, 10) || 7)), opts.chuKy)};
   } catch (e) { return {ok: false, error: e.message, removed: []}; }
 }

@@ -33,7 +33,7 @@ function macDinh(userDir, gp, ds) {
 /* File dữ liệu có sẵn có thuộc công ty của giấy phép không. Trả {ok} hoặc {ok:false, ten, mst}. */
 function cungCongTy(file, gp) {
   let du; try { du = CongTyGp.docDuLieu(file); } catch (e) { return {ok: false, ten: '', mst: '', loiDoc: e.message}; }
-  const r = CongTyGp.doiChieu(gp, du);
+  const r = CongTyGp.doiChieuChuSoHuu(gp, du);
   if (r.ok) return {ok: true};
   const c = du.marker ? {ten: du.markerTen, mst: du.marker} : (du.companies[0] || {});
   return {ok: false, ten: c.ten || '', mst: CongTyGp.hienMst(c.mst) || ''};
@@ -43,7 +43,10 @@ function cungCongTy(file, gp) {
  * Trả {ok: true, dich, dataDir (chuẩn hóa: '' = mặc định), coSan: đã có dữ liệu cùng công ty} hoặc {ok: false, code, error}. */
 function kiemTraDich({dich, gp, ds, userDir, supportedVersion}) {
   const d = path.resolve(dich), dataDir = chuanThuMuc(userDir, d);
-  try { DS.them(ds, {mst: gp.mst, ten: gp.congTy.ten, dataDir, licenseFile: DS.tenFileGiayPhep(gp.mst)}); }
+  // Inspect an existing file read-only before path policy, so damaged data has a precise diagnostic.
+  const existingFile=path.join(d,DB);
+  if(coDb(d)) {const check=DM.inspect(existingFile,supportedVersion);if(!check.ok)return loi('DICH_HONG','Thư mục “'+d+'” đã có file dữ liệu không dùng được: '+check.error+' Không ghi đè.');}
+  try { DS.kiemTraVungDuLieu(ds,userDir,gp.mst,dataDir); DS.them(ds, {mst: gp.mst, ten: gp.congTy.ten, dataDir, licenseFile: DS.tenFileGiayPhep(gp.mst)}); }
   catch (e) { return loi(e.code || 'LOI', e.code === 'TRUNG_THU_MUC' ? e.message + ' Mỗi công ty cần một thư mục dữ liệu riêng; chọn thư mục khác.' : e.message); }
   const f = path.join(d, DB);
   if (coDb(d)) {
