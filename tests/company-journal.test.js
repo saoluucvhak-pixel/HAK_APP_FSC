@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
+const {spawn,spawnSync}=require('node:child_process');
+const Database=require('better-sqlite3');
 const J=require('../src/company-journal');
 function fixture(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hak-journal-'));
@@ -118,3 +120,75 @@ test('successful legacy migration retains both source and target licenses',t=>{
   assert.equal(J.rollback(f.dir),false);
   assert.equal(f.read(target),f.read('license.haklic'));
 });
+
+for (const [phase, name] of ['before-journal','journal','license','registry','settings','committed'].entries()) {
+  test('company registration survives abrupt termination at '+name,{timeout:30000},async t=>{
+    const f=fixture(t);
+    const target='license-0309999999.haklic';
+    const pending='license-moi.haklic';
+    const source=path.join(f.dir,'hakqn.sqlite');
+    const db=new Database(source);
+    db.exec('CREATE TABLE owner(mst TEXT); INSERT INTO owner VALUES (\'4001234567\')');
+    db.close();
+    const original=fs.readFileSync(source);
+    f.write(pending,'pending request');
+    f.write('license-4001234567.haklic','other company');
+    const registryBefore=f.read('companies.json');
+    const settingsBefore=f.read('settings.json');
+    const registryAfter='{"active":"0309999999"}';
+    const settingsAfter='{"dataDir":"new"}';
+    const child=spawn(process.execPath,['-e',`
+      const fs=require('node:fs');
+      const path=require('node:path');
+      const J=require(process.argv[1]);
+      const [dir,phase,target,registry,settings]=process.argv.slice(2);
+      if (phase>=1) J.begin(dir,'0309999999',{includeLicense:true});
+      if (phase>=2) fs.writeFileSync(path.join(dir,target),'new license');
+      if (phase>=3) fs.writeFileSync(path.join(dir,'companies.json'),registry);
+      if (phase>=4) fs.writeFileSync(path.join(dir,'settings.json'),settings);
+      if (phase>=5) J.commit(dir);
+      fs.writeSync(1,'READY\\n');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
+    `,require.resolve('../src/company-journal'),f.dir,String(phase),target,registryAfter,settingsAfter],
+      {stdio:['ignore','pipe','inherit']});
+    const closed=new Promise((resolve,reject)=>{
+      child.once('error',reject);
+      child.once('close',(_code,signal)=>resolve(signal));
+    });
+    let timer;
+    try {
+      await Promise.race([
+        new Promise((resolve,reject)=>{
+          timer=setTimeout(()=>reject(Error('Registration timed out before phase '+name)),10000);
+          child.stdout.once('data',b=>{
+            if (b.toString().includes('READY')) resolve();
+          });
+        }),
+        closed.then(()=>{throw Error('Registration failed before phase '+name);})
+      ]);
+      assert.equal(child.kill('SIGKILL'),true);
+      assert.equal(await closed,'SIGKILL');
+    } finally {
+      clearTimeout(timer);
+      if (child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
+      await closed.catch(()=>{});
+    }
+    const recover=()=>{
+      const result=spawnSync(process.execPath,['-e','console.log(require(process.argv[1]).rollback(process.argv[2]))',
+        require.resolve('../src/company-journal'),f.dir],{encoding:'utf8',timeout:10000});
+      assert.equal(result.status,0,result.stderr||result.error?.message);
+      return result.stdout.trim();
+    };
+    assert.equal(recover(),String(phase>0&&name!=='committed'));
+    assert.equal(recover(),'false');
+    const committed=name==='committed';
+    assert.equal(f.read('companies.json'),committed?registryAfter:registryBefore);
+    assert.equal(f.read('settings.json'),committed?settingsAfter:settingsBefore);
+    assert.equal(fs.existsSync(path.join(f.dir,target)),committed);
+    if (committed) assert.equal(f.read(target),'new license');
+    assert.equal(f.read(pending),'pending request');
+    assert.equal(f.read('license-4001234567.haklic'),'other company');
+    assert.deepEqual(fs.readFileSync(source),original);
+    assert.equal(fs.existsSync(path.join(f.dir,J.FILE)),false);
+  });
+}

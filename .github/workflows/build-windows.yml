@@ -1,7 +1,7 @@
 name: Build Windows installer
 on:
   pull_request:
-    branches: [main]
+    branches: [main, chatgpt/fsc-v33-durable-lockout]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -9,6 +9,7 @@ on:
         required: false
         default: ''
   push:
+    branches: [chatgpt/fsc-v33-backup-journal]
     tags: ['v*']
 permissions:
   contents: read
@@ -80,6 +81,7 @@ jobs:
           node -e "require('electron')"
           npm test 2>&1 | tee "$RUNNER_TEMP/unit-linux.log"
           grep -q "✔ không có quyền truy cập thư mục dữ liệu: báo NO_PERMISSION" "$RUNNER_TEMP/unit-linux.log" || { echo "::error::Ca NO_PERMISSION không chạy (bị bỏ qua) hoặc không đạt"; exit 1; }
+          grep -q "✔ I1 docDs: file không đọc được (chmod 000)" "$RUNNER_TEMP/unit-linux.log" || { echo "::error::Ca I1 chmod 000 (companies.json) không chạy (bị bỏ qua) hoặc không đạt"; exit 1; }
       - name: Chuẩn bị mã nguồn và Electron của v1.4.33
         run: |
           old="$RUNNER_TEMP/hakqn-v1.4.33"
@@ -106,7 +108,7 @@ jobs:
         run: test -f reports/e2e-pdf/summary.md && cat reports/e2e-pdf/summary.md >> "$GITHUB_STEP_SUMMARY" || true
   build:
     runs-on: windows-latest
-    timeout-minutes: 60   # 40 phút không đủ: bước e2e Electron riêng đã ~34 phút, PR 110 bị hủy hai lần đúng lúc chạm 40 phút
+    timeout-minutes: 70   # Electron E2E và dựng lại các bản QA từ mã nguồn cũ
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -117,6 +119,9 @@ jobs:
       - run: npm run build:html
       - name: Kiểm thử đơn vị
         run: npm test
+      - name: Thử xác thực lại danh tính Windows bằng SID đã đăng ký
+        shell: pwsh
+        run: ./scripts/ci-windows-admin-proof.ps1
       - name: Kiểm thử đầu-cuối (Electron)
         run: npm run test:e2e
         env:
@@ -182,6 +187,27 @@ jobs:
             if ($pr.ExitCode -ne 0) { throw "Pha ${ph}: kiểm tra khói thất bại (mã thoát $($pr.ExitCode))" }
           }
           Copy-Item (Join-Path $env:RUNNER_TEMP 'smoke-*.json') dist/
+      - name: Chặn Setup khi APP đang mở, khi có journal hoặc khi Setup khác đang chạy
+        shell: pwsh
+        run: ./scripts/ci-installer-fence.ps1
+      - name: Kiểm tra check-only của ứng dụng Windows đã cài khi còn journal
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'HAKQN-installed'
+          $app = Get-ChildItem $dir -Filter '*.exe' | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          if (-not $app) { throw 'Không thấy file chạy sau khi cài' }
+          $env:HAKQN_USERDATA = Join-Path $env:RUNNER_TEMP 'hakqn-setup-check'
+          New-Item -ItemType Directory -Path $env:HAKQN_USERDATA -Force | Out-Null
+          $journal = Join-Path $env:HAKQN_USERDATA 'company-switch-journal.json'
+          Set-Content -Path $journal -Value 'pending installer check'
+          $before = (Get-FileHash -Path $journal -Algorithm SHA256).Hash
+          $pr = Start-Process -FilePath $app.FullName -ArgumentList '--hakqn-license-check' -PassThru
+          if (-not $pr.WaitForExit(30000)) { $pr.Kill(); throw 'Check-only không thoát trong 30 giây' }
+          if ($pr.ExitCode -ne 3) { throw "Check-only không chặn journal, mã thoát $($pr.ExitCode)" }
+          if ((Get-FileHash -Path $journal -Algorithm SHA256).Hash -ne $before) { throw 'Check-only đã thay journal' }
+          foreach ($name in 'hakqn.sqlite', 'settings.json', 'companies.json', 'license-clock.bin') {
+            if (Test-Path (Join-Path $env:HAKQN_USERDATA $name)) { throw "Check-only đã tạo $name" }
+          }
       - name: Đổi thư mục dữ liệu và sao lưu bằng bộ cài thật (sao chép, ghi đè có dự phòng, hoàn tác, đích đang dùng, ổ biến mất)
         shell: pwsh
         run: |
@@ -428,6 +454,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci-upgrade-release.ps1 -OldVersion 3.8.0 -Sha256 E7B5B57328A72064ECFBD392E085C6E9E9E79D377B405346EAC8D8A4D3C84165
+      - name: Kiểm tra production FSC 3.9.0 và nâng cấp, gỡ, cài lại QA cùng nguồn
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ci-upgrade-release.ps1 -OldVersion 3.9.0 -Sha256 F87D999076DD090B8421B5E478DD221882A579E68891BAD384CCE92A3E4ABFA1
+      - name: Đóng gói lại bản PHÁT HÀNH (khóa HAK chính thức, bắt buộc cấp phép)
+        shell: pwsh
+        run: |
+          Copy-Item dist/win-unpacked/resources "$env:RUNNER_TEMP/qa-resources" -Recurse   # gói QA đã cài thử (kèm app.asar.unpacked), để so với bản phát hành
+          node scripts/license-policy.js official
+          node scripts/license-policy.js check
+          npm run dist
+          node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
+          node scripts/ci-kiem-goi-san-xuat.js dist/win-unpacked/resources/app.asar   # chặn nếu gói chứa tests/máy Google giả/bộ phát hành thử, bật recovery hoặc thiếu cổng !isPackaged
+          node scripts/ci-compare-asar.js "$env:RUNNER_TEMP/qa-resources/app.asar" dist/win-unpacked/resources/app.asar   # chặn nếu khác bản đã cài thử ngoài src/license-policy.json
+          $exe = Get-ChildItem dist -Filter '*Setup*.exe'
+          if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }
+          if ($exe.Length -lt 50MB) { throw "Bộ cài nhỏ bất thường: $($exe.Length) byte" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $policy = Get-Content src/license-policy.json -Raw | ConvertFrom-Json
+          "commit=$env:TESTED_SHA`nversion=$($pkg.version)`nfile=$($exe.Name)`nsize=$($exe.Length)`nsha256=$hash`ncapphep=HAK v4, khoa cong khai chinh thuc d30874bf..., qa=false" | Set-Content dist/BUILD_INFO.txt
+          [ordered]@{commit=$env:TESTED_SHA; version=$pkg.version; file=$exe.Name; size=$exe.Length;
+            sha256=$hash.ToLowerInvariant(); productId='com.hakgroup.hakqn'; appId=$pkg.build.appId;
+            platform='win32'; arch='x64'; licenseProtocol='HAK V4'; qa=$policy.qa; licensePublicKeySha256=$policy.publicKeySha256;
+            ciRun=$env:GITHUB_RUN_ID; ciAttempt=$env:GITHUB_RUN_ATTEMPT} | ConvertTo-Json | Set-Content dist/BUILD_INFO.json
+          "$($hash.ToLowerInvariant())  $($exe.Name)" | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/BUILD_INFO.txt
+      - name: Cài đè production FSC 3.9.0 bằng artifact chính thức và kiểm tra hồ sơ thiếu giấy phép
+        shell: pwsh
+        run: ./scripts/ci-production-install-check.ps1
       - name: Thu thập chẩn đoán cài đặt (chỉ khi một bước ở trên thất bại)
         if: failure()
         shell: pwsh
@@ -439,28 +496,14 @@ jobs:
           name: install-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}-run${{ github.run_id }}
           path: diag/
           if-no-files-found: warn
-      - name: Đóng gói lại bản PHÁT HÀNH (khóa HAK chính thức, bắt buộc cấp phép)
-        shell: pwsh
-        run: |
-          Copy-Item dist/win-unpacked/resources "$env:RUNNER_TEMP/qa-resources" -Recurse   # gói QA đã cài thử (kèm app.asar.unpacked), để so với bản phát hành
-          node scripts/license-policy.js official
-          node scripts/license-policy.js check
-          npm run dist
-          node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
-          node scripts/ci-compare-asar.js "$env:RUNNER_TEMP/qa-resources/app.asar" dist/win-unpacked/resources/app.asar   # chặn nếu khác bản đã cài thử ngoài src/license-policy.json
-          $exe = Get-ChildItem dist -Filter '*Setup*.exe'
-          if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }
-          if ($exe.Length -lt 50MB) { throw "Bộ cài nhỏ bất thường: $($exe.Length) byte" }
-          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
-          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          "commit=$env:TESTED_SHA`nversion=$ver`nfile=$($exe.Name)`nsize=$($exe.Length)`nsha256=$hash`ncapphep=HAK v4, khoa cong khai chinh thuc d30874bf..., qa=false" | Set-Content dist/BUILD_INFO.txt
-          Get-Content dist/BUILD_INFO.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: HAKQN-Setup-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             dist/*Setup*.exe
             dist/BUILD_INFO.txt
+            dist/BUILD_INFO.json
+            dist/SHA256SUMS.txt
             dist/smoke-*.json
           if-no-files-found: error
   release:
@@ -484,13 +527,24 @@ jobs:
           $files = @(Get-ChildItem dist -Filter '*Setup*.exe')
           if ($files.Count -ne 1) { throw 'Artifact phải có đúng một bộ cài' }
           $exe = $files[0].FullName
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $info = Get-Content dist/BUILD_INFO.txt | ConvertFrom-StringData
-          if ($info.commit -ne $env:TESTED_SHA -or $info.file -ne $files[0].Name -or
-              $info.sha256 -ne (Get-FileHash $exe -Algorithm SHA256).Hash) { throw 'Bộ cài không khớp BUILD_INFO.txt' }
+          if ($info.commit -cne $env:TESTED_SHA -or $info.file -cne $files[0].Name -or
+              [long]$info.size -ne $files[0].Length -or $info.sha256.ToLowerInvariant() -cne $hash) {
+            throw 'Bộ cài không khớp BUILD_INFO.txt'
+          }
+          $production = Get-Content dist/BUILD_INFO.json -Raw | ConvertFrom-Json
+          if ($production.commit -cne $env:TESTED_SHA -or $production.file -cne $files[0].Name -or
+              $production.version -cne $info.version -or $production.size -ne $files[0].Length -or
+              $production.sha256 -cne $hash -or $production.qa -ne $false) {
+            throw 'Bộ cài không khớp BUILD_INFO.json'
+          }
+          $sums = (Get-Content dist/SHA256SUMS.txt -Raw).Trim()
+          if ($sums -cne "$hash  $($files[0].Name)") { throw 'Bộ cài không khớp SHA256SUMS.txt' }
           $notes = "Bản dựng từ commit $env:TESTED_SHA`n`n" + (Get-Content dist/BUILD_INFO.txt -Raw) + "`nChưa ký số: Windows có thể hiện cảnh báo SmartScreen, chọn More info → Run anyway."
           $tagRef = gh api "repos/$env:GH_REPO/git/ref/tags/$env:TAG" --jq '.ref' 2>$null
           if ($LASTEXITCODE -eq 0 -and $tagRef) {
             $tagCommit = gh api "repos/$env:GH_REPO/commits/$env:TAG" --jq '.sha'
             if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $env:TESTED_SHA) { throw 'Tag không trỏ đến commit đã kiểm thử' }
           }
-          gh release create $env:TAG $exe dist/BUILD_INFO.txt --target $env:TESTED_SHA --title "HAKQN Desktop $env:TAG" --notes $notes
+          gh release create $env:TAG $exe dist/BUILD_INFO.txt dist/BUILD_INFO.json dist/SHA256SUMS.txt --target $env:TESTED_SHA --title "HAKQN Desktop $env:TAG" --notes $notes

@@ -191,14 +191,19 @@ test('nâng cấp v2 → v3 (bản 1.0.0 → 1.1.0): thêm bảng companies, có
   const ex = s.explode(sample()); ex.owners.forEach(o => s.db.prepare('INSERT INTO owners(id,ma,ten,cccd,data,hash,updated_at) VALUES(?,?,?,?,?,?,?)').run(o.id, o.ma, o.ten, o.cccd, o.data, o.hash, 't'));
   ex.forests.forEach(x => s.db.prepare('INSERT INTO forests(id,owner_id,ma_rung,ten_rung,data,hash,updated_at) VALUES(?,?,?,?,?,?,?)').run(x.id, x.owner_id, x.ma_rung, x.ten_rung, x.data, x.hash, 't'));
   s.db.prepare("INSERT INTO meta(key,value) VALUES('norm','{\"x\":1}')").run(); s.close();
-  assert.strictEqual(new Store(f, {migrations: MIGRATIONS.slice(0, 2)}).db.pragma('user_version', {simple: true}), 2);
+  const Database = require('better-sqlite3');
+  const before = new Database(f, {readonly: true, fileMustExist: true});
+  try { assert.strictEqual(before.pragma('user_version', {simple: true}), 2); } finally { before.close(); }
   s = new Store(f);
   assert.strictEqual(s.db.pragma('user_version', {simple: true}), MIGRATIONS.length);   // v2 → v3 (companies) → v4 (đội khai thác)
   assert.ok(s.db.prepare("SELECT name FROM sqlite_master WHERE name='companies'").get());
   const bk = fs.readdirSync(path.join(d, 'backups')).filter(n => n.startsWith('truoc-nang-cap-v2-len-v' + MIGRATIONS.length));
   assert.strictEqual(bk.length, 1);
-  const old = new Store(path.join(d, 'backups', bk[0]), {migrations: MIGRATIONS.slice(0, 2)});   // bản sao lưu vẫn là cấu trúc cũ, đọc được
-  assert.strictEqual(old.db.pragma('user_version', {simple: true}), 2); assert.strictEqual(old.db.prepare('SELECT COUNT(*) c FROM forests').get().c, 2);
+  const old = new Database(path.join(d, 'backups', bk[0]), {readonly: true, fileMustExist: true});
+  try {
+    assert.strictEqual(old.pragma('user_version', {simple: true}), 2);
+    assert.strictEqual(old.prepare('SELECT COUNT(*) c FROM forests').get().c, 2);
+  } finally { old.close(); }
   const r = s.load(); assert.strictEqual(r.rs.r1.forests.f1.pc.length, 2); assert.deepStrictEqual(r.norm, {x: 1}); assert.deepStrictEqual(r.congTy, {});
 });
 
@@ -311,10 +316,13 @@ test('hồi quy: khôi phục "replace" vẫn thay được toàn bộ dữ li�
 test('hồi quy: lần lưu có xóa chủ/lô rừng tự sao lưu file trước, chỉ giữ 20 bản gần nhất', () => {
   const d = tmp(), bk = path.join(d, 'bk'), s = new Store(path.join(d, 'x.sqlite'), {backupDir: bk});
   s.save(sample());
-  const snaps = () => (fs.existsSync(bk) ? fs.readdirSync(bk) : []).filter(n => n.startsWith('truoc-xoa-'));
+  const CT = require('../src/congtygp');
+  CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
+  const snaps = () => (fs.existsSync(bk) ? fs.readdirSync(bk) : []).filter(n => n.startsWith('truoc-xoa-')&&n.endsWith('.sqlite'));
   const one = sample(); delete one.rs.r1.forests.f2; s.save(one);
   assert.strictEqual(snaps().length, 1);
-  const back = new Store(path.join(bk, snaps()[0])); assert.strictEqual(Object.keys(back.load().rs.r1.forests).length, 2); back.close();
+  const back = require('../src/khosaoluu').docBanSqlite(path.join(bk,snaps()[0]));
+  assert.strictEqual(Object.keys(back.data.rs.r1.forests).length, 2);
   for (let i = 0; i < 25; i++) { s.save(sample()); s.save(one); }
   assert.strictEqual(snaps().length, 20);
   fs.writeFileSync(path.join(bk, 'truoc-khoi-phuc-2026.sqlite'), 'x');   // bản sao lưu loại khác không bị xóa
@@ -517,4 +525,17 @@ test('tính năng 3.7.2: preserveMissingOwners không xóa chủ rừng ngoài d
   assert.strictEqual(s.docChuRong('o1'), null);
 
   s.close();
+});
+
+test('bound migration failure retains verified snapshot and original logical data',()=>{
+ const CT=require('../src/congtygp'), M=require('../src/backup-manifest'), d=tmp(), file=path.join(d,'m.sqlite'), bk=path.join(d,'backups');
+ let st=new Store(file);
+ try {
+  st.save(sample());CT.ganVaoStore(st,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
+  const before=st.load(),binding=CT.docTuDb(st.db);st.close();st=null;
+  assert.throws(()=>new Store(file,{migrations:[...MIGRATIONS,db=>{db.exec('DELETE FROM owners');throw Error('migration injected failure');}]}),/migration injected failure/);
+  st=new Store(file);assert.deepStrictEqual(st.load(),before);assert.strictEqual(CT.docTuDb(st.db).databaseId,binding.databaseId);
+  const files=fs.readdirSync(bk).filter(n=>n.startsWith('truoc-nang-cap-')&&n.endsWith('.sqlite'));assert.strictEqual(files.length,1);
+  assert.ok(M.verify(path.join(bk,files[0]),binding));
+ }finally{if(st)st.close();fs.rmSync(d,{recursive:true,force:true});}
 });

@@ -114,7 +114,7 @@ function kslPaint() {
   const st = ksl.st || {}, rm = st.remind || {}, au = st.auto || {}, ck = au.chuKy || (au.keep ? 'ngay' : 'tat');
   const items = d.items.filter(x => !ksl.loc || x.loai === ksl.loc), loai = [...new Map(d.items.map(x => [x.loai, x.tenLoai])).entries()];
   const sz = b => b / 1048576 >= 1 ? (b / 1048576).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB';
-  const tuDong = !au.keep || ck === 'tat' ? '<span class="pill warn">đang tắt</span>' : au.last ? '<b>' + esc(kslNgay(au.last.day + 'T12:00:00')) + '</b> (' + esc(au.last.day.split('-').reverse().join('/')) + ', ' + kslMB(au.last.size) + ') · giữ ' + au.keep + ' bản gần nhất' : 'chưa có bản nào';
+  const tuDong = !au.keep || ck === 'tat' ? '<span class="pill warn">đang tắt</span>' : au.last ? '<b>' + esc(kslNgay(au.last.day + 'T12:00:00')) + '</b> (' + esc(au.last.day.split('-').reverse().join('/')) + ', ' + kslMB(au.last.size) + ') · giữ ' + au.keep + ' bản đã xác minh gần nhất' : 'chưa có bản nào';
   const toanBo = rm.lastBackup ? '<b>' + esc(kslNgay(rm.lastBackup)) + '</b> (' + esc(fmtDT(rm.lastBackup)) + ')' + (rm.due ? ' <span class="pill warn">đã đến hạn nhắc</span>' : '') : '<b>chưa có</b>' + (rm.due ? ' <span class="pill warn">nên sao lưu</span>' : '');
   const r = au.result, last = au.last;
   const stTxt = !au.keep || ck === 'tat' ? 'Đang tắt.' : r && !r.ok ? '<span class="warnTxt">Lần chạy gần nhất không được: ' + esc(r.error || '') + '. Chọn thư mục SQLite có quyền ghi và đủ chỗ rồi bấm “Sao lưu ngay”.</span>' : r && r.skipped && r.reason === 'empty' ? 'Chưa có hồ sơ nên chưa sao lưu.' : '';
@@ -164,14 +164,14 @@ function kslPaint() {
           '<span class="pill err">không dùng được</span><br><small>' + esc(k.error) + '</small>') + '</td>' +
           '<td style="white-space:nowrap"><button class="btn ghost sm" data-act="kslChiTiet" data-i="' + i + '" title="Xem danh sách chủ rừng &amp; trích xuất khôi phục từng phần">🔍 Chi tiết</button> <button class="btn ghost sm" data-act="kslKiem" data-i="' + i + '">Kiểm tra</button> <button class="btn ghost sm" data-act="kslKhoiPhuc" data-i="' + i + '">Khôi phục…</button> <button class="btn danger sm" data-act="kslXoa" data-i="' + i + '">Xóa</button></td></tr>';
           }).join('') + '</table></div>' +
-      '<p class="mut" style="margin:8px 0 0">Khôi phục từ bản .sqlite thay <b>toàn bộ</b> hồ sơ trên máy bằng bản đó (có xem trước; dữ liệu hiện tại được sao lưu trước khi ghi nên hoàn tác được bằng chính màn này). Bản .json mở màn xem trước cho phép chọn giữ / ghi đè / giữ cả hai. Bản “Trước khi…” do phần mềm tự tạo trước mỗi thao tác lớn; loại “Trước khi khôi phục”, “Trước khi khôi phục lô”, “Trước khi xóa” tự giữ 20 bản gần nhất.</p>'
+      '<p class="mut" style="margin:8px 0 0">Khôi phục từ bản .sqlite thay <b>toàn bộ</b> hồ sơ trên máy bằng bản đó (có xem trước; dữ liệu hiện tại được sao lưu trước khi ghi nên hoàn tác được bằng chính màn này). Bản .json mở màn xem trước cho phép chọn giữ / ghi đè / giữ cả hai. Bản “Trước khi…” do phần mềm tự tạo trước mỗi thao tác lớn; loại “Trước khi khôi phục”, “Trước khi khôi phục lô”, “Trước khi xóa” tự giữ 20 bản đã xác minh gần nhất.</p>'
       : '<p class="mut" id="kslTrong">Chưa có bản sao lưu nào trong thư mục sao lưu.</p>') + '</div>'; }
   ksl.hien = items;
   const sel = document.getElementById('kslLoc'); if (sel) sel.addEventListener('change', () => { ksl.loc = sel.value; kslPaint(); });
   const ckEl = document.getElementById('setAutoChuKy');
   if (ckEl) ckEl.addEventListener('change', async () => { const prev = ck, r = await HB.settings.setAutoChuKy(ckEl.value); if (r && r.ok) { setg.s = ksl.st = r.settings; setg.msg = ksl.msg = [ckEl.value === 'tat' ? 'Đã tắt tự sao lưu.' : 'Đã lưu chu kỳ tự sao lưu.', 'ok']; render(); } else { ckEl.value = prev; setg.msg = ksl.msg = ['Không lưu được chu kỳ tự sao lưu: ' + ((r && r.error) || 'lỗi không rõ'), 'err']; render(); } });
   const ak = document.getElementById('setAutoKeep');
-  if (ak) ak.addEventListener('change', async () => { const prev = String(au.keep ?? 7), r = await HB.settings.setAutoKeep(ak.value); if (r && r.ok) { setg.s = ksl.st = r.settings; setg.msg = ksl.msg = [+ak.value ? 'Đã lưu: giữ ' + ak.value + ' bản tự sao lưu hằng ngày gần nhất.' : 'Đã tắt tự sao lưu hằng ngày.', 'ok']; render(); } else { ak.value = prev; setg.msg = ksl.msg = ['Không lưu được cài đặt tự sao lưu: ' + ((r && r.error) || 'lỗi không rõ'), 'err']; render(); } });
+  if (ak) ak.addEventListener('change', async () => { const prev = String(au.keep ?? 7), r = await HB.settings.setAutoKeep(ak.value); if (r && r.ok) { setg.s = ksl.st = r.settings; setg.msg = ksl.msg = [+ak.value ? 'Đã lưu: giữ ' + ak.value + ' bản tự sao lưu hằng ngày đã xác minh gần nhất.' : 'Đã tắt tự sao lưu hằng ngày.', 'ok']; render(); } else { ak.value = prev; setg.msg = ksl.msg = ['Không lưu được cài đặt tự sao lưu: ' + ((r && r.error) || 'lỗi không rõ'), 'err']; render(); } });
   const rmEl = document.getElementById('setRemind');
   if (rmEl) rmEl.addEventListener('change', async () => { const prev = String(rm.remindDays ?? 7), r = await HB.settings.setRemind(rmEl.value); if (r && r.ok) { setg.s = ksl.st = r.settings; setg.msg = ksl.msg = ['Đã lưu mức nhắc sao lưu.', 'ok']; render(); } else { rmEl.value = prev; setg.msg = ksl.msg = ['Không lưu được mức nhắc sao lưu: ' + ((r && r.error) || 'lỗi không rõ'), 'err']; render(); } });
 }
@@ -191,7 +191,7 @@ async function kslRestorePick() {
   const r = await HB.restorePick();
   if (!r || r.canceled) return;
   if (!r.ok) { ksl.msg = setg.msg = ['Không khôi phục được: ' + r.error, 'err']; return render(); }
-  if (r.dinhDang === 'json') return restoreAll({text: async () => r.text});
+  if (r.dinhDang === 'json') return restoreAll({text: async () => r.text}, {verified:r.verified===true});
   ksl.loc = '';
   await kslLoad();
   const idx = (ksl.hien || []).findIndex(x => x.name === r.name || x.file === r.file);
@@ -240,27 +240,30 @@ async function kslKhoiPhuc(el) {
   const x = kslItem(el); if (!x || ksl.busy) return;
   if (x.dinhDang === 'json') {   // bản .json: đi qua màn xem trước của “Khôi phục toàn bộ dữ liệu” (giữ / ghi đè / giữ cả hai / thay toàn bộ)
     const r = await HB.saoLuu.readJson(x.file); if (!r.ok) return note('Không đọc được bản sao lưu: ' + r.error, 'err');
-    return restoreAll({text: async () => r.text});
+    return restoreAll({text: async () => r.text}, {verified:r.verified===true});
   }
   ksl.busy = true; let p; try { p = await HB.saoLuu.preview(x.file); } finally { ksl.busy = false; }
   if (!p.ok) { ksl.kiem[x.file] = {ok: false, counts: {}, error: p.error}; ksl.msg = ['Không khôi phục được từ ' + x.name + ': ' + p.error + ' Dữ liệu trên máy chưa bị thay đổi.', 'err']; return render(); }
   const I = p.xem.trongBan, E = p.xem.trenMay, row = (l, a, b) => '<tr><td>' + l + '</td><td style="text-align:right">' + fmt(a) + '</td><td style="text-align:right">' + fmt(b) + (a !== b ? ' <span class="pill warn">khác</span>' : '') + '</td></tr>';
-  window.__ksl = x;
+  window.__ksl = {...x, physicalQa:p.physicalQa===true};
   $('#impBody').innerHTML = '<h2>Khôi phục từ bản sao lưu</h2><table><tr><th>Bản sao lưu</th><td><code>' + esc(x.name) + '</code></td></tr><tr><th>Loại</th><td>' + esc(x.tenLoai) + '</td></tr><tr><th>Thời điểm</th><td>' + esc(fmtDT(x.mtime)) + ' · ' + kslMB(x.size) + ' · cấu trúc v' +
   p.xem.version + '</td></tr></table>' +
     '<table id="kslXem"><tr><th></th><th style="text-align:right">Đang có trên máy</th><th style="text-align:right">Trong bản sao lưu</th></tr>' + row('Chủ rừng', E.owners, I.owners) + row('Lô rừng', E.forests, I.forests) + row('Nhân công', E.nc, I.nc) + row('Xe', E.dx, I.dx) + row('Phiếu cân',
     E.pc, I.pc) + row('Công ty mua hàng', E.companies, I.companies) + '</table>' +
     '<div class="msg warn"><b>Thay toàn bộ hồ sơ trên máy bằng bản sao lưu này.</b> Mọi thay đổi sau thời điểm của bản sao lưu sẽ không còn trong dữ liệu đang dùng' + (loDirty.size || stDirtyCur() ? ', kể cả <b>thay đổi chưa lưu</b> của lô đang mở' : '') + '.</div>' +
     '<p class="mut">Trước khi ghi, phần mềm sao lưu dữ liệu hiện tại (bản “Trước khi khôi phục” trong kho) và ghi trong một giao dịch: lỗi giữa chừng thì không đổi gì. Hồ sơ đã chốt trong bản sao lưu phải còn toàn vẹn. File sao lưu gốc và bản tra cứu Google Sheets không bị đổi.</p>' +
-    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="kslHuy">Hủy</button><button class="btn" data-act="kslGo" id="kslGoBtn">Thay toàn bộ bằng bản này</button></div>';
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="kslHuy">Hủy</button><button class="btn" data-act="kslGo" id="kslGoBtn">Thay toàn bộ bằng bản này</button>' +
+    (p.physicalQa ? '<button class="btn ghost" data-act="kslPhysical" id="kslPhysicalBtn">Thay tệp SQLite (QA)</button>' : '') + '</div>';
   $('#impBox').classList.add('on');
 }
-async function kslGo() {
+async function kslGo(physical = false) {
   const x = window.__ksl; if (!x || ksl.busy) return;
-  if (!confirm('THAY TOÀN BỘ hồ sơ trên máy bằng bản sao lưu ' + x.name + ' (' + fmtDT(x.mtime) + ')?\n\nDữ liệu hiện tại được sao lưu trước khi ghi.')) return;
-  ksl.busy = true; let r; try { r = await HB.saoLuu.restore(x.file); } finally { ksl.busy = false; }
+  if (physical && !x.physicalQa) return;
+  if (!physical && !confirm('THAY TOÀN BỘ hồ sơ trên máy bằng bản sao lưu ' + x.name + ' (' + fmtDT(x.mtime) + ')?\n\nDữ liệu hiện tại được sao lưu trước khi ghi.')) return;
+  ksl.busy = true; let r; try { r = await HB.saoLuu.restore(x.file,physical); } finally { ksl.busy = false; }
   $('#impBox').classList.remove('on'); window.__ksl = null;
-  if (!r.ok) { ksl.msg = ['Không khôi phục được, dữ liệu cũ giữ nguyên: ' + r.error, 'err']; return render(); }
+  if (r.canceled) return render();
+  if (!r.ok) { ksl.msg = ['Không khôi phục được: ' + r.error, 'err']; return render(); }
   dbThayToanBo(r.db); NAV.cur = null; NAV.curF = null;
   ksl.msg = ['Đã khôi phục từ ' + r.name + ': ' + r.counts.owners + ' chủ rừng, ' + r.counts.forests + ' lô, ' + r.counts.nc + ' nhân công, ' + r.counts.dx + ' xe, ' + r.counts.pc + ' phiếu cân' + (r.goiCu ? '; chép thêm ' + r.goiCu + ' bản chụp của các lần chốt trước' : '') +
   '. Dữ liệu trước khi khôi phục: ' + r.backup,

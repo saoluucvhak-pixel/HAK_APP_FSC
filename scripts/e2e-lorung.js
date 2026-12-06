@@ -1,13 +1,13 @@
 'use strict';
 /* Sao lưu / khôi phục MỘT lô rừng và khôi phục toàn bộ với lựa chọn ghi đè (Electron thật, dữ liệu giả lập, chạy khi KHÔNG có mạng: proxy trỏ vào cổng chết).
- *  1. Một chủ có hai lô A, B (+ chủ khác có lô C): xuất riêng A, sửa A và B, khôi phục A (mặc định giữ, rồi thay đúng A): B và chủ khác giữ nguyên.
+ *  1. Một chủ có hai lô A, B (+ chủ khác có lô C): xuất và khôi phục riêng A; giữ dữ liệu, bản nháp của B và danh mục dùng chung.
  *  2. Cùng ca qua luồng nhập bản sao lưu toàn bộ cũ với lựa chọn ghi đè.
  *  3. Chuyển A sang hồ sơ Windows mới (cơ sở dữ liệu mới): số bản ghi, tổng tấn, tiền cước (BM-10) và điểm đến (BM-04) giống bản gốc; nhập lại cùng file không đổi gì.
  *  4. Mã lô trùng dưới chủ khác, file sai định dạng/hỏng/bị sửa, bản sao lưu toàn bộ đưa nhầm vào luồng lô: báo lỗi, không ghi.
  *  5. Phiếu cũ sai ngày (31/02/2026) hiện số phiếu và lý do, sửa được ngay.
  * Chạy: xvfb-run -a node scripts/e2e-lorung.js */
 const {_electron: electron} = require('playwright-core');
-const {saveStage: stSave} = require('./lib-stage');
+const {saveStage: stSave, addXe} = require('./lib-stage');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
 const JSZip = require('jszip'), XLSX = require('xlsx');
 const root = path.join(__dirname, '..'), L = require(path.join(root, 'src', 'lorung.js'));
@@ -50,8 +50,10 @@ async function exportText(w, kind) {
 }
 const nums = t => (t.match(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+,\d+/g) || []).sort();
 const openForest = async (w, oid, fid, ftab = 'finfo') => { await w.click(`[data-open=${oid}]`); await w.click('[data-tab=rung]'); await w.click(`[data-forest=${fid}]`); await w.click(`[data-ftab=${ftab}]`); };
-const restoreMenu = async w => { await w.click('#navSet'); await w.click('#setTab_setbk'); await w.click('#lotRestoreBtn'); await w.waitForSelector('#impBox.on'); };
+const keepDraft = async w => { if (await w.isVisible('#stGKeep')) await w.click('#stGKeep'); };
+const restoreMenu = async w => { await w.click('#navSet'); await keepDraft(w); await w.click('#setTab_setbk'); await w.click('#lotRestoreBtn'); await w.waitForSelector('#impBox.on'); };
 const lotFiles = () => (fs.existsSync(lotDir) ? fs.readdirSync(lotDir) : []);
+const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window.__hak.nhapTest.stages()).map(([key, value]) => [key, JSON.stringify(value)])));
 
 (async () => {
   fs.mkdirSync(lotDir, {recursive: true});
@@ -74,9 +76,17 @@ const lotFiles = () => (fs.existsSync(lotDir) ? fs.readdirSync(lotDir) : []);
 
   // ===== sửa A và B (giả lập làm việc tiếp), rồi khôi phục A =====
   const edited = await dbOf(w); edited.rs.own1.forests.fa.pc.push(P(3, '09/10/2026', '92C-12345', 'PA3-SUA', 99)); edited.rs.own1.forests.fa.info.tenRung = 'LÔ A ĐÃ SỬA'; edited.rs.own1.forests.fb.pc.push(P(2, '10/10/2026', '92C-12345', 'PB2-MOI', 4));
+  edited.congTy.cX = {id: 'cX', ten: 'CÔNG TY DANH MỤC ĐÍCH', mst: '0401234567', diaChi: 'Địa chỉ hiện tại của danh mục đích'};
   await w.evaluate(d => window.hak.save(d), edited); const editedDb = await dbOf(w);
   await app.close();
   ({app, w} = await launch({HAKQN_LOT_FILE: fullA}, 'may1'));
+  await openForest(w, 'own1', 'fb', 'dx'); await addXe(w, '92C-45678');
+  await w.click('[data-forest=fa]'); await keepDraft(w);
+  await w.click('[data-ftab=dx]'); await addXe(w, '92C-78901');
+  const draftsBefore = await lotDrafts(w);
+  ok('trước khi khôi phục: hai lô có bản nháp xe riêng và công ty đích khác ảnh chụp của lô',
+    draftsBefore['own1|fa']?.includes('92C-78901') && draftsBefore['own1|fb']?.includes('92C-45678') &&
+    editedDb.congTy.cX?.ten === 'CÔNG TY DANH MỤC ĐÍCH' && editedDb.congTy.cX?.ten !== pkgA.lo.info.muaHang.ten);
   await restoreMenu(w); let box = await w.innerText('#impBody');
   ok('xem trước khôi phục: tên chủ, mã lô, thời điểm sao lưu, trạng thái đối chiếu', /NGUYỄN VĂN MỘT/.test(box) && /R-A/.test(box) && /Thời điểm sao lưu/.test(box) && /đã tồn tại/.test(box), box.slice(0, 400));
   const rowsOf = await w.$$eval('#impBody table tr', trs => trs.map(t => [...t.children].map(c => c.innerText.trim())));
@@ -87,11 +97,17 @@ const lotFiles = () => (fs.existsSync(lotDir) ? fs.readdirSync(lotDir) : []);
   ok('mặc định giữ bản hiện có', await w.isChecked('input[name=lotAct][value=giu]'));
   await w.click('[data-act=lotGo]'); await w.waitForTimeout(400);
   ok('giữ bản hiện có: dữ liệu không đổi', JSON.stringify(await dbOf(w)) === JSON.stringify(editedDb));
+  ok('giữ bản hiện có: cả hai bản nháp giữ nguyên từng byte', JSON.stringify(await lotDrafts(w)) === JSON.stringify(draftsBefore));
   await restoreMenu(w); await w.check('input[name=lotAct][value=thay]'); await w.click('[data-act=lotGo]'); await w.waitForTimeout(600);
   let d2 = await dbOf(w);
+  const draftsAfter = await lotDrafts(w);
   ok('thay đúng lô A: A trở lại đúng bản sao lưu', JSON.stringify(d2.rs.own1.forests.fa) === JSON.stringify(pkgA.lo));
   ok('lô B của cùng chủ giữ nguyên (kể cả phần sửa sau sao lưu)', JSON.stringify(d2.rs.own1.forests.fb) === JSON.stringify(editedDb.rs.own1.forests.fb) && d2.rs.own1.forests.fb.pc.length === 2);
   ok('hồ sơ chủ khác giữ nguyên', JSON.stringify(d2.rs.own2) === JSON.stringify(editedDb.rs.own2));
+  ok('thay lô A: bỏ bản nháp cũ của đúng lô A, bản nháp lô B giữ nguyên từng byte', !draftsAfter['own1|fa'] && draftsAfter['own1|fb'] === draftsBefore['own1|fb']);
+  ok('thay lô A: giữ nguyên danh mục công ty đích và dùng ảnh chụp địa chỉ từ lô nguồn',
+    JSON.stringify(d2.congTy) === JSON.stringify(editedDb.congTy) &&
+    d2.rs.own1.forests.fa.info.muaHang.diaChi === pkgA.lo.info.muaHang.diaChi);
   ok('có bản sao lưu SQLite tự động trước khi ghi', fs.existsSync(path.join(dir, 'backups')) && fs.readdirSync(path.join(dir, 'backups')).some(f => f.startsWith('truoc-khoi-phuc-lo')));
 
   // ===== 2. Luồng nhập bản sao lưu toàn bộ cũ + ghi đè =====

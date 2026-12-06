@@ -10,6 +10,21 @@ function lkNewForest(o, at) {
     nc: [], dx: [], pc: [], exp: {}, ncFile: '', ncAt: '', dxFile: '', dxAt: '', taoLuc: at};
 }
 async function lkApply() {
+  if (lkApplyDangChay) return;
+  if (stSaving || deletingRecord) {
+    lk.msg = {kind: 'warn', text: 'Đợi thao tác lưu hoặc xóa hoàn tất rồi ghi thông tin tra cứu.'};
+    return lkRender();
+  }
+  lkApplyDangChay = true;
+  const box = $('#lkBox');
+  box.setAttribute('aria-busy', 'true');
+  try { await lkApplySelection(); }
+  finally {
+    lkApplyDangChay = false;
+    box.removeAttribute('aria-busy');
+  }
+}
+async function lkApplySelection() {
   const c = lk.cand, F = c.forests[lk.fi], s = lk.sel, errs = [];
   { const T0 = lk.mode === 'fill' ? lkTarget() : null;
   if (T0 && T0.f && loKhoa(T0.f)) { lk.msg = {kind: 'err', text: 'Chưa ghi: lô ' + ((T0.f.info || {}).maRung || '') + ' đã ' + (T0.f.dung ? 'dừng' : 'chốt') + ' (chỉ đọc). Mở khóa (nhập lý do) hoặc mở lại lô ở tab Xuất hồ sơ trước khi áp bản tra cứu. Hồ sơ giữ nguyên.'}; return lkRender(); } }
@@ -25,7 +40,11 @@ async function lkApply() {
     if (lkTarget().f !== T.f) { lk.msg = {kind: 'warn', text: 'Lô đích đã đổi. Hãy kiểm tra lại trước khi ghi.'}; return lkRender(); }
   }
   const mark = (obj, key, src) => { obj.src = obj.src || {}; obj.src[key] = {...src, at, set}; };
-  const snapshot = JSON.stringify(db), sNhap = nhapChup(), coNhap = !!(loDirty.size || loMoi.size || chuNhap.size || aliasNhap.size); const lkNewStages = []; let lkRep = null;
+  const hd = c.owner.fields.find(x => x.key === 'soHopDong')?.value || c.hd;
+  const nguon = {hd, maRung: F.maRung || '', at, ...(set ? {set} : {})};
+  const snapshot = JSON.stringify(db), sNhap = nhapChup(), coNhap = !!(loDirty.size || loMoi.size || chuNhap.size || aliasNhap.size);
+  const ganPhieuTruoc = pcGanBao;
+  let lkRep = null, napPhieu = null;
   try {
     let o = T.o, f = T.f;
     if (lk.mode === 'new') {
@@ -35,33 +54,73 @@ async function lkApply() {
       f = lkNewForest(o, at); const n = forestList(o).length;
       if (!fv) { let k = n, code = (o.info.ma || 'CR') + '-R' + k; while (findForestByMa(code)) code = (o.info.ma || 'CR') + '-R' + (++k); f.info.maRung = code; }
     }
-    c.owner.fields.forEach(x => { if (s.owner[x.key] === 'new') { o.info[x.key] = x.value; mark(o, x.key, x.src); } });
-    F.fields.forEach(x => { if (s.forest[x.key] === 'new') { f.info[x.key] = x.value; mark(f, x.key, x.src); } });
-    if (typeof s.area === 'number') { f.info.dienTich = F.area[s.area].value; mark(f, 'dienTich', F.area[s.area].src); }
-    if (typeof s.gps === 'number') { const g = F.gps[s.gps]; f.info.lat = g.lat; f.info.lng = g.lng; mark(f, 'latlng', {tab: 'ToaDoRung_QC', row: g.row, col: 'Latitude_Vĩ độ / Longtitude_Kinh độ' + (g.converted ? ' (đã quy đổi từ ' + g.raw + ')' : ''), gps: g.id}); }
-    F.docs.forEach((d, i) => { if (s.docs[i]) { f.info.giayTo = f.info.giayTo || []; f.info.giayTo.push({loai: d.loai, ten: d.ten, so: d.so, ngayCap: d.ngayCap, coQuan: '', hanDen: '', _src: {...d.src, at, set}}); } });
+    let loDoi = !T.f, chuDoi = false;
+    c.owner.fields.forEach(x => {
+      if (s.owner[x.key] !== 'new' || same(o.info[x.key], x.value)) return;
+      o.info[x.key] = x.value; mark(o, x.key, x.src); chuDoi = true;
+    });
+    F.fields.forEach(x => {
+      if (s.forest[x.key] !== 'new' || same(f.info[x.key], x.value)) return;
+      f.info[x.key] = x.value; mark(f, x.key, x.src); loDoi = true;
+    });
+    const area = F.area[s.area];
+    if (typeof s.area === 'number' && area && !same(f.info.dienTich, area.value)) {
+      f.info.dienTich = area.value; mark(f, 'dienTich', area.src); loDoi = true;
+    }
+    const gps = F.gps[s.gps];
+    if (typeof s.gps === 'number' && gps?.ok && (f.info.lat !== gps.lat || f.info.lng !== gps.lng)) {
+      f.info.lat = gps.lat; f.info.lng = gps.lng;
+      mark(f, 'latlng', {tab: 'ToaDoRung_QC', row: gps.row, col: 'Latitude_Vĩ độ / Longtitude_Kinh độ' + (gps.converted ? ' (đã quy đổi từ ' + gps.raw + ')' : ''), gps: gps.id});
+      loDoi = true;
+    }
+    F.docs.forEach((d, i) => {
+      if (!s.docs[i]) return;
+      f.info.giayTo = f.info.giayTo || [];
+      f.info.giayTo.push({loai: d.loai, ten: d.ten, so: d.so, ngayCap: d.ngayCap, coQuan: '', hanDen: '', _src: {...d.src, at, set}});
+      loDoi = true;
+    });
     const chosen = lkChosenPhieu();
     if (chosen.length) {   // phiếu cân đi vào BẢN NHÁP của lô; chỉ thành dữ liệu của lô sau khi bấm “Lưu dữ liệu vào lô”
-      const k0 = stKeyOf(o.id, f.id); if (!stages[k0]) { stages[k0] = HAKStage.create({nc: f.nc || [], dx: f.dx || [], pc: f.pc || []}); lkNewStages.push(k0); }
+      const k0 = stKeyOf(o.id, f.id), current = stages[k0];
+      // Merge vào bản riêng. Chỉ công bố bản nháp sau khi lần ghi thông tin tra cứu thành công.
+      const stage = current ? JSON.parse(JSON.stringify(current)) : HAKStage.create({nc: f.nc || [], dx: f.dx || [], pc: f.pc || []});
+      napPhieu = {key: k0, stage};
       const rows = chosen.map(p => Object.assign(HAKPhieuCan.chuanHoaNgay2(normPC({
       maRung: f.info.maRung, ngay: p.ngay, bienSo: p.bien, soPhieu: p.soPhieu, kl: p.kl, noiGiao: '', gioCan1: p.gioCan1, gioCan2: p.gioCan2, can1: p.can1, can2: p.can2, klKg: p.klKg, khachHang: p.khachHang, diaChi: p.diaChi, nguonGoc: p.nguonGoc, donGia: p.donGia, thanhTien: p.thanhTien})), {
-      _ngay2Suy: true, _src: {tab: 'HoSoKeo_QC', row: p.row, at, set}}));
+      _ngay2Suy: true, _src: {tab: 'HoSoKeo_QC', row: p.row, ...nguon}}));
       // phiếu đã có mà bảng tính có biển khác, chọn “chỉ đổi biển số”: người dùng đã chọn đúng phiếu → coi là cùng chuyến, chỉ đổi biển số
       const isPlate = (p, i) => s.plateOnly && p.bienDoi;
       const plateRows = rows.filter((r, i) => isPlate(chosen[i], i)).map(r => ({soPhieu: r.soPhieu, bienSo: r.bienSo, _src: r._src})), restRows = rows.filter((r, i) => !isPlate(chosen[i], i));
-      lkRep = HAKStage.merge(stages[k0], 'pc', restRows, {source: 'Google Sheets', plateSource: 'Google Sheets', suyNgay2: HAKPhieuCan.suyNgay2});
-      if (NAV.curF === f.id) ganPhieuHopDong(stages[k0], lkRep.ids, f);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở
-      if (plateRows.length) { const pr = HAKStage.merge(stages[k0], 'pc', plateRows, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', sameTrip: true}); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
+      lkRep = HAKStage.merge(stage, 'pc', restRows, {source: 'Google Sheets', plateSource: 'Google Sheets', suyNgay2: HAKPhieuCan.suyNgay2});
+      if (NAV.curF === f.id) ganPhieuHopDong(stage, lkRep.ids, f);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở
+      if (plateRows.length) { const pr = HAKStage.merge(stage, 'pc', plateRows, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', sameTrip: true}); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
     }
-    if (lk.alias) { Object.keys(lk.alias).forEach(k => aliasNhap.delete(k)); db.bienAlias = Object.assign(db.bienAlias || {}, lk.alias); }   // ánh xạ ghi cùng lần lưu này: gộp, không để dbGhi hoàn về giá trị cũ
-    if (s.ref && (c.owner.ref.length || F.ref.length)) f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: c.owner.ref.concat(F.ref)};
-    chuChot(o.id); const hadLo = loDirty.delete(f.id);   // áp bản tra cứu vào lô = lưu lô đó (kể cả thay đổi chưa lưu trước đó)
-    const r = await persistNow();
-    if (!r.ok) { if (hadLo) loDirty.add(f.id); throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error); } loCanSaoLuuSheets.delete(f.id); nhapTamGhi();
+    const aliases = Object.entries(lk.alias || {}).filter(([k, v]) => db.bienAlias?.[k] !== v || aliasNhap.has(k));
+    if (aliases.length) {
+      aliases.forEach(([k]) => aliasNhap.delete(k));
+      db.bienAlias = {...db.bienAlias, ...Object.fromEntries(aliases)};
+    }
+    const refs = c.owner.ref.concat(F.ref);
+    if (s.ref && refs.length && (f.ref?.hd !== c.hd || f.ref?.cccd !== c.cccd || JSON.stringify(f.ref?.fields) !== JSON.stringify(refs))) {
+      f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: refs};
+      loDoi = true;
+    }
+    if (loDoi) f.info.nguon = nguon;
+    const canLuu = loDoi || chuDoi || aliases.length || loDirty.has(f.id);
+    if (canLuu) {
+      chuChot(o.id);
+      const hadLo = loDirty.delete(f.id);
+      const r = await persistNow();
+      if (!r.ok) { if (hadLo) loDirty.add(f.id); throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error); }
+      loCanSaoLuuSheets.delete(f.id);
+    }
+    if (napPhieu) stages[napPhieu.key] = napPhieu.stage;
+    nhapTamGhi();
     const veHd = NAV.curF === f.id && NAV.ftab === 'dx' && hdMo('dx');   // 3.0: tra cứu từ hợp đồng vận chuyển: lưu xong ở lại đúng hợp đồng
     NAV.cur = o.id; NAV.curF = f.id; NAV.tab = 'rung'; NAV.ftab = veHd ? 'dx' : 'finfo'; NAV.view = 'owner';
-    lkClose(); lk.view = 'search';
+    lkClose(true); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
+    if (!canLuu && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +
     lkRep.pending : '') + '): xem trước ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô” (chưa lưu thì chưa dùng để tạo hồ sơ).' : ''),
     chosen.length ? 'warn' : undefined);
@@ -69,7 +128,7 @@ async function lkApply() {
     db = withDefaults(JSON.parse(snapshot));   // trả lại đúng trạng thái trước khi ghi
     if (HB && !coNhap) { const back = HB.loadSync(); if (back && back.ok) db = withDefaults(back.db); }   // còn bản nháp trong bộ nhớ (Google Sheets): không nạp lại từ đĩa (sẽ mất bản nháp)
     nhapKhoiPhuc(sNhap);
-    lkNewStages.forEach(k => { delete stages[k]; });   // hoàn lại bản nháp phiếu cân mới tạo khi lưu thất bại (lô 9a, T-20)
+    if (napPhieu) pcGanBao = ganPhieuTruoc;
     lk.msg = {kind: 'err', text: 'Không lưu, hồ sơ giữ nguyên: ' + e.message}; lkRender();
   }
 }
@@ -93,7 +152,7 @@ async function persistNow() {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target; if (!t.closest || !t.closest('#lkBox,[data-act=lkOpen]')) return;
+  const t = e.target; if (lkApplyDangChay || !t.closest || !t.closest('#lkBox,[data-act=lkOpen]')) return;
   const tb = t.closest('[data-lktab]'); if (tb) { lk.tab = tb.dataset.lktab; lk.q = ($('#lkQ') || {}).value ?? lk.q; lkReadFilters(); await lkSearch(); return lkRender(); }
   const lyo = t.closest('[data-lklayout]'); if (lyo) { lkReadFilters(); lk.q = ($('#lkQ') || {}).value ?? lk.q; lk.layout = lyo.dataset.lklayout; await lkSearch(); return lkRender(); }
   const rmv = t.closest('[data-lkrm]'); if (rmv) { lkFromSf(HAKCore.sf.remove(lkSf(), lk.conds[+rmv.dataset.lkrm])); await lkSearch(); return lkRender(); }
@@ -115,7 +174,12 @@ document.addEventListener('click', async e => {
   return lkRender(); }
   if (a === 'lkGLogin') { lk.busy = 'Đang chờ đăng nhập Google trong trình duyệt…'; lk.msg = null; lkRender(); const r = await HB.google.login(); lk.busy = ''; lk.g = r.status;
   lk.msg = r.ok ? {kind: 'ok', text: 'Đã đăng nhập Google (quyền chỉ đọc). Bấm “Đồng bộ ngay” để tải bảng tính.'} : {kind: 'err', text: r.error}; return lkRender(); }
-  if (a === 'lkGLogout') { const r = await HB.google.logout(); lk.g = r.status; lk.msg = {kind: 'ok', text: 'Đã đăng xuất Google.'}; return lkRender(); }
+  if (a === 'lkGLogout') {
+    const r = await HB.google.logout();
+    lk.g = r.status || await HB.google.status().catch(() => null);
+    lk.msg = r.ok ? {kind:'ok', text:'Đã đăng xuất Google.'} : {kind:'err', text:r.error || 'Chưa hoàn tất đăng xuất Google.'};
+    return lkRender();
+  }
   if (a === 'lkFind') { lk.q = $('#lkQ').value; lkReadFilters(); lk.adv = !!($('#lkAdv') || {}).open; await lkSearch(); return lkRender(); }
   if (a === 'lkClearAll') { lk.q = ''; lk.tab = ''; lk.f = {from: '', to: '', minTan: '', maxTan: '', status: '', onlyIssues: false, sort: 'relevance'}; await lkSearch(); return lkRender(); }
   if (a === 'lkClear') { lk.f = {from: '', to: '', minTan: '', maxTan: '', status: '', onlyIssues: false, sort: 'relevance'}; lk.q = ($('#lkQ') || {}).value ?? lk.q; await lkSearch(); return lkRender(); }
@@ -159,7 +223,7 @@ document.addEventListener('click', async e => {
   if (a === 'lkApply') return lkApply();
 });
 document.addEventListener('change', e => {
-  const t = e.target; if (!t.closest || !t.closest('#lkBox')) return;
+  const t = e.target; if (lkApplyDangChay || !t.closest || !t.closest('#lkBox')) return;
   if (t.name === 'lkF') { lk.fi = +t.value; return lkRender(); }
   if (t.id === 'lkOwner') { lk.owner = t.value; return; }
   if (t.id === 'lkPreset') { lk.presetSel = t.value; if (!t.value) return; const r = HAKCore.sf.applyPreset(LK_SF, lkPresets().get(LK_SF.screenId, t.value)); if (!r.ok) { lk.msg = {kind: 'err', text: 'Không mở được bộ lọc đã lưu.'}; return lkRender(); } lkFromSf(r.state);

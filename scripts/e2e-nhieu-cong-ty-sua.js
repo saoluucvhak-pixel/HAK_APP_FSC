@@ -101,15 +101,17 @@ const datEnv = (app, k, v) => app.evaluate((x, [kk, vv]) => { process.env[kk] = 
   await w.evaluate(d => window.hak.save(d), seed([lot('fa', 'R-B', {exp: {}, pc: []})])); await w.reload(); await w.waitForSelector('#side');
   await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.click('[data-forest=fa]'); await w.click('[data-ftab=finfo]'); await w.waitForTimeout(300);
   await w.evaluate(() => { const f = document.getElementById('forestForm'); f.elements.diaDiem.value = 'NHÁP CỦA B'; f.elements.diaDiem.dispatchEvent(new Event('change', {bubbles: true})); });
-  const KHOA_B = 'hakqn.nhapTam.v1.0309999999';
-  await w.waitForFunction(k => !!localStorage.getItem(k), KHOA_B, {timeout: 10000}).catch(() => {});
-  ok('bản nháp tạm ghi theo công ty đang mở (khóa có MST, trường congTy)', await w.evaluate(k => { const d = JSON.parse(localStorage.getItem(k) || 'null'); return !!d && d.congTy === '0309999999' && !localStorage.getItem('hakqn.nhapTam.v1'); }, KHOA_B));
+  await w.waitForFunction(() => !!window.hak.draft.read().data, null, {timeout: 10000});
+  ok('bản nháp tạm ghi theo công ty đang mở, không nằm trong localStorage', await w.evaluate(() => {
+    const d = JSON.parse(window.hak.draft.read().data || 'null');
+    return d?.congTy === '0309999999' && !localStorage.getItem('hakqn.nhapTam.v1.0309999999');
+  }));
   const dsGoc = fs.readFileSync(DS_FILE(ud), 'utf8');
   fs.renameSync(DS_FILE(ud), DS_FILE(ud) + '.that'); fs.mkdirSync(DS_FILE(ud));   // file không đọc được (EISDIR), như file bị khóa
   const rDoi = await w.evaluate(() => window.hak.congTy.doi());
   ok('Đổi công ty khi companies.json đọc lỗi: từ chối, nêu đường dẫn companies.json, vẫn ở hồ sơ công ty B', rDoi.ok === false && rDoi.error.includes(DS_FILE(ud)) && await w.evaluate(() => !!document.getElementById('side')), JSON.stringify(rDoi).slice(0, 300));
   await w.waitForTimeout(2500);
-  ok('đổi công ty bị từ chối sau khi hỏi lưu: tự lưu bản nháp tạm bật lại (bản tạm được ghi lại)', await w.evaluate(k => !!localStorage.getItem(k) && window.__stDirty().length > 0, KHOA_B));
+  ok('đổi công ty bị từ chối sau khi hỏi lưu: tự lưu bản nháp tạm bật lại (bản tạm được ghi lại)', await w.evaluate(() => !!window.hak.draft.read().data && window.__stDirty().length > 0));
   ok('companies.json đọc lỗi: không bị ghi đè', fs.statSync(DS_FILE(ud)).isDirectory() && fs.readFileSync(DS_FILE(ud) + '.that', 'utf8') === dsGoc);
   await app.close();
 

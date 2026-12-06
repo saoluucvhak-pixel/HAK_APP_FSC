@@ -154,3 +154,37 @@ test('đích sao lưu chặn SQLite đang mở sau khi thêm đuôi và qua đư
     assert.equal(B.backupDestination(path.join(dir, 'backup.json'), live), path.join(dir, 'backup.json'));
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
+
+test('bound manual backup carries verified manifests and rejects tampering',async()=>{
+  const CT=require('../src/congtygp'), M=require('../src/backup-manifest'), K=require('../src/khosaoluu'), s=store(), out=tmp();
+  try {
+    CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
+    const r=await B.backupAll({db:s.db,data:s.load(),outDir:out,now:()=>NOW});
+    assert.ok(r.ok,r.message); assert.strictEqual(r.manifests.length,2);
+    const binding=CT.docTuDb(s.db), doc=M.verify(r.sqlite.file,binding);
+    assert.strictEqual(doc.databaseId,binding.databaseId);
+    assert.strictEqual(doc.backupFormatVersion,2);
+    assert.strictEqual(doc.scope,'business');
+    assert.strictEqual(doc.origin,'manual');
+    const meta=M.sidecar(r.sqlite.file);
+    const {scope,origin,...v1}=doc;
+    fs.writeFileSync(meta,JSON.stringify({...v1,backupFormatVersion:1}));
+    assert.strictEqual(M.verify(r.sqlite.file,binding).backupFormatVersion,1);
+    fs.writeFileSync(meta,JSON.stringify({...doc,schemaVersion:doc.schemaVersion-1}));
+    assert.throws(()=>K.docBanSqlite(r.sqlite.file),/Schema/);
+    for(const delta of [{scope:'credentials'},{productId:'other-app'},{origin:'unknown'}]) {
+      fs.writeFileSync(meta,JSON.stringify({...doc,...delta}));
+      assert.throws(()=>M.verify(r.sqlite.file,binding));
+    }
+    assert.strictEqual(M.verify(r.json.file,binding).backupFormatVersion,2);
+    fs.appendFileSync(r.json.file,' '); assert.strictEqual(K.kiemTra(r.json.file).ok,false);
+  } finally {s.close();fs.rmSync(out,{recursive:true,force:true});}
+});
+test('manual backup synchronizes same-count changes from SQLite snapshot',async()=>{
+  const s=store(), out=tmp();
+  try {
+    const before=s.load();const next=s.load();next.rs.o1.info.ten='Changed';
+    const r=await B.backupAll({db:s.db,data:before,outDir:out,hooks:{beforeSqlite:()=>s.save(next)}});
+    assert.ok(r.ok,r.message);assert.strictEqual(JSON.parse(fs.readFileSync(r.json.file,'utf8')).rs.o1.info.ten,'Changed');
+  } finally {s.close();fs.rmSync(out,{recursive:true,force:true});}
+});

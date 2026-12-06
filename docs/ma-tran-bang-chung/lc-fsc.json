@@ -1,0 +1,816 @@
+{
+ "LC-01": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/capphep.test.js :: luồng đúng: mã HAKA4. + file .haksetup → mở được, cấu hình {} được chấp nhận; cấu hình có trường vẫn giữ nguyên",
+   "scripts/e2e-capphep-html.js :: mã HAKA4. + file .haksetup do HTML quản trị cấp: app mở khóa, vào giao diện làm việc",
+   "scripts/e2e-capphep-html.js :: HTML quản trị cấp mã HAKA4. và file HAK-CaiDat.haksetup",
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact"
+  ],
+  "actual": "Verifier hiện tại nhận mã yêu cầu HAK4., mã HAKA4. và file .haksetup do issuer fixture (tests/fixtures/hak-capphep/HAK-CapPhep.html, Ed25519 WebCrypto) cấp; RC-55 kích hoạt V4 bằng HAKA4+setup rồi mở khóa. Chạy: capphep.test 21/21, e2e-capphep-html 16/16 đạt.",
+  "gap": "Không có test chạy issuer 10_LICENSE_CENTER RC2 cấp V4 rồi đưa vào verifier; không có \"verifier cũ\" (bản phát hành trước) để đối chiếu; chưa có file golden V4 bất biến riêng."
+ },
+ "LC-02": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/capphep.test.js :: mã phản hồi HAKA4.: từ chối sai tiền tố, khóa khác, yêu cầu khác, chữ ký bị sửa, sai độ dài",
+   "tests/capphep.test.js :: file .haksetup: chữ ký/body/định dạng bị sửa, khóa HAK khác, file quá lớn hoặc rỗng",
+   "tests/capphep.test.js :: giải mã: ciphertext bị sửa (dù chữ ký đúng), AAD/khóa khác, tải trọng không phải đối tượng → từ chối",
+   "tests/capphep.test.js :: Base64URL nghiêm ngặt: từ chối đệm \"=\", ký tự + /, và dạng không chuẩn tắc",
+   "scripts/e2e-capphep.js :: file bị sửa chữ ký → từ chối",
+   "scripts/e2e-capphep.js :: file bị sửa nội dung (body) → từ chối",
+   "scripts/e2e-capphep.js :: mã phản hồi sai tiền tố → từ chối",
+   "tests/capphep.test.js :: GiayPhep: yêu cầu mới thay yêu cầu cũ — phản hồi của yêu cầu cũ bị từ chối; chưa có yêu cầu thì từ chối"
+  ],
+  "actual": "Assert từ chối sai tiền tố, khóa lạ, chữ ký/body/ciphertext bị sửa, AAD khác, Base64URL không chuẩn, file rỗng/quá lớn; nonce và khóa mới mỗi phiên khiến phản hồi cũ bị từ chối. Đạt trên Linux (unit 21/21, e2e-capphep 57/57).",
+  "gap": "Chưa có fuzz/biên độ dài từng trường; phía issuer HTML RC2 không được kiểm ở dòng này."
+ },
+ "LC-03": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/capphep.test.js :: file .haksetup: từ chối máy khác, mã app khác, yêu cầu cũ, hết hạn, chưa hiệu lực",
+   "tests/capphep.test.js :: GiayPhep: kiểm tra lại mỗi lần chạy — hết hạn, máy khác, mã app khác, bị sửa/hỏng, khác tài khoản Windows → khóa lại",
+   "scripts/e2e-capphep.js :: phản hồi cho máy khác (mã yêu cầu khác) → từ chối",
+   "scripts/e2e-capphep.js :: phản hồi cho ứng dụng khác (Báo cáo ngày) → từ chối",
+   "scripts/e2e-capphep.js :: mở trên máy khác (mã máy khác): bị khóa",
+   "tests/capphep.test.js :: GiayPhep: bản chép sang máy khác (file giấy phép + cùng tài khoản) bị từ chối vì mã máy hiện tại khác"
+  ],
+  "actual": "Phản hồi/file ký cho máy khác, app khác (com.hakgroup.baocaongay), yêu cầu cũ đều bị từ chối và không ghi license; giấy phép chép sang máy khác có mã máy khác trả OTHER_MACHINE và khóa lại.",
+  "gap": "Mã máy giả lập (layMaMay) trên Linux; mã máy thật Windows không được kiểm ở đây."
+ },
+ "LC-04": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/capphep.test.js :: mã yêu cầu: từ chối mã app lạ, mã máy sai độ dài",
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs :: PASS RC-51 · Product chưa đăng ký bị từ chối tại trang RC2, không tạo phản hồi hoặc bản ghi"
+  ],
+  "actual": "Phía app: parse yêu cầu từ chối mã app lạ. Phía issuer RC2: kịch bản RC-51 có assert chặn product chưa đăng ký (không phản hồi, không ghi sổ) nhưng cần LUONG_APP nên KHÔNG chạy được ở đây.",
+  "gap": "Không có test chạy được trên Linux xác nhận issuer HTML từ chối ký product ngoài danh mục (RC-51 cần checkout HAK_LUONG_OFFLINE; luong-recovery-rc2.test ca 2 fail vì thiếu HAK_LUONG_ROOT)."
+ },
+ "LC-05": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/congtygp.test.js :: MST: không chấp nhận chữ, dấu phân cách sai hoặc mã chi nhánh thiếu số",
+   "tests/congtygp.test.js :: docCauHinh: đủ thông tin → công ty chuẩn; thiếu/sai → lỗi nêu rõ",
+   "tests/mst-tu-so.test.js :: mstTuSo: 9 số → 10, 12 số → 13, còn lại giữ nguyên",
+   "scripts/e2e-congty-giayphep.js :: MST không đúng dạng trong giấy phép: từ chối",
+   "scripts/e2e-congty-giayphep.js :: A B C A: isolated owner list 0309999999"
+  ],
+  "actual": "Phía app: MST 10/13 số được chấp nhận; chữ, dấu phân cách sai, chi nhánh thiếu số bị từ chối; MST 9→10, 12→13 bù số 0; MST bắt đầu bằng 0 (0309999999, 0312345678) giữ nguyên qua tạo/chuyển công ty.",
+  "gap": "Chuẩn hóa MST ở form công ty của issuer HTML không có test; chưa có assert MST 13 số có zero đầu phía issuer."
+ },
+ "LC-06": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Không test nào cho migration dữ liệu v1 (hak-company-profiles-v1) của License Center với hai hồ sơ trùng MST khác tên. Test migration trong repo (company-account, congty-chuyen) thuộc dữ liệu app FSC, không phải danh bạ công ty của issuer.",
+  "gap": "Cần fixture v1 trùng MST khác tên + E2E Chromium trên HTML issuer, đối chiếu không mất dữ liệu."
+ },
+ "LC-07": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Không có assert cách ly MST sai/thiếu/xung đột trong danh bạ issuer. Phía app (từ chối MST sai trong giấy phép) được tính ở LC-05.",
+  "gap": "Thiếu E2E issuer cho MST sai/thiếu/xung đột → cách ly + xử lý thủ công."
+ },
+ "LC-08": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-congty-giayphep.js :: giấy phép cấp lại cùng MST, đổi tên: nhận, cập nhật tên công ty, không thêm công ty trùng",
+   "scripts/e2e-congty-giayphep.js :: cùng MST, giấy phép đổi tên: hiện thông báo cho người dùng nêu tên cũ → tên mới (không chỉ ghi nhật ký)"
+  ],
+  "actual": "Phía app: cấp lại cùng MST đổi tên thì cập nhật tên công ty, không nhân bản mục, hiện thông báo tên cũ → tên mới.",
+  "gap": "Không có test lịch sử đổi tên ở phía issuer (danh bạ/sổ phát hành); phía app chỉ giữ tên mới + thông báo, chưa assert tên cũ còn lưu trong lịch sử."
+ },
+ "LC-09": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-32"
+  ],
+  "actual": "LC-32: xuất danh bạ công ty, xóa profile, import lại báo \"Đã thêm 1 công ty\", vault và sổ giữ nguyên; gói quản trị sai checksum bị từ chối. Đạt trên Chromium Linux.",
+  "gap": "Chưa assert import lần hai không nhân bản; chưa có ca file danh bạ hỏng hoặc oversize không ghi đè."
+ },
+ "LC-10": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Bắt buộc trường báo cáo ngày nằm trong HTML issuer (~dòng 506) nhưng không test nào gửi hồ sơ Báo cáo ngày thiếu trường để xác nhận bị từ chối.",
+  "gap": "Thiếu E2E issuer cho sản phẩm Báo cáo ngày."
+ },
+ "LC-11": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Kiểm tra MaHS 10 số nằm trong HTML issuer (~dòng 514) nhưng không test nào xác nhận từ chối thiếu/sai định dạng MaHS.",
+  "gap": "Thiếu E2E issuer cho MaHS (Quản lý xuất hàng)."
+ },
+ "LC-12": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/google-auth.test.js :: URL Google Sheets: kiểm tra đúng origin và path"
+  ],
+  "actual": "Phía app FSC: fileIdOf chấp nhận https://docs.google.com/spreadsheets/d/<id>/edit, từ chối http, host evil.com và đường dẫn /document/d/.",
+  "gap": "Validator URL XUATHANG của issuer HTML (origin, path, userinfo, gid, link publish csv, ~dòng 532) không có test; gid không được assert ở đâu."
+ },
+ "LC-13": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/capphep.test.js :: GiayPhep: kiểm tra lại mỗi lần chạy — hết hạn, máy khác, mã app khác, bị sửa/hỏng, khác tài khoản Windows → khóa lại",
+   "scripts/e2e-capphep.js :: giấy phép hết hạn: bị khóa lại và nêu lý do hết hạn",
+   "scripts/e2e-capphep.js :: giấy phép ký còn dưới một ngày: giao diện hiện số ngày và giờ hết hạn",
+   "scripts/e2e-het-han-giua-phien.js :: sau hạn (giữa phiên, app vẫn mở): ghi thật (db:save) bị từ chối",
+   "tests/license-runtime-expiry.test.js :: runtime expiry and warnings for already verified license state"
+  ],
+  "actual": "Phía app: hết hạn khóa lại, cảnh báo còn <1 ngày hiện ngày/giờ, hết hạn giữa phiên chặn ghi SQLite và không đổi file. Chạy e2e-het-han-giua-phien 6/6 đạt.",
+  "gap": "Không assert múi giờ Việt Nam (UTC+7) hay chặn ngày sai/quá khứ ở form ngày hết hạn của issuer."
+ },
+ "LC-14": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/capphep.test.js :: renewal: signed candidate must pass company and expiry checks before replacing old license",
+   "scripts/e2e-congty-giayphep.js :: Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè",
+   "scripts/e2e-congty-giayphep.js :: Gia hạn CT1 đúng MST sau xác thực thành công",
+   "scripts/e2e-congty-giayphep.js :: Gia hạn không tạo mục trùng hoặc thư mục CT1 mới",
+   "scripts/e2e-congty-giayphep.js :: Gia hạn giữ MST gốc CT1",
+   "scripts/e2e-capphep.js :: Gia hạn giấy phép đúng MST thành công"
+  ],
+  "actual": "Gia hạn đúng MST thành công, giữ MST gốc, không thêm mục/thư mục; giấy phép khác MST (GP_LECH_MST) hoặc ngắn hơn (GP_NGAN_HON) bị từ chối, file giấy phép cũ giữ nguyên từng byte.",
+  "gap": "Chỉ Linux/Electron với protect giả lập; Setup Windows không kiểm ở đây."
+ },
+ "LC-15": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/capphep.test.js :: renewal: signed candidate must pass company and expiry checks before replacing old license",
+   "scripts/e2e-capphep.js :: --hakqn-activate-install: đóng cửa sổ khi chưa kích hoạt (hủy) thì thoát mã 1",
+   "scripts/e2e-congty-giayphep.js :: mở lại sau khi Hủy: vẫn ở màn kích hoạt, không lưu giấy phép của công ty khác",
+   "scripts/e2e-congty-giayphep.js :: Setup bị từ chối: danh sách và dữ liệu cũ giữ nguyên"
+  ],
+  "actual": "Lỗi lưu (protect ném lỗi), chữ ký khác khóa, lệch MST, ngắn hạn: file giấy phép giữ nguyên byte và trạng thái còn hạn; hủy ở khung kích hoạt/tạo dữ liệu không lưu giấy phép mới.",
+  "gap": "Hủy hộp thoại NSIS thật chỉ kiểm trên Windows; lỗi theo từng pha xem LC-46."
+ },
+ "LC-16": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-congty-giayphep.js :: --hakqn-license-check (cập nhật) giấy phép khớp dữ liệu: thoát mã 0",
+   "scripts/e2e-congty-giayphep.js :: --hakqn-license-check (cập nhật) giấy phép khác công ty của dữ liệu: thoát mã 2",
+   "tests/installer-preflight.test.js :: kiểm tra Setup từ chối journal và dấu vết cutover, giữ nguyên trên đĩa"
+  ],
+  "actual": "Cổng kiểm tra Setup (--hakqn-license-check) trả mã 0 khi giấy phép khớp, mã 2 khi khác công ty; preflight giữ nguyên file trên đĩa.",
+  "gap": "Nâng cấp thật qua installer giữ license chỉ chạy trên Windows (scripts/ci-upgrade-release.ps1, ci-license-upgrade.js, ci-production-install-check.ps1).",
+  "windows_part": true
+ },
+ "LC-17": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Không có test \"cấp lại từng hồ sơ / lỗi một hồ sơ không chặn hồ sơ khác\". README License Center ghi cấp hàng loạt thuộc P2, chưa được phê duyệt triển khai.",
+  "gap": "Tính năng batch chưa phê duyệt; chưa có đặc tả test."
+ },
+ "LC-18": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for ",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact",
+   "scripts/e2e-recovery-qa.js :: TC-56: phản hồi HAKRA1 do issuer HTML thật ký",
+   "scripts/e2e-recovery-qa.js :: TC-54: sau recovery lockout được xóa, đăng nhập mật khẩu mới vào lại hồ sơ",
+   "tests/capphep.test.js :: recovery verification is single-use even with concurrent submissions and does not replace license"
+  ],
+  "actual": "Issuer RC2 thật ký HAKRA1 cho COMPANY_ADMIN, app xác minh và đặt mật khẩu mới; mật khẩu cũ bị từ chối, lockout xóa; file giấy phép giữ nguyên từng byte (RC-48/49 và capphep.test). Đạt trên Linux (QA).",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành. Ma trận ghi BLOCKED nhưng các test này tồn tại và đạt.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-19": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "scripts/e2e-recovery-qa.js :: TC-50: yêu cầu INSTALL_ADMIN, không mang MST/công ty",
+   "scripts/e2e-recovery-qa.js :: TC-50: mật khẩu mới vào được Install Admin; hồ sơ công ty vẫn khóa, credential công ty nguyên vẹn",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: Install Admin dùng mật khẩu mới, hồ sơ công ty vẫn khóa và credential công ty nguyên vẹn",
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for "
+  ],
+  "actual": "Reset INSTALL_ADMIN (scope không MST/công ty) thành công; sau reset hồ sơ công ty vẫn khóa và credential công ty không đổi.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-20": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits",
+   "scripts/e2e-recovery-qa.js :: TC-33: phản hồi của công ty B (issuer thật) bị app của công ty A từ chối",
+   "scripts/e2e-recovery-qa.js :: TC-33: cùng MST nhưng khác databaseId cũng bị từ chối",
+   "scripts/e2e-recovery-qa.js :: TC-50: phản hồi COMPANY_ADMIN (issuer thật) không đặt lại được Install Admin"
+  ],
+  "actual": "hakr1.test ký lại phản hồi với từng trường bị đổi (purpose, product, machine, installationId, requestId, requestHash, scope.kind, mst/companyId, databaseId, accountId) và verifyResponse đều ném lỗi; e2e-recovery-qa xác nhận công ty khác hoặc cùng MST khác DB bị từ chối và credential A không đổi.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-21": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account",
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits",
+   "scripts/e2e-recovery-qa.js :: TC-56: phát lại cùng phản hồi bị từ chối",
+   "scripts/e2e-recovery-qa.js :: TC-50: phản hồi đã dùng không dùng lại được",
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for "
+  ],
+  "actual": "Phản hồi quá 15 phút+60s, yêu cầu quá 24h+60s, chữ ký giả, đổi trường đều bị từ chối; phát lại sau khi dùng (kể cả submit song song) bị từ chối, spent record theo requestId.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-22": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed",
+   "tests/recovery-grant.test.js :: Failed COMMITTED write retains recovery files when credential rollback must wait",
+   "tests/recovery-grant.test.js :: Mandatory audit failure aborts pre-commit without mutating password",
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: lỗi ghi COMMITTED giữ credential, không đánh dấu giao dịch đã commit và hồ sơ vẫn khóa"
+  ],
+  "actual": "Crash trước commit hoàn tác; crash sau COMMITTED roll-forward không replay; journal hỏng fail-closed; lỗi audit/COMMITTED giữ credential; cancel vô hiệu hóa yêu cầu đang chờ (RC-29).",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành. Kịch bản ENOSPC trên Electron thật (RC-38 trong recovery-qa-luong-e2e.cjs) cần LUONG_APP, không chạy được.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-23": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "scripts/e2e-recovery-qa.js :: TC-54: giấy phép hết hạn → vào chế độ chỉ-khôi-phục-quản-trị",
+   "scripts/e2e-recovery-qa.js :: TC-54: sau reset khi hết hạn, giấy phép VẪN hết hạn (không gia hạn ngầm)",
+   "scripts/e2e-recovery-qa.js :: TC-54: sau reset khi hết hạn, nghiệp vụ vẫn khóa (không vào được hồ sơ, IPC từ chối)",
+   "scripts/e2e-recovery-qa.js :: TC-54: nhập sai nhiều lần → tài khoản bị khóa, mật khẩu đúng cũng bị từ chối",
+   "tests/recovery-grant.test.js :: QA recovery denies a missing clock anchor in the same process and after restart"
+  ],
+  "actual": "Hết hạn giấy phép: chỉ vào chế độ recovery, sau reset giấy phép vẫn hết hạn và kênh nghiệp vụ/ghi dữ liệu bị từ chối; lockout nhập sai được xóa sau reset; thiếu mốc đồng hồ bị từ chối.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-24": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for ",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed"
+  ],
+  "actual": "Reset gọi callback thu hồi đúng một lần cho scope đích (revocations == [scopeKind]) và khóa tài khoản đích (unlocked=false); file tài khoản không liên quan giữ nguyên byte; recovery sau crash roll-forward cũng thu hồi session.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành. Chưa có assert trên session Electron đang mở của tài khoản đích so với tài khoản khác; mới kiểm callback thu hồi + trạng thái khóa.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-25": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-25"
+  ],
+  "actual": "Chromium thật: thao tác nhạy cảm yêu cầu xác thực lại sau reload, khóa tay và 5 phút bất hoạt; khóa xóa mật khẩu và đầu ra nhạy cảm. license-ledger-e2e.cjs chạy đạt.",
+  "gap": "Edge/Windows chạy riêng (README ghi run 47271331261), không tái chạy ở đây."
+ },
+ "LC-26": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-26"
+  ],
+  "actual": "Export vault mã hóa từ chối sai mật khẩu và hỏi lại mật khẩu; đổi mật khẩu ở LC-27, recovery ở RC2 E2E. Script tự in \"PARTIAL\".",
+  "gap": "Cấp hàng loạt (batch) ngoài phạm vi đã phê duyệt (P2) nên không có test; re-auth cho reset chỉ gián tiếp qua RC2."
+ },
+ "LC-27": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-27"
+  ],
+  "actual": "Mật khẩu hiện tại sai giữ nguyên vault; đổi đúng giữ nguyên public fingerprint, đổi salt/IV/ciphertext, mật khẩu cũ bị từ chối, bản sao lưu mới khôi phục ở profile Chromium khác.",
+  "gap": ""
+ },
+ "LC-28": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-28"
+  ],
+  "actual": "Profile Chromium mới: sai mật khẩu, sai public key và JSON hỏng bị từ chối; .hakkey cũ khôi phục đúng fingerprint.",
+  "gap": ""
+ },
+ "LC-29": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-29 and LC-40"
+  ],
+  "actual": "Xóa vault trong storage rồi reload: không tự sinh khóa mới, không phát hành mã (safe stop); không có pageerror.",
+  "gap": ""
+ },
+ "LC-30": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-30"
+  ],
+  "actual": "Ép lỗi quota ở PREPARED và FINALIZE: không hiện phản hồi, không tải file; lỗi finalize giữ dòng prepared.",
+  "gap": "Kịch bản RC-54 (đối chiếu Luong) cần LUONG_APP, không chạy."
+ },
+ "LC-31": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-31"
+  ],
+  "actual": "Hai tab cùng origin ký đồng thời: lịch sử cũ giữ nguyên và thêm đúng hai bản ghi committed có id duy nhất.",
+  "gap": ""
+ },
+ "LC-32": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-32"
+  ],
+  "actual": "Thư mục + gói quản trị mã hóa phục hồi sang profile mới: preview không ghi; sai checksum/mật khẩu bị từ chối; journal rollback và reload recovery bảo vệ cả hai sổ và hai khóa; khóa không đổi.",
+  "gap": "Chỉ fixture tổng hợp."
+ },
+ "LC-33": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-33",
+   "10_LICENSE_CENTER/recovery-qa-luong-e2e.cjs :: PASS LC-33 · Trình ký từ chối mã trong hai trường kiểm toán. JSON ẩn mã đã lưu và giữ nguyên sổ cũ."
+  ],
+  "actual": "Mã phản hồi trong ghi chú bị từ chối trước khi ghi; sổ cũ chứa token bị ẩn khi export JSON mà không sửa dữ liệu gốc; CSV chống formula (tiền tố ' cho = và ＝). Đạt.",
+  "gap": "Không kiểm console log trình duyệt riêng."
+ },
+ "LC-34": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Không test chèn payload HTML/script vào form issuer hay đo request mạng; chỉ có assert pageErrors rỗng (ledger-e2e) và e2e-capphep \"không có lỗi script trên màn hình\". Điều này không chứng minh UI không thực thi nội dung nhập.",
+  "gap": "Cần E2E nhập <script>/onerror vào tên/ghi chú, kiểm DOM an toàn và không có request ngoài."
+ },
+ "LC-35": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/license-clock.test.js :: clock state is shared by multiple company license objects",
+   "scripts/e2e-congty-giayphep.js :: Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè",
+   "scripts/e2e-nhieu-cong-ty.js :: không ghi giấy phép công ty khác vào file license-4001234567.haklic"
+  ],
+  "actual": "Mỗi công ty có file license-<MST>.haklic riêng; ghi/gia hạn công ty này không đổi file công ty kia. Đồng hồ dùng chung nên rollback ảnh hưởng mọi công ty (theo thiết kế).",
+  "gap": "Không có test \"công ty A hết hạn, công ty B vẫn mở được\"."
+ },
+ "LC-36": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/license-clock.test.js :: clock persists across restart and tolerates small correction without decreasing trusted time",
+   "tests/license-clock.test.js :: clock state is shared by multiple company license objects",
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account"
+  ],
+  "actual": "Mốc tin cậy không giảm khi chỉnh lùi nhỏ, tồn tại qua restart; lùi >120s trả CLOCK_ROLLBACK kể cả sau restart; trạng thái dùng chung giữa license các công ty.",
+  "gap": "Restore snapshot toàn máy ngoài phạm vi (xem LC-48)."
+ },
+ "LC-37": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Không có tính năng hoặc kịch bản thu hồi giấy phép offline trong mã/test (chỉ có thu hồi session recovery).",
+  "gap": "Điều kiện \"nếu hỗ trợ\": chưa xác nhận hỗ trợ; nếu không thì cần ghi N/A có phê duyệt."
+ },
+ "LC-38": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Không có test revision/key rotation: chỉ có khóa công khai chính thức cố định (capphep.test ca đầu) và vector golden Luong (không phải rotation).",
+  "gap": "Điều kiện \"nếu được duyệt\": chưa có đặc tả duyệt."
+ },
+ "LC-39": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-capphep.js :: đúng mã phản hồi + file: mở khóa, vào giao diện làm việc",
+   "scripts/e2e-capphep-html.js :: mã HAKA4. + file .haksetup do HTML quản trị cấp: app mở khóa, vào giao diện làm việc",
+   "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+   "10_LICENSE_CENTER/tests/luong-recovery-rc2.test.js :: published Luong golden vectors bind both scopes to the Ed25519 QA key"
+  ],
+  "actual": "App FSC (com.hakgroup.hakqn): kích hoạt và recovery chạy riêng, khóa test, đạt trên Linux. Luong: chỉ ca vector golden đạt; ca \"RC2 HTML signs real Luong requests\" fail vì thiếu HAK_LUONG_ROOT.",
+  "gap": "Các app khác (Luong, Báo cáo ngày, Quản lý xuất hàng) cần checkout bên ngoài; chưa có E2E từng app."
+ },
+ "LC-40": {
+  "status": "PARTIAL",
+  "tests": [
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-29 and LC-40"
+  ],
+  "actual": "Chromium 158 Linux: ký bằng Web Crypto, reload, vault bị xóa dừng an toàn — đạt.",
+  "gap": "Edge, Chrome Windows và bản cài Windows không kiểm được trên Linux (README: Windows ở run 47271331261).",
+  "windows_part": true
+ },
+ "LC-41": {
+  "status": "NO_TEST",
+  "tests": [],
+  "actual": "Chỉ có test máy mới bị từ chối khi chép giấy phép (CP \"bản chép sang máy khác...\"); không test/thông điệp UI nào khẳng định máy cũ offline còn dùng đến hết hạn và không tuyên bố vô hiệu tức thì.",
+  "gap": "Thiếu kịch bản chuyển thiết bị và đối chiếu thông điệp UI."
+ },
+ "LC-42": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/capphep.test.js :: GiayPhep: bypass (chỉ bản QA / chạy từ mã nguồn) báo hợp lệ và ghi rõ là bypass",
+   "10_LICENSE_CENTER/license-ledger-e2e.cjs :: LC-26"
+  ],
+  "actual": "Bypass QA được ghi rõ là bypass; harness in \"PARTIAL\" cho phần chưa hỗ trợ (batch) thay vì PASS giả.",
+  "gap": "Không có kiểm tra tổng quát mọi mục chưa hỗ trợ bị báo trung thực; ma trận vẫn dùng một câu Actual mẫu."
+ },
+ "LC-43": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account",
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits"
+  ],
+  "actual": "RC-20: gate.authorize(\"HAKA4.\"+64 byte) trả ok=false, không cấp quyền reset; verifyResponse từ chối đổi purpose sang ACTIVATE.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành. Production dùng đường reset HAK4/HAKA4 cũ (e2e-datlai-mat-khau 36/36 đạt).",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-44": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-recovery-qa.js :: TC-50: phản hồi COMPANY_ADMIN (issuer thật) không đặt lại được Install Admin",
+   "scripts/e2e-congty-giayphep.js :: HAKR1 QA: phản hồi COMPANY_ADMIN không dùng được cho INSTALL_ADMIN",
+   "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits"
+  ],
+  "actual": "Chiều COMPANY_ADMIN → INSTALL_ADMIN bị từ chối ở app; hakr1.test chặn đổi scope.kind sang INSTALL_ADMIN.",
+  "gap": "Chiều ngược (phản hồi INSTALL_ADMIN dùng cho admin công ty) không có assert riêng. HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-45": {
+  "status": "PRODUCTION_OFF",
+  "tests": [
+   "tests/recovery-grant.test.js :: Pending survives restart without extending TTL; new request supersedes old",
+   "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed",
+   "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for ",
+   "tests/capphep.test.js :: recovery request replaced during verification cannot grant approval",
+   "tests/capphep.test.js :: recovery verification is single-use even with concurrent submissions and does not replace license"
+  ],
+  "actual": "Yêu cầu mới thay yêu cầu cũ (phản hồi cũ bị từ chối); pending sống qua restart không kéo dài TTL; reset song song chỉ một thành công; crash sau COMMITTED roll-forward không replay; đường HAK4 cũ cũng chống submit song song/yêu cầu bị thay giữa chừng.",
+  "gap": "HAKR1 (recovery) production mặc định TẮT: src/main.js chỉ bật khi LICENSE_POLICY.qa===true && hakr1Enabled && hakr1PublicKey (hoặc khóa dev); license-policy.json bản phát hành qa=false. Test đạt ở chế độ QA, không chứng minh hành vi bản phát hành.",
+  "production_off": true,
+  "qa_covered": true
+ },
+ "LC-46": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/capphep.test.js :: renewal: signed candidate must pass company and expiry checks before replacing old license",
+   "scripts/e2e-congty-giayphep.js :: Gia hạn CT1 đúng MST sau xác thực thành công"
+  ],
+  "actual": "Lỗi protect (một pha lưu), chữ ký khác khóa, lệch MST, ngắn hạn: license cũ giữ byte và trạng thái; không có mục trùng sau gia hạn.",
+  "gap": "Không fault injection từng pha ghi (file license, companies.json/metadata, pending); chỉ một pha \"protect\" được giả lập."
+ },
+ "LC-47": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/hakr1.test.js :: HAKR1 golden test vectors from docs/recovery/HAK_RECOVERY_TEST_VECTORS.json verify as expected",
+   "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact",
+   "10_LICENSE_CENTER/tests/luong-recovery-rc2.test.js :: published Luong golden vectors bind both scopes to the Ed25519 QA key"
+  ],
+  "actual": "Vector golden HAKR1 và Luong xác minh đạt; RC-55 xác nhận V4 vẫn kích hoạt được; HAKR1 từ chối khóa/trường lạ.",
+  "gap": "Không có ma trận issuer ↔ verifier khác phiên bản thật (bản cũ/mới) và test capability không hỗ trợ bị chặn theo phiên bản."
+ },
+ "LC-48": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/license-clock.test.js :: corrupted clock or failed protection blocks authorization",
+   "tests/license-clock.test.js :: clock persists across restart and tolerates small correction without decreasing trusted time",
+   "tests/recovery-grant.test.js :: QA recovery denies a missing clock anchor in the same process and after restart"
+  ],
+  "actual": "Đồng hồ hỏng/thiếu hoặc protect lỗi → CLOCK_UNAVAILABLE (fail closed, không tự tạo lại); lùi >120s → CLOCK_ROLLBACK kể cả sau restart; recovery từ chối khi thiếu mốc.",
+  "gap": "Không giả lập snapshot toàn máy (đúng Expected: không tuyên bố chống tuyệt đối)."
+ },
+ "FSC-01": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-congty-giayphep.js :: A B C A: three distinct database UUIDs",
+   "scripts/e2e-congty-giayphep.js :: A B C A: isolated owner list 0309999999",
+   "scripts/e2e-congty-giayphep.js :: A B C A: no foreign backup paths 0309999999 / 4001234567",
+   "scripts/e2e-congty-giayphep.js :: A B C A: foreign backup IPC denied 0312345678 / 0309999999",
+   "tests/company-account.test.js :: company accounts are isolated, require setup and do not share sessions",
+   "tests/scoped-draft.test.js :: drafts are isolated by product, company, database and account",
+   "scripts/e2e-ux01-isolation.js :: Công ty B (Account): lưu dữ liệu thành công"
+  ],
+  "actual": "Ba công ty A/B/C với UUID DB riêng; chuyển A→B→C→A mỗi lần chỉ thấy chủ rừng/thành viên/bản sao lưu của công ty hiện tại; IPC đọc sao lưu công ty khác bị từ chối; tài khoản và bản nháp cô lập theo công ty.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-02": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-google-ca03.js :: B: không dùng phiên Google của A để xuất Sheets",
+   "scripts/e2e-google-ca03.js :: A: đặt Sheet A",
+   "tests/google-auth.test.js :: context-scoped token store: cô lập theo product, installation, companyId, databaseId, accountId",
+   "tests/google-auth.test.js :: abort() hủy OAuth đang chờ, thu hồi RAM và chặn callback cũ sau chuyển công ty",
+   "tests/google-auth.test.js :: company OAuth: shared client configuration, isolated tokens and logout",
+   "tests/google-auth-session.test.js :: failed logout blocks current and reopened account; retry affects only that account"
+  ],
+  "actual": "Mỗi công ty có Sheet và token riêng; công ty B không dùng được phiên Google của A; callback OAuth cũ bị chặn sau khi chuyển công ty; logout hỏng chỉ ảnh hưởng đúng tài khoản. Google giả lập.",
+  "gap": "OAuth/Sheets thật chưa được kiểm (FSC-27)."
+ },
+ "FSC-03": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/gop-cung-id-khac-cccd.test.js :: cùng ID, CCCD khác hẳn: xem trước báo mâu thuẫn; cả 3 cách gộp đều ném lỗi, dữ liệu và bản sao lưu không đổi",
+   "tests/danh-muc-chong-trung.test.js :: A-01: chủ rừng CR-02 cùng CCCD với CR-01 — lưu được (không chặn) nhưng có cảnh báo nêu chủ rừng kia",
+   "tests/cccd-9-12-con-sot.test.js :: quy tắc chung: chỉ lấy chữ số; 9 hoặc 12 số hợp lệ; ô số Excel mất số 0 đầu được bù đúng",
+   "tests/store.test.js :: lưu và đọc lại đúng từng rừng, giữ CCCD dạng chuỗi có số 0 đầu",
+   "scripts/e2e-chu-rung-doi-chieu.js :: Đối chiếu KHÔNG ghi gì vào hồ sơ",
+   "scripts/e2e-nangcap.js :: một chủ ba lô còn đủ"
+  ],
+  "actual": "CCCD 9/12 số, bù số 0 đầu, mâu thuẫn CCCD cùng ID bị chặn không ghi, cảnh báo trùng CCCD, đối chiếu Sheet chỉ đọc; nâng cấp giữ đủ một chủ ba lô.",
+  "gap": "Chưa có assert riêng \"không ép MST chủ DB\" lên MST đối tác; chưa đối chiếu số bản ghi trước/sau theo fixture baseline."
+ },
+ "FSC-04": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/lorung.test.js :: gói lô: đúng một lô, đủ dữ liệu, không lẫn lô/chủ khác, có loại, phiên bản, thời điểm, nhận diện chủ",
+   "tests/lorung.test.js :: xuất A, sửa A, khôi phục A: A về đúng bản sao lưu, B và chủ khác giữ nguyên; mặc định giữ bản hiện có",
+   "scripts/e2e-lorung.js :: kiểm tra bản ghi: 2 xe, 2 phiếu cân, 21,75 tấn",
+   "scripts/e2e-malo.js :: lô nhân bản có ID mới và mã mới đã xác nhận; mã gốc R-A vẫn chỉ một lô",
+   "scripts/e2e-malo.js :: lô gốc A và lô B giữ nguyên"
+  ],
+  "actual": "Xuất/khôi phục gói lô giữ đúng mã lô, chủ rừng, số xe/phiếu và tổng 21,75 t; mã lô trùng bị chặn, nhân bản có ID mới, lô khác không đổi.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-05": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/quanhe.test.js :: Store: lưu toàn bộ sai quan hệ → QUAN_HE, không ghi gì; lưu theo phần thay đổi cũng vậy",
+   "tests/lienket-id-da-cap.test.js :: xóa dòng: ghi idDaCap; phiên sau (không truyền tham số) không cấp lại ID đã xóa",
+   "tests/chuyendoi30.test.js :: chuyenDoi: dựng danh mục đối tượng / xe / vị trí; nối nhân công, xe, tài xế, bên ký, phiếu → hợp đồng +",
+   "scripts/e2e-nangcap30.js :: lô đang lập: mọi dòng có ID; chấm công chuyển sang ID dòng, giữ đủ số công"
+  ],
+  "actual": "Liên kết thành viên-đội-xe-phiếu-hợp đồng được kiểm; lưu sai quan hệ bị Store từ chối (QUAN_HE) không ghi; ID đã cấp không tái sử dụng; nâng cấp v14→v15 nối lại liên kết.",
+  "gap": "Chưa có truy vấn bản ghi mồ côi tổng quát trên DB thật sau mọi thao tác."
+ },
+ "FSC-06": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/hopdong.test.js :: số hợp đồng đã có hậu tố hoặc đã đầy đủ: giữ nguyên, không ghép thêm năm",
+   "tests/hopdong.test.js :: BM-01, BM-14 và BM-20 tham chiếu cùng một số hợp đồng khai thác trên cùng hồ sơ giao khoán",
+   "scripts/e2e-hopdong.js :: BM-01: tổng tiền khoán dự tính = Σ (50 tấn × đơn giá vai trò) = 49.500.000 đồng",
+   "scripts/e2e-khoan.js :: BM-01: đơn giá khoán của tổ là đơn giá bình quân 365.000 đồng/tấn, tính từ định biên 4 người",
+   "scripts/e2e-nangcap.js :: số bản ghi cũ còn đủ (xe 2+2+2, phiếu 2+1+3)"
+  ],
+  "actual": "Số hợp đồng, năm theo ngày ký, đơn giá/tổng tiền khoán, tham chiếu chéo BM-01/14/20 được assert; nâng cấp giữ số bản ghi.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact. Chưa so từng trường nội dung hợp đồng trước/sau nâng cấp (chỉ đếm bản ghi)."
+ },
+ "FSC-07": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/chamcong.test.js :: tổng công: theo tháng và cả đợt, làm tròn 2 số lẻ; ô 0 vẫn tính là đã chấm",
+   "tests/chamcong.test.js :: khóa người: ưu tiên CCCD, không có thì họ tên",
+   "scripts/e2e-chamcong.js :: sửa ô: TT 5,5 công; công nhân 5 công (ô 0 giữ là 0); thợ cưa 6,5 công; tổng tháng và cả đợt cập",
+   "tests/nang-cap-nhap-lieu-2111.test.js :: A3: hai nhân công trùng tên, chưa có CCCD, ngày sinh khác nhau → nạp file thêm người mới, không ghi đè người c",
+   "scripts/e2e-mau.js :: nhân công mẫu: CCCD giữ số 0 đầu, đúng một tổ trưởng"
+  ],
+  "actual": "Danh sách nhân công, chấm công (tổng tháng/đợt, ô 0), khóa người theo CCCD/tên, ghép trùng tên khi nhập và tiền từng người ở BM-08 được assert.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-08": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/xe-taixe.test.js :: gói danh mục: mang theo tài xế của xe và ánh xạ lại theo CCCD trên máy đích",
+   "tests/docphieucan.test.js :: bienKey: viết hoa và bỏ khoảng trắng, dấu chấm, dấu gạch ngang (77C-123.45 và 77c 12345 là cùng BKS)",
+   "scripts/e2e-xe-taixe.js :: lưu: xe có taiXeId; xe không gắn tài xế không có khóa taiXeId",
+   "scripts/e2e-bienso.js :: trả lại biển gốc: không còn nhãn “đã đổi”",
+   "scripts/e2e-nangcap30.js :: Danh mục xe: 2 xe theo BKS, chủ xe theo ID; Vị trí có mã ổn định"
+  ],
+  "actual": "Biển số chuẩn hóa, liên kết tài xế/xe/phiếu, đổi biển rồi trả biển gốc, nâng cấp danh mục xe theo BKS được assert.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-09": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-mau.js :: phiếu cân mẫu: ngày nhuận 29/02/2028 được nhận, khối lượng dạng 25,4 đọc đúng",
+   "scripts/e2e-lookup2.js :: xem trước: phiếu 4001 lấy 2 tấn từ 2.000 kg, CCCD 049000000004 (bù số 0 đầu)",
+   "tests/docphieucan.test.js :: normPC: để trống khối lượng thì lấy Cân 1 − Cân 2; chỉ điền kg thì tấn = kg ÷ 1000; giờ cân chỉ lấy phần gi",
+   "tests/dates.test.js :: HỒI QUY: phiếu 5 tấn ngày 31/02/2026 không được cộng vào báo cáo khi lọc 01/02/2026–31/03/2026",
+   "scripts/e2e-nang-cap-2111.js :: C: dòng PA1 đúng cột (số phiếu, ngày 05/10/2026, KL tấn 12,500)"
+  ],
+  "actual": "Excel mẫu và file lookup được nạp đúng ngày (kể cả 29/02/2028), kg→tấn, CCCD; ngày sai bị loại khỏi tổng.",
+  "gap": "Chưa có fixture baseline phiếu cân cố định so từng phiếu với giá trị kỳ vọng (tests/fixtures/test_phieucan.xlsx chỉ dùng cho kịch bản)."
+ },
+ "FSC-10": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/stage.test.js :: nhập lại cùng nguồn hai lần không tính trùng (idempotent)",
+   "tests/stage.test.js :: cùng phiếu nhập tay, rồi Excel, rồi bản tra cứu: một dòng duy nhất, tổng không tăng",
+   "tests/khoa-phieu-can.test.js :: B-06: \"PA 1\" và \"PA1\" cùng ngày là MỘT phiếu: nạp Excel báo trùng (trước đây không báo)",
+   "tests/khoa-phieu-can.test.js :: B-07: phiếu trùng hẳn (số + ngày) ở hợp đồng khác của lô: chặn và nêu phiếu đã có ở hợp đồng nào"
+  ],
+  "actual": "Nhập lại cùng nguồn không nhân đôi; khóa phiếu chuẩn hóa (bỏ khoảng trắng/dấu) + ngày; trùng giữa hợp đồng bị chặn/cảnh báo đúng quy tắc.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-11": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/phanbophieu.test.js :: PB-03 phieu rỗng: ok, gan rỗng; daDung vẫn được tính vào rung[]; phiếu đã có không bị phân bổ lại (idempotent, P8)",
+   "scripts/e2e-phanbo30.js :: phiếu cân không bị nhân đôi: mỗi phiếu tính một lần (tổng 100,001 tấn)",
+   "scripts/e2e-phanbo30.js :: chọn phiếu theo đội: 60 tấn / 40,001 tấn, không còn phần chưa phân bổ",
+   "tests/phieu-chua-gan.test.js :: C-02: theo phiếu, chưa gán phiếu nào → số in vẫn chia theo số người (22,5 / 7,5 t) và có cảnh báo nêu số phiếu, tổ"
+  ],
+  "actual": "Phân bổ phiếu theo rừng/đội: tổng phân bổ khớp tổng nguồn (100,001 t = 60 + 40,001), phiếu không nhân đôi, phân bổ idempotent, phiếu chưa gán có cảnh báo.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-12": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/phanbophieu.test.js :: PB-04b biến thể 3.2a/3.2b HD-GL-0002: lô sẵn 23,5 t → GL2-0003 vẫn vào rừng 1 (64,6 ≤ 64,837); lô sẵn 24,5 t → GL2-0003 san",
+   "tests/phanbophieu.test.js :: PB-02c 1 rừng có dự kiến mà tổng vượt: cảnh báo vuot-du-kien với vuotKg so dự kiến thuần, vẫn gán hết",
+   "tests/phanbophieu.test.js :: PB-01b kết quả HD-GL-0002 như nhau ở dung sai 0 % và 30 %",
+   "scripts/e2e-phanbo30.js :: xem trước “Chia đều”: 50,001 / 50,000 tấn (1 kg lẻ cho đội đứng trước), chưa lưu"
+  ],
+  "actual": "Ca biên quanh giới hạn rừng (64,837), dung sai 0/5/30 %, chia 1 kg lẻ giữa hai đội; vượt dự kiến được cảnh báo và vẫn gán hết.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-13": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-dongia-vitri.js :: Lấy đơn giá từ lô gần nhất: điền đơn giá Tổ trưởng 15000 và Công nhân khai thác 90000",
+   "scripts/e2e-vanchuyen.js :: BM-04 hợp đồng vận chuyển theo tấn/km: ghi 1.000 đồng/tấn/km × 45 km = 45.000 đồng/tấn",
+   "tests/dinhmuc.test.js :: nhiều bản: dùng bản có hiệu lực từ ngày lớn nhất không vượt ngày tham chiếu",
+   "tests/money.test.js :: đọc tiền: định dạng được chấp nhận cho ra đúng số",
+   "scripts/e2e-nangcap.js :: SQLite v6: cước bậc cự ly cũ chuyển sang tấn/km, dữ liệu bậc giữ ở bacCu"
+  ],
+  "actual": "Đơn giá vị trí lấy từ lô gần nhất chỉ điền vào bản nháp; đơn giá vận chuyển cố định/tấn-km hiển thị đúng; đọc tiền đúng định dạng; nâng cấp v6 chuyển bậc cự ly sang tấn/km (giữ bản cũ ở bacCu).",
+  "gap": "\"Thời điểm hiệu lực của đơn giá\" chỉ được test cho định mức (dinhmuc), không cho đơn giá nhân công/vận chuyển; chuyển bậc→tấn/km là thay đổi cấu trúc, không phải \"không đổi\"."
+ },
+ "FSC-14": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/khoan.test.js :: đơn giá khoán của tổ = tổng đơn giá các vị trí ÷ số người; nhân sản lượng bằng tổng tiền từng người",
+   "tests/khoan.test.js :: sản lượng lẻ: sai khác giữa đơn giá × sản lượng và tổng từng người chỉ do làm tròn, tối đa N/2 đồng",
+   "scripts/e2e-khoan.js :: BM-08: tiền từng người đúng (4.200.000; 3.300.000 ×2; 3.800.000)",
+   "scripts/e2e-hopdong.js :: BM-08 theo tấn: mỗi người (tổng phiếu cân ÷ 4) × đơn giá vai",
+   "scripts/e2e-chamcong.js :: BM-08 giao khoán trả theo ngày công: có đoạn Tổ trưởng nhận thay cả tổ và chi trả từng người"
+  ],
+  "actual": "Tổng tiền công khớp tổng từng người (14.600.000 gồm Tổ trưởng; sai lệch làm tròn ≤ N/2 đồng), theo tấn/ha/ngày công.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-15": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-vanchuyen.js :: BM-10 thanh toán vận chuyển theo tấn/km: tiền từng xe = khối lượng × 45.000 (2.318.535, 1.107.000, 1.237.",
+   "scripts/e2e-vanchuyen.js :: cố định: đơn giá hiện tại 52.000 đồng/tấn (cố định)",
+   "scripts/e2e-hangiaytoxe.js :: lô B: đủ BM-09 và BM-10 của cả hai đội xe"
+  ],
+  "actual": "BM-09/BM-10 tiền theo xe = khối lượng × đơn giá (tấn/km hoặc cố định), tách theo đội xe và theo giấy tờ hết hạn.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact. Chưa có test đổi tuyến/km sau chốt."
+ },
+ "FSC-16": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/dinhmuc.test.js :: dữ liệu cũ (chưa có ngày hiệu lực): một bản gốc áp dụng mọi ngày",
+   "tests/dinhmuc.test.js :: định mức gỗ keo (tấn/ha) có hiệu lực từ ngày: chọn theo ngày, mặc định bản mới nhất khi không có ngày",
+   "scripts/e2e-dinhmuc.js :: thêm vị trí trùng tên (khác hoa/thường) ở Định mức nhân công: từ chối",
+   "tests/vitri-chitiet.test.js :: dangDung: tính theo nhân công, định biên, định mức BHLĐ, đơn giá của lô và đội"
+  ],
+  "actual": "Định mức theo ngày hiệu lực, bản gốc cũ, vị trí trùng tên, định mức BHLĐ theo vị trí được assert (e2e-dinhmuc 17/17 đạt).",
+  "gap": "Kết quả tính theo fixture cố định chưa có; assert theo kịch bản."
+ },
+ "FSC-17": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/chat-luong-sheet.test.js :: chatLuong: đếm đúng các chỉ số trên dữ liệu giả lập",
+   "scripts/e2e-chat-luong-sheet.js :: bảng có nhãn và số đúng: 1 hợp đồng, 3 phiếu, 1 phiếu ngày lỗi, 1 thiếu biển số, 2 nghi đ",
+   "tests/doiso.test.js :: DS-01 HD-GL-0005: 0102 và 0202 nghi đổi số (ứng viên đúng), 0302 (lệch 2 kg) là mới, 0401 trùng khóa, 0402 là mới",
+   "scripts/e2e-doichieu.js :: chỉ số: 1 rừng thiếu tọa độ, 1 phiếu thiếu hồ sơ rừng (1 tấn), 0 rừng chưa có phiếu"
+  ],
+  "actual": "Báo cáo chất lượng dữ liệu nguồn (số hợp đồng/phiếu, ngày lỗi, thiếu biển, nghi đổi số) và đối chiếu bản tra cứu được đếm đúng trên Sheet giả lập; không lộ CCCD/tên.",
+  "gap": "\"Chất lượng nguyên liệu\" theo nghĩa nghiệp vụ gỗ không có test; chỉ có chất lượng dữ liệu nhập/đối chiếu."
+ },
+ "FSC-18": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-quytrinh.js :: giao khoán: đợt 1 có BM-01, BM-20, không có BM-03; đợt 2 có BM-08, 09, 10, 14",
+   "tests/quytrinh.test.js :: danh mục: mỗi mẫu đúng một đợt; đợt 2 gồm BM-08, 09, 10, 14; đợt 1 gồm 16 mẫu",
+   "tests/kiemtra.test.js :: chanCho: lỗi của đội 2 không chặn biểu mẫu của đội 1; lỗi cả lô và lỗi một dòng chặn mọi đội; l",
+   "scripts/e2e-nghiepvu.js :: giao khoán có người 16 tuổi: khóa BM-01 hợp đồng giao khoán, BM-20 ủy quyền, BM-14 nghiệm thu"
+  ],
+  "actual": "Quy trình/đợt/biểu mẫu áp dụng theo hình thức, kiểm tra trước khi xuất chặn đúng mẫu (người <18 tuổi), trạng thái in được ghi.",
+  "gap": "Checklist điều kiện hồ sơ FSC theo tiêu chuẩn chứng nhận không được kiểm; chỉ quy trình biểu mẫu của app."
+ },
+ "FSC-19": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-lookup2.js :: phiếu 4001 lưu được sau khi khai đúng xe",
+   "scripts/e2e-lookup2.js :: đã ghi phiếu 4001 vào rừng mới",
+   "tests/lookup-hop-dong.test.js :: LK-01b E1: cùng một hợp đồng viết khác hoa/thường/khoảng trắng giữa ba tab → MỘT hợp đồng đủ ba tab",
+   "scripts/e2e-doichieu30.js :: “Mở phiếu”: mở tab Vận chuyển ở hợp đồng số 07, dòng phiếu P10 được chọn",
+   "scripts/e2e-doichieu.js :: mục II: phiếu 9001 (hợp đồng 999, không CCCD) thiếu hồ sơ rừng; có gợi ý “chưa có trong HoSo"
+  ],
+  "actual": "Từ phiếu cân đi tới hợp đồng/rừng/chủ rừng: gộp một hợp đồng đủ ba tab, phiếu P10 mở đúng hợp đồng 07, phiếu không có hồ sơ rừng bị gắn cờ.",
+  "gap": "Điều kiện đóng cần Windows artifact; bản này chỉ Linux."
+ },
+ "FSC-20": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-hangiaytoxe.js :: phiếu cân đúng hạn (PA1 05/10, PA2 của xe đủ hạn) không bị nêu",
+   "tests/giayto.test.js :: phiếu chạy sau ngày hết hạn là quá hạn; đúng ngày hết hạn thì còn hiệu lực; không so với hôm nay",
+   "scripts/e2e-ux01-isolation.js :: Công ty B (Account): lưu dữ liệu thành công"
+  ],
+  "actual": "Giấy tờ xe/tài xế (GPLX, hạn) được kiểm theo ngày cân; ux01 chỉ kiểm cô lập hồ sơ theo công ty.",
+  "gap": "Không tìm thấy test tệp đính kèm + băm khớp; e2e-ux01-isolation không kiểm tệp giấy tờ/hash (lệnh test:e2e -- ux01-isolation trong ma trận không chứng minh tiêu chí). Cần thêm test lưu/đọc tệp + hash không ghi chéo công ty."
+ },
+ "FSC-21": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/stage.test.js :: bản nháp mới sạch: không dirty, không ghi gì cho đến khi có thay đổi",
+   "scripts/e2e-nhap-tam.js :: chưa ghi vào SQLite khi mới khôi phục (dữ liệu đã lưu giữ nguyên)",
+   "scripts/e2e-nhap-tam.js :: sau khi lưu: bản tạm bị xóa",
+   "scripts/e2e-taitoanbo.js :: phần in đè sạch chữ BẢN NHÁP (thân, chân trang) và tên file không có BAN_NHAP",
+   "scripts/e2e-nghiepvu.js :: ngày công chưa có chấm công thực tế: BM-08 và BM-14 là bản nháp, nêu chỗ bổ sung"
+  ],
+  "actual": "Bản nháp không ghi đĩa tới khi lưu, khôi phục bản tạm sau đóng đột ngột; biểu mẫu thiếu dữ liệu mang nhãn BẢN NHÁP, bản chính thức không còn nhãn.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-22": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-chot-ho-so.js :: lô đã chốt: dải “Đã chốt … chỉ đọc” và ô nhập bị khóa",
+   "scripts/e2e-chot-hai-lan.js :: mở khóa không nhập lý do: bị từ chối, lô vẫn đã chốt",
+   "tests/toanven.test.js :: hồi quy cce3907: đổi riêng chot.hash → \"dấu vân tay không khớp\" (trước: nguyenVen vẫn true)",
+   "scripts/e2e-phanbo30.js :: lô đã chốt: hiện kết quả lúc chốt (chia đều 15,001 / 15,000), không có nút lưu"
+  ],
+  "actual": "Lô đã chốt chỉ đọc, mở khóa cần lý do, gói chốt có băm; sửa gói/dấu vân tay bị cảnh báo; kết quả phân bổ lúc chốt không đổi.",
+  "gap": "Chỉ Linux/Electron + dữ liệu mẫu nhỏ; chưa có đối chiếu fixture baseline trên Windows artifact."
+ },
+ "FSC-23": {
+  "status": "PARTIAL",
+  "tests": [
+   "tests/bieumau.test.js :: bảng biểu mẫu khớp danh mục quy trình: cùng 20 mã, cùng đợt, cùng mẫu chỉ áp dụng theo hình thức",
+   "scripts/e2e-export.js :: xuất đủ BM-01 đến BM-20 (giao khoán: có BM-20 Giấy ủy quyền, không có BM-03)",
+   "scripts/e2e-hopdong.js :: BM-01: nêu việc có Giấy ủy quyền của tất cả người lao động trong tổ",
+   "scripts/e2e-hopdong.js :: BM-14 giao khoán: đơn giá theo vai trò, chia đều và thành tiền = tổng theo vai trò"
+  ],
+  "actual": "Danh mục BM-01..20 khớp quy trình; nội dung số liệu BM-01, BM-08, BM-14 theo tấn/ha/công được assert; .docx xuất mở được.",
+  "gap": "Không so bố cục từng biểu mẫu với bản chuẩn; BM-02..BM-07 chỉ kiểm có/không xuất."
+ },
+ "FSC-24": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-inan2.js :: đủ dữ liệu dựng nền cho cả bốn mẫu (BM-09 và BM-10 theo từng người vận chuyển), chưa đ",
+   "scripts/e2e-doichieu30.js :: BM-09 bản đủ khi còn phiếu cần xử lý: nút “Biên bản” bị khóa (không in số liệu thiếu 1",
+   "scripts/e2e-khoan.js :: BM-20 ủy quyền: ghi rõ đơn giá ký (bình quân, công thức, giá từng vị trí, tổng bằng tổng thanh t",
+   "scripts/e2e-hangiaytoxe.js :: lô B: đủ BM-09 và BM-10 của cả hai đội xe"
+  ],
+  "actual": "BM-08/09/10/14/20 số liệu và trạng thái in nền/in đè được kiểm; BM-20 giao khoán ghi đúng đơn giá bình quân và tổng.",
+  "gap": "BM-11..BM-13, BM-15..BM-19 không có assert nội dung/bố cục riêng (e2e-export chỉ xác nhận file tồn tại, mở được)."
+ },
+ "FSC-25": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-export.js :: gói ZIP toàn bộ hồ sơ mở được (23 file .docx)",
+   "scripts/e2e-export.js :: xuất đủ BM-01 đến BM-20 (giao khoán: có BM-20 Giấy ủy quyền, không có BM-03)",
+   "scripts/e2e-taitoanbo.js :: gói in đè có đủ 6 file (BM-08, BM-14, 2 bộ BM-09, 2 bộ BM-10), tên có hậu tố _IN_DE; gói đợ",
+   "scripts/e2e-inan2.js :: gói nền: tên ZIP nêu rõ là MẪU NỀN, đủ bốn biểu mẫu và từng nhóm xe, không có “BẢN NHÁ"
+  ],
+  "actual": "ZIP toàn bộ hồ sơ mở được với 23 .docx đủ BM theo hình thức; gói nền/in đè có đúng danh mục file và hậu tố; nút tải khóa khi thiếu dữ liệu.",
+  "gap": "Không có assert \"không trùng tên file\" tường minh."
+ },
+ "FSC-26": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-export.js :: mọi file .docx mở được, có nội dung tiếng Việt",
+   "scripts/e2e-phieucan.js :: khổ giấy mặc định giấy lỗ 240 × 279 mm (@page) và tờ in rộng 240 mm",
+   "scripts/e2e-inan2.js :: tải riêng một mẫu nền: file Word đơn, tên có _MAU_NEN, không BẢN NHÁP"
+  ],
+  "actual": "File .docx mở được có nội dung tiếng Việt; phiếu cân in đúng khổ 240×279 mm và tiêu đề công ty.",
+  "gap": "Không readback PDF/Word kiểm số trang, số liệu, chữ ký (LibreOffice có sẵn nhưng không có test dựng PDF); scripts/so-ban-in.js chỉ là công cụ so băm hai lần chạy (lệnh --so thiếu hai file đầu vào nên lỗi), không phải assert độc lập."
+ },
+ "FSC-27": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-sheets-hop-dong.js :: tìm không dấu \"nguyen van dong\" ra đúng hợp đồng HD-A01",
+   "scripts/e2e-sheets-hop-dong.js :: báo lỗi rõ ràng trên màn Dữ liệu Google Sheets",
+   "tests/google-auth.test.js :: lỗi tải: token hết hạn giữa chừng tự làm mới 1 lần; thiếu quyền; sai id; vượt hạn mức",
+   "tests/google-auth.test.js :: tải về không phải bảng tính hoặc thiếu tab: không thay bản tra cứu cũ"
+  ],
+  "actual": "Sheets giả lập: chỉ lấy đúng hợp đồng (HD-A01), mã không có thì báo lỗi không ghi, lỗi tải/thiếu tab giữ bản tra cứu cũ.",
+  "gap": "Không có tài khoản Google thật hay Windows artifact (đúng như điều kiện đóng); không kiểm mất mạng giữa chừng khi đang ghi hợp đồng."
+ },
+ "FSC-28": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "tests/khosaoluu.test.js :: khôi phục từ bản .sqlite: thay toàn bộ đúng nội dung bản sao lưu, có bản sao lưu trước khi ghi, file gốc kh",
+   "tests/backup.test.js :: sao lưu thành công: cả JSON và SQLite qua kiểm tra, không còn file tạm",
+   "tests/granular-restore.test.js :: khôi phục riêng JSON và SQLite ánh xạ ID đích, giữ lịch sử chốt trong đúng phạm vi",
+   "scripts/e2e-chot-sqlite.js :: file sao lưu .sqlite mang CẢ HAI bản chụp, từng byte giống máy nguồn; mỗi bản khớp dấu vân tay",
+   "scripts/e2e-kho-sao-luu.js :: đóng sau khi sửa: bản của hôm nay được LÀM MỚI (khối lượng 20), không còn file tạm"
+  ],
+  "actual": "Sao lưu JSON+SQLite hợp lệ; khôi phục thay đúng DB với bản sao trước khi ghi; bản chụp chốt giữ từng byte và dấu vân tay; file hỏng bị từ chối.",
+  "gap": "Tài liệu đính kèm (tệp giấy tờ) chưa nằm trong test hash khôi phục (xem FSC-20)."
+ },
+ "FSC-29": {
+  "status": "COVERED_LINUX",
+  "tests": [
+   "scripts/e2e-nangcap.js :: nâng cấp cấu trúc có sao lưu tự động trước khi đổi",
+   "scripts/e2e-nangcap-v14.js :: sao lưu file trước khi nâng cấp (truoc-nang-cap-v8-len-v15)",
+   "scripts/e2e-nangcap30.js :: sao lưu file trước khi chuyển đổi (truoc-nang-cap-v14-len-v15)",
+   "tests/chuyendoi30.test.js :: chuanLo: ID dòng tất định, chạy lại không đổi; chấm công đổi sang ID thành viên; bản in đọc đúng số cô",
+   "scripts/e2e-chuyen-may-cu.js :: dữ liệu cũ không bị di chuyển hay đổi công ty"
+  ],
+  "actual": "Nâng cấp SQLite v1.x/v6/v8/v14→v15 có sao lưu trước; chuẩn hóa lô idempotent (ID tất định) không đổi bản in; chuyển máy cũ giữ nguồn.",
+  "gap": "Nguồn legacy HTML (legacy-html/) không có test migration riêng; fixture hakqn_v1_0_0.sqlite/hakqn_v1_4.sqlite chỉ dùng qua e2e-nangcap."
+ },
+ "FSC-30": {
+  "status": "PARTIAL",
+  "tests": [
+   "scripts/e2e-nangcap.js :: số bản ghi cũ còn đủ (xe 2+2+2, phiếu 2+1+3)",
+   "scripts/e2e-nangcap-v14.js :: lô đã chốt đọc lên không mang gói, có dấu vân tay phần dữ liệu; còn nguyên",
+   "scripts/e2e-toanven.js :: lô chốt nguyên vẹn: chỉ đọc, không có cảnh báo toàn vẹn",
+   "tests/report-standard.test.js :: cha–con: chủ rừng = tổng rừng = tổng phiếu cân; tổng cộng khớp chỉ tiêu; kèm phiếu thì có cấp 2"
+  ],
+  "actual": "Số bản ghi, dấu vân tay lô chốt và tổng cha-con báo cáo khớp sau nâng cấp trên fixture v1.x/v8/v14.",
+  "gap": "Không có snapshot trước/sau toàn diện (mọi báo cáo) với fixture đại diện và danh sách sai lệch giải trình; so-ban-in.js (băm .docx hai bản mã nguồn) chưa có baseline lưu trong repo."
+ }
+}

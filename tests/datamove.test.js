@@ -87,7 +87,7 @@ test('lỗi sao chép giữa chừng (sau khi ghi file tạm): đích y nguyên 
 });
 
 test('lỗi sau khi đã thay file đích / sau khi mở / khi lưu cấu hình: hoàn tác, đích cũ (kể cả WAL) trở lại, cấu hình không đổi', async () => {
-  for (const mode of ['after-replace', 'after-open', 'commit-fail', 'commit-hook']) {
+  for (const mode of ['after-retire-main', 'after-replace', 'after-open', 'commit-fail', 'commit-hook']) {
     const sc = scene({dest: 'wal', choice: 'overwrite'});
     try {
       const o = mode === 'commit-fail' ? {failCommit: true} : {hooks: {step: n => { if (n === mode || (mode === 'commit-hook' && n === 'commit')) throw new Error('lỗi giả lập ' + n); }}};
@@ -100,6 +100,21 @@ test('lỗi sau khi đã thay file đích / sau khi mở / khi lưu cấu hình:
       assert.strictEqual(srcCounts(sc).owners, 3, mode);
     } finally { sc.src.close(); }
   }
+});
+
+test('lỗi hậu kiểm giữ dữ liệu mới và chuyển khóa đích cho Store mới', async t => {
+  const sc = scene({dest: 'plain', choice: 'overwrite'});
+  t.after(() => sc.src.close());
+  const {acquire} = require('../src/database-lease');
+  const r = await sc.run({hooks: {step: n => {
+    if (n === 'after-commit') throw new Error('lỗi hậu kiểm');
+  }}});
+  try {
+    assert.strictEqual(sc.cfg.dataDir, sc.destDir);
+    assert.strictEqual(counts(sc.dest).owners, 3);
+    assert.throws(() => acquire(sc.dest), {code: 'DATABASE_IN_USE'});
+  } finally { r.newStore.close(); }
+  acquire(sc.dest).release();
 });
 
 test('sao chép vào thư mục trống mà lỗi lưu cấu hình: không để lại file mới ở đích', async () => {
@@ -203,4 +218,30 @@ test('khởi động lần đầu (chưa cấu hình, chưa có file) là bình 
   Settings.save(userDir, {dataDir: '/khong/co/thu/muc', backupDir: ''});
   assert.strictEqual(Settings.checkConfigured(userDir, {HAKQN_DB: '/x/y.sqlite'}).state, 'ok');
   assert.strictEqual(Settings.checkConfigured(userDir).state, 'unavailable');
+});
+
+test('bound database relocation rejects same-MST different UUID without changing either database',async()=>{
+  const CT=require('../src/congtygp'), sc=scene({dest:'plain',choice:'overwrite'});
+  const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'});
+  try {
+    CT.ganVaoStore(sc.src,gp);
+    const dest=new Store(sc.dest); try {CT.ganVaoStore(dest,gp);} finally {dest.close();}
+    const before=fs.readFileSync(sc.dest), sourceBefore=sc.src.load();
+    await failsWith(sc.run(),'DB_ID_MISMATCH');
+    assert.deepStrictEqual(fs.readFileSync(sc.dest),before);
+    assert.deepStrictEqual(sc.src.load(),sourceBefore);
+    assert.strictEqual(sc.cfg.dataDir,'');
+  } finally {sc.src.close();fs.rmSync(sc.root,{recursive:true,force:true});}
+});
+test('bound database copy preserves UUID and logical snapshot',async()=>{
+  const CT=require('../src/congtygp'), sc=scene();
+  const gp=CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'});
+  let result;
+  try {
+    CT.ganVaoStore(sc.src,gp); const before=sc.src.load(), id=CT.docTuDb(sc.src.db).databaseId;
+    result=await sc.run();
+    assert.strictEqual(CT.docTuDb(result.newStore.db).databaseId,id);
+    assert.deepStrictEqual(result.newStore.load(),before);
+    assert.deepStrictEqual(sc.src.load(),before);
+  } finally {if(result)result.newStore.close();sc.src.close();fs.rmSync(sc.root,{recursive:true,force:true});}
 });
