@@ -158,3 +158,12 @@ Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admi
 - Tại `c65c110` trên Windows: `npm test` 1148/1152 pass (0 fail, 4 skip); 6 bộ E2E trọng tâm (`capphep`, `capphep-html`, `datlai-mat-khau`, `congty-giayphep`, `tai-khoan`, `khoi-phuc-ngoai`) đạt 303/303.
 - Kiểm thử cổng cài đặt NSIS thật (QA `C0542361...`) và nâng cấp từ `v3.9.0` thật (`F87D9990...`) sang `3.9.1` QA & Official (`2A9365F7...`) đạt: giữ nguyên 7 tệp nền từng byte, `license-policy.js asar` xác nhận `qa=false` + khóa chính thức `d30874bf...`.
 - Đã cập nhật ma trận 210 dòng (`HAK_ACCEPTANCE_MATRIX.md`), `HAK_CONFORMANCE_REPORT.md`, `HAK_IMPLEMENTATION_MANIFEST.json`. Sẵn sàng bàn giao KCS độc lập (chờ full CI trên `c65c110` và giấy phép production V4 thật).
+
+
+## 06/12/2026 — Tháo nghẽn: ứng viên thống nhất, Recovery QA, KCS độc lập
+
+- Ứng viên tích hợp `d40b7c3` (PR #123 + #130 + nhánh test Google) đã đẩy vào nhánh PR #123; CI Windows/Linux của SHA này chạy. Xung đột OAuth: giữ bản đăng xuất mới hơn, guard scoped-session của #130 còn đủ (KCS xác nhận).
+- Recovery QA: tích hợp issuer RC2 từ #124/#125, thêm lại adapter FSC; e2e `scripts/e2e-recovery-qa.js` 20/20 (TC-33/50/54/56 chuyển BLOCKED → PARTIAL, bằng chứng Linux, chưa Windows). HAKR1/HAKRA1 production TẮT.
+- e2e `e2e-het-han-giua-phien` 6/6: hết hạn giữa phiên bằng thao tác ghi thật.
+- Hai ca chmod: đạt khi chạy bằng user thường (0 skip); workflow thêm kiểm ca I1.
+- KCS độc lập (agent riêng): KHÔNG đủ điều kiện nghiệm thu — B1 thiếu CI Windows cho SHA cuối, M1 khóa recovery mồ côi (đã sửa trong `src/recovery-grant.js`, có test), M2 ma trận thiếu truy ngược (xem HAK_KCS_INDEPENDENT_REPORT_2026-12-06.md). Chưa ghi PASS thêm dòng nào.

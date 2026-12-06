@@ -253,3 +253,26 @@ test('QA recovery denies a missing clock anchor in the same process and after re
   assert.equal(result.code, 'CLOCK_UNAVAILABLE');
   assert.deepEqual(fs.readFileSync(account.file), prior);
 });
+
+test('khóa recovery mồ côi (tiến trình đã chết) được dọn; khóa của tiến trình sống vẫn RECOVERY_BUSY', t => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
+  const {RecoveryGrant} = require('../src/recovery-grant');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-lock-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const protect = s => Buffer.from(s, 'utf8'), unprotect = b => Buffer.from(b).toString('utf8');
+  const {LicenseClock} = require('../src/license-clock');
+  const gate = new RecoveryGrant({publicKey: crypto.generateKeyPairSync('ed25519').publicKey, journalDir: dir, protect, unprotect, clock: new LicenseClock({dir: path.join(dir, 'c'), protect, unprotect})});
+  fs.mkdirSync(dir, {recursive: true});
+  // pid chắc chắn không tồn tại
+  const chet = require('node:child_process').spawnSync(process.execPath, ['-e', '0']).pid;
+  fs.writeFileSync(gate.lockFile, JSON.stringify({pid: chet, at: Date.now()}));
+  assert.equal(gate.withLock(() => 'ok'), 'ok');
+  assert.equal(fs.existsSync(gate.lockFile), false);
+  // tiến trình cha còn sống
+  fs.writeFileSync(gate.lockFile, JSON.stringify({pid: process.ppid, at: Date.now()}));
+  assert.throws(() => gate.withLock(() => 'x'), {code: 'RECOVERY_BUSY'});
+  assert.equal(fs.existsSync(gate.lockFile), true);
+  // nội dung hỏng: không dọn
+  fs.writeFileSync(gate.lockFile, 'rac');
+  assert.throws(() => gate.withLock(() => 'x'), {code: 'RECOVERY_BUSY'});
+});

@@ -134,9 +134,9 @@ function wireTuPhamVi(scope) {
     await w.waitForSelector('#accountForm:visible');
     ok('TC-56: phát lại cùng phản hồi bị từ chối', (await w.evaluate(r => window.hak.account.resetVerify(r), replyA)).ok === false);
     await w.fill('#accountUser', admin.user); await w.fill('#accountPassword', admin.password); await w.click('#accountForm button[type=submit]'); await sleep(500);
-    ok('TC-54: mật khẩu cũ không còn dùng được sau recovery', (await w.$('#side')) === null);
+    ok('TC-54: mật khẩu cũ không còn dùng được sau recovery', (await w.$('#side')) === null && !(await w.evaluate(() => window.hak.owners.list())).ok);
     await w.fill('#accountPassword', npw); await w.click('#accountForm button[type=submit]'); await w.waitForSelector('#side', {timeout: 20000});
-    ok('TC-54: sau recovery lockout được xóa, đăng nhập mật khẩu mới vào lại hồ sơ', true);
+    ok('TC-54: sau recovery lockout được xóa, đăng nhập mật khẩu mới vào lại hồ sơ', (await w.evaluate(() => window.hak.owners.list())).ok === true);
     await app.close();
 
     // ---- TC-50 + TC-56 (INSTALL_ADMIN) ----
@@ -151,7 +151,7 @@ function wireTuPhamVi(scope) {
     await w.fill('#installResetPassword', ipw); await w.fill('#installResetConfirm', ipw); await w.click('#installResetSet button[type=submit]');
     await w.waitForSelector('#installLogin:visible');
     await w.fill('#installUser', install.user); await w.fill('#installPassword', install.password); await w.click('#installLogin button[type=submit]'); await sleep(500);
-    ok('TC-50: mật khẩu Install Admin cũ bị từ chối', (await w.$('#installLock:visible')) === null);
+    ok('TC-50: mật khẩu Install Admin cũ bị từ chối', (await w.$('#installLock:visible')) === null && (await w.isVisible('#installLogin')));
     await sleep(1500); await w.fill('#installUser', install.user); await w.fill('#installPassword', ipw); await w.click('#installLogin button[type=submit]');
     await w.waitForSelector('#installLock:visible', {timeout: 15000}).catch(async () => { throw Error('Install login lỗi: ' + (await w.innerText('body')).slice(0, 300)); });
     ok('TC-50: mật khẩu mới vào được Install Admin; hồ sơ công ty vẫn khóa, credential công ty nguyên vẹn',

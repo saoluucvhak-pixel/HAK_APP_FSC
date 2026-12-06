@@ -138,20 +138,36 @@ class RecoveryGrant {
     return false;
   }
 
-  withLock(fn) {
-    fs.mkdirSync(this.journalDir, {recursive: true, mode: 0o700});
-    let fd;
-    try {
-      fd = fs.openSync(this.lockFile, 'wx', 0o600);
-      fs.writeFileSync(fd, JSON.stringify({pid: process.pid, at: Date.now()}));
-    } catch (e) {
-      if (e.code === 'EEXIST') {
+  /* Khóa giao dịch: tạo 'wx'. Khóa mồ côi (tiến trình giữ khóa đã chết) được dọn đúng một lần rồi thử lại, để một lần
+   * crash không làm app thoát mã 3 mãi mãi. Khóa của tiến trình còn sống vẫn trả RECOVERY_BUSY. */
+  acquireLock() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const fd = fs.openSync(this.lockFile, 'wx', 0o600);
+        try { fs.writeFileSync(fd, JSON.stringify({pid: process.pid, at: Date.now()})); }
+        catch (e) { try { fs.closeSync(fd); } catch (_) {} try { fs.rmSync(this.lockFile, {force: true}); } catch (_) {} throw e; }
+        return fd;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        if (attempt === 0 && this.lockOrphaned()) { try { fs.rmSync(this.lockFile, {force: true}); } catch (_) {} continue; }
         const err = new Error('Recovery transaction already in progress');
         err.code = 'RECOVERY_BUSY';
         throw err;
       }
-      throw e;
     }
+  }
+
+  lockOrphaned() {
+    let info;
+    try { info = JSON.parse(fs.readFileSync(this.lockFile, 'utf8')); } catch (_) { return false; }   // đọc không được: coi như đang giữ
+    if (!info || !Number.isSafeInteger(info.pid) || info.pid <= 0 || info.pid === process.pid) return false;
+    try { process.kill(info.pid, 0); return false; }
+    catch (e) { return e.code === 'ESRCH'; }
+  }
+
+  withLock(fn) {
+    fs.mkdirSync(this.journalDir, {recursive: true, mode: 0o700});
+    const fd = this.acquireLock();
     try {
       return fn();
     } finally {
@@ -162,18 +178,7 @@ class RecoveryGrant {
 
   async withLockAsync(fn) {
     fs.mkdirSync(this.journalDir, {recursive: true, mode: 0o700});
-    let fd;
-    try {
-      fd = fs.openSync(this.lockFile, 'wx', 0o600);
-      fs.writeFileSync(fd, JSON.stringify({pid: process.pid, at: Date.now()}));
-    } catch (e) {
-      if (e.code === 'EEXIST') {
-        const err = new Error('Recovery transaction already in progress');
-        err.code = 'RECOVERY_BUSY';
-        throw err;
-      }
-      throw e;
-    }
+    const fd = this.acquireLock();
     try {
       return await fn();
     } finally {
