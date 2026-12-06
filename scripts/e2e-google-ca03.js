@@ -112,9 +112,16 @@ const ownerIds = async app => (await (await cur(app)).evaluate(async () => (awai
   const ud = path.join(base, 'ud');
   // Token Google legacy tồn tại sẵn từ bản cũ: không được nạp, chuyển, xóa hay hồi sinh (quyết định chính sách 3.9.1)
   fs.mkdirSync(ud, {recursive: true});
-  const legacyFile = path.join(ud, 'google-token.bin'), legacyBytes = crypto.randomBytes(64);
-  fs.writeFileSync(legacyFile, legacyBytes);
+  const legacyFile = path.join(ud, 'google-token.bin');
   let app = await launch(ud, gBase);
+  // Token legacy MÃ HÓA HỢP LỆ bằng safeStorage thật của Electron (nếu có đường chuyển đổi, nó giải mã được và sẽ tạo token theo công ty)
+  const legacyB64 = await app.evaluate(({safeStorage}) => safeStorage.isEncryptionAvailable() ? safeStorage.encryptString('legacy-refresh-token-khong-duoc-nap').toString('base64') : null);
+  if (legacyB64) ok('tạo được token legacy mã hóa hợp lệ bằng safeStorage', true);
+  else if (process.platform === 'win32') ok('tạo được token legacy mã hóa hợp lệ bằng safeStorage (DPAPI trên Windows)', false);
+  else console.log('BỎ QUA  token legacy mã hóa hợp lệ: safeStorage không khả dụng trên máy này (không có kho khóa); ca chạy bắt buộc trên Windows');
+  const legacyBytes = Buffer.from(legacyB64 || 'AA==', 'base64');
+  fs.writeFileSync(legacyFile, legacyBytes);
+  const tokenFilesDuoi = dir => { const out = []; const walk = d => { for (const e of fs.existsSync(d) ? fs.readdirSync(d, {withFileTypes: true}) : []) { const f = path.join(d, e.name); if (e.isDirectory()) { if (e.name === 'google-tokens') for (const t of fs.readdirSync(f)) out.push(path.join(f, t)); else walk(f); } } }; walk(dir); return out; };
   try {
     // ---- Công ty A: thiết lập, đăng nhập Google, dùng Sheets, ghi dữ liệu offline
     let w = await app.firstWindow();
@@ -122,6 +129,7 @@ const ownerIds = async app => (await (await cur(app)).evaluate(async () => (awai
     await setupAccount(w, cred.A, 'single');
     const stA0 = await (await cur(app)).evaluate(() => window.hak.google.status());
     ok('A: có token legacy trên đĩa nhưng KHÔNG tự đăng nhập Google', stA0.signedIn === false, JSON.stringify(stA0).slice(0, 160));
+    ok('A: token legacy hợp lệ trên đĩa không sinh tệp token theo công ty và không có yêu cầu đổi mã', tokenFilesDuoi(ud).length === 0 && fake.tokenRequests === 0, 'files=' + JSON.stringify(tokenFilesDuoi(ud)) + ' tokenRequests=' + fake.tokenRequests);
     const instA = await withAdminPrompt(app, cred.A, () => (async () => (await cur(app)).evaluate(c => window.hak.installAdmin.create(c), installCred))());
     ok('A: tạo quản trị bản cài', !!instA && instA.ok !== false, JSON.stringify(instA).slice(0, 120));
     await sleep(1000);

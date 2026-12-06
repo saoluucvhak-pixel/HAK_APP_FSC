@@ -268,6 +268,25 @@ test('token legacy google-token.bin KHÔNG bao giờ được nạp, chuyển, x
   if (fs.existsSync(dsAuth)) for (const d of fs.readdirSync(dsAuth)) assert.deepStrictEqual(fs.readdirSync(path.join(dsAuth, d)).filter(f => !/\.logout-pending$/.test(f)), [], 'không có tệp token trong ' + d);
 });
 
+test('token legacy trong userData (configDir đúng như main.js truyền) và ở các thư mục lân cận không bao giờ được nạp', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-google-legacy-cfg-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const dir = path.join(root, 'company-auth', '4001234567');
+  fs.mkdirSync(dir, {recursive: true});
+  const viTri = [path.join(root, 'google-token.bin'), path.join(dir, 'google-token.bin'), path.join(root, 'company-auth', 'google-token.bin')];
+  const bytes = fakeSafe.encryptString('legacy-refresh-token');
+  for (const f of viTri) fs.writeFileSync(f, bytes);
+  const ctx = {product: 'com.hakgroup.hakqn', installation: root, companyId: '4001234567', databaseId: 'db-1', accountId: 'owner:admin'};
+  // Dựng đúng như main.js: dir = company-auth/<mst>, configDir = userData
+  const auth = new GoogleAuthDaDangNhap({dir, configDir: root, context: ctx, safeStorage: fakeSafe,
+    env: {HAKQN_GOOGLE_CLIENT_ID: 'c', HAKQN_GOOGLE_CLIENT_SECRET: 's'}});
+  assert.strictEqual(auth.loadRefresh(), null, 'không nạp token legacy ở bất kỳ vị trí nào');
+  assert.strictEqual(auth.status().signedIn, false);
+  assert.ok(!fs.existsSync(path.join(dir, 'google-tokens')), 'không tạo kho token từ legacy');
+  for (const f of viTri) assert.ok(fs.readFileSync(f).equals(bytes), 'tệp legacy giữ nguyên: ' + f);
+  assert.ok(!fs.existsSync(path.join(root, 'google-token-migration.json')), 'không có marker di chuyển');
+});
+
 test('main.js không còn gọi di chuyển token legacy', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'src', 'google-auth.js'), 'utf8');
   assert.ok(!/migrateLegacyToken/.test(src));
