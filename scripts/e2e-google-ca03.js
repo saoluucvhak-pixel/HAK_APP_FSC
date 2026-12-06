@@ -110,12 +110,18 @@ const ownerIds = async app => (await (await cur(app)).evaluate(async () => (awai
 (async () => {
   const fake = new GoogleGiaLap(); const gBase = await fake.start();
   const ud = path.join(base, 'ud');
+  // Token Google legacy tồn tại sẵn từ bản cũ: không được nạp, chuyển, xóa hay hồi sinh (quyết định chính sách 3.9.1)
+  fs.mkdirSync(ud, {recursive: true});
+  const legacyFile = path.join(ud, 'google-token.bin'), legacyBytes = crypto.randomBytes(64);
+  fs.writeFileSync(legacyFile, legacyBytes);
   let app = await launch(ud, gBase);
   try {
     // ---- Công ty A: thiết lập, đăng nhập Google, dùng Sheets, ghi dữ liệu offline
     let w = await app.firstWindow();
     await activateCompany(w, CT.A);
     await setupAccount(w, cred.A, 'single');
+    const stA0 = await (await cur(app)).evaluate(() => window.hak.google.status());
+    ok('A: có token legacy trên đĩa nhưng KHÔNG tự đăng nhập Google', stA0.signedIn === false, JSON.stringify(stA0).slice(0, 160));
     const instA = await withAdminPrompt(app, cred.A, () => (async () => (await cur(app)).evaluate(c => window.hak.installAdmin.create(c), installCred))());
     ok('A: tạo quản trị bản cài', !!instA && instA.ok !== false, JSON.stringify(instA).slice(0, 120));
     await sleep(1000);
@@ -177,6 +183,8 @@ const ownerIds = async app => (await (await cur(app)).evaluate(async () => (awai
     ok('A (quay lại): Sheets hoạt động sau đăng nhập lại', !!syncA3 && syncA3.ok !== false, JSON.stringify(syncA3).slice(0, 120));
     await app.close();
 
+    ok('token legacy google-token.bin còn nguyên từng byte, không bị xóa/ghi đè sau A→B→C→A và đăng nhập/đăng xuất', fs.existsSync(legacyFile) && fs.readFileSync(legacyFile).equals(legacyBytes));
+    ok('không sinh marker di chuyển token legacy', !fs.existsSync(path.join(ud, 'google-token-migration.json')));
     const tong = {authPrompts: fake.authPrompts, tokenRequests: fake.tokenRequests, exports: fake.exports};
     console.log('SỐ LIỆU GIẢ LẬP THEO CÔNG TY: sau A auth=' + authAfterA + ' xuất=' + exportsAfterA + ' | sau B auth=' + authAfterB + ' xuất=' + exportsAfterB + ' | sau C auth=' + authAfterC + ' xuất=' + exportsAfterC + ' | tổng=' + JSON.stringify(tong));
   } catch (e) {

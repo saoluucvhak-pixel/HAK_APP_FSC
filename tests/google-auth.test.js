@@ -58,7 +58,7 @@ const mk = (g, extra = {}) => {
     back.searchParams.set('state', u.searchParams.get('state'));
     if (!extra.noCallback) fetch(back).catch(() => {});
   };
-  const a = new GoogleAuthDaDangNhap({dir, fetch, openExternal, safeStorage: extra.safe === undefined ? fakeSafe : extra.safe, authUrl: g.base + '/auth', tokenUrl: g.base + '/token', driveBase: g.base + '/drive/v3',
+  const a = new GoogleAuthDaDangNhap({dir, fetch, openExternal, safeStorage: extra.safe === undefined ? fakeSafe : extra.safe, allowUntrustedEndpoints: true, authUrl: g.base + '/auth', tokenUrl: g.base + '/token', driveBase: g.base + '/drive/v3',
     env: extra.env || {HAKQN_GOOGLE_CLIENT_ID: 'test-client', HAKQN_GOOGLE_CLIENT_SECRET: 'test-secret'}});
   return {a, dir};
 };
@@ -195,7 +195,7 @@ test('abort() hủy OAuth đang chờ, thu hồi RAM và chặn callback cũ sau
   let capturedRedirect = null;
   const ctx = {product: 'com.hakgroup.hakqn', installation: 'inst-1', companyId: '4001234567', databaseId: 'db-1', accountId: 'single'};
   const auth = new GoogleAuthDaDangNhap({
-    dir, context: ctx, fetch, safeStorage: fakeSafe,
+    dir, context: ctx, fetch, safeStorage: fakeSafe, allowUntrustedEndpoints: true,
     authUrl: g.base + '/auth', tokenUrl: g.base + '/token', driveBase: g.base + '/drive/v3',
     env: {HAKQN_GOOGLE_CLIENT_ID: 'test-client', HAKQN_GOOGLE_CLIENT_SECRET: 'test-secret'},
     openExternal: url => { capturedRedirect = new URL(new URL(url).searchParams.get('redirect_uri')); }
@@ -246,23 +246,59 @@ test('từ chối endpoint không đáng tin cậy', async () => {
   await assert.rejects(auth.login(1000), e => e.code === 'untrusted_endpoint');
 });
 
-test('di chuyển token legacy chỉ cho chủ sở hữu đã xác minh và không chia sẻ cho công ty khác', t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-google-mig-'));
+test('token legacy google-token.bin KHÔNG bao giờ được nạp, chuyển, xóa hay hồi sinh (A→B→C→A, đăng xuất, mở lại)', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-google-legacy-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  fs.writeFileSync(path.join(root, 'google-token.bin'), fakeSafe.encryptString('legacy-refresh-token'));
-  const ctxA = {product: 'com.hakgroup.hakqn', installation: root, companyId: '4001234567', databaseId: 'db-a', accountId: 'owner:admin'};
-  const ctxB = {product: 'com.hakgroup.hakqn', installation: root, companyId: '0309999999', databaseId: 'db-b', accountId: 'owner:admin'};
-  const authA = new GoogleAuthDaDangNhap({dir: path.join(root, 'company-auth', '4001234567'), context: ctxA, safeStorage: fakeSafe});
-  const authB = new GoogleAuthDaDangNhap({dir: path.join(root, 'company-auth', '0309999999'), context: ctxB, safeStorage: fakeSafe});
-  assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authA, verifiedOwner: false}), {migrated: false, reason: 'unverified'});
-  assert.strictEqual(authA.loadRefresh(), null);
-  assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authA, verifiedOwner: true}), {migrated: true});
-  assert.strictEqual(authA.loadRefresh(), 'legacy-refresh-token');
-  assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authB, verifiedOwner: true}), {migrated: false, reason: 'claimed_other'});
-  assert.strictEqual(authB.loadRefresh(), null);
-  authA.logout();
-  const reopenedA = new GoogleAuthDaDangNhap({dir: path.dirname(path.dirname(authA.tokenFile)), context: ctxA, safeStorage: fakeSafe});
-  assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: reopenedA, verifiedOwner: true}), {migrated: false, reason: 'already_claimed'});
-  assert.strictEqual(reopenedA.loadRefresh(), null);
-  assert.ok(fs.existsSync(path.join(root, 'google-token.bin')));
+  const legacy = path.join(root, 'google-token.bin');
+  fs.writeFileSync(legacy, fakeSafe.encryptString('legacy-refresh-token'));
+  const bytes = fs.readFileSync(legacy);
+  assert.strictEqual(GoogleAuth.migrateLegacyToken, undefined, 'không còn đường di chuyển token legacy');
+  const ctx = id => ({product: 'com.hakgroup.hakqn', installation: root, companyId: id, databaseId: 'db-' + id, accountId: 'owner:admin'});
+  const mkAuth = id => new GoogleAuthDaDangNhap({dir: path.join(root, 'company-auth', id), context: ctx(id), safeStorage: fakeSafe});
+  for (const id of ['4001234567', '0309999999', '0107777777', '4001234567']) {   // A→B→C→A
+    const a = mkAuth(id);
+    assert.strictEqual(a.loadRefresh(), null, 'công ty ' + id + ' không nạp token legacy');
+    assert.strictEqual(a.status().signedIn, false);
+    assert.ok(!fs.existsSync(a.tokenFile), 'không ghi bản sao token cho ' + id);
+    a.logout();
+  }
+  assert.ok(fs.readFileSync(legacy).equals(bytes), 'tệp legacy giữ nguyên từng byte, không bị xóa hay ghi đè');
+  assert.deepStrictEqual(fs.readdirSync(root).filter(f => f !== 'company-auth').sort(), ['google-token.bin']);   // không có marker/bản sao
+  const dsAuth = path.join(root, 'company-auth');
+  if (fs.existsSync(dsAuth)) for (const d of fs.readdirSync(dsAuth)) assert.deepStrictEqual(fs.readdirSync(path.join(dsAuth, d)).filter(f => !/\.logout-pending$/.test(f)), [], 'không có tệp token trong ' + d);
+});
+
+test('main.js không còn gọi di chuyển token legacy', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'src', 'google-auth.js'), 'utf8');
+  assert.ok(!/migrateLegacyToken/.test(src));
+});
+
+test('endpoint Google: localhost/127.0.0.1 KHÔNG mặc định tin cậy; chỉ Google; máy giả cần bật rõ ràng', async () => {
+  const {isTrustedEndpoint} = require('../src/google-auth');
+  for (const u of ['http://127.0.0.1:5000/token', 'http://localhost:5000/auth', 'https://127.0.0.1/token', 'http://[::1]:1/x', 'https://evil.example.com/token', 'https://oauth2.googleapis.com.evil.com/token', 'not a url'])
+    assert.strictEqual(isTrustedEndpoint(u), false, u);
+  for (const u of ['https://accounts.google.com/o/oauth2/v2/auth', 'https://oauth2.googleapis.com/token', 'https://www.googleapis.com/drive/v3'])
+    assert.strictEqual(isTrustedEndpoint(u), true, u);
+  assert.strictEqual(isTrustedEndpoint('http://127.0.0.1:5000/token', true), true, 'chỉ khi mã nguồn bật máy giả kiểm thử');
+  const env = {HAKQN_GOOGLE_CLIENT_ID: 'c', HAKQN_GOOGLE_CLIENT_SECRET: 's'};
+  for (const o of [{authUrl: 'http://127.0.0.1:9/auth'}, {tokenUrl: 'http://localhost:9/token'}, {driveBase: 'http://127.0.0.1:9/drive/v3'}]) {
+    const auth = new GoogleAuthDaDangNhap({dir: os.tmpdir(), safeStorage: fakeSafe, env, openExternal: () => { throw new Error('không được mở trình duyệt'); }, ...o});
+    await assert.rejects(auth.login(500), e => e.code === 'untrusted_endpoint', JSON.stringify(o));
+  }
+});
+
+test('OAuth production hợp lệ vẫn dùng đúng endpoint Google và callback loopback 127.0.0.1 theo PKCE', async () => {
+  let url = null;
+  const auth = new GoogleAuthDaDangNhap({dir: os.tmpdir(), safeStorage: fakeSafe, env: {HAKQN_GOOGLE_CLIENT_ID: 'c', HAKQN_GOOGLE_CLIENT_SECRET: 's'},
+    openExternal: u => { url = new URL(u); } });
+  const p = auth.login(800).catch(e => e);
+  for (let i = 0; i < 40 && !url; i++) await new Promise(r => setTimeout(r, 25));
+  assert.ok(url, 'đã tạo URL xin quyền');
+  assert.strictEqual(url.origin, 'https://accounts.google.com');
+  assert.strictEqual(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(url.searchParams.get('state').length >= 16);
+  const back = new URL(url.searchParams.get('redirect_uri'));
+  assert.strictEqual(back.protocol + '//' + back.hostname, 'http://127.0.0.1');   // callback loopback, không phải máy chủ token
+  assert.ok(Number(back.port) > 0);
+  await p;
 });

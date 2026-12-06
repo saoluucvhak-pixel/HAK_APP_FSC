@@ -318,16 +318,7 @@ function buildGoogleAuth(dir, currentStore, current) {
   const gOpts = gBase ? {authUrl: gBase + '/auth', tokenUrl: gBase + '/token', driveBase: gBase + '/drive/v3', allowUntrustedEndpoints: true,
     openExternal: async u => { const r = await fetch(u, {redirect: 'manual'}); const loc = r.headers.get('location'); if (loc) await fetch(loc, {redirect: 'manual'}); }} : {};
   gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage, ...gOpts});
-  if (congTyDangDung && currentStore?.db && !memberSession && localAccount?.mode !== 'setup') {
-    try {
-      const ds = DsCongTy.docDs(dir);
-      const binding = CongTyGp.docTuDb(currentStore.db);
-      const entry = ds.items[0];
-      const verifiedOwner = !ds.loi && !ds.hong && ds.items.length === 1 && !entry.removed && entry.mst === congTyDangDung &&
-        !!databaseId && entry.databaseId === databaseId && binding.marker === congTyDangDung && binding.productId === LICENSE_PRODUCT;
-      if (verifiedOwner) GoogleAuth.migrateLegacyToken({legacyDir: dir, targetAuth: gauth, verifiedOwner: true});
-    } catch (_) { /* không di chuyển nếu chưa xác minh */ }
-  }
+  // Token Google legacy (google-token.bin) không được tự chuyển/nạp (quyết định chính sách 3.9.1): người dùng chủ động kết nối Google.
 }
 
 function openStore() {
