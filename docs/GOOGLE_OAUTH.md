@@ -33,7 +33,7 @@ Phải có “OAuth client ID” loại **Desktop app** do chủ dự án tạo 
 Chưa có cấu hình này thì nút đăng nhập hiện dòng “Chưa cấu hình OAuth Google” và đồng bộ qua liên kết công khai vẫn dùng bình thường.
 
 ## Kiểm thử
-- Tự động (`tests/google-auth.test.js`, 9 bài): máy chủ Google giả trên localhost kiểm tra PKCE, quyền chỉ đọc, mã hóa khi lưu, khởi động lại dùng mã đã lưu, đăng xuất xóa mã, từ chối cấp quyền, sai `state`, hết thời gian, token hết hạn giữa chừng (tự làm mới 1 lần), 403/404/429/500, bị thu hồi, mất mạng, nội dung không phải bảng tính.
+- Tự động (`tests/google-auth.test.js` và các bộ `google-auth-session`, `google-ca04-05`, `hook-google-khong-dong-goi`): máy chủ Google giả trên localhost kiểm tra PKCE, quyền chỉ đọc, mã hóa khi lưu, khởi động lại dùng mã đã lưu, đăng xuất xóa mã, từ chối cấp quyền, sai `state`, hết thời gian, token hết hạn giữa chừng (tự làm mới 1 lần), 403/404/429/500, bị thu hồi, mất mạng, nội dung không phải bảng tính.
 - **Chưa kiểm thử với Google thật**: cần client ID thật và tài khoản được cấp quyền (xem mục trên).
 
 ## Chính sách bảo mật 3.9.1 (chủ sở hữu quyết định)
@@ -42,4 +42,4 @@ Chưa có cấu hình này thì nút đăng nhập hiện dòng “Chưa cấu h
 - **Cách ly**: token lưu theo bối cảnh product/installation/companyId/databaseId/accountId; mở lại ứng dụng, đăng xuất, đổi công ty A→B→C→A không hồi sinh phiên cũ.
 - **Endpoint**: chỉ `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com` được tin cậy làm máy chủ xin quyền/cấp token/Drive (kể cả khi Google chuyển hướng). `localhost`/`127.0.0.1` KHÔNG được tin cậy mặc định. Loopback `127.0.0.1` chỉ là cổng nhận callback PKCE (kiểm tra `state`, phiên, cổng, thời hạn).
 - **Máy Google giả** (`tests/helpers/google-gia-lap.js`) chỉ chạy khi mã nguồn bật `allowUntrustedEndpoints` qua `HAKQN_TEST_GOOGLE_BASE`; bản đóng gói xóa biến thử và không chứa máy giả (CI kiểm `scripts/ci-kiem-goi-san-xuat.js`).
-- Không ghi access token, refresh token hay mã xác thực vào log (kiểm bởi `tests/hook-google-khong-dong-goi.test.js`).
+- Không ghi access token, refresh token hay mã xác thực vào log (xác nhận bằng đọc mã; test `hook-google-khong-dong-goi` chỉ quét mẫu `log(` nên chỉ là bằng chứng một phần).
