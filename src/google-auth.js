@@ -83,6 +83,8 @@ class GoogleAuth {
     this.aborted = false;
     this.generation = 0;
     this.refreshBlocked = false;
+    // Không tự nối lại phiên Google khi mở lại app: token đã lưu chỉ được nạp sau khi người dùng đăng nhập Google trong tiến trình này.
+    this.resumeAllowed = false;
     this._activeLogin = null;
     this.tokenFile = this.context
       ? path.join(this.o.dir, 'google-tokens', contextKey(this.context) + '.bin')
@@ -109,7 +111,7 @@ class GoogleAuth {
     catch (e) { return e.code !== 'ENOENT'; }
   }
   loadRefresh() {
-    if (!this.isCurrent() || this.logoutPending() || !this.canPersist()) return null;
+    if (!this.resumeAllowed || !this.isCurrent() || this.logoutPending() || !this.canPersist()) return null;
     try {
       const plain = this.o.safeStorage.decryptString(fs.readFileSync(this.tokenFile));
       if (!this.context) return plain || null;
@@ -169,6 +171,9 @@ class GoogleAuth {
 
   revokeSession() { this.abort(); }
 
+  // Mọi yêu cầu tới Google có thời hạn: Google không phản hồi không được làm treo thao tác (và khóa bận của Google).
+  _timeoutSignal() { return AbortSignal.timeout(this.o.requestTimeoutMs || 30000); }
+
   _assertEndpoints() {
     const allow = !!this.o.allowUntrustedEndpoints;
     for (const u of [this.o.authUrl, this.o.tokenUrl, this.o.driveBase]) {
@@ -189,8 +194,8 @@ class GoogleAuth {
     const cfg = this.config();
     const body = new URLSearchParams(Object.assign({client_id: cfg.clientId}, cfg.clientSecret ? {client_secret: cfg.clientSecret} : {}, params));
     let res;
-    try { res = await this.fetch(this.o.tokenUrl, {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body, redirect: 'manual'}); }
-    catch (e) { throw new GoogleError('network', 'Không kết nối được máy chủ Google (' + e.message + ')'); }
+    try { res = await this.fetch(this.o.tokenUrl, {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body, redirect: 'manual', signal: this._timeoutSignal()}); }
+    catch (e) { throw e.name === 'AbortError' || e.name === 'TimeoutError' ? new GoogleError('timeout', 'Google không phản hồi kịp thời. Thử lại sau.') : new GoogleError('network', 'Không kết nối được máy chủ Google (' + e.message + ')'); }
     if (res.status >= 300 && res.status < 400) throw new GoogleError('untrusted_endpoint', 'Máy chủ token chuyển hướng không hợp lệ.');
     let j = {}; try { j = await res.json(); } catch (e) { /* không phải JSON */ }
     if (!res.ok) {
@@ -252,6 +257,7 @@ class GoogleAuth {
     const t = await this.tokenRequest({grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: this.redirect});
     if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi; hủy lưu token.');
     this.mem = {access: t.access_token, exp: (this.o.now ? this.o.now() : Date.now()) + (t.expires_in || 3600) * 1000 - 60000, refresh: t.refresh_token || (this.mem && this.mem.refresh), email: ''};
+    this.resumeAllowed = true;   // đăng nhập thành công trong tiến trình này: được dùng và lưu token
     this.saveRefresh(this.mem.refresh);
     await this.fetchEmail(gen);
     if (!this.isCurrent(gen)) throw new GoogleError('aborted', 'Phiên làm việc đã thay đổi.');
@@ -261,7 +267,7 @@ class GoogleAuth {
   async fetchEmail(gen = this.generation) {
     try {
       if (!this.isCurrent(gen) || !this.mem) return;
-      const r = await this.fetch(this.o.driveBase + '/about?fields=user(emailAddress)', {headers: {authorization: 'Bearer ' + this.mem.access}, redirect: 'manual'});
+      const r = await this.fetch(this.o.driveBase + '/about?fields=user(emailAddress)', {headers: {authorization: 'Bearer ' + this.mem.access}, redirect: 'manual', signal: this._timeoutSignal()});
       if (!r.ok) return;
       const body = await r.json();
       if (this.isCurrent(gen) && this.mem) this.mem.email = body.user?.emailAddress || '';

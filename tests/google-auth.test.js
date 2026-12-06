@@ -3,6 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path');
 const {GoogleAuth, GoogleError, fileIdOf} = require('../src/google-auth');
+// Các test này kiểm cô lập token, đăng xuất và lỗi mạng trong MỘT tiến trình, nên coi như đã đăng nhập Google trong tiến trình đó.
+// Chính sách "mở lại app không tự nối lại phiên" được kiểm riêng trong tests/google-auth-session.test.js.
+class GoogleAuthDaDangNhap extends GoogleAuth { constructor(o) { super(o); this.resumeAllowed = true; } }
 const {Store} = require('../src/store');
 const {Lookup} = require('../src/lookup');
 const {build} = require('./fixtures/make-lookup');
@@ -55,7 +58,7 @@ const mk = (g, extra = {}) => {
     back.searchParams.set('state', u.searchParams.get('state'));
     if (!extra.noCallback) fetch(back).catch(() => {});
   };
-  const a = new GoogleAuth({dir, fetch, openExternal, safeStorage: extra.safe === undefined ? fakeSafe : extra.safe, authUrl: g.base + '/auth', tokenUrl: g.base + '/token', driveBase: g.base + '/drive/v3',
+  const a = new GoogleAuthDaDangNhap({dir, fetch, openExternal, safeStorage: extra.safe === undefined ? fakeSafe : extra.safe, authUrl: g.base + '/auth', tokenUrl: g.base + '/token', driveBase: g.base + '/drive/v3',
     env: extra.env || {HAKQN_GOOGLE_CLIENT_ID: 'test-client', HAKQN_GOOGLE_CLIENT_SECRET: 'test-secret'}});
   return {a, dir};
 };
@@ -140,7 +143,7 @@ test('company OAuth: shared client configuration, isolated tokens and logout', t
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-google-company-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   fs.writeFileSync(path.join(root, 'google-oauth.json'), JSON.stringify({clientId: 'test-client', clientSecret: 'test-secret'}));
-  const make = mst => new GoogleAuth({dir: path.join(root, 'company-auth', mst), configDir: root, env: {}, safeStorage: fakeSafe});
+  const make = mst => new GoogleAuthDaDangNhap({dir: path.join(root, 'company-auth', mst), configDir: root, env: {}, safeStorage: fakeSafe});
   const a = make('4001234567'), b = make('0309999999');
   assert.deepStrictEqual(a.config(), b.config());
   assert.strictEqual(a.status().configured, true);
@@ -164,7 +167,7 @@ test('context-scoped token store: cô lập theo product, installation, companyI
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-google-ctx-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const baseCtx = {product: 'com.hakgroup.hakqn', installation: 'inst-1', companyId: '4001234567', databaseId: 'db-1', accountId: 'owner:admin'};
-  const makeCtx = patch => new GoogleAuth({dir: root, env: {}, safeStorage: fakeSafe, context: {...baseCtx, ...patch}});
+  const makeCtx = patch => new GoogleAuthDaDangNhap({dir: root, env: {}, safeStorage: fakeSafe, context: {...baseCtx, ...patch}});
   const a = makeCtx({});
   a.saveRefresh('refresh-A');
   assert.strictEqual(fs.readdirSync(path.join(root, 'google-tokens')).filter(n => n.endsWith('.tmp')).length, 0);
@@ -191,7 +194,7 @@ test('abort() hủy OAuth đang chờ, thu hồi RAM và chặn callback cũ sau
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   let capturedRedirect = null;
   const ctx = {product: 'com.hakgroup.hakqn', installation: 'inst-1', companyId: '4001234567', databaseId: 'db-1', accountId: 'single'};
-  const auth = new GoogleAuth({
+  const auth = new GoogleAuthDaDangNhap({
     dir, context: ctx, fetch, safeStorage: fakeSafe,
     authUrl: g.base + '/auth', tokenUrl: g.base + '/token', driveBase: g.base + '/drive/v3',
     env: {HAKQN_GOOGLE_CLIENT_ID: 'test-client', HAKQN_GOOGLE_CLIENT_SECRET: 'test-secret'},
@@ -234,7 +237,7 @@ test('không lưu đăng nhập Google nếu phiên mất hiệu lực khi đang
 });
 
 test('từ chối endpoint không đáng tin cậy', async () => {
-  const auth = new GoogleAuth({
+  const auth = new GoogleAuthDaDangNhap({
     dir: os.tmpdir(), safeStorage: fakeSafe,
     authUrl: 'https://evil.example.com/auth', tokenUrl: 'https://oauth2.googleapis.com/token', driveBase: 'https://www.googleapis.com/drive/v3',
     env: {HAKQN_GOOGLE_CLIENT_ID: 'c', HAKQN_GOOGLE_CLIENT_SECRET: 's'},
@@ -249,8 +252,8 @@ test('di chuyển token legacy chỉ cho chủ sở hữu đã xác minh và kh�
   fs.writeFileSync(path.join(root, 'google-token.bin'), fakeSafe.encryptString('legacy-refresh-token'));
   const ctxA = {product: 'com.hakgroup.hakqn', installation: root, companyId: '4001234567', databaseId: 'db-a', accountId: 'owner:admin'};
   const ctxB = {product: 'com.hakgroup.hakqn', installation: root, companyId: '0309999999', databaseId: 'db-b', accountId: 'owner:admin'};
-  const authA = new GoogleAuth({dir: path.join(root, 'company-auth', '4001234567'), context: ctxA, safeStorage: fakeSafe});
-  const authB = new GoogleAuth({dir: path.join(root, 'company-auth', '0309999999'), context: ctxB, safeStorage: fakeSafe});
+  const authA = new GoogleAuthDaDangNhap({dir: path.join(root, 'company-auth', '4001234567'), context: ctxA, safeStorage: fakeSafe});
+  const authB = new GoogleAuthDaDangNhap({dir: path.join(root, 'company-auth', '0309999999'), context: ctxB, safeStorage: fakeSafe});
   assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authA, verifiedOwner: false}), {migrated: false, reason: 'unverified'});
   assert.strictEqual(authA.loadRefresh(), null);
   assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authA, verifiedOwner: true}), {migrated: true});
@@ -258,7 +261,7 @@ test('di chuyển token legacy chỉ cho chủ sở hữu đã xác minh và kh�
   assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: authB, verifiedOwner: true}), {migrated: false, reason: 'claimed_other'});
   assert.strictEqual(authB.loadRefresh(), null);
   authA.logout();
-  const reopenedA = new GoogleAuth({dir: path.dirname(path.dirname(authA.tokenFile)), context: ctxA, safeStorage: fakeSafe});
+  const reopenedA = new GoogleAuthDaDangNhap({dir: path.dirname(path.dirname(authA.tokenFile)), context: ctxA, safeStorage: fakeSafe});
   assert.deepStrictEqual(GoogleAuth.migrateLegacyToken({legacyDir: root, targetAuth: reopenedA, verifiedOwner: true}), {migrated: false, reason: 'already_claimed'});
   assert.strictEqual(reopenedA.loadRefresh(), null);
   assert.ok(fs.existsSync(path.join(root, 'google-token.bin')));
