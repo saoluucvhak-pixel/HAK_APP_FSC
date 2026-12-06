@@ -1,7 +1,7 @@
-## Đợt 3 ngày 06/12/2026 — SHA mã `01bc7f46cd9de79633a0464909e84da739571fab`
+## Đợt 3 ngày 06/12/2026 — SHA mã `1c65c91d4ccc5e64cc1a51a4371d00bc6a2dbfe1`
 
-- CI xanh: run 47657777594 / 47657782625 (build Windows job 146108157191): 1213 unit test (1209 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3333 kiểm tra đạt, 0 lỗi.
-- Bộ cài 3.9.1: artifact 15993467127, SHA-256 `a6733ac9331467a9db877889a4ebc92f8c58904a49b27e35cdc65c2c68bd654e` (khớp BUILD_INFO và SHA256SUMS).
+- CI xanh: run 47669818263 / 47669822751 (build Windows job 146146081541): 1216 unit test (1212 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3336 kiểm tra đạt, 0 lỗi.
+- Bộ cài 3.9.1: artifact 15998886625, SHA-256 `bb70e3e511db72abc2fadc31a30d94641a4bc2abccea1a2cc7fe2103a610ce4d` (khớp BUILD_INFO và SHA256SUMS).
 - OAuth: Ca 03 và Ca 06 đạt trên Windows với Google GIẢ LẬP; Google thật chưa kiểm (TC-25 PARTIAL).
 - Thêm: kiểm gói phát hành trong CI; test TC-11/12/19/68; sửa tệp sidecar mồ côi ở replaceDatabase.
 - Ma trận: 56 PASS / 135 PARTIAL / 9 NO_EVIDENCE / 10 BLOCKED. Dòng PASS mới chờ KCS độc lập.
