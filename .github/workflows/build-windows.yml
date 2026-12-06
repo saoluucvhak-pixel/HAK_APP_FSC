@@ -81,6 +81,7 @@ jobs:
           node -e "require('electron')"
           npm test 2>&1 | tee "$RUNNER_TEMP/unit-linux.log"
           grep -q "✔ không có quyền truy cập thư mục dữ liệu: báo NO_PERMISSION" "$RUNNER_TEMP/unit-linux.log" || { echo "::error::Ca NO_PERMISSION không chạy (bị bỏ qua) hoặc không đạt"; exit 1; }
+          grep -q "✔ I1 docDs: file không đọc được (chmod 000)" "$RUNNER_TEMP/unit-linux.log" || { echo "::error::Ca I1 chmod 000 (companies.json) không chạy (bị bỏ qua) hoặc không đạt"; exit 1; }
       - name: Chuẩn bị mã nguồn và Electron của v1.4.33
         run: |
           old="$RUNNER_TEMP/hakqn-v1.4.33"
