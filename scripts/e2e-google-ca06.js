@@ -141,10 +141,13 @@ const ownerIds = async app => (await (await cur(app)).evaluate(async () => (awai
     const kq2 = await sync2;
     const stSauLo = await (await cur(app)).evaluate(() => window.hak.google.status());
     const dangXuatThanhCong = lo && lo.ok !== false && !lo.loi;
-    ok('đăng xuất trong lúc có yêu cầu muộn: hoặc bị từ chối, hoặc kết quả muộn bị loại và phiên đã xóa',
-      !dangXuatThanhCong ? (!!kq2.r) : (stSauLo.signedIn === false && !(kq2.r && kq2.r.ok === true)),
-      'logout=' + JSON.stringify(lo).slice(0, 100) + ' sync=' + JSON.stringify(kq2).slice(0, 120) + ' status=' + JSON.stringify(stSauLo).slice(0, 80));
-    console.log('thông tin: đăng xuất ' + (dangXuatThanhCong ? 'được thực hiện' : 'bị từ chối') + ' khi có yêu cầu đang chờ');
+    ok('đăng xuất trong lúc có yêu cầu đang chờ: đăng xuất thành công và phiên bị xóa', !!dangXuatThanhCong && stSauLo.signedIn === false, 'logout=' + JSON.stringify(lo).slice(0, 100) + ' status=' + JSON.stringify(stSauLo).slice(0, 80));
+    ok('kết quả Sheets đến muộn sau đăng xuất bị loại, không báo thành công', !(kq2.r && kq2.r.ok === true), JSON.stringify(kq2).slice(0, 160));
+    // Đăng nhập lại để lúc đổi công ty A đang CÓ phiên sống: kiểm tra "mở lại không tự nạp" về sau có ý nghĩa
+    const lgTruocDoi = await withAdminPrompt(app, cred.A, () => (async () => (await cur(app)).evaluate(() => window.hak.google.login()))());
+    ok('A: đăng nhập lại trước khi đổi công ty (có phiên sống lúc rời A)', lgTruocDoi && lgTruocDoi.ok === true, JSON.stringify(lgTruocDoi).slice(0, 120));
+    const stTruocDoi = await (await cur(app)).evaluate(() => window.hak.google.status());
+    ok('A: phiên Google đang đăng nhập khi đổi công ty', stTruocDoi.signedIn === true, JSON.stringify(stTruocDoi).slice(0, 120));
     const doi2 = await (await cur(app)).evaluate(() => window.hak.congTy.doi()).catch(e => ({loi: String(e && e.message || e).slice(0, 160)}));
     console.log('đổi công ty sau khi hết tác vụ: ' + JSON.stringify(doi2).slice(0, 120));
     fake.exportDelayMs = 0;

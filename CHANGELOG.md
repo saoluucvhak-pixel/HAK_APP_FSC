@@ -3,7 +3,7 @@
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
 - Sửa: thay thế cơ sở dữ liệu không còn để lại tệp -wal/-shm mồ côi cạnh bản sao lưu truoc-thay-the.
-- Kiểm thử Google giả lập: A→B→C→A (Ca 03) và đổi công ty/đăng xuất khi yêu cầu đang chờ (Ca 06); mỗi công ty có phiên Google riêng, không tự nạp phiên cũ khi mở lại.
+- Kiểm thử Google giả lập: A→B→C→A (Ca 03) và đổi công ty/đăng xuất khi yêu cầu đang chờ (Ca 06); mỗi công ty có phiên Google riêng, không tự nạp phiên cũ khi mở lại (ngoại lệ đã có từ trước: token legacy `google-token.bin` được chuyển một lần vào công ty đã xác minh).
 - CI kiểm nội dung gói phát hành: không có tests, máy Google giả, bộ phát hành thử; chính sách chính thức, Recovery production tắt.
 - Giữ thông tin và bản nháp từng lô khi ghi tra cứu thất bại. Khôi phục riêng giữ danh mục công ty đang dùng.
 - Tách tệp in tạm theo công ty, cơ sở dữ liệu, tài khoản và lượt in.

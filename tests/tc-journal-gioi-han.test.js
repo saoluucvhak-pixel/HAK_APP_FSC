@@ -164,3 +164,49 @@ test('TC-68 companies.json là symlink ra ngoài thư mục: rollback không ghi
   assert.equal(fs.readFileSync(f.victim, 'utf8'), 'khong-duoc-dung-vao');
   assert.equal(fs.existsSync(f.file), false);
 });
+
+/* ===== TC-68: journal THAY THẾ DATABASE (.hakreplace-journal): quá giới hạn và tên tệp ngoài danh sách cho phép ===== */
+{
+  const {createHash} = require('crypto');
+  const DM = require('../src/datamove');
+  const Settings = require('../src/settings');
+  const hs = b => createHash('sha256').update(b).digest('hex');
+  const TOKEN = '0123456789abcdef', UUID = '11111111-2222-4333-8444-555555555555';
+  const journal = (over = {}) => ({v: 2, token: TOKEN, target: Settings.DB_NAME, stage: Settings.DB_NAME + '.replace-stage-' + TOKEN,
+    committed: false, databaseIdChanged: false, mst: '0123456789', newDatabaseId: UUID, oldDatabaseId: null, companyJournalSha256: null,
+    stageSha256: hs('stage'), oldSha256: null, retired: [], ...over});
+  const dongGoi = j => { const body = JSON.stringify(j); return JSON.stringify({body, sha256: hs(body)}); };
+  function hienTruong(t, noiDung) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-tc68r-'));
+    t.after(() => { try { fs.rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch (_) { /* thư mục tạm */ } });
+    const dir = path.join(root, 'data'), ngoai = path.join(root, 'ngoai');
+    fs.mkdirSync(dir); fs.mkdirSync(ngoai);
+    const nan = path.join(ngoai, 'nan-nhan.txt'); fs.writeFileSync(nan, 'khong-duoc-dong-vao');
+    const db = path.join(dir, Settings.DB_NAME); fs.writeFileSync(db, 'du-lieu-goc');
+    fs.writeFileSync(db + '.hakreplace-journal', noiDung);
+    const chup = () => ({db: hs(fs.readFileSync(db)), nan: hs(fs.readFileSync(nan)), journal: hs(fs.readFileSync(db + '.hakreplace-journal')),
+      dir: fs.readdirSync(dir).filter(f => !/hak-writer-lock/.test(f)).sort(), ngoai: fs.readdirSync(ngoai).sort()});
+    return {dir, chup};
+  }
+  const tuChoi = (t, noiDung, mo) => {
+    const h = hienTruong(t, noiDung), truoc = h.chup();
+    assert.throws(() => DM.recoverInterrupted(h.dir), {code: 'CORRUPT_JOURNAL'}, mo);
+    assert.deepEqual(h.chup(), truoc, mo + ': không tệp nào đổi, journal được giữ');
+  };
+  test('TC-68 journal thay thế database vượt giới hạn 16 KiB: từ chối, giữ nguyên tệp', t => {
+    tuChoi(t, dongGoi(journal({retired: [], note: 'x'.repeat(17 * 1024)})), 'journal 17 KiB');
+  });
+  test('TC-68 journal thay thế database hợp lệ về checksum nhưng retired/stage trỏ ra ngoài danh sách cho phép: từ chối, không đụng tệp ngoài', t => {
+    tuChoi(t, dongGoi(journal({retired: ['../ngoai/nan-nhan.txt']})), 'retired ../');
+    tuChoi(t, dongGoi(journal({retired: ['..\\ngoai\\nan-nhan.txt']})), 'retired ..\\');
+    tuChoi(t, dongGoi(journal({retired: [Settings.DB_NAME + '.thay-ffffffffffffffff']})), 'retired token lạ');
+    tuChoi(t, dongGoi(journal({stage: '../ngoai/nan-nhan.txt'})), 'stage ra ngoài');
+    tuChoi(t, dongGoi(journal({target: '../ngoai/nan-nhan.txt'})), 'target ra ngoài');
+  });
+  test('TC-68 journal thay thế database sai checksum hoặc sai kiểu: từ chối', t => {
+    const body = JSON.stringify(journal());
+    tuChoi(t, JSON.stringify({body, sha256: hs('khac')}), 'checksum sai');
+    tuChoi(t, dongGoi(journal({committed: 'yes'})), 'committed sai kiểu');
+    tuChoi(t, dongGoi(journal({mst: '../../x'})), 'mst chứa đường dẫn');
+  });
+}
