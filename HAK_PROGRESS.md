@@ -1,9 +1,10 @@
-## Đợt 3 ngày 06/12/2026 — SHA mã `1c65c91d4ccc5e64cc1a51a4371d00bc6a2dbfe1`
+## Đợt 3 ngày 06/12/2026 — SHA mã `3ba248677b6d262815fa045d8cfb1c7171d8c4d4`
 
-- CI xanh: run 47669818263 / 47669822751 (build Windows job 146146081541): 1216 unit test (1212 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3336 kiểm tra đạt, 0 lỗi.
-- Bộ cài 3.9.1: artifact 15998886625, SHA-256 `bb70e3e511db72abc2fadc31a30d94641a4bc2abccea1a2cc7fe2103a610ce4d` (khớp BUILD_INFO và SHA256SUMS).
+- CI xanh: run 47676524183 / 47676529672 (build Windows job 146167497864): 1219 unit test (1215 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3339 kiểm tra đạt, 0 lỗi.
+- Bộ cài 3.9.1: artifact 16001437053, SHA-256 `3f216035579974041b20e1b5951663c82be26189a465be92a6c3155d16f25135` (khớp BUILD_INFO và SHA256SUMS).
 - OAuth: Ca 03 và Ca 06 đạt trên Windows với Google GIẢ LẬP; Google thật chưa kiểm (TC-25 PARTIAL).
 - Thêm: kiểm gói phát hành trong CI; test TC-11/12/19/68; sửa tệp sidecar mồ côi ở replaceDatabase.
+- Chính sách Google 3.9.1 (chủ sở hữu quyết định): bỏ tự chuyển token legacy; localhost không còn mặc định tin cậy làm máy chủ token/Drive. SHA mã 3ba2486, CI 47676524183.
 - Ma trận: 56 PASS / 135 PARTIAL / 9 NO_EVIDENCE / 10 BLOCKED. Dòng PASS mới chờ KCS độc lập.
 - Chưa có: nâng cấp từ 3.9.0 đã kích hoạt (thiếu hồ sơ QA hợp lệ), Google thật, ổ đầy/mất điện vật lý. Recovery production giữ TẮT.
 
