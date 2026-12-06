@@ -339,7 +339,7 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   const authenticatePrompt=async(wait,mode='correct')=>{
     const prompt=await wait;
     await prompt.waitForSelector('#adminUser');
-    if(mode==='cancel'){await prompt.click('#adminCancel');return;}
+    if(mode==='cancel'){await prompt.click('#adminCancel').catch(e=>{if(!/closed|destroyed|detached/i.test(e.message))throw e;});return;}   // cửa sổ xác thực tự đóng ngay khi bấm Hủy; kết quả được kiểm bằng các assertion sau
     await prompt.fill('#adminUser',admin.user);await prompt.fill('#adminPassword',mode==='wrong'?'Incorrect-Test-Password!':admin.password);await prompt.click('#adminSubmit');
   };
   const pickWindow=nextPrompt(),pickPromise=w.evaluate(()=>window.hak.restorePick());await authenticatePrompt(pickWindow);const picked=await pickPromise;
