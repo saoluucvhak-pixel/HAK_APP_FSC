@@ -1,3 +1,12 @@
+## Đợt 3 ngày 06/12/2026 — SHA mã `01bc7f46cd9de79633a0464909e84da739571fab`
+
+- CI xanh: run 47657777594 / 47657782625 (build Windows job 146108157191): 1213 unit test (1209 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3333 kiểm tra đạt, 0 lỗi.
+- Bộ cài 3.9.1: artifact 15993467127, SHA-256 `a6733ac9331467a9db877889a4ebc92f8c58904a49b27e35cdc65c2c68bd654e` (khớp BUILD_INFO và SHA256SUMS).
+- OAuth: Ca 03 và Ca 06 đạt trên Windows với Google GIẢ LẬP; Google thật chưa kiểm (TC-25 PARTIAL).
+- Thêm: kiểm gói phát hành trong CI; test TC-11/12/19/68; sửa tệp sidecar mồ côi ở replaceDatabase.
+- Ma trận: 56 PASS / 135 PARTIAL / 9 NO_EVIDENCE / 10 BLOCKED. Dòng PASS mới chờ KCS độc lập.
+- Chưa có: nâng cấp từ 3.9.0 đã kích hoạt (thiếu hồ sơ QA hợp lệ), Google thật, ổ đầy/mất điện vật lý. Recovery production giữ TẮT.
+
 ## Kiểm tra và tích hợp ngày 04/12/2026
 
 - CI #541 đã hoàn tất tại `f4e5efd0d5b4416e3237101b14a321f9e1f3a54a`. Chất lượng mã, Word/PDF và build Windows đều đạt. Windows chạy 156/156 bộ Electron với 3.256 kiểm tra đạt và 6 mục bỏ qua theo công cụ hoặc fixture. Word/PDF qua 159 kiểm tra. Job phát hành được bỏ qua. [CI #541](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47078452736)
