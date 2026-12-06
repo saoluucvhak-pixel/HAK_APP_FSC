@@ -1,7 +1,7 @@
 # License Center V2.0 RC2 · Recovery QA
 
 HTML `HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html`
-SHA-256 `b9901c84347733a3edf95ca028dd91b01a4e2d56132fd338648f987d1f1a9919`
+SHA-256 `0cc26712830ee3ce4d38254cecb77462a2ab7f908ac2a317897ce3290e8f751e`
 
 ## Tích hợp và đối chiếu
 
@@ -25,3 +25,7 @@ Test mở HTML thật trên loopback, sinh vault thử và dùng token của HTM
 `tests/luong-golden-vectors.json` chứa hai cặp request/response bất biến, khóa công khai QA và chữ ký được tạo qua HTML thật. Để tái kiểm tra TTL, dùng `issuedAt` trong cặp vector làm mốc thời gian giả lập. Sau khi hết hạn, chỉ dùng vector để kiểm chứng chữ ký và mã hóa.
 
 E2E với Lương xác minh phát hành, verifier và consume grant. Nghiệm thu thay credential, mất tiến trình và thu hồi phiên trên ứng dụng Electron Lương còn cần kiểm tra trong repo Lương. Kiểm tra với khóa production, thiết bị đã kích hoạt và vault thật vẫn chờ đúng thẩm quyền.
+
+## Tích hợp #124/#125 (06/12/2026)
+
+Lấy từ `qa/luong-rc2-vault-controls`: HTML issuer (kho khóa QA tự khóa, đổi mật khẩu kho, sao lưu AES-GCM, sổ có journal), `license-ledger-e2e.cjs`, `recovery-qa-luong-e2e.cjs`, workflow `qa-license-center-vault.yml` (chuyển sang chạy khi push nhánh PR #123). HTML mới chỉ có adapter BC/LG/XH; adapter FSC (`com.hakgroup.hakqn`, `COMPANY_ADMIN`/`INSTALL_ADMIN`, hash JSON chuẩn tắc, `createdAt`) được thêm lại vào HTML. Không dùng adapter Lương cho FSC. SHA-256 HTML hiện tại: `0cc26712830ee3ce4d38254cecb77462a2ab7f908ac2a317897ce3290e8f751e`. Chỉ dùng khóa QA; HAKR1/HAKRA1 production vẫn tắt.
