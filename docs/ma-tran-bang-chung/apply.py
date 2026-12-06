@@ -11,6 +11,9 @@ for i,l in enumerate(L):
     if not m or m.group(1) not in d: continue
     r=d[m.group(1)]; c=l.split(' | ')
     st=r['status']
+    # Quy tắc thận trọng: PASS chỉ khi không còn khoảng trống đã biết; Google giả lập hoặc phần chưa kiểm không được tính PASS.
+    if st=='COVERED_LINUX' and (re.search(r'\b(chưa|không có|thiếu)\b', r.get('gap') or '', re.I) or 'giả lập' in (r.get('actual') or '')+(r.get('gap') or '')):
+        st='PARTIAL'
     new={'COVERED_LINUX':'PASS','PARTIAL':'PARTIAL','WINDOWS_ONLY':'PARTIAL','NO_TEST':'NO_EVIDENCE','PRODUCTION_OFF':'BLOCKED'}[st]
     cnt[new]=cnt.get(new,0)+1
     clean=lambda s:str(s).replace('|','/').replace('\n',' ')

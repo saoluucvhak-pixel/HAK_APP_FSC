@@ -167,3 +167,9 @@ Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admi
 - e2e `e2e-het-han-giua-phien` 6/6: hết hạn giữa phiên bằng thao tác ghi thật.
 - Hai ca chmod: đạt khi chạy bằng user thường (0 skip); workflow thêm kiểm ca I1.
 - KCS độc lập (agent riêng): KHÔNG đủ điều kiện nghiệm thu — B1 thiếu CI Windows cho SHA cuối, M1 khóa recovery mồ côi (đã sửa trong `src/recovery-grant.js`, có test), M2 ma trận thiếu truy ngược (xem HAK_KCS_INDEPENDENT_REPORT_2026-12-06.md). Chưa ghi PASS thêm dòng nào.
+
+## 06/12/2026 (tối) — CI xanh trên ứng viên thống nhất và ma trận có bằng chứng
+
+- Nhánh PR #123 = `c8c43e1` (gộp #130, nhánh test Google, Recovery QA #124/#125 với adapter FSC, e2e hết hạn giữa phiên, sửa khóa recovery mồ côi, sửa e2e chập chờn). CI xanh run `47640386272`/`47640381772`; run `47635142998` xanh trên `2791d95`.
+- Ma trận 210 dòng được lập lại theo bằng chứng từng dòng: 52 PASS / 137 PARTIAL / 10 NO_EVIDENCE / 11 BLOCKED (quy tắc thận trọng, xem đầu `HAK_ACCEPTANCE_MATRIX.md`).
+- Còn lại (xem `docs/BAN_GIAO_AGENT_TIEP_THEO_3.9.1.md`): bổ sung test cho 10 dòng NO_EVIDENCE và khoảng trống PARTIAL, Google ca 06, đối chiếu checksum EXE từng bước, KCS độc lập đợt 2. Google thật và Recovery production chưa kiểm/chưa bật.
