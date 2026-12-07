@@ -1,3 +1,8 @@
+## Đợt 7b ngày 07/12/2026 — CI Windows xanh trên SHA mã `0dc2017c0ff1604b885d776fee1cc76bd9b715b0` (mã sản phẩm không đổi so với `415c0b3`/`33e8fe9`)
+
+- CI: run pull_request 47751163177 và push 47751156972 đều thành công. 1270 unit test (1266 đạt, 0 lỗi, 4 bỏ qua); e2e 164/164 bộ, 3375 kiểm tra đạt, 0 lỗi; `e2e-datlai-mat-khau` 36 đạt (21,6 s), `e2e-admin-cuoi` 15 đạt, `e2e-admin-cuoi-bo-sung` 5 đạt.
+- EXE 3.9.1: artifact 16033275999, SHA-256 `69db9c72bd0f2cea0eb7c1acca8f949ffc1458b70065770e2c24892c970334fd` (khớp BUILD_INFO và SHA256SUMS, qa=false).
+
 ## Đợt 7 ngày 07/12/2026 — khép bằng chứng KCS (TC-10, flake e2e-datlai-mat-khau)
 
 - KCS độc lập đột biến TC-10: test cũ bắt 7/15 đột biến lớp riêng lẻ (các lớp còn lại bị lớp dư thừa che), không phát hiện việc bỏ lớp "phiên khóa"; nhánh `hasExternalOwner=false` không với tới qua IPC. Không có lỗi sản phẩm. Thêm `tests/tc10-lop-bao-ve-bo-sung.test.js` (7 test) và `scripts/e2e-admin-cuoi-bo-sung.js` (5 kiểm tra, đăng ký e2e-all). TC-10 giữ PARTIAL tới khi CI Windows đạt.
