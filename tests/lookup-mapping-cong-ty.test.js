@@ -62,3 +62,40 @@ test('TC-26: ánh xạ tab và liên kết Sheets lưu riêng theo cơ sở dữ
   assert.strictEqual(A2.getMeta('sheetUrl'), 'https://docs.google.com/spreadsheets/d/AAAA1111/edit');
   assert.strictEqual(B2.getMeta('sheetUrl'), 'https://docs.google.com/spreadsheets/d/BBBB2222/edit');
 });
+
+/* TC-26 A/B/C: đổi ánh xạ tab / liên kết Sheets của công ty A không ảnh hưởng B và C (băm logic + băm byte tệp SQLite khi đã đóng; kiểm lại sau khi mở lại từ tệp) */
+test('TC-26 A/B/C: đổi tabmap và sheetUrl của A nhiều lần; B và C giữ nguyên băm; đóng/mở lại vẫn tách; đổi của B không đụng C', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-lookup-abc-'));
+  t.after(() => { try { fs.rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch (_) { /* Windows còn giữ tệp */ } });
+  const f = n => path.join(dir, 'cong-ty-' + n + '.sqlite'), sha = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+  const open = () => { const s = {a: new Store(f('a')), b: new Store(f('b')), c: new Store(f('c'))}; return {L: {a: new Lookup(s.a), b: new Lookup(s.b), c: new Lookup(s.c)}, close: () => Object.values(s).forEach(x => x.close())}; };
+  const buf = build('names:Sheet1|Sheet2|Sheet3'), buf2 = build('names:Tab A|Tab B|Tab C'), KEY = 'excel:bang-chung.xlsx';
+  let o = open();
+  // B và C đã có bản tra cứu và cấu hình riêng của họ
+  assert.ok(o.L.b.load(buf, 'excel', 'bang-chung.xlsx', {sheetKey: KEY, choices: mapTo(['Sheet1', 'Sheet2', 'Sheet3'])}).ok);
+  assert.ok(o.L.c.load(buf2, 'excel', 'bang-chung.xlsx', {sheetKey: KEY, choices: mapTo(['Tab A', 'Tab B', 'Tab C'])}).ok);
+  o.L.b.setMeta('sheetUrl', 'https://docs.google.com/spreadsheets/d/BBBB2222/edit'); o.L.c.setMeta('sheetUrl', 'https://docs.google.com/spreadsheets/d/CCCC3333/edit');
+  const lB = bam(o.L.b), lC = bam(o.L.c), mapB = JSON.stringify(o.L.b.getMeta('tabmap')), mapC = JSON.stringify(o.L.c.getMeta('tabmap'));
+  o.close(); const hB = sha(f('b')), hC = sha(f('c'));
+  // A đổi ánh xạ: nạp lần 1, đổi tab (file khác tên tab, khóa khác), đổi liên kết Sheets hai lần, nạp lại với lựa chọn khác trên CÙNG khóa với B/C
+  o = open();
+  assert.ok(o.L.a.load(buf, 'excel', 'bang-chung.xlsx', {sheetKey: KEY, choices: mapTo(['Sheet1', 'Sheet2', 'Sheet3'])}).ok);
+  assert.ok(o.L.a.load(buf2, 'excel', 'khac.xlsx', {sheetKey: 'excel:khac.xlsx', choices: mapTo(['Tab A', 'Tab B', 'Tab C'])}).ok);
+  o.L.a.setMeta('sheetUrl', 'https://docs.google.com/spreadsheets/d/AAAA1111/edit'); o.L.a.setMeta('sheetUrl', 'https://docs.google.com/spreadsheets/d/AAAA9999/edit');
+  assert.ok(o.L.a.load(buf2, 'excel', 'bang-chung.xlsx', {sheetKey: KEY, choices: mapTo(['Tab A', 'Tab B', 'Tab C'])}).ok);   // A ghi đè ánh xạ ở CÙNG khóa với B/C
+  assert.deepStrictEqual(o.L.a.getMeta('tabmap')[KEY], mapTo(['Tab A', 'Tab B', 'Tab C']));
+  assert.strictEqual(bam(o.L.b), lB); assert.strictEqual(bam(o.L.c), lC);
+  assert.strictEqual(JSON.stringify(o.L.b.getMeta('tabmap')), mapB); assert.strictEqual(JSON.stringify(o.L.c.getMeta('tabmap')), mapC);
+  assert.strictEqual(o.L.b.getMeta('sheetUrl'), 'https://docs.google.com/spreadsheets/d/BBBB2222/edit'); assert.strictEqual(o.L.c.getMeta('sheetUrl'), 'https://docs.google.com/spreadsheets/d/CCCC3333/edit');
+  o.close();
+  assert.strictEqual(sha(f('b')), hB, 'tệp SQLite B không đổi byte'); assert.strictEqual(sha(f('c')), hC, 'tệp SQLite C không đổi byte');
+  // khởi động lại (mở lại từ tệp): A giữ cấu hình mới, B/C giữ cấu hình cũ
+  o = open(); t.after(() => o.close());
+  assert.strictEqual(o.L.a.getMeta('sheetUrl'), 'https://docs.google.com/spreadsheets/d/AAAA9999/edit');
+  assert.deepStrictEqual(o.L.a.getMeta('tabmap')[KEY], mapTo(['Tab A', 'Tab B', 'Tab C'])); assert.deepStrictEqual(Object.keys(o.L.a.getMeta('tabmap')).sort(), [KEY, 'excel:khac.xlsx']);
+  assert.strictEqual(bam(o.L.b), lB); assert.strictEqual(bam(o.L.c), lC); assert.deepStrictEqual(Object.keys(o.L.b.getMeta('tabmap')), [KEY]); assert.deepStrictEqual(Object.keys(o.L.c.getMeta('tabmap')), [KEY]);
+  // B đổi: C và A vẫn nguyên; B nạp lại bằng ánh xạ của chính B (không phải của A hay C)
+  const lA = bam(o.L.a); o.L.b.setMeta('sheetUrl', 'https://docs.google.com/spreadsheets/d/BBBB7777/edit');
+  const rB = o.L.b.load(buf, 'excel', 'bang-chung.xlsx', {sheetKey: KEY}); assert.ok(rB.ok, JSON.stringify(rB)); assert.deepStrictEqual(rB.picks, mapTo(['Sheet1', 'Sheet2', 'Sheet3']), 'B dùng ánh xạ của B, không phải ánh xạ A đã ghi đè cùng khóa');
+  assert.strictEqual(bam(o.L.c), lC); assert.strictEqual(bam(o.L.a), lA); assert.strictEqual(o.L.c.getMeta('sheetUrl'), 'https://docs.google.com/spreadsheets/d/CCCC3333/edit');
+});

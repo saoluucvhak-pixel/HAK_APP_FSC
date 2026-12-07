@@ -1,5 +1,6 @@
 'use strict';
-/* TC-26 (Excel mẫu A/B): hai công ty có hồ sơ + lô riêng. Nhập file Excel mẫu nhân công vào lô đang mở của từng công ty (Electron thật, cấp phép thử),
+/* ĐƯỜNG THỬ (HAKQN_TEST_LEGACY_IMPORT=1), KHÔNG PHẢI BẰNG CHỨNG PRODUCTION: nút nhập nhân công/đội xe theo lô không có trong bản production; bằng chứng production nằm ở scripts/e2e-excel-abc.js.
+ * TC-26 (Excel mẫu A/B): hai công ty có hồ sơ + lô riêng. Nhập file Excel mẫu nhân công vào lô đang mở của từng công ty (Electron thật, cấp phép thử),
  * kiểm bằng đếm bản ghi và băm tệp dữ liệu trước/sau: dữ liệu nhập vào A không xuất hiện ở B (và ngược lại), tệp SQLite của công ty không mở không đổi byte.
  * Phạm vi và giới hạn: nút "Nhập Excel" nhân công/đội xe theo lô chỉ còn ở bản thử (HAKQN_TEST_LEGACY_IMPORT=1, như e2e-mau); bộ nạp Excel theo lô KHÔNG có cấu hình/mapping
  * riêng (tiêu đề cột cố định, xem tests/xlsxmau.test.js); chỉ nhân công được nhập, chưa kiểm đội xe/phiếu cân A/B. Ánh xạ tab của bản tra cứu nằm trong cơ sở dữ liệu
@@ -70,6 +71,7 @@ async function nhapVaoLoDangMo(w, tag, mauFile) {
 }
 
 (async () => {
+  console.log('   · NHÃN: đường thử HAKQN_TEST_LEGACY_IMPORT (nhân công), không phải bằng chứng production; bằng chứng production: e2e-excel-abc');
   const ud = path.join(base, 'ud');
   const mauA = await taoFileMau('a', 3, null);
   const mauB2 = await taoFileMau('b', 2, (await taoFileMau('a', 3, null)).cccds[0]);

@@ -391,10 +391,10 @@ async function importFile(kind, file) {
     if (kind === 'pc' && NAV.cur === tgt.o && NAV.curF === tgt.f) ganPhieuHopDong(st, rep.ids, f1);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở, xe theo BKS khớp duy nhất
     const here = NAV.cur === tgt.o && NAV.curF === tgt.f;
     const msg = 'Đã đưa ' + r.rows.length + ' dòng ' + ST_LABEL[kind] + ' từ ' + file.name + ' vào BẢN NHÁP của lô ' + ma + ' (chưa lưu): thêm ' + rep.add + ', cập nhật ' + rep.upd + ', giữ nguyên ' + rep.same + (rep.kept ? ', giữ ' + rep.kept + ' bản ghi đã lưu không có trong file' : '') +
-    (rep.pending ? ', CẦN ĐỐI CHIẾU ' + rep.pending + ' dòng trùng số phiếu nhưng khác dữ liệu (chưa áp dụng)' : '') + (rep.errors ? ', ' + rep.errors + ' ô sai định dạng (giữ giá trị cũ, xem chi tiết)' : '') + (other.length ? '. Cảnh báo: file có mã rừng khác lô này (' + other.join(', ') +
+    (rep.pending ? ', CẦN ĐỐI CHIẾU ' + rep.pending + ' dòng trùng số phiếu nhưng khác dữ liệu (chưa áp dụng)' : '') + (rep.errors ? ', ' + rep.errors + ' ô sai định dạng (giữ giá trị cũ, xem chi tiết)' : '') + ((r.boQua || []).length ? '. CHÚ Ý: cột không nhận ra nên KHÔNG được nạp: ' + r.boQua.map(h => '“' + h + '”').join(', ') + ' (đổi đúng tên cột theo file mẫu rồi nạp lại nếu cần dữ liệu này)' : '') + (other.length ? '. Cảnh báo: file có mã rừng khác lô này (' + other.join(', ') +
     ') nên các dòng đó báo lỗi' : '') + '. Xem trước, chỉnh sửa rồi bấm “Lưu dữ liệu vào lô”.';
     if (!here) { pushNote('Lô ' + ma + ' có dữ liệu chờ xem trước (' + ST_LABEL[kind] + ' từ ' + file.name + '). Bạn đang xem lô khác nên màn hình giữ nguyên; mở lại lô ' + ma + ' để xem trước và lưu.', 'warn'); return; }
-    NAV.ftab = ST_TAB[kind]; pushNote(msg, rep.pending || rep.errors ? 'warn' : 'ok');   // hiển thị ở lần vẽ lại sau khi hàm này xong (.then(render))
+    NAV.ftab = ST_TAB[kind]; pushNote(msg, rep.pending || rep.errors || (r.boQua || []).length ? 'warn' : 'ok');   // hiển thị ở lần vẽ lại sau khi hàm này xong (.then(render))
   } catch (e) {
     pushNote('Không nạp được file: ' + e.message, 'err');
   }

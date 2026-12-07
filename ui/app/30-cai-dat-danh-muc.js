@@ -205,7 +205,8 @@ function ngLuu(fm) {
 }
 async function dtExcel(file) {
   try {
-    const rows = await docSheetObj(file), xem = HAKDoiTuong.docExcel(rows, dmDT(), dmVT());
+    const rows = await docSheetObj(file); kiemCotNhan(rows, HAKDoiTuong.COT);   // TC-26: file có dữ liệu mà không cột nào nhận ra → báo lỗi, không hiện bản xem trước trống
+    const xem = HAKDoiTuong.docExcel(rows, dmDT(), dmVT());
     cd.dtXem = xem.doiTuong.map(m => Object.assign(m, {chon: m.trangThai === 'moi' || m.trangThai === 'doi'}));
     xemExcelDt();
   } catch (e) { cd.msg = ['Không đọc được file: ' + e.message, 'err']; render(); }
@@ -237,6 +238,12 @@ function dtMau() {
   Object.keys(ws).filter(k => /^[A-Z]+\d+$/.test(k)).forEach(k => { ws[k].t = 's'; ws[k].z = '@'; });   // mọi ô là văn bản: giữ số 0 đầu của CCCD, MST, SĐT
   XLSX.utils.book_append_sheet(wb, ws, 'DoiTuong');
   download(new Blob([XLSX.write(wb, {type: 'array', bookType: 'xlsx'})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), 'Mau_DanhMuc_DoiTuong.xlsx');
+}
+/* TC-26: có dòng dữ liệu nhưng không tiêu đề nào thuộc bảng cột (tiêu đề không ở dòng 1, đổi tên/không dấu) → lỗi nêu rõ, thay vì xem trước 0 dòng không lý do */
+function kiemCotNhan(rows, cot) {
+  if (!rows.length) return;
+  const hs = Object.keys(rows[0]).filter(h => !/^__EMPTY/.test(h));
+  if (!hs.some(h => cot[trim(h)])) throw new Error('Không nhận ra cột nào ở dòng 1 (đang là: ' + (hs.slice(0, 4).map(h => '“' + h + '”').join(', ') || 'dòng trống') + (hs.length > 4 ? ', …' : '') + '). Dòng tiêu đề phải là dòng đầu của trang tính đầu tiên và đúng tên cột theo file mẫu (có dấu).');
 }
 /* đọc sheet đầu thành [{tiêu đề: chuỗi}] — mọi ô đọc là VĂN BẢN như hiển thị trong Excel */
 function docSheetObj(file) {
@@ -355,7 +362,7 @@ async function xeLuu() {
   db.dmXe = r.dm; cd.xe.sua = null; cd.xe.loi = []; cd.msg = ['Đã lưu xe ' + r.xe.bks + '.', 'ok']; persist(); render(); return true;
 }
 async function xeExcel(file) {
-  try { const rows = await docSheetObj(file); cd.xe.xem = HAKXeDM.docExcel(rows, dmXE(), dmDT()).dong.map(d => Object.assign(d, {chon: d.trangThai === 'moi' || d.trangThai === 'doi'})); xemExcelXe(); }
+  try { const rows = await docSheetObj(file); kiemCotNhan(rows, HAKXeDM.COT); cd.xe.xem = HAKXeDM.docExcel(rows, dmXE(), dmDT()).dong.map(d => Object.assign(d, {chon: d.trangThai === 'moi' || d.trangThai === 'doi'})); xemExcelXe(); }
   catch (e) { cd.msg = ['Không đọc được file: ' + e.message, 'err']; render(); }
 }
 /* xem trước: sửa trực tiếp BKS, hạn, loại xe, chủ xe của từng dòng; kiểm lại ngay; bỏ chọn dòng không lưu */
