@@ -235,4 +235,4 @@ Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admi
 
 - Hợp nhất nhánh PR #123 (đợt 8, `599cf36`) với ứng viên cục bộ → `0b614c3`; `npm test` 1370 pass / 0 fail / 2 skip. Dung sai issuedAt giữ một hằng duy nhất `ISSUED_AT_FUTURE_SKEW_SEC = 120` (bí danh `CLOCK_SKEW_SEC`); chỉ áp issuedAt, không cộng vào expiresAt.
 - Test mới: TC-42 e2e schema mới hơn (`e2e-schema-moi-hon`), TC-10 IPC e2e (`e2e-quan-tri-cuoi`) + unit 10 lớp (TC-10 vẫn PARTIAL, chờ KCS), LC-02 issuer RC2 từ chối 38 payload sai, TC-26 cách ly sheetUrl/tabmap A/B/C, LC-08 phía FSC (đổi tên cùng MST) + yêu cầu liên kho `LC08-LEDGER-RENAME` cho License Center.
-- CI Windows cho `0b614c3` đang chạy (run 47833325009). Chưa có: Windows e2e issuedAt, installer SHA cuối, KCS độc lập lần 2, Google thật.
+- CI xanh cho `0b614c3` (run 47833325009: chất lượng mã, e2e-pdf, build Windows + installer + nâng cấp 3.9.0/3.8.0; release bị bỏ qua theo thiết kế). Chưa có: Windows e2e issuedAt, installer SHA cuối, KCS độc lập lần 2, Google thật.
