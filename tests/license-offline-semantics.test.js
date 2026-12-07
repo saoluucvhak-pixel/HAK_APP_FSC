@@ -120,7 +120,7 @@ test('LC-35: giấy phép công ty A hết hạn không làm công ty B mất hi
     layMaMay: async () => MAY_CU, fileName: 'license-' + mst + '.haklic'});
   const A = tao('4001234567'), B = tao('0401447476');
   assert.equal((await kichHoat(A, {expiresAt: nowS() + 10 * NGAY, config: {TenCty: 'A', MST: '4001234567'}})).ok, true);
-  assert.equal((await kichHoat(B, {expiresAt: nowS() + 60 * NGAY, config: {TenCty: 'B', MST: '0401447476'}})).ok, true);
+  assert.equal((await kichHoat(B, {expiresAt: Math.floor(ms / 1000) + 60 * NGAY, config: {TenCty: 'B', MST: '0401447476'}})).ok, true);   // hạn tính theo đồng hồ ảo ms (không theo nowS()): tránh lệch 1 ngày khi kích hoạt vắt qua ranh giới giây (CI run 47887925952)
   const bytesB = fs.readFileSync(B.file), bytesA = fs.readFileSync(A.file);
   assert.notDeepEqual(bytesA, bytesB); assert.notEqual(A.file, B.file);
 

@@ -52,3 +52,8 @@ Lượt chạy `pull_request` song song (run 47873061107) có `e2e-datlai-mat-kh
 - NTFS chạy trên runner GitHub Windows, không phải máy QA vật lý; không kiểm mất điện thật, ổ mạng, ổ ngoài.
 - TC-26, TC-10, LC-08 vẫn PARTIAL; LC-08 thuộc License Center (ngoài phạm vi FSC).
 - Lỗi chập chờn `e2e-datlai-mat-khau` (run 47860446924) chưa xác định nguyên nhân gốc; đã thêm chẩn đoán harness ở `106bb4f`.
+
+### Cập nhật: `d16e8d8`
+
+Run push 47887913913: unit 1429/0/5, NTFS 66/66, e2e 170/170 (gồm `e2e-datlai-mat-khau` 38/38). Bộ cài QA `8912E30AF27695C93D5B00A0356589992A09DB2D4F21045BB8595504DB1E1620` (132970859 byte); ứng viên phát hành `74EF44A03C154FBE0654A01668626BD6C5299D5399DEC54DEE18EB5DE8557D12` (132970956 byte), artifact ID 16095902200.
+Run pull_request 47887925952 hỏng unit LC-35 do test phụ thuộc thời gian (xem `docs/P0-02-BANG-CHUNG.md`); đã sửa ở commit kế tiếp. **Không dùng bộ cài `d16e8d8` làm ứng viên cuối.**

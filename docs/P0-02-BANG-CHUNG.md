@@ -54,3 +54,7 @@ Phán quyết: **proven runtime** = có test chạy thật (kể cả SIGKILL/fa
 Lặp lại ở run 47873061107 (pull_request, `106bb4f`). Chẩn đoán harness thêm ở `106bb4f` in ra: file tải về là `HAK-KhoaChung.hakkey` (283 byte, `{"format":"hak-ed25519-issuer-v1",...}`), trong khi HTML báo "Đã cấp ... Gửi mã trả lời và file HAK-CaiDat.haksetup".
 HTML tải `.hakkey` ngay sau khi tạo khóa (dòng 213 của fixture); `HtmlQuanTri.khoiTao` chỉ chờ localStorage nên lần tải đó có thể đến muộn và lọt vào `waitForEvent('download')` của lần cấp phép đầu tiên.
 Sửa harness: `khoiTao` chờ hẳn lần tải `.hakkey`; `capPhep` chỉ nhận lần tải có đuôi `.haksetup`. Không đổi mã sản phẩm, không đổi HTML. Cục bộ: e2e-datlai-mat-khau 38/38, e2e-capphep-html 17/17 (hai lượt, mã thoát 0).
+
+CI `d16e8d8`: run push 47887913913 xanh (unit 1429/0/5, NTFS 66/66, e2e 170/170, `e2e-datlai-mat-khau` 38/38). Run pull_request 47887925952 hỏng **một unit test khác**: LC-35 (`tests/license-offline-semantics.test.js`) — `daysRemaining` ra 41 thay vì 39–40.
+Nguyên nhân: test tính `expiresAt` của B bằng đồng hồ thật `nowS()` trong khi đồng hồ ảo `ms` đã chốt trước; kích hoạt vắt qua ranh giới giây (Windows chậm ~1,7 s) làm `Math.ceil` ra thêm một ngày. Lỗi của test, không phải sản phẩm.
+Sửa test: hạn tính theo `ms`. Tái hiện tất định: chèn trễ 1,1 s trước lần kích hoạt B → bản cũ hỏng, bản mới đạt.
