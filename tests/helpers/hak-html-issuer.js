@@ -68,6 +68,12 @@ class HtmlQuanTri {
     const tmp = path.join(require('node:os').tmpdir(), 'hak-dl-' + process.pid + '-' + Date.now() + '.haksetup');
     await d.saveAs(tmp);
     const file = fs.readFileSync(tmp); fs.rmSync(tmp, {force: true});
+    // Chẩn đoán harness (lỗi chập chờn run 47860446924): file tải về phải là phong bì .haksetup JSON {format, body, signature}.
+    // Nếu không, báo rõ ở đây thay vì để app trả "Chọn file .haksetup..." gây hiểu nhầm là lỗi sản phẩm.
+    let env = null; try { env = JSON.parse(file.toString('utf8')); } catch (_) { /* không phải JSON */ }
+    if (!env || typeof env !== 'object' || typeof env.body !== 'string' || !env.body || typeof env.signature !== 'string' || !env.format)
+      throw new Error('HTML cấp phép: file tải về không phải phong bì .haksetup (harness) — tên ' + d.suggestedFilename() + ', ' + file.length +
+        ' byte, đầu: ' + JSON.stringify(file.subarray(0, 80).toString('utf8')) + ', trạng thái HTML: ' + JSON.stringify(status));
     const reply = await p.inputValue('#replyCode');
     return {summary, status, reply, file, filename: d.suggestedFilename()};
   }
