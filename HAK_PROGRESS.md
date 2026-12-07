@@ -1,3 +1,10 @@
+## Đợt 4 ngày 07/12/2026 — ứng viên cuối SHA mã `33e8fe9e26464268e6ce49ed927961369d05e17a`
+
+- CI xanh: run 47715291353 (build Windows job 146290017788): 1220 unit test (1216 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3341 kiểm tra đạt, 0 lỗi, 6 phần bỏ qua (thiếu công cụ). Run trùng 47715295029 chạy cùng SHA.
+- Bộ cài 3.9.1: artifact 16017202703, SHA-256 `89990bfcd047fc3ff3182597cfa94f6c9fd851d2a1400cea896726d253a77e55` (khớp BUILD_INFO và SHA256SUMS; qa=false). Thay cho bản 3ba2486 (`3f216035…`); chỉ khác ở test, mã chạy không đổi chức năng.
+- e2e-google-ca03 (21 đạt) và e2e-google-ca06 (16 đạt) đạt trên Windows, gồm token legacy mã hóa DPAPI không bị nạp/di chuyển/xóa. Dùng Google giả lập; không nâng Google thật.
+- Cấp phép trên Linux: container không có keyring (safeStorage.isEncryptionAvailable=false, backend basic_text) nên không kích hoạt được; đây là lỗi môi trường, không phải mã nguồn. Không bypass. Ca nâng cấp 3.9.0 đã kích hoạt trên Windows giữ BLOCKED.
+
 ## Đợt 3 ngày 06/12/2026 — SHA mã `3ba248677b6d262815fa045d8cfb1c7171d8c4d4`
 
 - CI xanh: run 47676524183 / 47676529672 (build Windows job 146167497864): 1219 unit test (1215 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3339 kiểm tra đạt, 0 lỗi.
