@@ -17,13 +17,13 @@ Tổng: nhóm 1: 63, nhóm 2: 0, nhóm 3: 54, nhóm 4: 8 (cộng 125 hàng trong
 | TC-06 | Gia hạn khác MST/product | Ca gia hạn qua đường renew với giấy phép sai product (app khác) |
 | TC-07 | Hủy/lỗi gia hạn | Assertion cho renew:cancel và SQLite không đổi sau gia hạn lỗi |
 | TC-09 | IPC/native gọi thẳng bằng entry/view | Assertion audit cho lần IPC bị từ chối + ca native menu/dialog gọi thẳng |
-| TC-10 | Disable/xóa/hạ quyền admin cuối | Ca xóa/hạ quyền admin cuối qua IPC/UI. Lưu ý: không có thao tác xóa tài khoản trong CompanyUsers và mã LAST_ADMIN_PROTECTED không tồn tại trong mã (chỉ thông báo tiếng Việt): khác biệt đặc tả, không phải lỗi; chủ sở hữu chốt lại tên mã trong tiêu chí |
+| TC-10 | Disable/xóa/hạ quyền admin cuối | Đã có e2e qua IPC thật (scripts/e2e-admin-cuoi.js, chạy Linux cục bộ): chủ không bị users:*/account:disable vô hiệu hóa/hạ quyền, phiên thành viên và chế độ single bị FORBIDDEN, băm tệp tài khoản không đổi. Còn lại: chờ CI Windows; nhánh admin thành viên cuối (hasExternalOwner=false) chỉ ở mức mô-đun vì main.js không truyền false; không có thao tác xóa tài khoản (không tạo mới) |
 | TC-14 | Crash từng pha renewal | Fault injection từng pha ghi giấy phép khi gia hạn (ghi tạm, đổi tên, cập nhật danh sách); lưu ý gia hạn dùng ghi nguyên tử, không có journal gia hạn riêng (theo thiết kế) |
 | TC-16 | Switch khi backup/OCR/import/sync | E2E Electron đổi công ty khi đang backup/OCR/import/đồng bộ (assertion drain thật) |
 | TC-22 | Gỡ hồ sơ nội bộ/ngoài | E2E Electron cho gỡ/đăng ký lại hồ sơ qua giao diện (hiện chỉ mức module registry) |
 | TC-23 | Đăng ký lại tombstone | E2E Electron cho gỡ/đăng ký lại hồ sơ qua giao diện (hiện chỉ mức module registry) |
 | TC-24 | Browser storage/temp/drafts | Rà soát và assertion cho cache Chromium, sessionStorage/IndexedDB, thư mục temp phụ theo từng công ty |
-| TC-26 | Excel template A/B | Chủ sở hữu xác nhận có hay không cấu hình Excel template theo công ty (không thấy trong mã); nếu có thì thêm test A/B; nếu không thì đổi tiêu chí |
+| TC-26 | Excel template A/B | Đã có e2e A/B (scripts/e2e-mau-hai-cong-ty.js, chờ CI Windows) và unit ánh xạ tab theo DB công ty. Không có cấu hình Excel riêng theo công ty cho bộ nạp theo lô (xác minh bằng mã); chủ sở hữu xác nhận đổi tiêu chí để xét PASS. Chưa phủ đội xe/phiếu cân A/B |
 | TC-29 | Regression nghiệp vụ | Fixture baseline: chạy cùng dữ liệu trên 3.9.0 và 3.9.1, so tổng số liệu |
 | TC-32 | Single và chuyển account mode | E2E giao diện cho step-up khi chuyển Single/Account |
 | TC-34 | Gói backup hỏng/traversal/schema mới | Gói backup zip hỏng/traversal/schema mới (hiện chỉ kiểm qua tên trong kho) |
@@ -93,7 +93,7 @@ Tổng: nhóm 1: 63, nhóm 2: 0, nhóm 3: 54, nhóm 4: 8 (cộng 125 hàng trong
 | TC-19 | Hết dung lượng khi backup/move/restore | Ổ vật lý (rút ổ khi đang ghi / ổ đầy thật) trên Windows; hiện chỉ mô phỏng |
 | TC-20 | Path chồng lấn giữa hồ sơ | Chạy trên Windows CI/máy Windows thật: UNC, ổ ánh xạ, junction, phân biệt hoa/thường (nhánh win32 của test bị bỏ qua trên Linux) |
 | TC-21 | Traversal/junction/symlink/UNC/case | Chạy trên Windows CI/máy Windows thật: UNC, ổ ánh xạ, junction, phân biệt hoa/thường (nhánh win32 của test bị bỏ qua trên Linux) |
-| TC-25 | Google Sheets/OAuth | Google thật với tài khoản QA (docs/QA_GOOGLE_THAT.md, G1-G6); chính sách 3.9.1 đã chốt: không tự chuyển token legacy, localhost không tin cậy |
+| TC-25 | Google Sheets/OAuth | Google thật với tài khoản QA (docs/QA_GOOGLE_THAT.md, G1-G6); chính sách 3.9.1 đã chốt: không tự chuyển token legacy, localhost không tin cậy; đã thêm test logout với token legacy và 3xx sang endpoint lạ (chờ CI Windows) |
 | TC-27 | Build NSIS -WX | Chạy trên Windows CI/máy Windows thật: build NSIS -WX, silent install /S, cài mới/gỡ/cài lại |
 | TC-28 | Silent install/argv/log | Chạy trên Windows CI/máy Windows thật: build NSIS -WX, silent install /S, cài mới/gỡ/cài lại |
 | TC-30 | Windows sạch: new/update/uninstall/reinstall | Chạy trên Windows CI/máy Windows thật: build NSIS -WX, silent install /S, cài mới/gỡ/cài lại |

@@ -1,3 +1,10 @@
+## Đợt 6 ngày 07/12/2026 — TC-10, TC-26 và hai khoảng trống Google (cục bộ, chưa push, chưa CI)
+
+- TC-10: `scripts/e2e-admin-cuoi.js` (Electron, đăng ký trong `e2e-all`) kiểm qua IPC thật: chủ không bị `users:*`/`account:disable` vô hiệu hóa hay hạ quyền, phiên thành viên admin và chế độ single bị FORBIDDEN, băm `local-account.json`/`company-users.json` không đổi sau mỗi lần từ chối. Đột biến trên bản sao: bỏ `!memberSession`+bảng quyền+`unlocked` cùng lúc, bỏ chặn mode single, bỏ chặn `account:disable` đều làm e2e FAIL (nhiều lớp chặn chồng nhau nên bỏ một lớp riêng lẻ không đủ làm fail). Giữ PARTIAL: nhánh admin thành viên cuối (`hasExternalOwner=false`) không với tới được qua IPC; không có thao tác xóa; chờ CI Windows.
+- TC-26: `scripts/e2e-mau-hai-cong-ty.js` (hai công ty, nạp Excel mẫu nhân công, đếm bản ghi + băm SQLite) và `tests/lookup-mapping-cong-ty.test.js` (ánh xạ tab theo DB từng công ty). Giữ PARTIAL: không có cấu hình Excel riêng theo công ty; e2e chạy trên đường nhập của bản thử, chỉ phủ nhân công; chờ CI Windows.
+- Google (`tests/google-auth.test.js`): logout với token legacy ở mọi vị trí (không xóa/nạp/tạo tệp, đăng nhập lại qua OAuth) và `exportXlsx` gặp 3xx sang endpoint lạ (chặn, không yêu cầu thứ hai, không rò Authorization). Đột biến trên bản sao: bỏ `isTrustedEndpoint(loc)`, thay bằng chỉ kiểm https, logout xóa legacy, loadRefresh nạp legacy, logout ghi marker đều làm test mới FAIL.
+- Không đổi mã sản phẩm. Số đếm ma trận giữ 68 PASS / 132 PARTIAL / 0 NO_EVIDENCE / 10 BLOCKED.
+
 ## Đợt 5 ngày 07/12/2026 — bằng chứng test cục bộ (chưa push, chưa CI)
 
 - Xử lý 9 hàng NO_EVIDENCE: LC-10, LC-11 lên PASS; LC-06, 07, 41, RC-59 lên PARTIAL có test; LC-17, 37, 38 ghi "không hỗ trợ trong 3.9.1" kèm bằng chứng grep và test hành vi hiện tại. Thêm 10 hàng PASS (RC-04/10/14/15/21/22, LC-09/12/13/35). Ma trận: 68 PASS, 132 PARTIAL, 0 NO_EVIDENCE, 10 BLOCKED.
