@@ -20,6 +20,10 @@
   const REQUEST_PREFIX = 'HAK4.', RESPONSE_PREFIX = 'HAKA4.';
   const SETUP_DOMAIN = 'hak-setup-v4\n', UNLOCK_DOMAIN = 'hak-unlock-v4\n', KDF_INFO = 'hak-company-v4';
   const MAX_WIRE = 1024, MAX_FILE = 32768, MAX_CONFIG = 8192;
+  /* Dung sai (giây) cho issuedAt nằm TRONG TƯƠNG LAI so với giờ của app: máy cấp phép (HTML quản trị, issuedAt = giờ trình duyệt) và máy người dùng
+   * có đồng hồ lệch vài giây thì giấy phép vừa cấp không bị từ chối "chưa có hiệu lực". Chỉ nới phía issuedAt, có giới hạn (= dung sai đồng hồ lùi của
+   * src/license-clock.js). KHÔNG đụng tới hạn dùng: expiresAt vẫn phải > giờ app, issuedAt cũ (âm) luôn được nhận; chữ ký, phiên/máy/app và dùng một lần giữ nguyên. */
+  const ISSUED_AT_FUTURE_SKEW_SEC = 120;
   const PRODUCT_RE = /^com\.hakgroup\.[a-z0-9][a-z0-9.-]{0,63}$/;
 
   class LoiCapPhep extends Error {
@@ -95,7 +99,7 @@
     if (request.machine !== machine) fail('Giấy phép thuộc ứng dụng hoặc thiết bị khác.', 'OTHER_MACHINE');
 
     if (!Number.isSafeInteger(setup.issuedAt) || !Number.isSafeInteger(setup.expiresAt) ||
-        setup.issuedAt > now || setup.expiresAt <= now || setup.expiresAt <= setup.issuedAt)
+        setup.issuedAt > now + ISSUED_AT_FUTURE_SKEW_SEC || setup.expiresAt <= now || setup.expiresAt <= setup.issuedAt)
       fail('Giấy phép đã hết hạn hoặc chưa có hiệu lực.', 'EXPIRED');
 
     let privateKey;
@@ -127,6 +131,6 @@
     }
   }
 
-  const api = {FORMAT, MAX_FILE, PRODUCT_RE, LoiCapPhep, encode, decode, phienMoi, docMaYeuCau, kiemTraPhanHoi, moFile};
+  const api = {FORMAT, MAX_FILE, ISSUED_AT_FUTURE_SKEW_SEC, PRODUCT_RE, LoiCapPhep, encode, decode, phienMoi, docMaYeuCau, kiemTraPhanHoi, moFile};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKCapPhep = api;
 })(typeof self !== 'undefined' ? self : this);

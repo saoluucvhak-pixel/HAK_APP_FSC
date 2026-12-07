@@ -41,9 +41,17 @@ class HtmlQuanTri {
     return h;
   }
 
-  /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}. */
-  async capPhep(wire, {expiry, congTy} = {}) {
+  /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}.
+   * lechGio (giây, mặc định 0): giả lập đồng hồ máy cấp phép đi trước (+) hoặc chậm hơn (-) máy người dùng — HTML ghi issuedAt = Date.now() của trình duyệt,
+   * nên chỉ lệch Date.now() của TRANG HTML trong lúc bấm cấp (không đụng HTML, không đụng đồng hồ app). */
+  async capPhep(wire, {expiry, congTy, lechGio = 0} = {}) {
     const p = this.page;
+    await p.evaluate(off => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow.call(Date) + off * 1000; }, lechGio);
+    try { return await this._capPhep(p, wire, {expiry, congTy}); }
+    finally { await p.evaluate(() => { if (window.__realNow) Date.now = window.__realNow; }); }
+  }
+
+  async _capPhep(p, wire, {expiry, congTy}) {
     await p.fill('#requestCode', wire);
     if (congTy !== null && await p.evaluate(() => !document.getElementById('companyDetails').hidden)) {   // mặc định điền công ty mẫu; congTy: null = để trống
       await p.evaluate(() => { const d = document.getElementById('companyDetails'); if (d) d.open = true; });

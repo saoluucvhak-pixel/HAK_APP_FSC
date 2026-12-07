@@ -89,6 +89,7 @@ const openAccount = async (w, setup) => {
   ok('file bị sửa chữ ký → từ chối', /chữ ký hợp lệ/.test(await submit(w, reply, Buffer.from(JSON.stringify({...env, signature: b64(sig)})))));
   ok('file bị sửa nội dung (body) → từ chối', /chữ ký hợp lệ/.test(await submit(w, reply, Buffer.from(JSON.stringify({...env, body: env.body.slice(0, -3) + 'AAA'})))));
   ok('file hết hạn → từ chối', /hết hạn/.test(await submit(w, reply, taoFile(wire, KHOA, {issuedAt: nowS() - 100, expiresAt: nowS() - 10}))));
+  ok('giờ cấp phép đi trước app quá dung sai (+300 s, > ' + CP.ISSUED_AT_FUTURE_SKEW_SEC + ' s) → từ chối (chưa có hiệu lực)', /chưa có hiệu lực/.test(await submit(w, reply, taoFile(wire, KHOA, {issuedAt: nowS() + 300, expiresAt: nowS() + 90 * 86400}))));
   const khacMay = CP.phienMoi('com.hakgroup.hakqn', b64(crypto.randomBytes(16)));
   ok('phản hồi cho máy khác (mã yêu cầu khác) → từ chối', /mã yêu cầu khác|chữ ký/.test(await submit(w, maPhanHoi(khacMay.wire, KHOA), taoFile(khacMay.wire, KHOA))));
   ok('phản hồi cho ứng dụng khác (Báo cáo ngày) → từ chối', /mã yêu cầu khác|chữ ký/.test(await submit(w, reply, taoFile(CP.phienMoi('com.hakgroup.baocaongay', MAY).wire, KHOA))));
@@ -101,7 +102,8 @@ const openAccount = async (w, setup) => {
   ok('phản hồi của yêu cầu CŨ bị từ chối', /mã yêu cầu khác|chữ ký/.test(await submit(w, reply, file)));
 
   // ---- 4. đúng cả mã phản hồi + file → mở khóa, vào luồng cũ ----
-  const HET = nowS() + 60, f2 = taoFile(wire2, KHOA, {expiresAt: HET}), r2 = maPhanHoi(wire2, KHOA);
+  /* issuedAt đi trước giờ app 30 s (máy cấp phép chạy nhanh hơn máy này): trong dung sai ISSUED_AT_FUTURE_SKEW_SEC nên phải được nhận, KHÔNG chờ đồng hồ. */
+  const HET = nowS() + 60, f2 = taoFile(wire2, KHOA, {issuedAt: nowS() + 30, expiresAt: HET}), r2 = maPhanHoi(wire2, KHOA);
   await w.fill('#replyCode', ' ' + r2.replace(/(.{30})/g, '$1\n') + ' ');   // dán có xuống dòng
   await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: f2});
   await w.click('#activateBtn');
