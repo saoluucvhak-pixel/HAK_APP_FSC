@@ -27,7 +27,16 @@ Một CI xanh không có nghĩa 210 tiêu chí đều đạt.
 
 ## 3. Bộ cài ứng viên
 
-_(điền từ log job `build` của run ở mục 1; artifact không tải được từ môi trường agent do proxy chặn blob storage)_
+Số liệu lấy từ log job `build`, run 47873043273 (push, `106bb4f8c526281abae284439245ab7e8b081261`), job 146817373988. Agent không tải được artifact vì proxy chặn blob storage, nên không tự băm lại.
+
+| Bản | Kích thước | SHA-256 | Ghi chú |
+|---|---|---|---|
+| QA (khóa thử, chỉ để kiểm cài đặt, KHÔNG phát hành) | 132970854 | `AA72903C463CDA4ABCC1F7E4AC3670A0CE0F457D31C0DD9C0BA9CFB19AA033F7` | cài/mở/ghi/đóng, nâng cấp từ 1.0.0 → 3.9.0 |
+| Ứng viên phát hành (khóa HAK chính thức `d30874bf…`, qa=false) | 132970905 | `369ED05C7CA015143CB46EFFD91D0AFAC1AFCD18CA78A194ADE1128CA017E302` | artifact `HAKQN-Setup-106bb4f…`, ID 16089811913; khớp bản QA 212 file, chỉ khác `src/license-policy.json` |
+
+Không ký số (không có chứng chỉ), không attestation. Kết quả trong cùng job: unit 1429 đạt / 0 lỗi / 5 bỏ qua (1434), NTFS 66/66, e2e 170/170 bộ (3508 kiểm tra đạt, 6 phần bỏ qua do thiếu công cụ).
+
+Lượt chạy `pull_request` song song (run 47873061107) có `e2e-datlai-mat-khau` LỖI (169/170). Nguyên nhân gốc đã xác định nhờ chẩn đoán harness: harness bắt nhầm lần tải `HAK-KhoaChung.hakkey` (HTML tải ngay sau khi tạo khóa) thay cho `HAK-CaiDat.haksetup`; HTML vẫn báo cấp thành công. Đây là lỗi harness, không phải lỗi sản phẩm. Đã sửa harness ở commit kế tiếp; **ứng viên cuối là SHA của commit đó**, phải lấy SHA-256 từ CI của chính commit đó, không dùng bảng trên.
 
 ## 4. Việc KCS cần làm
 

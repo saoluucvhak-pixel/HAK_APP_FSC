@@ -35,8 +35,12 @@ class HtmlQuanTri {
     await h.page.click('#issuerDetails > summary');
     await h.page.fill('#newIssuerPassword', PASSWORD);
     await h.page.fill('#repeatIssuerPassword', PASSWORD);
+    // HTML tải HAK-KhoaChung.hakkey ngay sau khi tạo khóa; chờ hẳn lần tải này để nó không lọt vào lần cấp phép đầu tiên
+    // (nguyên nhân lỗi chập chờn e2e-datlai-mat-khau, runs 47860446924 và 47873061107: capPhep bắt nhầm file .hakkey).
+    const taiKhoa = h.page.waitForEvent('download', {timeout: 20000, predicate: d => /\.hakkey$/i.test(d.suggestedFilename())}).catch(() => null);   // HTML khác (HAK_CAPPHEP_HTML) có thể không tải
     await h.page.click('#initializeIssuer button[type=submit]');
     await h.page.waitForFunction(() => !!localStorage.getItem('hak-ed25519-issuer-v1'), null, {timeout: 20000});
+    { const k = await taiKhoa; if (k) await k.cancel().catch(() => {}); }
     h.publicKey = await h.page.evaluate(() => JSON.parse(localStorage.getItem('hak-ed25519-issuer-v1')).publicKey.x);
     return h;
   }
@@ -60,7 +64,7 @@ class HtmlQuanTri {
     const summary = await p.evaluate(() => { const s = document.getElementById('requestSummary'); return s.hidden ? null : s.textContent; });
     if (expiry) await p.fill('#expiry', expiry);
     await p.evaluate(() => { document.getElementById('replyCode').value = ''; document.getElementById('issueStatus').textContent = ''; });
-    const download = p.waitForEvent('download', {timeout: 20000}).catch(() => null);
+    const download = p.waitForEvent('download', {timeout: 20000, predicate: d => /\.haksetup$/i.test(d.suggestedFilename())}).catch(() => null);   // chỉ nhận file cài đặt, bỏ mọi lần tải khác
     await p.click('#issueForm button[type=submit]');
     const d = await download;
     const status = await p.evaluate(() => document.getElementById('issueStatus').textContent);

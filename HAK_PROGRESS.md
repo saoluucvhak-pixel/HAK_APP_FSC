@@ -236,3 +236,17 @@ Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admi
 - Hợp nhất nhánh PR #123 (đợt 8, `599cf36`) với ứng viên cục bộ → `0b614c3`; `npm test` 1370 pass / 0 fail / 2 skip. Dung sai issuedAt giữ một hằng duy nhất `ISSUED_AT_FUTURE_SKEW_SEC = 120` (bí danh `CLOCK_SKEW_SEC`); chỉ áp issuedAt, không cộng vào expiresAt.
 - Test mới: TC-42 e2e schema mới hơn (`e2e-schema-moi-hon`), TC-10 IPC e2e (`e2e-quan-tri-cuoi`) + unit 10 lớp (TC-10 vẫn PARTIAL, chờ KCS), LC-02 issuer RC2 từ chối 38 payload sai, TC-26 cách ly sheetUrl/tabmap A/B/C, LC-08 phía FSC (đổi tên cùng MST) + yêu cầu liên kho `LC08-LEDGER-RENAME` cho License Center.
 - CI xanh cho `0b614c3` (run 47833325009: chất lượng mã, e2e-pdf, build Windows + installer + nâng cấp 3.9.0/3.8.0; release bị bỏ qua theo thiết kế). Chưa có: Windows e2e issuedAt, installer SHA cuối, KCS độc lập lần 2, Google thật.
+
+## 07/12/2026 — Đợt 9 (tiếp quản P0): CI, restore, NTFS, Gemini, ứng viên 3.9.1
+
+Trạng thái: PARTIAL (ma trận 86 PASS / 114 PARTIAL / 10 BLOCKED, không đổi trạng thái hàng nào trong đợt này). Không merge, không tag, không ký, không phát hành.
+
+- CI `af0e166` đỏ do test S6 so đường dẫn 8.3 (`RUNNER~1`) với đường dài; sửa test bằng `Lease.canonical` (`7f73a67`). Không phải lỗi sản phẩm.
+- TC-42: thêm ca `replaceDatabase` từ bản sao lưu schema mới hơn (cùng/khác databaseId) → NEWER_VERSION, hoàn tác, đích nguyên.
+- LC-02: thêm `tests/lc02-fuzz-capphep.test.js` (fuzz tất định HAKA4 và .haksetup). Khoảng trắng được chấp nhận theo thiết kế.
+- NTFS Standard User thật: thêm ca H/H2/H3/I/J qua `DM.replaceDatabase` và journal Registry; run 47873043254: 66/66 đạt (`docs/P0-03-NTFS-BANG-CHUNG.md`).
+- `106bb4f` (run push 47873043273): unit 1429/0/5 bỏ qua, NTFS 66/66, e2e 170/170, bộ cài QA và ứng viên phát hành (SHA-256 trong `docs/KCS_LAN2_BAN_GIAO_3.9.1.md`).
+- Lỗi chập chờn e2e-datlai-mat-khau: nguyên nhân gốc là harness bắt nhầm lần tải `.hakkey`; đã sửa harness (`docs/P0-02-BANG-CHUNG.md`).
+- Gemini PR #129 (`a1c82f9`): vòng đời nhiệm vụ (hủy, treo, phân loại lỗi provider), 11 test, bảng 12 ca; chỉ synthetic, chưa gọi API thật.
+- Khôi phục `gemini-agent.yml`, `gemini-coding-pilot.yml` mà PR #123 đã xóa nhầm (`9790a8c`).
+- Còn lại: KCS lần 2 (`docs/KCS_LAN2_BAN_GIAO_3.9.1.md`), các điều kiện ngoài (`docs/GOI_NGHIEM_THU_THAT.md`), phê duyệt merge/tag/phát hành của chủ sở hữu.

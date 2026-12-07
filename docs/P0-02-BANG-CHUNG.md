@@ -48,3 +48,9 @@ Phán quyết: **proven runtime** = có test chạy thật (kể cả SIGKILL/fa
   ghi `schemaVersion = SCHEMA_VERSION+1`, cả `sameId=true/false`: từ chối `NEWER_VERSION` ở Preflight, đích/registry/nguồn nguyên byte,
   không staging/journal mồ côi, không tạo bản sao lưu an toàn, đích giữ `user_version = SCHEMA_VERSION`.
 - **Kịch bản 6 (mất quyền) trên Windows thật**: xem `docs/P0-03-NTFS-BANG-CHUNG.md` (ca H/H2/I đi qua `replaceDatabase` bằng Standard User).
+
+## Lỗi chập chờn e2e-datlai-mat-khau — nguyên nhân gốc
+
+Lặp lại ở run 47873061107 (pull_request, `106bb4f`). Chẩn đoán harness thêm ở `106bb4f` in ra: file tải về là `HAK-KhoaChung.hakkey` (283 byte, `{"format":"hak-ed25519-issuer-v1",...}`), trong khi HTML báo "Đã cấp ... Gửi mã trả lời và file HAK-CaiDat.haksetup".
+HTML tải `.hakkey` ngay sau khi tạo khóa (dòng 213 của fixture); `HtmlQuanTri.khoiTao` chỉ chờ localStorage nên lần tải đó có thể đến muộn và lọt vào `waitForEvent('download')` của lần cấp phép đầu tiên.
+Sửa harness: `khoiTao` chờ hẳn lần tải `.hakkey`; `capPhep` chỉ nhận lần tải có đuôi `.haksetup`. Không đổi mã sản phẩm, không đổi HTML. Cục bộ: e2e-datlai-mat-khau 38/38, e2e-capphep-html 17/17 (hai lượt, mã thoát 0).
