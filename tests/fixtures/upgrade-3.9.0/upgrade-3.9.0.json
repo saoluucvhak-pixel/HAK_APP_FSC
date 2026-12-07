@@ -1,0 +1,25 @@
+{
+ "nguon": "mã production v3.9.0 (47f3314699f0b133ddee3f78c93b21af2bf778e7)",
+ "issuer": "cuO9DMPfI1nBS-1jwpZ7VPICti2OiQjc1LxToL9_Oqs",
+ "mst": "4001234567",
+ "machine": "BwcHBwcHBwcHBwcHBwcHBw",
+ "config": {
+  "TenCty": "CÔNG TY THỬ NÂNG CẤP",
+  "DiaChi": "Địa chỉ thử",
+  "MST": "4001234567",
+  "SDT": "0901234567"
+ },
+ "expiresAt": 4070908800,
+ "issuedAt": 1796607203,
+ "admin": {
+  "user": "admin",
+  "password": "Mat-Khau-QA-390-A"
+ },
+ "nhanVien": {
+  "user": "nhanvien1",
+  "password": "Mat-Khau-QA-390-B",
+  "role": "view"
+ },
+ "protectKeyByte": 9,
+ "clockHigh": 1796607263288
+}
