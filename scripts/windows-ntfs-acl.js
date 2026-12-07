@@ -135,18 +135,36 @@ o = chayUser(['restore', H, hSrc, hBk]); ghi('H cấp lại quyền → restore 
 let sau = FX.docCsdl(hDb); ghi('H sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === hGoc.databaseId, JSON.stringify(sau));
 ghi('H sau restore: không file rác', FX.rac(H).length === 0, FX.rac(H).join(','));
 
-/* ---- H2. mất quyền xóa/đổi tên file CSDL đích: staging đã tạo và xác minh, hỏng ở bước retire → hoàn tác ---- */
+/* ---- H2. ACL cấm xóa file CSDL đích: Windows chặn ngay khi phân giải đường dẫn (Preflight), chưa tạo staging ---- */
 const H2 = path.join(ROOT, 'H2'), h2Db = path.join(H2, 'hakqn.sqlite'), h2Src = path.join(ROOT, 'H2-nguon.sqlite'), h2Bk = path.join(ROOT, 'H2-bk');
 const h2Goc = FX.taoDbGan(h2Db); FX.taoNguon(h2Db, h2Src, {sameId: true}); fs.mkdirSync(h2Bk);
 for (const p of [H2, h2Bk]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(h2Src, '/grant', USER + ':R');
 tr = khoiPhucTruoc('H2', H2); const h2SrcSha = FX.sha(h2Src);
 icacls(h2Db, '/deny', USER + ':(D)');
-o = chayUser(['restore', H2, h2Src, h2Bk]); ghi('H2 không thay được CSDL (cấm xóa file đích) → lỗi và đã hoàn tác', o.ok === false && o.rolledBack !== false, JSON.stringify(o).slice(0, 220));
+o = chayUser(['restore', H2, h2Src, h2Bk]); ghi('H2 không thay được CSDL (ACL cấm xóa file đích) → bị chặn ở Preflight, không thành công giả', o.ok === false && !!o.code, JSON.stringify(o).slice(0, 220));
 kiemNguyen('H2', H2, tr, h2Src, h2SrcSha);
 icacls(h2Db, '/remove:d', USER);
 o = chayUser(['recover', H2]); ghi('H2 khởi động lại: không còn giao dịch dở để replay', o.ok === true && o.n === 0, JSON.stringify(o));
 o = chayUser(['restore', H2, h2Src, h2Bk]); ghi('H2 cấp lại quyền → restore thành công', o.ok === true, JSON.stringify(o).slice(0, 220));
 sau = FX.docCsdl(h2Db); ghi('H2 sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === h2Goc.databaseId, JSON.stringify(sau));
+
+/* ---- H3. file đích đang bị tiến trình khác giữ (cho đọc/ghi, KHÔNG cho xóa): Preflight + staging + verify qua được,
+ *          hỏng ở bước đổi tên file đích (Commit) → phải hoàn tác giữa giao dịch ---- */
+const H3 = path.join(ROOT, 'H3'), h3Db = path.join(H3, 'hakqn.sqlite'), h3Src = path.join(ROOT, 'H3-nguon.sqlite'), h3Bk = path.join(ROOT, 'H3-bk');
+const h3Goc = FX.taoDbGan(h3Db); FX.taoNguon(h3Db, h3Src, {sameId: true}); fs.mkdirSync(h3Bk);
+for (const p of [H3, h3Bk]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(h3Src, '/grant', USER + ':R');
+tr = khoiPhucTruoc('H3', H3); const h3SrcSha = FX.sha(h3Src);
+const flag3 = path.join(ROOT, 'H3-LOCKED.flag');
+const giu = cp.spawn(WPS, ['-NoProfile', '-Command', `$f=[IO.File]::Open('${h3Db}','Open','Read','ReadWrite');Set-Content '${flag3}' 1;Start-Sleep -Seconds 120`], {windowsHide: true});
+const t3 = Date.now(); while (!fs.existsSync(flag3) && Date.now() - t3 < 45000) cp.spawnSync(WPS, ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 300']);
+ghi('H3 tiến trình khác giữ file đích (chia sẻ đọc/ghi, không cho xóa)', fs.existsSync(flag3));
+o = chayUser(['restore', H3, h3Src, h3Bk]);
+ghi('H3 không đổi tên được file đích giữa giao dịch → lỗi, đã hoàn tác (rolledBack=true), không phải lỗi Preflight', o.ok === false && o.rolledBack === true && !/realpath|Không ghi được vào thư mục/.test(o.msg || ''), JSON.stringify(o).slice(0, 220));
+giu.kill(); fs.rmSync(flag3, {force: true}); cp.spawnSync(WPS, ['-NoProfile', '-Command', 'Start-Sleep -Seconds 2']);
+kiemNguyen('H3', H3, tr, h3Src, h3SrcSha);
+o = chayUser(['recover', H3]); ghi('H3 khởi động lại: không còn giao dịch dở để replay', o.ok === true && o.n === 0, JSON.stringify(o));
+o = chayUser(['restore', H3, h3Src, h3Bk]); ghi('H3 hết khóa → restore thành công', o.ok === true, JSON.stringify(o).slice(0, 220));
+sau = FX.docCsdl(h3Db); ghi('H3 sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === h3Goc.databaseId, JSON.stringify(sau));
 
 /* ---- I. không ghi được journal Registry (đổi databaseId có ủy quyền) → không đổi CSDL lẫn registry ---- */
 const I = path.join(ROOT, 'I'), iDb = path.join(I, 'hakqn.sqlite'), iSrc = path.join(ROOT, 'I-nguon.sqlite'), iBk = path.join(ROOT, 'I-bk'), iUd = path.join(ROOT, 'I-ud');
