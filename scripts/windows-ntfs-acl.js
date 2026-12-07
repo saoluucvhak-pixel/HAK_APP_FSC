@@ -10,6 +10,7 @@ if (process.platform !== 'win32') { console.log('Bỏ qua: chỉ chạy trên Wi
 const USER = 'hakstd', PASS = 'Hak!' + crypto.randomBytes(9).toString('hex') + 'Aa1';
 const ROOT = 'C:\\hak-acl', REPO = path.resolve(__dirname, '..'), NODE = process.execPath;
 const ev = [];
+const WPS = process.env.SystemRoot + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const sh = (c, a, o = {}) => cp.spawnSync(c, a, {encoding: 'utf8', windowsHide: true, ...o});
 const icacls = (...a) => { const r = sh('icacls', a); if (r.status !== 0) throw new Error('icacls ' + a.join(' ') + ': ' + r.stdout + r.stderr); return r.stdout; };
 const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
@@ -18,10 +19,10 @@ const ghi = (name, ok, detail) => { ev.push({name, ok, detail}); console.log((ok
 /* chạy node scripts/acl-probe.js ... bằng Standard User; trả JSON dòng cuối của stdout */
 function chayUser(args) {
   const out = path.join(ROOT, 'out-' + crypto.randomBytes(4).toString('hex') + '.txt'), err = out + '.err';
-  const ps = `$s=ConvertTo-SecureString '${PASS}' -AsPlainText -Force;$c=New-Object System.Management.Automation.PSCredential('.\\${USER}',$s);` +
+  const ps = `$s=New-Object System.Security.SecureString;foreach($ch in '${PASS}'.ToCharArray()){$s.AppendChar($ch)};$c=New-Object System.Management.Automation.PSCredential('.\\${USER}',$s);` +
     `$p=Start-Process -FilePath '${NODE}' -ArgumentList @(${[path.join(REPO, 'scripts', 'acl-probe.js'), ...args].map(x => "'" + x.replace(/'/g, "''") + "'").join(',')}) ` +
     `-Credential $c -WorkingDirectory '${ROOT}' -RedirectStandardOutput '${out}' -RedirectStandardError '${err}' -Wait -PassThru -WindowStyle Hidden;exit $p.ExitCode`;
-  const r = sh('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {timeout: 120000});
+  const r = sh(WPS, ['-NoProfile', '-NonInteractive', '-Command', ps], {timeout: 120000, env: {...process.env, PSModulePath: process.env.SystemRoot + '\\System32\\WindowsPowerShell\\v1.0\\Modules'}});
   const txt = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim().split(/\r?\n/).filter(Boolean) : [];
   const e = fs.existsSync(err) ? fs.readFileSync(err, 'utf8') : '';
   try { return JSON.parse(txt[txt.length - 1]); } catch (_) { throw new Error('Probe không trả JSON: ' + r.stdout + r.stderr + txt.join('|') + e); }
