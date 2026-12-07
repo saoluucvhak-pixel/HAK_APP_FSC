@@ -16,6 +16,11 @@ function kiemNoiDung(ds, p, main) {
   for (const k of Object.keys(p)) if (/hakr1|hakra1|recovery/i.test(k) && p[k]) loi.push('Chính sách bật recovery trong bản phát hành: ' + k);
   if (!/if \(app\.isPackaged\) TEST_ONLY_ENV\.forEach\(k => \{ delete process\.env\[k\]; \}\);/.test(main)) loi.push('main.js: thiếu bước xóa biến môi trường kiểm thử khi đóng gói');
   if (/HAKQN_TEST_GOOGLE_BASE/.test(main) && !/const gBase = !app\.isPackaged && process\.env\.HAKQN_TEST_GOOGLE_BASE/.test(main)) loi.push('main.js: hook Google thử không có cổng !app.isPackaged');
+  if (/HAKQN_TEST_NO_EXTERNAL_OWNER/.test(main)) {
+    if (!/!app\.isPackaged && process\.env\.HAKQN_TEST_NO_EXTERNAL_OWNER === '1'/.test(main)) loi.push('main.js: hook hasExternalOwner=false không có cổng !app.isPackaged');
+    const m = main.match(/const TEST_ONLY_ENV = \[([^\]]*)\]/);
+    if (!m || !m[1].includes("'HAKQN_TEST_NO_EXTERNAL_OWNER'")) loi.push('main.js: HAKQN_TEST_NO_EXTERNAL_OWNER không nằm trong TEST_ONLY_ENV (bản đóng gói sẽ không xóa)');
+  }
   return loi;
 }
 function kiem(pkg) {
