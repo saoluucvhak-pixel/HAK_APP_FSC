@@ -126,9 +126,18 @@ function wireTuPhamVi(scope) {
     ok('TC-33: cùng MST nhưng khác databaseId cũng bị từ chối', rDb.ok === false, JSON.stringify(rDb));
     ok('TC-33: credential của A không đổi, hồ sơ vẫn khóa', before.equals(fs.readFileSync(credFile(ud))) && !(await w.evaluate(() => window.hak.owners.list())).ok);
 
+    // RC-43 (đợt 8): renderer tự khai vai trò/phạm vi trong tham số IPC — main process tự suy ra, không có grant thì không ghi gì
+    const tuKhai = await w.evaluate(() => window.hak.account.resetSet({password: 'Forged-Pass-2026!', confirm: 'Forged-Pass-2026!', scope: {kind: 'INSTALL_ADMIN'}, role: 'admin', admin: true, mst: '0309999999', user: 'ke-gia-mao'}));
+    const tuKhaiI = await w.evaluate(() => window.hak.installAdmin.resetSet({password: 'Forged-Pass-2026!', confirm: 'Forged-Pass-2026!', scope: {kind: 'INSTALL_ADMIN'}, role: 'admin'}));
+    ok('RC-43: tự khai admin/scope trong account.resetSet và installAdmin.resetSet (không có grant) bị từ chối, credential nguyên byte, hồ sơ vẫn khóa', tuKhai.ok === false && tuKhaiI.ok === false && before.equals(fs.readFileSync(credFile(ud))) && !(await w.evaluate(() => window.hak.owners.list())).ok, JSON.stringify({tuKhai, tuKhaiI}).slice(0, 200));
     const replyA = await issuer.sign(wireA, 'E2E TC-56 COMPANY_ADMIN');
     ok('TC-56: phản hồi HAKRA1 do issuer HTML thật ký', replyA.startsWith('HAKRA1.'));
     await w.fill('#resetReply', replyA); await w.click('#resetVerifyBtn'); await w.waitForSelector('#resetNewForm:visible');
+    // RC-41 (đợt 8): đã xác minh phản hồi thành công nhưng CHƯA đổi mật khẩu — kênh dữ liệu/nghiệp vụ vẫn bị từ chối, credential nguyên byte, chưa mở khóa
+    const giuaChung = {owners: await w.evaluate(() => window.hak.owners.list()), load: await w.evaluate(() => window.hak.loadSync()), st: await w.evaluate(() => window.hak.account.status())};
+    ok('RC-41: sau resetVerify thành công, trước khi đặt mật khẩu: owners.list/loadSync bị từ chối, tài khoản chưa mở khóa, credential nguyên byte', giuaChung.owners.ok === false && giuaChung.load && giuaChung.load.ok === false && giuaChung.st.unlocked === false && before.equals(fs.readFileSync(credFile(ud))), JSON.stringify(giuaChung).slice(0, 240));
+    const tuKhai2 = await w.evaluate(() => window.hak.account.resetSet({password: 'Wk', confirm: 'Wk', scope: {kind: 'INSTALL_ADMIN'}, role: 'admin'}));
+    ok('RC-43: sau xác minh, tham số tự khai thêm (role/scope) không đổi phạm vi: mật khẩu sai chính sách vẫn bị từ chối, credential nguyên byte', tuKhai2.ok === false && before.equals(fs.readFileSync(credFile(ud))), JSON.stringify(tuKhai2).slice(0, 200));
     const npw = 'FSC-Company-QA-Recovery-2026!';
     await w.fill('#resetNew', npw); await w.fill('#resetConfirm', npw); await w.click('#resetSaveBtn');
     await w.waitForSelector('#accountForm:visible');
