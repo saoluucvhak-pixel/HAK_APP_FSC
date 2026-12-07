@@ -2,6 +2,9 @@
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
+- Giấy phép: chấp nhận `issuedAt` trong tương lai tối đa 120 s (đồng hồ máy cấp phép đi trước); không đổi hạn dùng, chữ ký, ràng buộc máy/sản phẩm hay kiểm đồng hồ lùi.
+- Nhập Excel: cảnh báo cột không nhận ra ở phiếu cân; danh mục đối tượng/xe báo lỗi rõ khi không nhận ra cột nào, thay vì nhập sai âm thầm.
+- Kiểm thử: cổng thử chỉ khi không đóng gói cho nhánh "quản trị viên cuối" của CompanyUsers; CI kiểm gói production bắt buộc cổng này.
 - Sửa: thay thế cơ sở dữ liệu không còn để lại tệp -wal/-shm mồ côi cạnh bản sao lưu truoc-thay-the.
 - Kiểm thử Google giả lập: A→B→C→A (Ca 03) và đổi công ty/đăng xuất khi yêu cầu đang chờ (Ca 06); mỗi công ty có phiên Google riêng, không tự nạp phiên cũ khi mở lại ; token legacy `google-token.bin` không còn được tự nạp/chuyển/xóa (bỏ `migrateLegacyToken`).
 - Bảo mật Google: `localhost`/`127.0.0.1` không còn mặc định tin cậy làm máy chủ token/Drive; chỉ endpoint Google (kể cả chuyển hướng). Callback loopback PKCE giữ nguyên.
