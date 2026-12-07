@@ -119,6 +119,8 @@ jobs:
       - run: npm run build:html
       - name: Kiểm thử đơn vị
         run: npm test
+      - name: Quyền NTFS thật bằng Windows Standard User (icacls deny, chỉ đọc, khóa file, file tạm, thay CSDL)
+        run: node scripts/windows-ntfs-acl.js
       - name: Thử xác thực lại danh tính Windows bằng SID đã đăng ký
         shell: pwsh
         run: ./scripts/ci-windows-admin-proof.ps1
