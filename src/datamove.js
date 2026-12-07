@@ -487,24 +487,31 @@ async function replaceDatabase(o) {
     }
     if (srcManifest && srcManifest.schemaVersion !== srcInsp.version) throw new RelocError('SCHEMA_MISMATCH', 'Schema trong manifest không khớp SQLite nguồn.');
 
-    const targetBinding = o.targetStore ? CT.docTuDb(o.targetStore.db) : (fs.existsSync(o.targetFile) ? CT.docDuLieu(o.targetFile) : null);
-    let databaseIdChanged = false;
-    if (targetBinding?.marker) {
-      if (targetBinding.marker !== srcBinding.marker) throw new RelocError('MST_MISMATCH', 'Không được thay đổi MST của dữ liệu.');
-      if (targetBinding.productId && targetBinding.productId !== srcBinding.productId) throw new RelocError('PRODUCT_MISMATCH', 'Product ID nguồn và đích không khớp.');
-      if (targetBinding.databaseId && targetBinding.databaseId !== srcBinding.databaseId) {
-        if (o.allowDatabaseIdChange !== true || o.authorized !== true || !o.userDir || !o.mst || CT.chuanMst(o.mst) !== targetBinding.marker) {
-          throw new RelocError('DB_ID_MISMATCH', 'Thay đổi databaseId yêu cầu quy trình được xác thực và hợp đồng Registry.');
+    let targetBinding = null, databaseIdChanged = false;
+    // Đánh giá lại khi đích thay đổi (sau recovery giao dịch dở): binding tính trước recovery có thể là DB nửa chừng của giao dịch trước.
+    const evalTarget = () => {
+      targetBinding = o.targetStore ? CT.docTuDb(o.targetStore.db) : (fs.existsSync(o.targetFile) ? CT.docDuLieu(o.targetFile) : null);
+      databaseIdChanged = false;
+      if (targetBinding?.marker) {
+        if (targetBinding.marker !== srcBinding.marker) throw new RelocError('MST_MISMATCH', 'Không được thay đổi MST của dữ liệu.');
+        if (targetBinding.productId && targetBinding.productId !== srcBinding.productId) throw new RelocError('PRODUCT_MISMATCH', 'Product ID nguồn và đích không khớp.');
+        if (targetBinding.databaseId && targetBinding.databaseId !== srcBinding.databaseId) {
+          if (o.allowDatabaseIdChange !== true || o.authorized !== true || !o.userDir || !o.mst || CT.chuanMst(o.mst) !== targetBinding.marker) {
+            throw new RelocError('DB_ID_MISMATCH', 'Thay đổi databaseId yêu cầu quy trình được xác thực và hợp đồng Registry.');
+          }
+          databaseIdChanged = true;
         }
-        databaseIdChanged = true;
       }
-    }
+    };
+    evalTarget();
 
     lease = o.targetStore
       ? Lease.handoff(o.targetStore.writerLease, () => Lease.acquire(o.targetFile))
       : Lease.acquire(o.targetFile);
 
-    for (const s of recoverInterruptedLocked(destDir, log, o.userDir)) log('INFO', 'Dọn giao dịch trước: ' + s);
+    const recovered = recoverInterruptedLocked(destDir, log, o.userDir);
+    for (const s of recovered) log('INFO', 'Dọn giao dịch trước: ' + s);
+    if (recovered.length) evalTarget();
     const needSpace = sizeWithWal(o.sourceFile) + (fs.existsSync(o.targetFile) ? sizeWithWal(o.targetFile) : 0);
     Settings.checkFree(destDir, needSpace, null, 'Ổ đích');
     if (o.backupDir) { fs.mkdirSync(o.backupDir, {recursive: true}); Settings.checkFree(o.backupDir, needSpace, null, 'Ổ sao lưu'); }
@@ -609,6 +616,11 @@ async function replaceDatabase(o) {
     if (o.targetStore) o.targetStore.close();
     if (oldSha256 !== null && Manifest.digest(o.targetFile).sha256 !== oldSha256) {
       throw new RelocError('TARGET_CHANGED', 'Database đích thay đổi sau khi ghi nhật ký.');
+    }
+    // Staging đã xác minh ở pha STAGE phải còn NGUYÊN BYTE ngay trước khi công bố: nếu bị sửa sau đó thì không được trở thành database chính.
+    const stageNow = Manifest.digest(stageFile);
+    if (stageNow.size !== stageDig.size || stageNow.sha256 !== stageDig.sha256) {
+      throw new RelocError('STAGE_HASH_MISMATCH', 'File staging bị thay đổi sau khi xác minh; không công bố.');
     }
 
     for (const x of REPLACE_SUFFIXES) {

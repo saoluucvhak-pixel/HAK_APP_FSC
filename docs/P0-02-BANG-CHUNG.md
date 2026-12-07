@@ -1,0 +1,38 @@
+# P0-02 — Bằng chứng kiểm chứng luồng restore/backup/journal
+
+Luồng: Preflight → Staging → Verify → Commit (retire file đích) → Publish (staging → đích, registry) → Cleanup.
+Mã: `src/datamove.js` (`replaceDatabase`, `recoverInterrupted`), `src/backup-manifest.js`, `src/company-journal.js`, `src/database-lease.js`, `src/khosaoluu.js`, `src/backup.js`.
+File test mới: `tests/p0-02-restore-phases.test.js` (viết tắt **P0**). Mọi test mới khẳng định trạng thái cuối thật: SHA-256 SQLite đích/nguồn, SHA-256 registry, danh sách tệp, databaseId trong DB và registry.
+
+Phán quyết: **proven runtime** = có test chạy thật (kể cả SIGKILL/fault injection) khẳng định trạng thái cuối; **partial** = có test nhưng thiếu một khía cạnh; **missing** = chưa có.
+
+| # | Kịch bản | Test hiện có (trước P0-02) | Test mới (P0) | Phán quyết |
+|---|---|---|---|---|
+| 1 | Kill trước staging | `physical-replace-and-recovery` fault-injection chỉ từ `before-journal` (sau staging) — không có precheck | P0 `S1 SIGKILL thật tại precheck (sameId=true/false)`; `S1 giả lập crash tại precheck rồi chạy lại replaceDatabase đầy đủ` | proven runtime |
+| 2 | Kill khi ghi staging | `tc-khoang-trong-restore` TC-19 `stage` (ENOSPC sau khi chép xong, không ghi dở) | P0 `S2 SIGKILL thật ngay sau khi ghi staging`; `S2 staging ghi dở (cắt cụt)…`; `S2 hết chỗ GIỮA CHỪNG khi chép staging` | proven runtime |
+| 3 | Backup hỏng | `tc-khoang-trong-restore` (chỉ ENOSPC), `tc-journal-gioi-han` (journal hỏng, không phải backup hỏng) | P0 `S3 nguồn là SQLite bị cắt cụt/ghi rác`; `S3 nguồn hỏng và KHÔNG manifest`; `S3 khôi phục nghiệp vụ (khoiPhuc) từ bản .sqlite hỏng` | proven runtime |
+| 4 | Backup sai databaseId | `physical-replace-and-recovery` `đồng bộ Registry… chặn đổi âm thầm` (chỉ `rejects` mã lỗi, không kiểm trạng thái); `tc-khoang-trong-restore` TC-11/12 (khoiPhuc, MST/product khác) | P0 `S4 khác databaseId nhưng KHÔNG được ủy quyền` (5 biến thể, SHA đích + registry); `S4 manifest ghi databaseId khác`; `S4 registry trỏ databaseId KHÁC`; `S4 nguồn thuộc công ty MST khác` | proven runtime |
+| 5 | Backup legacy thiếu provenance | `physical-replace-and-recovery` `legacy JSON độc lập…` (đường JSON, `khosaoluu`) | P0 `S5 nguồn SQLite legacy KHÔNG manifest` (MISSING_MANIFEST, không tự sinh manifest); `S5 nguồn SQLite chưa gắn định danh` (UNBOUND_SOURCE); `S5 khoiPhuc từ .sqlite cùng UUID nhưng thiếu manifest` | proven runtime |
+| 6 | Mất quyền thư mục | `backup-journal` `directory unavailable during publication` (chỉ backup-manifest, không replaceDatabase) | P0 `S6 EACCES khi đổi tên staging -> đích`; `S6 EACCES khi đổi tên file đích sang .thay-`; `S6 mất quyền ghi journal`; `S6 thư mục sao lưu không tạo/ghi được (ENOTDIR)`; `S6 chmod 0555` (tự bỏ qua khi chạy root/Windows — các test EACCES tiêm lỗi vẫn chạy) | proven runtime (chmod thật chỉ ở non-root) |
+| 7 | Hết dung lượng | `tc-khoang-trong-restore` TC-19 (đầy đủ: nhiều pha, kèm crash, đích chưa tồn tại, khoiPhuc) | P0 `S7 ENOSPC khi công bố bản sao lưu an toàn (ghi dở)`; `S2 hết chỗ giữa chừng khi chép staging` | proven runtime |
+| 8 | Checksum failure | `physical-replace…` `binds source approval and staging to the original manifest` (SOURCE_CHANGED/STAGE_HASH_MISMATCH tại precheck); `tc-journal-gioi-han` journal sai checksum; `backup-journal` | P0 `S8 nguồn bị sửa 1 byte`; `S8 expectedSourceSha256 sai`; `S8 [hồi quy TOCTOU] staging bị đổi byte … tại pha stage/verify/snapshot/before-journal/after-journal/before-close`; `S8 backup-manifest.publish staged không khớp manifest`; `S8 …crash sau journal` | proven runtime (đã sửa bug, xem dưới) |
+| 9 | Ngắt trước commit | `physical-replace…` fault injection `after-journal`/`before-registry-journal` (kiểm databaseId + dữ liệu, không SHA) | P0 `S9 crash trước Commit tại after-journal/before-close (sameId=true/false)` | proven runtime |
+| 10 | Ngắt sau commit, trước publish | `physical-replace…` SIGKILL `after-retire-main` (chỉ dữ liệu logic, không SHA/không sameId) | P0 `S10 SIGKILL thật sau khi file đích đã bị retire (sameId=true/false)` — khẳng định cửa sổ đích vắng mặt rồi về đúng byte gốc | proven runtime |
+| 11 | Ngắt khi publish | `physical-replace…` `after-replace`/`after-registry` (logic) | P0 `S11 crash tại after-replace/after-registry` (trước recovery đích == nguồn; sau recovery đúng byte gốc + registry cũ); `S11 SIGKILL thật tại after-replace` | proven runtime |
+| 12 | Ngắt trước cleanup | `physical-replace…` `after-commit` (chấp nhận bản mới), `postcheck`/`before-cleanup` (không crash — chỉ rollback thường) | P0 `S12 crash tại postcheck/before-cleanup` (rollback byte gốc); `S12 crash tại after-commit` (roll-forward: đích == nguồn byte-by-byte, dọn sạch .thay/journal/staging) | proven runtime |
+| 13 | Khởi động lại + replay journal | SIGKILL + `recoverInterrupted` trong CÙNG tiến trình test | P0 `S13 khởi động lại (tiến trình mới) replay journal sau crash tại after-journal/after-replace/after-commit` (child process: thiếu userDir từ chối + giữ journal; có userDir phục hồi đúng; replay lần 2 rỗng) | proven runtime |
+| 14 | Recovery lặp idempotent | `r2.length === 0` ở SIGKILL test; `backup-journal` `recover` lặp | P0 `S14 recovery gọi 5 lần`(4 kiểu gián đoạn, SHA + registry + tệp không đổi, rồi replace mới chạy được); `S14 [hồi quy bug binding cũ]…`; `S14 journal dang dở bị hỏng: replace mới từ chối` | proven runtime |
+| 15 | Đổi tài khoản/công ty khi recovery | `physical-replace…` chỉ `REGISTRY_CONTEXT_REQUIRED` | P0 `S15 recovery của công ty A với registry/userDir của công ty B`; `S15 registry cùng MST nhưng thư mục dữ liệu KHÁC`; `S15 registry … đổi UUID giữa chừng`; `S15 journal của A đặt nhầm vào thư mục B`; `S15 hai công ty độc lập` | proven runtime |
+
+## Lỗi sản phẩm phát hiện và đã sửa (`src/datamove.js`)
+
+1. **Binding đích cũ sau recovery (`replaceDatabase`)** — `targetBinding`/`databaseIdChanged` được tính TRƯỚC khi `recoverInterruptedLocked` hoàn tác giao dịch dở. Nếu lần trước crash sau `after-replace`, đích lúc đó đã là DB mới (cùng UUID với nguồn) nên `databaseIdChanged=false`; sau rollback đích quay về DB cũ (UUID khác) nhưng lần thay thế vẫn chạy với `databaseIdChanged=false` → DB mang UUID mới còn registry giữ UUID cũ (lệch định danh). Sửa: tách `evalTarget()` và tính lại sau khi recovery có thực hiện việc. Hồi quy: `S14 [hồi quy bug binding cũ]`.
+2. **TOCTOU staging** — staging chỉ được băm ở pha STAGE; bị sửa sau đó (pha verify → trước retire) vẫn được `rename` thành database chính nếu còn qua `integrity_check`/đếm bản ghi. Sửa: băm lại staging ngay trước khi retire file đích (`STAGE_HASH_MISMATCH`, rollback). Hồi quy: `S8 [hồi quy TOCTOU]` (6 pha).
+
+## Khoảng trống còn lại (không phải bug đã biết)
+
+- Kịch bản 6: quyền thư mục được mô phỏng bằng tiêm EACCES vào `fs` và ENOTDIR; `chmod 0555` thật chỉ chạy được khi không là root/Windows (test tự bỏ qua có lý do).
+- Cửa sổ giữa lần băm staging cuối cùng và `rename` vẫn tồn tại về lý thuyết (kẻ có quyền ghi thư mục đích); rủi ro thấp vì thư mục đích do ứng dụng sở hữu và có lease.
+- Kill thật (SIGKILL) chỉ phủ các pha `precheck`, `stage`, `after-journal`/`after-replace`/`after-commit` và `after-retire-main`; các pha còn lại dùng crash giả lập `simulateCrash` (cùng đường mã, không có mất điện thật/fsync thật).
+- Chưa kiểm hệ thống tệp thực sự mất dữ liệu chưa fsync (mất điện); phụ thuộc `fsync` ở mã.
+- Đường `relocate` (đổi thư mục dữ liệu) và `khoiPhuc` nghiệp vụ nằm ngoài ma trận 15 kịch bản này; chỉ khoiPhuc được chạm ở S3/S5.
