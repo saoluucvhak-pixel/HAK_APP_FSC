@@ -150,3 +150,8 @@ jobs:
 
       - name: Task audit ledger tests
         run: python3 tools/gemini/test_task_audit_ledger.py -v
+      - name: Lifecycle controls (cancel, stale detection, provider outcome) — offline
+        run: python3 tools/gemini/test_task_lifecycle.py -v
+      - name: Every offline test module (discovery, so a new test file cannot be skipped)
+        working-directory: tools/gemini
+        run: python3 -m unittest discover -p 'test_*.py' -v
