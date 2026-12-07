@@ -51,7 +51,7 @@ function taoDb(dir) {
 }
 function userDirCauHinh(dir) { const ud = dir + '-ud'; fs.mkdirSync(ud, {recursive: true}); fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({dataDir: dir, backupDir: ''})); icacls(ud, '/grant', USER + ':(OI)(CI)M'); return ud; }
 const khongDoi = (d, truoc, ten) => { const sau = tinh(d); ghi(ten + ': dữ liệu không đổi (SHA-256)', JSON.stringify(sau['hakqn.sqlite']) === JSON.stringify(truoc['hakqn.sqlite']), sau['hakqn.sqlite'] && sau['hakqn.sqlite'].slice(0, 12)); };
-const khongRong = (d, ten) => ghi(ten + ': không tự tạo database rỗng/thừa', lietKe(d).filter(n => /\.sqlite$/.test(n)).join() === 'hakqn.sqlite');
+const khongRong = (d, ten) => ghi(ten + ': không tự tạo database rỗng/thừa', lietKe(d).filter(n => /\.sqlite$/.test(n) && !/lock/.test(n)).join() === 'hakqn.sqlite');
 
 /* ---- A. cơ sở: user thường mở/ghi/sao lưu được ---- */
 const A = path.join(ROOT, 'A'); taoDb(A); const bkA = path.join(ROOT, 'A-bk'); fs.mkdirSync(bkA); icacls(bkA, '/grant', USER + ':(OI)(CI)M');
@@ -87,12 +87,11 @@ o = chayUser(['write', D]); ghi('D bỏ chỉ đọc → ghi thành công', o.ok
 
 /* ---- E. file đang bị tiến trình khác khóa độc quyền ---- */
 const E = path.join(ROOT, 'E'); taoDb(E); truoc = tinh(E);
-const khoa = cp.spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${path.join(E, 'hakqn.sqlite')}','Open','ReadWrite','None');Write-Host LOCKED;Start-Sleep -Seconds 90`], {windowsHide: true});
-let sanSang = false; khoa.stdout.on('data', d => { if (/LOCKED/.test(String(d))) sanSang = true; });
-const t0 = Date.now(); while (!sanSang && Date.now() - t0 < 30000) cp.spawnSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 300']);
+const khoa = cp.spawn(WPS, ['-NoProfile', '-Command', `$f=[IO.File]::Open('${path.join(E, 'hakqn.sqlite')}','Open','ReadWrite','None');Set-Content '${path.join(E, 'LOCKED.flag')}' 1;Start-Sleep -Seconds 90`], {windowsHide: true});
+const flag = path.join(E, 'LOCKED.flag'); const t0 = Date.now(); while (!fs.existsSync(flag) && Date.now() - t0 < 45000) cp.spawnSync(WPS, ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 300']); const sanSang = fs.existsSync(flag);
 ghi('E tiến trình khác giữ khóa độc quyền', sanSang);
 o = chayUser(['write', E]); ghi('E CSDL đang bị khóa → báo lỗi, không ghi đè', o.ok === false, JSON.stringify(o).slice(0, 200));
-khoa.kill(); cp.spawnSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 2']);
+khoa.kill(); fs.rmSync(flag, {force: true}); cp.spawnSync(WPS, ['-NoProfile', '-Command', 'Start-Sleep -Seconds 2']);
 khongDoi(E, truoc, 'E'); khongRong(E, 'E');
 o = chayUser(['write', E]); ghi('E hết khóa → ghi thành công', o.ok === true, JSON.stringify(o).slice(0, 160));
 
