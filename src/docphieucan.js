@@ -36,7 +36,9 @@
               }
               if (any) rows.push(norm(o));
             }
-            resolve({sheet: name, rows});
+            /* TC-26: cột có dữ liệu nhưng tên không nhận ra (ví dụ “Đơn giá” thay vì “ĐG_AD”) bị bỏ qua: nêu tên cho người dùng thay vì bỏ thầm lặng */
+            const boQua = heads.filter((h, i) => h && !keyOf(h) && aoa.slice(h0 + 1).some(l => ctx.trim(l[i]) !== ''));
+            resolve({sheet: name, rows, boQua});
           } catch (e) { reject(e); }
         };
         fr.readAsArrayBuffer(file);
