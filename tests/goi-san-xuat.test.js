@@ -20,3 +20,22 @@ test('thiếu cổng !app.isPackaged hoặc bước xóa biến thử → bị c
   assert.ok(kiemNoiDung(SACH, POL, MAIN.replace('if (app.isPackaged) TEST_ONLY_ENV.forEach', 'if (false) TEST_ONLY_ENV.forEach')).some(l => /xóa biến/.test(l)));
 });
 test('gói rỗng bị chặn', () => { assert.deepEqual(kiemNoiDung([], POL, MAIN), ['app.asar rỗng']); });
+
+/* TC-10: hook HAKQN_TEST_NO_EXTERNAL_OWNER (hasExternalOwner=false qua IPC thật) chỉ dành cho kiểm thử, gói phát hành phải bỏ nó */
+const chayKhoiDau = (isPackaged, env) => {   // chạy ĐÚNG hai câu lệnh thật trong main.js (khai báo TEST_ONLY_ENV + bước xóa) với app/process giả
+  const decl = MAIN.match(/const TEST_ONLY_ENV = \[[^\]]*\];/), del = MAIN.match(/if \(app\.isPackaged\) TEST_ONLY_ENV\.forEach\(k => \{ delete process\.env\[k\]; \}\);/);
+  assert.ok(decl && del, 'không thấy khai báo TEST_ONLY_ENV / bước xóa trong main.js');
+  const process_ = {env: {...env}};
+  new Function('app', 'process', decl[0] + '\n' + del[0])({isPackaged}, process_);
+  return process_.env;
+};
+test('TC-10: gói phát hành XÓA HAKQN_TEST_NO_EXTERNAL_OWNER khỏi môi trường; chạy từ mã nguồn thì giữ', () => {
+  assert.equal(chayKhoiDau(true, {HAKQN_TEST_NO_EXTERNAL_OWNER: '1', HAKQN_USERDATA: 'x'}).HAKQN_TEST_NO_EXTERNAL_OWNER, undefined);
+  assert.equal(chayKhoiDau(true, {HAKQN_TEST_NO_EXTERNAL_OWNER: '1', HAKQN_USERDATA: 'x'}).HAKQN_USERDATA, 'x');   // biến khói bản cài không bị xóa
+  assert.equal(chayKhoiDau(false, {HAKQN_TEST_NO_EXTERNAL_OWNER: '1'}).HAKQN_TEST_NO_EXTERNAL_OWNER, '1');
+});
+test('TC-10: kiểm gói chặn khi hook hasExternalOwner=false thiếu cổng !app.isPackaged hoặc không nằm trong TEST_ONLY_ENV', () => {
+  assert.match(MAIN, /HAKQN_TEST_NO_EXTERNAL_OWNER/);
+  assert.ok(kiemNoiDung(SACH, POL, MAIN.replace("!app.isPackaged && process.env.HAKQN_TEST_NO_EXTERNAL_OWNER === '1'", "process.env.HAKQN_TEST_NO_EXTERNAL_OWNER === '1'")).some(l => /hasExternalOwner/.test(l)));
+  assert.ok(kiemNoiDung(SACH, POL, MAIN.replace(", 'HAKQN_TEST_NO_EXTERNAL_OWNER'];", '];')).some(l => /TEST_ONLY_ENV/.test(l)));
+});
