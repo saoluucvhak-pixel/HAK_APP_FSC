@@ -20,6 +20,9 @@
   const REQUEST_PREFIX = 'HAK4.', RESPONSE_PREFIX = 'HAKA4.';
   const SETUP_DOMAIN = 'hak-setup-v4\n', UNLOCK_DOMAIN = 'hak-unlock-v4\n', KDF_INFO = 'hak-company-v4';
   const MAX_WIRE = 1024, MAX_FILE = 32768, MAX_CONFIG = 8192;
+  /* Dung sai lệch đồng hồ giữa nơi cấp (trình duyệt) và máy xác minh, tính bằng giây Unix (UTC). CHỈ áp cho issuedAt ở tương lai:
+   * issuedAt <= now + 120 là hợp lệ; KHÔNG cộng vào expiresAt (hết hạn vẫn theo expiresAt <= now), không nới chữ ký/nonce/sản phẩm/máy/phát lại. */
+  const CLOCK_SKEW_SEC = 120;
   const PRODUCT_RE = /^com\.hakgroup\.[a-z0-9][a-z0-9.-]{0,63}$/;
 
   class LoiCapPhep extends Error {
@@ -95,7 +98,7 @@
     if (request.machine !== machine) fail('Giấy phép thuộc ứng dụng hoặc thiết bị khác.', 'OTHER_MACHINE');
 
     if (!Number.isSafeInteger(setup.issuedAt) || !Number.isSafeInteger(setup.expiresAt) ||
-        setup.issuedAt > now || setup.expiresAt <= now || setup.expiresAt <= setup.issuedAt)
+        setup.issuedAt > now + CLOCK_SKEW_SEC || setup.expiresAt <= now || setup.expiresAt <= setup.issuedAt)
       fail('Giấy phép đã hết hạn hoặc chưa có hiệu lực.', 'EXPIRED');
 
     let privateKey;
@@ -127,6 +130,6 @@
     }
   }
 
-  const api = {FORMAT, MAX_FILE, PRODUCT_RE, LoiCapPhep, encode, decode, phienMoi, docMaYeuCau, kiemTraPhanHoi, moFile};
+  const api = {FORMAT, MAX_FILE, PRODUCT_RE, CLOCK_SKEW_SEC, LoiCapPhep, encode, decode, phienMoi, docMaYeuCau, kiemTraPhanHoi, moFile};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKCapPhep = api;
 })(typeof self !== 'undefined' ? self : this);

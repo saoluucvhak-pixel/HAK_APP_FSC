@@ -294,3 +294,48 @@ test('recovery request replaced during verification cannot grant approval',async
   assert.equal((await result).code,'SESSION_CHANGED');
   assert.equal(fs.existsSync(a.file),false);
 });
+
+/* ---- Lệch đồng hồ giữa nơi cấp (trình duyệt) và máy xác minh: dung sai 120 s CHỈ cho issuedAt ở tương lai ---- */
+test('issuedAt: dung sai 120 giây quanh mốc now — -121,-120,-119,0,+119,+120 hợp lệ; +121 bị từ chối', () => {
+  assert.equal(CP.CLOCK_SKEW_SEC, 120);
+  const NOW = 1_800_000_000;   // giờ xác minh cố định (UTC, giây Unix) — không chờ đồng hồ thật
+  for (const [delta, hopLe] of [[-121, true], [-120, true], [-119, true], [0, true], [119, true], [120, true], [121, false], [3600, false]]) {
+    const s = CP.phienMoi(PRODUCT, MAY), wire = s.wire;
+    const file = taoFile(wire, KHOA, {issuedAt: NOW + delta, expiresAt: NOW + 86400});
+    if (hopLe) assert.equal(open(file, s, {now: NOW}).issuedAt, NOW + delta, 'delta ' + delta);
+    else loi(() => open(file, s, {now: NOW}), 'EXPIRED');
+  }
+});
+
+test('issuedAt: dung sai KHÔNG cộng vào hạn dùng — expiresAt = now hoặc now+1 hết hạn đúng theo expiresAt; đổi được ngay khi expiresAt = now+1', () => {
+  const NOW = 1_800_000_000;
+  const thu = (issuedAt, expiresAt) => { const s = CP.phienMoi(PRODUCT, MAY); return () => open(taoFile(s.wire, KHOA, {issuedAt, expiresAt}), s, {now: NOW}); };
+  loi(thu(NOW - 10, NOW), 'EXPIRED');                 // hết hạn đúng lúc now: không được "bù" 120 s
+  loi(thu(NOW - 10, NOW - 60), 'EXPIRED');            // hết hạn 60 s trước: vẫn bị từ chối dù < 120 s
+  loi(thu(NOW - 10, NOW - 119), 'EXPIRED');
+  loi(thu(NOW + 60, NOW + 60), 'EXPIRED');            // expiresAt <= issuedAt
+  assert.equal(thu(NOW - 10, NOW + 1)().expiresAt, NOW + 1);
+});
+
+test('issuedAt: dung sai không nới các kiểm tra khác — sai chữ ký, sai mã yêu cầu, sai sản phẩm, sai máy, kiểu dữ liệu, phát lại vẫn bị từ chối', () => {
+  const NOW = 1_800_000_000, s = CP.phienMoi(PRODUCT, MAY);
+  const file = taoFile(s.wire, KHOA, {issuedAt: NOW + 100, expiresAt: NOW + 3600});
+  assert.equal(open(file, s, {now: NOW}).issuedAt, NOW + 100);
+  loi(() => open(taoFile(s.wire, taoKhoaThu(), {issuedAt: NOW + 100, expiresAt: NOW + 3600}), s, {now: NOW}));            // chữ ký của khóa lạ
+  loi(() => open(taoFile(s.wire, KHOA, {issuedAt: NOW + 100, expiresAt: NOW + 3600, mutateBody: b => b.slice(0, -2) + 'AA'}), s, {now: NOW}));   // thân bị sửa
+  const khac = CP.phienMoi(PRODUCT, MAY);
+  loi(() => open(file, khac, {now: NOW}), 'OTHER_REQUEST');                                                                // phát lại sang phiên/nonce khác
+  loi(() => open(file, s, {now: NOW, product: 'com.hakgroup.khac'}), 'OTHER_PRODUCT');
+  loi(() => open(file, s, {now: NOW, machine: b64(crypto.randomBytes(16))}), 'OTHER_MACHINE');
+  for (const bad of ['120', 1.5, null, NaN]) loi(() => open(taoFile(s.wire, KHOA, {mutate: x => ({...x, issuedAt: bad, expiresAt: NOW + 3600})}), s, {now: NOW}), 'EXPIRED');
+});
+
+test('issuedAt qua GiayPhep.nhan: file cấp bởi trình duyệt nhanh hơn 100 giây được kích hoạt; nhanh hơn 3 phút bị từ chối, không ghi giấy phép', async t => {
+  const a = gp(t), {wire} = await a.taoYeuCau();
+  const now = nowS();
+  const nhanh = await a.nhan(maPhanHoi(wire, KHOA), taoFile(wire, KHOA, {issuedAt: now + 100, expiresAt: now + 86400}));
+  assert.equal(nhanh.ok, true, JSON.stringify(nhanh));
+  const b = gp(t), y = await b.taoYeuCau();
+  const qua = await b.nhan(maPhanHoi(y.wire, KHOA), taoFile(y.wire, KHOA, {issuedAt: now + 180, expiresAt: now + 86400}));
+  assert.equal(qua.ok, false); assert.equal(b.valid, false); assert.equal(fs.existsSync(b.file), false);
+});
