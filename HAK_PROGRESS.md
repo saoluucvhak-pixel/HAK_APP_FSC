@@ -1,3 +1,9 @@
+## Đợt 7 ngày 07/12/2026 — khép bằng chứng KCS (TC-10, flake e2e-datlai-mat-khau)
+
+- KCS độc lập đột biến TC-10: test cũ bắt 7/15 đột biến lớp riêng lẻ (các lớp còn lại bị lớp dư thừa che), không phát hiện việc bỏ lớp "phiên khóa"; nhánh `hasExternalOwner=false` không với tới qua IPC. Không có lỗi sản phẩm. Thêm `tests/tc10-lop-bao-ve-bo-sung.test.js` (7 test) và `scripts/e2e-admin-cuoi-bo-sung.js` (5 kiểm tra, đăng ký e2e-all). TC-10 giữ PARTIAL tới khi CI Windows đạt.
+- TC-26: yêu cầu gốc "Mapping/default tách biệt nếu áp dụng"; không thiếu chức năng bắt buộc; giữ PARTIAL (phạm vi nhập hẹp), không tự nâng PASS.
+- Flake `e2e-datlai-mat-khau:140`: nghi lệch đồng hồ giữa Chrome (HTML cấp phép ghi `issuedAt` không lùi) và app (`src/capphep.js:98` từ chối `issuedAt > now`); tái hiện được khi giả lập lệch 1,5 s, chưa đo được trên runner Windows. Harness nay chờ giờ app tới `issuedAt` và nêu rõ lý do khi app từ chối.
+
 ## Đợt 6 ngày 07/12/2026 — SHA mã `415c0b3a70df0b04721c73b0c682be1da950fe42` (mã sản phẩm không đổi so với `33e8fe9`)
 
 - CI: run pull_request 47739943911 thành công (1263 unit test: 1259 đạt, 0 lỗi, 4 bỏ qua; e2e 163/163 bộ, 3370 kiểm tra; `e2e-admin-cuoi` 15 đạt, `e2e-mau-hai-cong-ty` 14 đạt). Run push 47739938598 cùng SHA: `e2e-datlai-mat-khau` lỗi chờ form ở `scripts/e2e-datlai-mat-khau.js:140` (flake sẵn có, từng lỗi cùng dòng ở run 46895219227; script và mã `src` không đổi; cùng SHA đạt 36/36 ở run pull_request).
