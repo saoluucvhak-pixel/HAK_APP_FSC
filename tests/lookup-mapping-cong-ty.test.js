@@ -17,7 +17,7 @@ const bam = L => crypto.createHash('sha256').update(JSON.stringify([
 
 test('TC-26: ánh xạ tab và liên kết Sheets lưu riêng theo cơ sở dữ liệu từng công ty; A không ảnh hưởng B', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-lookup-ab-'));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  t.after(() => { try { fs.rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch (_) { /* Windows còn giữ tệp SQLite: thư mục tạm, hệ điều hành sẽ dọn */ } });
   const fileA = path.join(dir, 'cong-ty-a.sqlite'), fileB = path.join(dir, 'cong-ty-b.sqlite');
   const sA = new Store(fileA), sB = new Store(fileB);
   const A = new Lookup(sA), B = new Lookup(sB);
