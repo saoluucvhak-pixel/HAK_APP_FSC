@@ -29,7 +29,7 @@ async function kichHoat(g, opts = {}, khoa = KHOA) {
 
 test('LC-41: máy mới được cấp phép riêng KHÔNG làm máy cũ (offline) mất hiệu lực; máy cũ dùng đến hết hạn rồi mới EXPIRED', async t => {
   let ms = Date.now();
-  const hetHan = nowS() + 30 * NGAY;
+  const hetHan = Math.floor(ms / 1000) + 30 * NGAY;   // theo đồng hồ ảo ms, không theo nowS(): tránh lệch ranh giới giây (như LC-35)
   const cu = may(t, MAY_CU, {now: () => ms});
   assert.equal((await kichHoat(cu, {expiresAt: hetHan})).ok, true);
   assert.equal(cu.valid, true);
