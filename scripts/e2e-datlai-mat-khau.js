@@ -32,13 +32,6 @@ const guiXacMinh = async (w, reply, file) => {
 const dangNhap = async (w, user, pass) => { await w.fill('#accountUser', user); await w.fill('#accountPassword', pass); await w.click('#accountForm button[type=submit]'); await sleep(900); };
 const log = () => { try { return fs.readFileSync(path.join(ud, 'logs', 'app.log'), 'utf8'); } catch (e) { return ''; } };
 
-/* HTML quản trị của HAK ghi issuedAt = giây hiện tại của TRÌNH DUYỆT (không lùi vài giây như bộ phát hành thử), còn app từ chối file có issuedAt > giờ của tiến trình chính ("chưa có hiệu lực").
- * Hai tiến trình (Chrome và Electron) có thể lệch đồng hồ chút ít (nhất là trên Windows) nên chờ CÓ ĐIỀU KIỆN tới khi giờ của app đã tới issuedAt của file rồi mới bấm xác minh; không chờ cố định. */
-const issuedAtCuaFile = file => JSON.parse(Buffer.from(JSON.parse(Buffer.from(file).toString('utf8')).body, 'base64url').toString('utf8')).issuedAt;
-const choDongHoApp = async (app, file, timeout = 20000) => {
-  const issuedAt = issuedAtCuaFile(file), han = Date.now() + timeout;
-  while (await app.evaluate(() => Math.floor(Date.now() / 1000)) < issuedAt) { if (Date.now() > han) throw new Error('đồng hồ tiến trình chính của app chưa tới issuedAt=' + issuedAt + ' của file cấp phép sau ' + timeout + ' ms'); await sleep(50); }
-};
 /* Bấm xác minh rồi chờ KẾT QUẢ thật: hiện form đặt mật khẩu mới, hoặc app trả lời lỗi (nút bật lại). Lỗi thì nêu nguyên văn thông báo của app thay vì hết giờ mù. */
 const xacMinhRoiChoForm = async (w, timeout = 15000) => {
   await w.click('#resetVerifyBtn');
@@ -88,6 +81,7 @@ const xacMinhRoiChoForm = async (w, timeout = 15000) => {
   const env = JSON.parse(file1.toString('utf8')), sig = Buffer.from(env.signature, 'base64url'); sig[2] ^= 1;
   ok('file bị sửa → từ chối', /chữ ký hợp lệ/.test(await guiXacMinh(w, reply1, Buffer.from(JSON.stringify({...env, signature: b64(sig)})))));
   ok('phản hồi hết hạn → từ chối', /hết hạn/.test(await guiXacMinh(w, reply1, taoFile(wire1, KHOA, {issuedAt: nowS() - 100, expiresAt: nowS() - 10}))));
+  ok('giờ cấp phép đi trước app quá dung sai (+300 s, > ' + CP.ISSUED_AT_FUTURE_SKEW_SEC + ' s) → từ chối (chưa có hiệu lực)', /chưa có hiệu lực/.test(await guiXacMinh(w, reply1, taoFile(wire1, KHOA, {issuedAt: nowS() + 300, expiresAt: nowS() + 90 * 86400}))));
   const may2 = CP.phienMoi('com.hakgroup.hakqn', b64(crypto.randomBytes(16)));
   ok('phản hồi cho máy khác (yêu cầu khác) → từ chối', /mã yêu cầu khác|chữ ký/.test(await guiXacMinh(w, maPhanHoi(may2.wire, KHOA), taoFile(may2.wire, KHOA))));
   ok('chưa được phê duyệt: form mật khẩu mới vẫn ẩn', !(await w.isVisible('#resetNewForm')));
@@ -108,7 +102,7 @@ const xacMinhRoiChoForm = async (w, timeout = 15000) => {
 
   // đúng cả hai → đặt mật khẩu mới
   await w.fill('#resetReply', maPhanHoi(wire2, KHOA));
-  await w.setInputFiles('#resetFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: taoFile(wire2, KHOA)});
+  await w.setInputFiles('#resetFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: taoFile(wire2, KHOA, {issuedAt: nowS() + 100})});   // máy cấp phép đi trước app 100 s: trong dung sai, phải được nhận ngay (không chờ đồng hồ)
   await xacMinhRoiChoForm(w);
   ok('đúng mã phản hồi + file: HAK phê duyệt, hiện form đặt mật khẩu mới', await w.isVisible('#resetNewForm') && !(await w.isVisible('#resetVerifyBox')));
   await w.fill('#resetNew', 'ngan'); await w.fill('#resetConfirm', 'ngan'); await w.click('#resetSaveBtn'); await sleep(500);
@@ -147,11 +141,16 @@ const xacMinhRoiChoForm = async (w, timeout = 15000) => {
   if (html) {
     app = await launch(html.publicKey); w = await app.firstWindow(); await w.waitForSelector('#accountForm:not([hidden])');
     await w.click('#forgotBtn'); const wire = await wireDatLai(w);
-    const cap = await html.capPhep(wire);
+    const xa = await html.capPhep(wire, {lechGio: 300});   // HTML chạy trên máy đồng hồ đi trước 300 s (> dung sai): app từ chối "chưa có hiệu lực", KHÔNG dùng hết yêu cầu
+    await w.fill('#resetReply', xa.reply);
+    await w.setInputFiles('#resetFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: xa.file});
+    await w.click('#resetVerifyBtn'); await sleep(800);
+    ok('HTML cấp trên máy đồng hồ đi trước 300 s (ngoài dung sai): app từ chối, form mật khẩu mới vẫn ẩn', /chưa có hiệu lực/.test(await feedback(w)) && !(await w.isVisible('#resetNewForm')), await feedback(w));
+    const cap = await html.capPhep(wire, {lechGio: 100});   // đồng hồ máy cấp phép đi trước 100 s (trong dung sai): phải được nhận NGAY, không chờ đồng hồ
     ok('HTML quản trị của HAK nhận mã HAK4. của yêu cầu đặt lại và cấp HAKA4 + .haksetup (không cần sửa HTML)', /^HAKA4\./.test(cap.reply || '') && cap.file && cap.file.length > 100, cap.status);
     await w.fill('#resetReply', cap.reply);
     await w.setInputFiles('#resetFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: cap.file});
-    await choDongHoApp(app, cap.file);
+    /* Không chờ đồng hồ: HTML ghi issuedAt = giờ TRÌNH DUYỆT (+100 s ở đây), app nhận trong dung sai CP.ISSUED_AT_FUTURE_SKEW_SEC. */
     await xacMinhRoiChoForm(w);
     await w.fill('#resetNew', MK_MOI2); await w.fill('#resetConfirm', MK_MOI2); await w.click('#resetSaveBtn');
     await w.waitForSelector('#accountForm:not([hidden])', {timeout: 15000});
