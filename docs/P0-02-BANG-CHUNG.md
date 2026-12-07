@@ -36,3 +36,15 @@ Phán quyết: **proven runtime** = có test chạy thật (kể cả SIGKILL/fa
 - Kill thật (SIGKILL) chỉ phủ các pha `precheck`, `stage`, `after-journal`/`after-replace`/`after-commit` và `after-retire-main`; các pha còn lại dùng crash giả lập `simulateCrash` (cùng đường mã, không có mất điện thật/fsync thật).
 - Chưa kiểm hệ thống tệp thực sự mất dữ liệu chưa fsync (mất điện); phụ thuộc `fsync` ở mã.
 - Đường `relocate` (đổi thư mục dữ liệu) và `khoiPhuc` nghiệp vụ nằm ngoài ma trận 15 kịch bản này; chỉ khoiPhuc được chạm ở S3/S5.
+
+## Đối chiếu bổ sung khi tiếp quản (07/12/2026, sau `af0e166`)
+
+- **CI `af0e166` thất bại** ở job build Windows (run 47857870950 / job 146763664413, bước Kiểm thử đơn vị: 1422 đạt, 1 lỗi):
+  `S6 EACCES khi đổi tên staging -> đích` báo *Missing expected rejection*. Nguyên nhân ở **kiểm thử**: trên Windows
+  `os.tmpdir()` là tên 8.3 (`C:\Users\RUNNER~1\...`), còn `replaceDatabase` so đường dẫn sau `Lease.canonical` (tên dài),
+  nên điều kiện tiêm lỗi so chuỗi thô không bao giờ khớp. Sửa: so bằng `Lease.canonical` (`7f73a67`). Mã sản phẩm không đổi.
+- **56 test P0-02** chạy lại cục bộ (Linux, Electron 45 ở chế độ Node): 55 đạt, 1 bỏ qua (`S6 chmod 0555` khi chạy root, có lý do).
+- **TC-42 trên đường restore vật lý** (bổ sung): `TC-42 replaceDatabase từ bản sao lưu schema MỚI HƠN` — nguồn có manifest hợp lệ
+  ghi `schemaVersion = SCHEMA_VERSION+1`, cả `sameId=true/false`: từ chối `NEWER_VERSION` ở Preflight, đích/registry/nguồn nguyên byte,
+  không staging/journal mồ côi, không tạo bản sao lưu an toàn, đích giữ `user_version = SCHEMA_VERSION`.
+- **Kịch bản 6 (mất quyền) trên Windows thật**: xem `docs/P0-03-NTFS-BANG-CHUNG.md` (ca H/H2/I đi qua `replaceDatabase` bằng Standard User).

@@ -607,3 +607,21 @@ test('S15 hai công ty độc lập: giao dịch của B hoàn tất khi A đang
   a.recover();
   assertRolledBack(a, {...snapA, target: sha(a.targetFile)});
 });
+
+/* ===================== TC-42 trên đường restore vật lý ===================== */
+test('TC-42 replaceDatabase từ bản sao lưu schema MỚI HƠN (manifest hợp lệ): từ chối, đích/registry/nguồn nguyên byte, không rác, không bản sao lưu an toàn', async t => {
+  for (const sameId of [true, false]) {
+    const h = hienTruong(t, {sameId, tag: 'tc42-' + sameId});
+    // Nâng user_version của nguồn lên SCHEMA_VERSION+1 rồi ghi lại manifest cho khớp (bản sao lưu "hợp lệ" của bản app mới hơn).
+    const s = new Store(h.sourceFile); const binding = CT.docTuDb(s.db); s.close();
+    const db = new (require('better-sqlite3'))(h.sourceFile); db.pragma('user_version = ' + (SCHEMA_VERSION + 1)); db.pragma('wal_checkpoint(TRUNCATE)'); db.close();
+    for (const x of ['-wal', '-shm']) fs.rmSync(h.sourceFile + x, {force: true});
+    fs.rmSync(Manifest.sidecar(h.sourceFile), {force: true});
+    Manifest.write(h.sourceFile, binding, SCHEMA_VERSION + 1, new Date().toISOString(), '9.9.9', 'manual');
+    const before = h.snap();
+    await assert.rejects(() => DM.replaceDatabase(h.opts()), e => e.code === 'NEWER_VERSION' && /mới hơn/.test(e.message), 'sameId=' + sameId);
+    assertRolledBack(h, before);
+    assert.deepEqual(h.snap().backups, before.backups, 'không tạo bản sao lưu an toàn khi đã từ chối ở Preflight');
+    const s2 = new Store(h.targetFile); try { assert.equal(s2.db.pragma('user_version', {simple: true}), SCHEMA_VERSION, 'đích không bị nâng/hạ schema'); } finally { s2.close(); }
+  }
+});

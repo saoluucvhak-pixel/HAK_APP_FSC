@@ -23,4 +23,5 @@ Chưa có: runtime trên đường restore/migration thật với dữ liệu t�
 | Không hạ schema, tệp dữ liệu không đổi byte, không tạo WAL/bản sao | cùng e2e (so SHA-256 + danh sách tệp, WAL rỗng) | R |
 | Mở lại ứng dụng vẫn từ chối an toàn | cùng e2e (khởi động lại) | R |
 | Backup schema mới hơn bị từ chối trước restore, không thay DB hiện tại | `tests/datamove.test.js`, `physical-replace-and-recovery.test.js` (đích/nguồn phiên bản mới hơn) | R (đơn vị) |
+| Restore vật lý (`replaceDatabase`) từ bản sao lưu schema mới hơn có manifest hợp lệ: `NEWER_VERSION` ở Preflight, đích/registry/nguồn nguyên byte, không bản sao lưu an toàn, đích giữ `user_version` | `tests/p0-02-restore-phases.test.js` :: `TC-42 replaceDatabase từ bản sao lưu schema MỚI HƠN` (bổ sung 07/12, sameId=true/false) | R (đơn vị) |
 CI: e2e chạy trong job build Windows của run 47833325009 (SHA `0b614c3`); bằng chứng từng dòng log cần KCS đối chiếu. Chưa chạy: restore bằng UI với backup schema mới hơn ở Windows. → PARTIAL.
