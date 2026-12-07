@@ -1,3 +1,9 @@
+## Đợt 6 ngày 07/12/2026 — SHA mã `415c0b3a70df0b04721c73b0c682be1da950fe42` (mã sản phẩm không đổi so với `33e8fe9`)
+
+- CI: run pull_request 47739943911 thành công (1263 unit test: 1259 đạt, 0 lỗi, 4 bỏ qua; e2e 163/163 bộ, 3370 kiểm tra; `e2e-admin-cuoi` 15 đạt, `e2e-mau-hai-cong-ty` 14 đạt). Run push 47739938598 cùng SHA: `e2e-datlai-mat-khau` lỗi chờ form ở `scripts/e2e-datlai-mat-khau.js:140` (flake sẵn có, từng lỗi cùng dòng ở run 46895219227; script và mã `src` không đổi; cùng SHA đạt 36/36 ở run pull_request).
+- EXE 3.9.1: artifact 16028495748, SHA-256 `3740deeeff872d850362d74f82033b1a7454dae7dab5058090b4571f8a3a7bb2` (khớp BUILD_INFO và SHA256SUMS, qa=false). `src/` và `renderer/` trong asar giống hệt nguồn `415c0b3` và `33e8fe9`. Thay cho EXE `89990bfc…` (33e8fe9).
+- KCS độc lập: không lỗi cần sửa. Hai test Google mới (logout + token legacy; Drive 3xx tới endpoint không tin cậy) bị đột biến bắt đúng. TC-10, TC-26, TC-25, FSC-02 giữ PARTIAL. Ma trận 68 PASS / 132 PARTIAL / 0 NO_EVIDENCE / 10 BLOCKED.
+
 ## Đợt 6 ngày 07/12/2026 — TC-10, TC-26 và hai khoảng trống Google (cục bộ, chưa push, chưa CI)
 
 - TC-10: `scripts/e2e-admin-cuoi.js` (Electron, đăng ký trong `e2e-all`) kiểm qua IPC thật: chủ không bị `users:*`/`account:disable` vô hiệu hóa hay hạ quyền, phiên thành viên admin và chế độ single bị FORBIDDEN, băm `local-account.json`/`company-users.json` không đổi sau mỗi lần từ chối. Đột biến trên bản sao: bỏ `!memberSession`+bảng quyền+`unlocked` cùng lúc, bỏ chặn mode single, bỏ chặn `account:disable` đều làm e2e FAIL (nhiều lớp chặn chồng nhau nên bỏ một lớp riêng lẻ không đủ làm fail). Giữ PARTIAL: nhánh admin thành viên cuối (`hasExternalOwner=false`) không với tới được qua IPC; không có thao tác xóa; chờ CI Windows.
