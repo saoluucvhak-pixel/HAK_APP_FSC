@@ -17,6 +17,7 @@ const CT = require('../src/congtygp');
 const DsCongTy = require('../src/congty-ds');
 const CompanyJournal = require('../src/company-journal');
 const K = require('../src/khosaoluu');
+const Lease = require('../src/database-lease');
 
 const MST = '0123456789', MST_B = '0987654321';
 const gp = (mst, ten = 'Cty') => CT.docCauHinh({TenCty: ten, DiaChi: 'Quảng Ninh', MST: mst});
@@ -298,7 +299,9 @@ test('S5 khoiPhuc từ .sqlite cùng UUID nhưng thiếu manifest: bị chặn, 
 test('S6 EACCES khi đổi tên staging -> đích (pha Publish): hoàn tác khôi phục đúng file cũ, rolledBack=true, không rác', async t => {
   const h = hienTruong(t, {sameId: false}), before = h.snap();
   const undo = ganFs('renameSync', real => function (from, to, ...r) {
-    if (/\.replace-stage-/.test(String(from)) && String(to) === h.targetFile) throw eacces();
+    // So bằng đường dẫn chuẩn hóa như replaceDatabase (Lease.canonical): trên Windows os.tmpdir() có thể là tên 8.3 (RUNNER~1)
+    // và chữ hoa/thường khác, nên so chuỗi thô sẽ không bao giờ khớp và lỗi không được tiêm.
+    if (/\.replace-stage-/.test(String(from)) && Lease.canonical(String(to)) === Lease.canonical(h.targetFile)) throw eacces();
     return real.call(this, from, to, ...r);
   });
   try { await assert.rejects(() => DM.replaceDatabase(h.opts()), e => e.code === 'EACCES' && e.rolledBack === true); } finally { undo(); }
