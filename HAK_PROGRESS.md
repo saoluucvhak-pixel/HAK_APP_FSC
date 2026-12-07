@@ -1,3 +1,10 @@
+## Đợt 5 ngày 07/12/2026 — bằng chứng test cục bộ (chưa push, chưa CI)
+
+- Xử lý 9 hàng NO_EVIDENCE: LC-10, LC-11 lên PASS; LC-06, 07, 41, RC-59 lên PARTIAL có test; LC-17, 37, 38 ghi "không hỗ trợ trong 3.9.1" kèm bằng chứng grep và test hành vi hiện tại. Thêm 10 hàng PASS (RC-04/10/14/15/21/22, LC-09/12/13/35). Ma trận: 68 PASS, 132 PARTIAL, 0 NO_EVIDENCE, 10 BLOCKED.
+- Test mới: license-center-lc, license-offline-semantics, hakr1-bien-rc, upgrade-390-du-lieu (fixture sinh từ mã tag v3.9.0), qa-scripts.
+- Chuẩn bị chưa chạy: scripts/qa-windows-upgrade-390-391.js (docs/QA_NANG_CAP_390_391.md), scripts/qa-google-real.js (docs/QA_GOOGLE_THAT.md).
+- Phân loại 135 PARTIAL: docs/PARTIAL_PHAN_LOAI_3.9.1.md. Không phát hiện lỗi sản phẩm; không đổi mã sản phẩm.
+
 ## Đợt 4 ngày 07/12/2026 — ứng viên cuối SHA mã `33e8fe9e26464268e6ce49ed927961369d05e17a`
 
 - CI xanh: run 47715291353 (build Windows job 146290017788): 1220 unit test (1216 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3341 kiểm tra đạt, 0 lỗi, 6 phần bỏ qua (thiếu công cụ). Run trùng 47715295029 chạy cùng SHA.
