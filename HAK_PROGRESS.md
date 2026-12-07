@@ -230,3 +230,9 @@ Bản nháp của hồ sơ công ty được xử lý qua IPC với quyền admi
 - Nhánh PR #123 = `c8c43e1` (gộp #130, nhánh test Google, Recovery QA #124/#125 với adapter FSC, e2e hết hạn giữa phiên, sửa khóa recovery mồ côi, sửa e2e chập chờn). CI xanh run `47640386272`/`47640381772`; run `47635142998` xanh trên `2791d95`.
 - Ma trận 210 dòng được lập lại theo bằng chứng từng dòng: 52 PASS / 137 PARTIAL / 10 NO_EVIDENCE / 11 BLOCKED (quy tắc thận trọng, xem đầu `HAK_ACCEPTANCE_MATRIX.md`).
 - Còn lại (xem `docs/BAN_GIAO_AGENT_TIEP_THEO_3.9.1.md`): bổ sung test cho 10 dòng NO_EVIDENCE và khoảng trống PARTIAL, Google ca 06, đối chiếu checksum EXE từng bước, KCS độc lập đợt 2. Google thật và Recovery production chưa kiểm/chưa bật.
+
+## 07/12/2026 — Đợt P0: issuedAt, TC-42, TC-10, LC-02, TC-26, LC-08 và hợp nhất đợt 8
+
+- Hợp nhất nhánh PR #123 (đợt 8, `599cf36`) với ứng viên cục bộ → `0b614c3`; `npm test` 1370 pass / 0 fail / 2 skip. Dung sai issuedAt giữ một hằng duy nhất `ISSUED_AT_FUTURE_SKEW_SEC = 120` (bí danh `CLOCK_SKEW_SEC`); chỉ áp issuedAt, không cộng vào expiresAt.
+- Test mới: TC-42 e2e schema mới hơn (`e2e-schema-moi-hon`), TC-10 IPC e2e (`e2e-quan-tri-cuoi`) + unit 10 lớp (TC-10 vẫn PARTIAL, chờ KCS), LC-02 issuer RC2 từ chối 38 payload sai, TC-26 cách ly sheetUrl/tabmap A/B/C, LC-08 phía FSC (đổi tên cùng MST) + yêu cầu liên kho `LC08-LEDGER-RENAME` cho License Center.
+- CI Windows cho `0b614c3` đang chạy (run 47833325009). Chưa có: Windows e2e issuedAt, installer SHA cuối, KCS độc lập lần 2, Google thật.
