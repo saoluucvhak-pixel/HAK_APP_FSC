@@ -242,11 +242,23 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   ok('Chưa xác thực: từ chối gia hạn CT1',!lockedRenew.ok);
   const adminLogin=await w.evaluate(x=>window.hak.installAdmin.login(x),install);
   if(!adminLogin.ok) throw Error(JSON.stringify(adminLogin));
-  const reqRenew=await w.evaluate(()=>window.hak.renewal.request('4001234567'));
+  let reqRenew=await w.evaluate(()=>window.hak.renewal.request('4001234567'));
   if(!reqRenew.ok||!reqRenew.wire) throw Error(JSON.stringify(reqRenew));
   const sendRenew=cfg=>w.evaluate(({reply,file})=>window.hak.renewal.submit(reply,new Uint8Array(file)),{reply:maPhanHoi(reqRenew.wire,KHOA),file:[...taoFile(reqRenew.wire,cfg)]});
   const wrongRenew=await sendRenew(CT2);
   ok('Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè',!wrongRenew.ok && wrongRenew.code==='GP_LECH_MST' && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')==='hỏng',JSON.stringify(wrongRenew));
+  // TC-07 (đợt 8): gia hạn lỗi và hủy gia hạn qua IPC thật không đổi SQLite hay giấy phép cũ; sau hủy, phản hồi của phiên đã hủy không dùng được
+  const lic1=path.join(ud,'license-4001234567.haklic'), lic1Truoc=fs.readFileSync(lic1), db1Truoc=bamD(), dsTruoc=fs.readFileSync(dsFile);
+  const tmpLic=()=>fs.readdirSync(ud).filter(n=>/\.tmp$/.test(n));
+  ok('TC-07: gia hạn lỗi (sai MST) không đổi SQLite, danh sách công ty và giấy phép cũ; không tệp tạm',bamD()===db1Truoc && lic1Truoc.equals(fs.readFileSync(lic1)) && dsTruoc.equals(fs.readFileSync(dsFile)) && tmpLic().length===0);
+  const huy=await w.evaluate(()=>window.hak.renewal.cancel());
+  ok('TC-07: renewal.cancel trả ok',huy.ok===true,JSON.stringify(huy));
+  const sauHuy=await sendRenew(CT1_MOI);
+  ok('TC-07: sau khi hủy, phản hồi + giấy phép hợp lệ của phiên đã hủy bị từ chối (forbidden), giấy phép cũ nguyên byte, SQLite không đổi',!sauHuy.ok && lic1Truoc.equals(fs.readFileSync(lic1)) && bamD()===db1Truoc && tmpLic().length===0,JSON.stringify(sauHuy));
+  const huyHaiLan=await w.evaluate(()=>window.hak.renewal.cancel());
+  ok('TC-07: hủy lần hai (không có phiên) không lỗi, không đổi dữ liệu',huyHaiLan.ok===true && lic1Truoc.equals(fs.readFileSync(lic1)),JSON.stringify(huyHaiLan));
+  reqRenew=await w.evaluate(()=>window.hak.renewal.request('4001234567'));
+  if(!reqRenew.ok||!reqRenew.wire) throw Error(JSON.stringify(reqRenew));
   const renewed=await sendRenew(CT1_MOI);
   ok('Gia hạn CT1 đúng MST sau xác thực thành công',renewed.ok && fs.readFileSync(path.join(ud,'license-4001234567.haklic'),'utf8')!=='hỏng',JSON.stringify(renewed));
   const ct2License=path.join(ud,'license-'+CT2.MST+'.haklic');

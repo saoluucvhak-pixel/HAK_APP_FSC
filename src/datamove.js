@@ -553,8 +553,9 @@ async function replaceDatabase(o) {
           cleanSidecars(tmpDestBk);
           const dbBind = CT.docDuLieu(tmpDestBk);
           const dDoc = dbBind.databaseId ? Manifest.create(tmpDestBk, dbBind, dbi.version, nowFn().toISOString(), pkgVer, 'safety') : null;
+          cleanSidecars(tmpDestBk);   // CT.docDuLieu mở lại chỉ-đọc nên có thể tạo lại -wal/-shm rỗng: dọn trước khi đổi tên để không bỏ mồ côi cạnh bản sao lưu
           Manifest.publish(tmpDestBk, destBackup, dDoc, {replace: false});
-        } catch (e) { try { fs.unlinkSync(tmpDestBk); } catch (_) {} throw new RelocError('SNAPSHOT_DEST_FAILED', e.message); }
+        } catch (e) { try { fs.unlinkSync(tmpDestBk); } catch (_) {} cleanSidecars(tmpDestBk); throw new RelocError('SNAPSHOT_DEST_FAILED', e.message); }
       }
       srcBackup = unique(o.backupDir, 'nguon-thay-the-' + stamp, '.sqlite');
       const tmpSrcBk = srcBackup + '.tmp-' + process.pid;

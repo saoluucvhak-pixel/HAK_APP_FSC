@@ -467,6 +467,7 @@ jobs:
           node scripts/license-policy.js check
           npm run dist
           node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
+          node scripts/ci-kiem-goi-san-xuat.js dist/win-unpacked/resources/app.asar   # chặn nếu gói chứa tests/máy Google giả/bộ phát hành thử, bật recovery hoặc thiếu cổng !isPackaged
           node scripts/ci-compare-asar.js "$env:RUNNER_TEMP/qa-resources/app.asar" dist/win-unpacked/resources/app.asar   # chặn nếu khác bản đã cài thử ngoài src/license-policy.json
           $exe = Get-ChildItem dist -Filter '*Setup*.exe'
           if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }

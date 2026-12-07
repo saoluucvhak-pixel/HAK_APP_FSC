@@ -29,7 +29,7 @@ const LICENSE_POLICY = require('./license-policy.json');
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_TEST_GOOGLE_BASE', 'HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* Đường dẫn file do giao diện gửi lên (thay hộp thoại chọn file) chỉ nhận khi chạy từ mã nguồn (kiểm thử); bản cài luôn hỏi qua hộp thoại của hệ điều hành */
 const rendererPath = p => (!app.isPackaged && typeof p === 'string' && p) ? p : null;
@@ -160,7 +160,8 @@ function selectAccountScope() {
       else throw new Error('Chưa xác minh được chủ sở hữu tài khoản cũ; giữ nguyên tài khoản nguồn.');
     }
     localAccount = CompanyAccount.openCompanyAccount(ud, mst);
-    companyUsers = new CompanyUsers(CompanyAccount.accountDir(ud, mst));
+    // Kiểm thử E2E (chỉ chạy từ mã nguồn): coi quản trị thành viên là quản trị cuối (hasExternalOwner=false) để chạm nhánh bảo vệ của CompanyUsers qua IPC thật. Bản đóng gói bỏ biến này (TEST_ONLY_ENV).
+    companyUsers = new CompanyUsers(CompanyAccount.accountDir(ud, mst), !app.isPackaged && process.env.HAKQN_TEST_NO_EXTERNAL_OWNER === '1' ? {hasExternalOwner: false} : undefined);
   } else localAccount = new LocalAccount(ud, {requireSetup: requireAccountSetup});
   accountScope = mst;
 }
@@ -318,16 +319,7 @@ function buildGoogleAuth(dir, currentStore, current) {
   const gOpts = gBase ? {authUrl: gBase + '/auth', tokenUrl: gBase + '/token', driveBase: gBase + '/drive/v3', allowUntrustedEndpoints: true,
     openExternal: async u => { const r = await fetch(u, {redirect: 'manual'}); const loc = r.headers.get('location'); if (loc) await fetch(loc, {redirect: 'manual'}); }} : {};
   gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage, ...gOpts});
-  if (congTyDangDung && currentStore?.db && !memberSession && localAccount?.mode !== 'setup') {
-    try {
-      const ds = DsCongTy.docDs(dir);
-      const binding = CongTyGp.docTuDb(currentStore.db);
-      const entry = ds.items[0];
-      const verifiedOwner = !ds.loi && !ds.hong && ds.items.length === 1 && !entry.removed && entry.mst === congTyDangDung &&
-        !!databaseId && entry.databaseId === databaseId && binding.marker === congTyDangDung && binding.productId === LICENSE_PRODUCT;
-      if (verifiedOwner) GoogleAuth.migrateLegacyToken({legacyDir: dir, targetAuth: gauth, verifiedOwner: true});
-    } catch (_) { /* không di chuyển nếu chưa xác minh */ }
-  }
+  // Token Google legacy (google-token.bin) không được tự chuyển/nạp (quyết định chính sách 3.9.1): người dùng chủ động kết nối Google.
 }
 
 function openStore() {

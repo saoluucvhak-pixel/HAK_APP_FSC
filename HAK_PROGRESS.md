@@ -1,3 +1,60 @@
+## Đợt 8 ngày 07/12/2026 — SHA mã `f852e255c31567d88a6497d8a1f9f63363e85153`
+
+- CI Windows xanh: run 47787175635 (pull_request) và 47787170684 (push): 1351 unit test (1347 đạt, 0 lỗi, 4 bỏ qua), e2e 168/168 bộ, 3482 kiểm tra đạt, 0 lỗi. EXE 3.9.1 artifact 16047999790, SHA-256 `8e5ae6337d28049afd9eddd850d3a4ac966a6a7365469fe13431c21b7217db1f` (khớp BUILD_INFO và SHA256SUMS, qa=false). Thay cho EXE `69db9c72…` (0dc2017) vì mã sản phẩm đổi (3 thay đổi dưới đây).
+- Thay đổi mã sản phẩm: (1) `src/capphep.js`: dung sai 120 s cho `issuedAt` trong tương lai (`ISSUED_AT_FUTURE_SKEW_SEC`), nguyên nhân gốc flake `e2e-datlai-mat-khau` và lỗi người dùng thật khi đồng hồ máy cấp phép đi trước; không nới `expiresAt`, chữ ký, ràng buộc phiên/máy/sản phẩm, dùng một lần hay đồng hồ lùi; **cần chủ sở hữu duyệt con số 120 s**; (2) `src/main.js`: cổng test-only `HAKQN_TEST_NO_EXTERNAL_OWNER` (chỉ khi không đóng gói, nằm trong `TEST_ONLY_ENV`; CI kiểm gói production bắt buộc cổng này); (3) `src/docphieucan.js`, `ui/app/14-thao-tac.js`, `ui/app/30-cai-dat-danh-muc.js`, `renderer/index.html`: báo cột Excel không nhận ra thay vì bỏ qua âm thầm.
+- TC-10: bảng 15 lớp bảo vệ, mỗi lớp có test riêng và đột biến riêng (KCS tự đột biến lại 8 lớp, xác nhận); nhánh `hasExternalOwner=false` kiểm qua IPC thật bằng cổng thử; phiên khóa được thăm dò. Giữ PARTIAL: cần chủ sở hữu xác nhận "xóa admin cuối" thỏa vì sản phẩm không có thao tác xóa tài khoản, và chấp nhận L3/L4/L5 chỉ có bằng chứng bảng chân trị đọc mã (bị lớp khác che ở IPC).
+- TC-26: giữ PARTIAL: sản phẩm không có cấu hình mapping cột Excel theo công ty (chỉ tabmap/sheetUrl, đã chứng minh cô lập A/B/C trên đường production); đường nhập nhân công/đội xe hàng loạt chỉ có ở bản thử.
+- Lệch `issuedAt`: bảng dung sai và 16 test mới (`tests/capphep-lech-gio.test.js`), e2e lệch giờ dương/âm/vượt ngưỡng, bỏ chờ đồng hồ che lỗi trong harness; lặp 60/60 trên Linux, `e2e-datlai-mat-khau` 38 đạt trên Windows CI. Lỗi chưa tái hiện tự nhiên trên Linux; bằng chứng Windows là một lượt xanh, tiếp tục theo dõi.
+- Ma trận: 86 PASS / 114 PARTIAL / 0 NO_EVIDENCE / 10 BLOCKED. Phân loại 114 PARTIAL: thiếu mã 8, thiếu test 47, thiếu bằng chứng 4, thiếu điều kiện ngoài 55 (docs/PARTIAL_PHAN_LOAI_DOT8.md). Gói nghiệm thu thật (Windows QA, Google OAuth, phần cứng, ký số, issuer production): docs/GOI_NGHIEM_THU_THAT.md.
+
+## Đợt 7b ngày 07/12/2026 — CI Windows xanh trên SHA mã `0dc2017c0ff1604b885d776fee1cc76bd9b715b0` (mã sản phẩm không đổi so với `415c0b3`/`33e8fe9`)
+
+- CI: run pull_request 47751163177 và push 47751156972 đều thành công. 1270 unit test (1266 đạt, 0 lỗi, 4 bỏ qua); e2e 164/164 bộ, 3375 kiểm tra đạt, 0 lỗi; `e2e-datlai-mat-khau` 36 đạt (21,6 s), `e2e-admin-cuoi` 15 đạt, `e2e-admin-cuoi-bo-sung` 5 đạt.
+- EXE 3.9.1: artifact 16033275999, SHA-256 `69db9c72bd0f2cea0eb7c1acca8f949ffc1458b70065770e2c24892c970334fd` (khớp BUILD_INFO và SHA256SUMS, qa=false).
+
+## Đợt 7 ngày 07/12/2026 — khép bằng chứng KCS (TC-10, flake e2e-datlai-mat-khau)
+
+- KCS độc lập đột biến TC-10: test cũ bắt 7/15 đột biến lớp riêng lẻ (các lớp còn lại bị lớp dư thừa che), không phát hiện việc bỏ lớp "phiên khóa"; nhánh `hasExternalOwner=false` không với tới qua IPC. Không có lỗi sản phẩm. Thêm `tests/tc10-lop-bao-ve-bo-sung.test.js` (7 test) và `scripts/e2e-admin-cuoi-bo-sung.js` (5 kiểm tra, đăng ký e2e-all). TC-10 giữ PARTIAL tới khi CI Windows đạt.
+- TC-26: yêu cầu gốc "Mapping/default tách biệt nếu áp dụng"; không thiếu chức năng bắt buộc; giữ PARTIAL (phạm vi nhập hẹp), không tự nâng PASS.
+- Flake `e2e-datlai-mat-khau:140`: nghi lệch đồng hồ giữa Chrome (HTML cấp phép ghi `issuedAt` không lùi) và app (`src/capphep.js:98` từ chối `issuedAt > now`); tái hiện được khi giả lập lệch 1,5 s, chưa đo được trên runner Windows. Harness nay chờ giờ app tới `issuedAt` và nêu rõ lý do khi app từ chối.
+
+## Đợt 6 ngày 07/12/2026 — SHA mã `415c0b3a70df0b04721c73b0c682be1da950fe42` (mã sản phẩm không đổi so với `33e8fe9`)
+
+- CI: run pull_request 47739943911 thành công (1263 unit test: 1259 đạt, 0 lỗi, 4 bỏ qua; e2e 163/163 bộ, 3370 kiểm tra; `e2e-admin-cuoi` 15 đạt, `e2e-mau-hai-cong-ty` 14 đạt). Run push 47739938598 cùng SHA: `e2e-datlai-mat-khau` lỗi chờ form ở `scripts/e2e-datlai-mat-khau.js:140` (flake sẵn có, từng lỗi cùng dòng ở run 46895219227; script và mã `src` không đổi; cùng SHA đạt 36/36 ở run pull_request).
+- EXE 3.9.1: artifact 16028495748, SHA-256 `3740deeeff872d850362d74f82033b1a7454dae7dab5058090b4571f8a3a7bb2` (khớp BUILD_INFO và SHA256SUMS, qa=false). `src/` và `renderer/` trong asar giống hệt nguồn `415c0b3` và `33e8fe9`. Thay cho EXE `89990bfc…` (33e8fe9).
+- KCS độc lập: không lỗi cần sửa. Hai test Google mới (logout + token legacy; Drive 3xx tới endpoint không tin cậy) bị đột biến bắt đúng. TC-10, TC-26, TC-25, FSC-02 giữ PARTIAL. Ma trận 68 PASS / 132 PARTIAL / 0 NO_EVIDENCE / 10 BLOCKED.
+
+## Đợt 6 ngày 07/12/2026 — TC-10, TC-26 và hai khoảng trống Google (cục bộ, chưa push, chưa CI)
+
+- TC-10: `scripts/e2e-admin-cuoi.js` (Electron, đăng ký trong `e2e-all`) kiểm qua IPC thật: chủ không bị `users:*`/`account:disable` vô hiệu hóa hay hạ quyền, phiên thành viên admin và chế độ single bị FORBIDDEN, băm `local-account.json`/`company-users.json` không đổi sau mỗi lần từ chối. Đột biến trên bản sao: bỏ `!memberSession`+bảng quyền+`unlocked` cùng lúc, bỏ chặn mode single, bỏ chặn `account:disable` đều làm e2e FAIL (nhiều lớp chặn chồng nhau nên bỏ một lớp riêng lẻ không đủ làm fail). Giữ PARTIAL: nhánh admin thành viên cuối (`hasExternalOwner=false`) không với tới được qua IPC; không có thao tác xóa; chờ CI Windows.
+- TC-26: `scripts/e2e-mau-hai-cong-ty.js` (hai công ty, nạp Excel mẫu nhân công, đếm bản ghi + băm SQLite) và `tests/lookup-mapping-cong-ty.test.js` (ánh xạ tab theo DB từng công ty). Giữ PARTIAL: không có cấu hình Excel riêng theo công ty; e2e chạy trên đường nhập của bản thử, chỉ phủ nhân công; chờ CI Windows.
+- Google (`tests/google-auth.test.js`): logout với token legacy ở mọi vị trí (không xóa/nạp/tạo tệp, đăng nhập lại qua OAuth) và `exportXlsx` gặp 3xx sang endpoint lạ (chặn, không yêu cầu thứ hai, không rò Authorization). Đột biến trên bản sao: bỏ `isTrustedEndpoint(loc)`, thay bằng chỉ kiểm https, logout xóa legacy, loadRefresh nạp legacy, logout ghi marker đều làm test mới FAIL.
+- Không đổi mã sản phẩm. Số đếm ma trận giữ 68 PASS / 132 PARTIAL / 0 NO_EVIDENCE / 10 BLOCKED.
+
+## Đợt 5 ngày 07/12/2026 — bằng chứng test cục bộ (chưa push, chưa CI)
+
+- Xử lý 9 hàng NO_EVIDENCE: LC-10, LC-11 lên PASS; LC-06, 07, 41, RC-59 lên PARTIAL có test; LC-17, 37, 38 ghi "không hỗ trợ trong 3.9.1" kèm bằng chứng grep và test hành vi hiện tại. Thêm 10 hàng PASS (RC-04/10/14/15/21/22, LC-09/12/13/35). Ma trận: 68 PASS, 132 PARTIAL, 0 NO_EVIDENCE, 10 BLOCKED.
+- Test mới: license-center-lc, license-offline-semantics, hakr1-bien-rc, upgrade-390-du-lieu (fixture sinh từ mã tag v3.9.0), qa-scripts.
+- Chuẩn bị chưa chạy: scripts/qa-windows-upgrade-390-391.js (docs/QA_NANG_CAP_390_391.md), scripts/qa-google-real.js (docs/QA_GOOGLE_THAT.md).
+- Phân loại 135 PARTIAL: docs/PARTIAL_PHAN_LOAI_3.9.1.md. Không phát hiện lỗi sản phẩm; không đổi mã sản phẩm.
+
+## Đợt 4 ngày 07/12/2026 — ứng viên cuối SHA mã `33e8fe9e26464268e6ce49ed927961369d05e17a`
+
+- CI xanh: run 47715291353 (build Windows job 146290017788): 1220 unit test (1216 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3341 kiểm tra đạt, 0 lỗi, 6 phần bỏ qua (thiếu công cụ). Run trùng 47715295029 chạy cùng SHA.
+- Bộ cài 3.9.1: artifact 16017202703, SHA-256 `89990bfcd047fc3ff3182597cfa94f6c9fd851d2a1400cea896726d253a77e55` (khớp BUILD_INFO và SHA256SUMS; qa=false). Thay cho bản 3ba2486 (`3f216035…`); chỉ khác ở test, mã chạy không đổi chức năng.
+- e2e-google-ca03 (21 đạt) và e2e-google-ca06 (16 đạt) đạt trên Windows, gồm token legacy mã hóa DPAPI không bị nạp/di chuyển/xóa. Dùng Google giả lập; không nâng Google thật.
+- Cấp phép trên Linux: container không có keyring (safeStorage.isEncryptionAvailable=false, backend basic_text) nên không kích hoạt được; đây là lỗi môi trường, không phải mã nguồn. Không bypass. Ca nâng cấp 3.9.0 đã kích hoạt trên Windows giữ BLOCKED.
+
+## Đợt 3 ngày 06/12/2026 — SHA mã `3ba248677b6d262815fa045d8cfb1c7171d8c4d4`
+
+- CI xanh: run 47676524183 / 47676529672 (build Windows job 146167497864): 1219 unit test (1215 đạt, 0 lỗi, 4 bỏ qua), e2e Electron 161/161 bộ, 3339 kiểm tra đạt, 0 lỗi.
+- Bộ cài 3.9.1: artifact 16001437053, SHA-256 `3f216035579974041b20e1b5951663c82be26189a465be92a6c3155d16f25135` (khớp BUILD_INFO và SHA256SUMS).
+- OAuth: Ca 03 và Ca 06 đạt trên Windows với Google GIẢ LẬP; Google thật chưa kiểm (TC-25 PARTIAL).
+- Thêm: kiểm gói phát hành trong CI; test TC-11/12/19/68; sửa tệp sidecar mồ côi ở replaceDatabase.
+- Chính sách Google 3.9.1 (chủ sở hữu quyết định): bỏ tự chuyển token legacy; localhost không còn mặc định tin cậy làm máy chủ token/Drive. SHA mã 3ba2486, CI 47676524183.
+- Ma trận: 56 PASS / 135 PARTIAL / 9 NO_EVIDENCE / 10 BLOCKED. Dòng PASS mới chờ KCS độc lập.
+- Chưa có: nâng cấp từ 3.9.0 đã kích hoạt (thiếu hồ sơ QA hợp lệ), Google thật, ổ đầy/mất điện vật lý. Recovery production giữ TẮT.
+
 ## Kiểm tra và tích hợp ngày 04/12/2026
 
 - CI #541 đã hoàn tất tại `f4e5efd0d5b4416e3237101b14a321f9e1f3a54a`. Chất lượng mã, Word/PDF và build Windows đều đạt. Windows chạy 156/156 bộ Electron với 3.256 kiểm tra đạt và 6 mục bỏ qua theo công cụ hoặc fixture. Word/PDF qua 159 kiểm tra. Job phát hành được bỏ qua. [CI #541](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47078452736)

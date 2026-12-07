@@ -45,7 +45,15 @@ const openAccount = async (w, setup) => {
   ok('HTML quản trị khởi tạo khóa thử trong trình duyệt (Ed25519 WebCrypto)', /^[A-Za-z0-9_-]{43}$/.test(html.publicKey) && html.loi.length === 0, html.loi.join('|'));
   ok('app dùng mã máy thật của hệ điều hành (cùng giá trị src/mamay.js) và mã app com.hakgroup.hakqn', req.machine === await maMay() && req.product === 'com.hakgroup.hakqn', JSON.stringify(req));
 
-  const cap = await html.capPhep(wire);
+  { // HTML chạy trên máy đồng hồ đi trước 300 s (ngoài dung sai ISSUED_AT_FUTURE_SKEW_SEC): app từ chối, không ghi gì, không dùng hết yêu cầu
+    const xa = await html.capPhep(wire, {lechGio: 300});
+    await w.fill('#replyCode', xa.reply);
+    await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: xa.file});
+    await w.click('#activateBtn'); await w.waitForTimeout(800);
+    ok('HTML cấp trên máy đồng hồ đi trước 300 s (ngoài dung sai): app từ chối "chưa có hiệu lực", chưa mở khóa', (await w.$('#side')) === null && /chưa có hiệu lực/.test(await w.innerText('#feedback')), await w.innerText('#feedback'));
+    await w.fill('#replyCode', ''); await w.setInputFiles('#setupFile', []);
+  }
+  const cap = await html.capPhep(wire, {lechGio: 100});   // đồng hồ máy cấp phép đi trước 100 s (trong dung sai): được nhận ngay, không chờ đồng hồ
   ok('HTML quản trị nhận mã HAK4. của app, nêu đúng mã app và mã máy', !!cap.summary && cap.summary.includes('com.hakgroup.hakqn') && cap.summary.includes(req.machine), String(cap.summary));
   ok('HTML quản trị cấp mã HAKA4. và file HAK-CaiDat.haksetup', /^HAKA4\./.test(cap.reply || '') && cap.file && cap.file.length > 100 && cap.filename === 'HAK-CaiDat.haksetup', cap.status);
 

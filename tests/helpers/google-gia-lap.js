@@ -10,7 +10,7 @@ const XLSX = path.join(__dirname, '..', 'fixtures', 'gia_lap_chuan.xlsx');
 
 class GoogleGiaLap {
   constructor() {
-    this.authPrompts = 0; this.tokenRequests = 0; this.exports = 0; this.codes = 0;
+    this.authPrompts = 0; this.tokenRequests = 0; this.exports = 0; this.exportsStarted = 0; this.exportDelayMs = 0; this.codes = 0;
     this.server = null; this.base = '';
   }
   start() {
@@ -41,9 +41,10 @@ class GoogleGiaLap {
       if (u.pathname === '/drive/v3/about') return this._json(res, 200, {user: {emailAddress: 'tai-khoan-thu@example.test'}});
       if (/^\/drive\/v3\/files\/[^/]+\/export$/.test(u.pathname)) {
         if (!String(req.headers.authorization || '').startsWith('Bearer fake-access-')) return this._json(res, 401, {error: {message: 'unauthorized'}});
-        this.exports++;
-        res.writeHead(200, {'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-        res.end(fs.readFileSync(XLSX)); return;
+        this.exportsStarted++;
+        const gui = () => { this.exports++; res.writeHead(200, {'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); res.end(fs.readFileSync(XLSX)); };
+        if (this.exportDelayMs > 0) setTimeout(gui, this.exportDelayMs); else gui();   // phản hồi đến muộn (Ca 06)
+        return;
       }
       this._json(res, 404, {error: 'not found'});
     });

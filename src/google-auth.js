@@ -23,8 +23,9 @@ function isTrustedEndpoint(rawUrl, allowUntrusted = false) {
   try {
     const u = new URL(rawUrl);
     if (TRUSTED_ORIGINS.has(u.origin)) return true;
-    if (allowUntrusted) return true;
-    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+    // Máy chủ cấp token/Drive chỉ là Google. Loopback 127.0.0.1 chỉ dùng làm cổng nhận callback OAuth (PKCE), không phải máy chủ tin cậy.
+    // Máy giả trên localhost chỉ chạy khi mã nguồn bật allowUntrustedEndpoints (biến thử bị xóa khi đóng gói).
+    return !!allowUntrusted;
   } catch (_) { return false; }
 }
 
@@ -342,30 +343,7 @@ class GoogleAuth {
   }
 }
 
-/* Di chuyển token legacy (google-token.bin ở userData) chỉ khi đã xác minh chủ sở hữu; dùng marker để không bao giờ chia sẻ cho nhiều công ty. */
-GoogleAuth.migrateLegacyToken = function ({legacyDir, targetAuth, verifiedOwner}) {
-  if (!verifiedOwner || !targetAuth || !targetAuth.context || !targetAuth.canPersist()) return {migrated: false, reason: 'unverified'};
-  if (!targetAuth.isCurrent() || targetAuth.logoutPending()) return {migrated: false, reason: 'inactive'};
-  const legacyFile = path.join(legacyDir, 'google-token.bin');
-  if (!fs.existsSync(legacyFile)) return {migrated: false, reason: 'missing'};
-  const marker = path.join(legacyDir, 'google-token-migration.json');
-  let claimed;
-  try { claimed = JSON.parse(fs.readFileSync(marker, 'utf8')); }
-  catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (claimed) {
-    const same = claimed.v === 1 && sameContext(claimed.context, targetAuth.context);
-    return {migrated: false, reason: same ? 'already_claimed' : 'claimed_other'};
-  }
-  if (fs.existsSync(targetAuth.tokenFile)) return {migrated: false, reason: 'exists'};
-  let refresh;
-  try { refresh = targetAuth.o.safeStorage.decryptString(fs.readFileSync(legacyFile)); }
-  catch (_) { return {migrated: false, reason: 'decrypt_failed'}; }
-  if (!refresh) return {migrated: false, reason: 'empty'};
-  // A claim is single-use, including after logout or invalid_grant removes the scoped copy.
-  // If saving the scoped copy fails, keep the legacy file and require a new Google login.
-  fs.mkdirSync(path.dirname(marker), {recursive: true, mode: 0o700});
-  fs.writeFileSync(marker, JSON.stringify({v: 1, context: targetAuth.context}) + '\n', {flag: 'wx', mode: 0o600});
-  return targetAuth.saveRefresh(refresh) ? {migrated: true} : {migrated: false, reason: 'inactive'};
-};
+/* Token legacy (google-token.bin ở userData) KHÔNG bao giờ được nạp, chuyển hay kích hoạt lại: người dùng phải chủ động kết nối Google và xác thực lại.
+   Ứng dụng cũng không tự xóa tệp đó. Quyết định chính sách bảo mật 3.9.1. */
 
 module.exports = {GoogleAuth, GoogleError, fileIdOf, isTrustedEndpoint, SCOPE, XLSX_MIME};

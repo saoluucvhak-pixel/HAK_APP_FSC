@@ -1,3 +1,8 @@
+## Cập nhật 07/12/2026 (đợt 8) — SHA mã `f852e255c31567d88a6497d8a1f9f63363e85153`
+
+Mục này thay thế số đếm cũ ở các đoạn bên dưới (đã lỗi thời). Ma trận 210 tiêu chí: **86 PASS, 114 PARTIAL, 0 NO_EVIDENCE, 10 BLOCKED**. CI Windows xanh (run 47787175635, 47787170684: 1351 unit test, e2e 168/168 bộ, 3482 kiểm tra). EXE 3.9.1 SHA-256 `8e5ae6337d28049afd9eddd850d3a4ac966a6a7365469fe13431c21b7217db1f`, qa=false, chưa ký. KCS độc lập đã kiểm mã sản phẩm đổi, 18 hàng PASS mới (hàng RC chỉ phạm vi QA), TC-10 và TC-26.
+Điều kiện nghiệm thu còn mở: nâng cấp 3.9.0 đã kích hoạt trên Windows QA, Google thật, phần cứng, bộ cài đã ký, issuer production, duyệt dung sai issuedAt 120 s, và quyết định của chủ sở hữu cho TC-10/TC-26 (chi tiết docs/GOI_NGHIEM_THU_THAT.md). HAKR1/HAKRA1 production TẮT; chưa merge, tag, ký hay phát hành.
+
 ## Kiểm tra và tích hợp ngày 04/12/2026
 
 - CI #541 đã hoàn tất tại `f4e5efd0d5b4416e3237101b14a321f9e1f3a54a`. Chất lượng mã, Word/PDF và build Windows đều đạt. Windows chạy 156/156 bộ Electron với 3.256 kiểm tra đạt và 6 mục bỏ qua theo công cụ hoặc fixture. Word/PDF qua 159 kiểm tra. Job phát hành được bỏ qua. [CI #541](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/47078452736)
