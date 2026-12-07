@@ -24,4 +24,7 @@ Lệnh probe `restore`/`recover` được tự kiểm trên Linux bằng `tests/
 
 Kết quả CI theo SHA: xem `HAK_PROGRESS.md`. Ca A–G đạt ở run 47857865593 (SHA `af0e166`). Ca A–J đạt **58/58** ở run 47859586494 / job 146769755401 (SHA `e23866e`).
 Đọc log run 47859586494 cho thấy H2 hỏng ở `realpath` (Preflight) chứ không ở bước retire như nhãn ban đầu; đã đổi nhãn H2 và thêm H3
-để kiểm thật đường hoàn tác giữa giao dịch. H3: chờ CI Windows.
+để kiểm thật đường hoàn tác giữa giao dịch. H3 đạt trên CI Windows tại `106bb4f`: run 47873043254 / job 146817372990, **NTFS ACL: 66/66 đạt**.
+H3 thực tế: restore ném `EBUSY` ở bước đổi tên file đích sang `hakqn.sqlite.thay-…` (sau Preflight/staging/verify), `rolledBack=true`, CSDL đích và bản sao lưu nguồn nguyên byte (SHA-256),
+không còn staging/journal/`.thay-`; `recover` trả `n=0`; hết khóa thì restore lại thành công và giữ databaseId.
+Giới hạn: một runner Windows của GitHub (không phải máy QA vật lý), một tài khoản Standard User; không kiểm ổ mạng/ổ ngoài, không kiểm mất điện thật.
