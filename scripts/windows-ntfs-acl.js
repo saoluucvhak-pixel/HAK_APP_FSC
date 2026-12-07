@@ -115,6 +115,61 @@ khongDoi(G, truoc, 'G'); ghi('G bản sao lưu nguồn nguyên vẹn', sha(nguon
 icacls(G, '/remove:d', USER); icacls(path.join(G, 'hakqn.sqlite'), '/remove:d', USER);
 ghi('G sau cấp lại quyền: CSDL vẫn là bản gốc, sẵn sàng restore lại', JSON.stringify(tinh(G)['hakqn.sqlite']) === JSON.stringify(truoc['hakqn.sqlite']));
 
+/* ---- H. RESTORE THẬT (DM.replaceDatabase) bị từ chối vì thư mục đích không cho tạo file (staging/khóa/journal) ---- */
+const FX = require('./acl-fixture');
+const khoiPhucTruoc = (ten, d) => ({db: FX.sha(path.join(d, 'hakqn.sqlite')), rac: FX.rac(d)});
+function kiemNguyen(ten, d, truocR, nguon, nguonSha) {
+  ghi(ten + ': CSDL đích nguyên byte (SHA-256)', FX.sha(path.join(d, 'hakqn.sqlite')) === truocR.db);
+  ghi(ten + ': không để staging/journal/.thay- trong thư mục đích', JSON.stringify(FX.rac(d)) === JSON.stringify(truocR.rac), FX.rac(d).join(','));
+  ghi(ten + ': bản sao lưu nguồn nguyên byte', FX.sha(nguon) === nguonSha);
+}
+const H = path.join(ROOT, 'H'), hDb = path.join(H, 'hakqn.sqlite'), hSrc = path.join(ROOT, 'H-nguon.sqlite'), hBk = path.join(ROOT, 'H-bk');
+const hGoc = FX.taoDbGan(hDb); FX.taoNguon(hDb, hSrc, {sameId: true}); fs.mkdirSync(hBk);
+for (const p of [H, hBk]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(hSrc, '/grant', USER + ':R');
+let tr = khoiPhucTruoc('H', H); const hSrcSha = FX.sha(hSrc);
+icacls(H, '/deny', USER + ':(WD,AD)');
+o = chayUser(['restore', H, hSrc, hBk]); ghi('H restore khi thư mục đích cấm tạo file → lỗi, không thành công giả', o.ok === false && !!o.code, JSON.stringify(o).slice(0, 220));
+kiemNguyen('H', H, tr, hSrc, hSrcSha);
+icacls(H, '/remove:d', USER);
+o = chayUser(['restore', H, hSrc, hBk]); ghi('H cấp lại quyền → restore thành công', o.ok === true, JSON.stringify(o).slice(0, 220));
+let sau = FX.docCsdl(hDb); ghi('H sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === hGoc.databaseId, JSON.stringify(sau));
+ghi('H sau restore: không file rác', FX.rac(H).length === 0, FX.rac(H).join(','));
+
+/* ---- H2. mất quyền xóa/đổi tên file CSDL đích: staging đã tạo và xác minh, hỏng ở bước retire → hoàn tác ---- */
+const H2 = path.join(ROOT, 'H2'), h2Db = path.join(H2, 'hakqn.sqlite'), h2Src = path.join(ROOT, 'H2-nguon.sqlite'), h2Bk = path.join(ROOT, 'H2-bk');
+const h2Goc = FX.taoDbGan(h2Db); FX.taoNguon(h2Db, h2Src, {sameId: true}); fs.mkdirSync(h2Bk);
+for (const p of [H2, h2Bk]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(h2Src, '/grant', USER + ':R');
+tr = khoiPhucTruoc('H2', H2); const h2SrcSha = FX.sha(h2Src);
+icacls(h2Db, '/deny', USER + ':(D)');
+o = chayUser(['restore', H2, h2Src, h2Bk]); ghi('H2 không thay được CSDL (cấm xóa file đích) → lỗi và đã hoàn tác', o.ok === false && o.rolledBack !== false, JSON.stringify(o).slice(0, 220));
+kiemNguyen('H2', H2, tr, h2Src, h2SrcSha);
+icacls(h2Db, '/remove:d', USER);
+o = chayUser(['recover', H2]); ghi('H2 khởi động lại: không còn giao dịch dở để replay', o.ok === true && o.n === 0, JSON.stringify(o));
+o = chayUser(['restore', H2, h2Src, h2Bk]); ghi('H2 cấp lại quyền → restore thành công', o.ok === true, JSON.stringify(o).slice(0, 220));
+sau = FX.docCsdl(h2Db); ghi('H2 sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === h2Goc.databaseId, JSON.stringify(sau));
+
+/* ---- I. không ghi được journal Registry (đổi databaseId có ủy quyền) → không đổi CSDL lẫn registry ---- */
+const I = path.join(ROOT, 'I'), iDb = path.join(I, 'hakqn.sqlite'), iSrc = path.join(ROOT, 'I-nguon.sqlite'), iBk = path.join(ROOT, 'I-bk'), iUd = path.join(ROOT, 'I-ud');
+const iGoc = FX.taoDbGan(iDb); const iReg = FX.taoRegistry(iUd, I, iGoc.databaseId); const iMoi = FX.taoNguon(iDb, iSrc, {sameId: false}); fs.mkdirSync(iBk);
+for (const p of [I, iBk, iUd]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(iSrc, '/grant', USER + ':R');
+tr = khoiPhucTruoc('I', I); const iSrcSha = FX.sha(iSrc), iRegSha = FX.sha(iReg), iUdTruoc = fs.readdirSync(iUd).sort().join(',');
+icacls(iUd, '/deny', USER + ':(WD,AD)');
+o = chayUser(['restore', I, iSrc, iBk, iUd, FX.MST]); ghi('I không ghi được journal Registry → restore lỗi', o.ok === false && !!o.code, JSON.stringify(o).slice(0, 220));
+kiemNguyen('I', I, tr, iSrc, iSrcSha);
+ghi('I: registry nguyên byte và giữ databaseId cũ', FX.sha(iReg) === iRegSha && FX.regId(iUd) === iGoc.databaseId);
+ghi('I: không để journal dở trong userDir', fs.readdirSync(iUd).sort().join(',') === iUdTruoc, fs.readdirSync(iUd).join(','));
+icacls(iUd, '/remove:d', USER);
+o = chayUser(['restore', I, iSrc, iBk, iUd, FX.MST]); ghi('I cấp lại quyền → restore đổi databaseId thành công', o.ok === true && o.databaseIdChanged === true, JSON.stringify(o).slice(0, 220));
+sau = FX.docCsdl(iDb); ghi('I sau restore: CSDL và registry cùng databaseId mới', sau.tag === 'MOI' && sau.databaseId === iMoi.databaseId && FX.regId(iUd) === iMoi.databaseId, JSON.stringify(sau));
+
+/* ---- J. ACL chỉ cấm GHI file CSDL (vẫn cho đọc) ---- */
+const J = path.join(ROOT, 'J'); taoDb(J); truoc = tinh(J);
+icacls(path.join(J, 'hakqn.sqlite'), '/deny', USER + ':(W)');
+o = chayUser(['write', J]); ghi('J file CSDL cấm ghi (ACL) → ghi thất bại, không thành công giả', o.ok === false, JSON.stringify(o).slice(0, 200));
+khongDoi(J, truoc, 'J'); khongRong(J, 'J');
+icacls(path.join(J, 'hakqn.sqlite'), '/remove:d', USER);
+o = chayUser(['write', J]); ghi('J cấp lại quyền ghi → ghi thành công', o.ok === true, JSON.stringify(o).slice(0, 160));
+
 /* ---- dọn ---- */
 sh('net', ['user', USER, '/delete']);
 fs.writeFileSync('acl-evidence.json', JSON.stringify({when: new Date().toISOString(), node: process.version, results: ev}, null, 1));

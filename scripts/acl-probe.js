@@ -29,5 +29,16 @@ try {
     try { fs.writeFileSync(path.join(dir, 'tam.tmp'), 'x'); fs.unlinkSync(path.join(dir, 'tam.tmp')); out({ok: true}); } catch (e) { out(loi(e)); }
   } else if (cmd === 'replace') {        // thay file CSDL (đổi tên đè) như đường restore
     try { fs.renameSync(extra, path.join(dir, 'hakqn.sqlite')); out({ok: true}); } catch (e) { out(loi(e)); }
+  } else if (cmd === 'restore') {        // restore THẬT: DM.replaceDatabase (staging, verify, journal, commit, publish, cleanup)
+    // argv: restore <thư mục đích> <file nguồn> <thư mục sao lưu an toàn> [userDir mst] (có userDir = đổi databaseId có ủy quyền, ghi journal Registry)
+    const [backupDir, userDir, mst] = process.argv.slice(5);
+    const DM = require('../src/datamove'); const {Store, SCHEMA_VERSION} = require('../src/store');
+    const o = {sourceFile: extra, targetFile: path.join(dir, 'hakqn.sqlite'), backupDir, supportedVersion: SCHEMA_VERSION, openNew: f => new Store(f),
+      ...(userDir && {userDir, mst, allowDatabaseIdChange: true, authorized: true})};
+    DM.replaceDatabase(o).then(r => { try { if (r && r.newStore) r.newStore.close(); } catch (_) { /* đóng */ } out({ok: true, databaseIdChanged: !!(r && r.databaseIdChanged)}); },
+      e => out({...loi(e), rolledBack: e && e.rolledBack}));
+  } else if (cmd === 'recover') {        // replay journal dang dở khi khởi động (bằng user thường)
+    const DM = require('../src/datamove');
+    try { const r = DM.recoverInterrupted(dir, undefined, extra ? {userDir: extra} : {}); out({ok: true, n: Array.isArray(r) ? r.length : r}); } catch (e) { out(loi(e)); }
   } else out({ok: false, msg: 'lệnh lạ'});
 } catch (e) { out(loi(e)); }

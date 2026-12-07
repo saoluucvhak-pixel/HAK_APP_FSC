@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [chatgpt/fsc-v33-backup-journal, claude/sleepy-cerf-t7f6nu]
-    paths: ['scripts/windows-ntfs-acl.js', 'scripts/acl-probe.js', '.github/workflows/windows-ntfs-acl.yml', 'src/settings.js', 'src/store.js', 'src/backup.js', 'src/datamove.js']
+    paths: ['scripts/windows-ntfs-acl.js', 'scripts/acl-probe.js', 'scripts/acl-fixture.js', '.github/workflows/windows-ntfs-acl.yml', 'src/settings.js', 'src/store.js', 'src/backup.js', 'src/datamove.js', 'src/backup-manifest.js', 'src/company-journal.js', 'src/congty-ds.js', 'src/congtygp.js', 'src/database-lease.js']
 permissions:
   contents: read
 concurrency:
