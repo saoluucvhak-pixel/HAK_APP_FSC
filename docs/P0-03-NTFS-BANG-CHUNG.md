@@ -33,4 +33,5 @@ Giới hạn: một runner Windows của GitHub (không phải máy QA vật lý
 
 K: tệp sao lưu nguồn bị `/deny R` → restore lỗi, đích + nguồn nguyên byte, không bản sao lưu an toàn dở, `recover` n=0; gỡ deny → restore thành công, giữ databaseId.
 K2: thư mục sao lưu an toàn bị `/deny WD,AD` → restore lỗi trước khi đụng đích, thư mục sao lưu rỗng; gỡ deny → restore thành công và có bản `truoc-thay-the` (đã kiểm trên Linux: restore luôn tạo `truoc-thay-the-*.sqlite` + manifest).
-Kết quả Windows: chờ CI trên commit chứa ca K/K2.
+Kết quả Windows tại `c71aa18`: run 47952765852 / job 147094887586, **NTFS ACL: 81/81 đạt**.
+K thực tế: `EPERM ... realpath 'C:\\hak-acl\\K-nguon.sqlite'` (Preflight), `rolledBack=true`; K2 thực tế: `SNAPSHOT_DEST_FAILED` ("unable to open database file"), `rolledBack=true`, thư mục sao lưu rỗng; cả hai cấp lại quyền → restore thành công, giữ databaseId.
