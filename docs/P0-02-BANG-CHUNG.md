@@ -58,3 +58,10 @@ Sửa harness: `khoiTao` chờ hẳn lần tải `.hakkey`; `capPhep` chỉ nh�
 CI `d16e8d8`: run push 47887913913 xanh (unit 1429/0/5, NTFS 66/66, e2e 170/170, `e2e-datlai-mat-khau` 38/38). Run pull_request 47887925952 hỏng **một unit test khác**: LC-35 (`tests/license-offline-semantics.test.js`) — `daysRemaining` ra 41 thay vì 39–40.
 Nguyên nhân: test tính `expiresAt` của B bằng đồng hồ thật `nowS()` trong khi đồng hồ ảo `ms` đã chốt trước; kích hoạt vắt qua ranh giới giây (Windows chậm ~1,7 s) làm `Math.ceil` ra thêm một ngày. Lỗi của test, không phải sản phẩm.
 Sửa test: hạn tính theo `ms`. Tái hiện tất định: chèn trễ 1,1 s trước lần kích hoạt B → bản cũ hỏng, bản mới đạt.
+
+## LC-35 — xử lý dứt điểm (đợt 9)
+
+Kết luận nguyên nhân: **test harness** (trộn `nowS()` thật với đồng hồ ảo `ms`), không phải sản phẩm. Sản phẩm: mỗi công ty một file `license-<MST>.haklic`, đồng hồ `LicenseClock` dùng chung chỉ lưu mốc cao nhất (chống lùi giờ), `valid` kiểm lại hạn ở mỗi lần đọc (`Math.floor(now/1000) >= expiresAt` → EXPIRED).
+Bổ sung `tests/lc35-cach-ly-het-han.test.js` (5 test, mọi thời điểm theo đồng hồ ảo):
+biên ±1 s quanh hạn A (B, C hợp lệ, số ngày còn lại đúng tuyệt đối); đóng/mở lại B, C ba lần với đồng hồ nạp lại từ đĩa; chuyển A→B→C→A trước hạn A, đúng hạn A, đúng hạn B; `Promise.all` sáu đối tượng × 5 vòng × 5 thời điểm; lùi đồng hồ 1 ngày → mọi công ty CLOCK_ROLLBACK (cơ chế chung), trả giờ → A vẫn EXPIRED, B hợp lệ. File giấy phép không đổi byte.
+Kiểm thử đột biến: đổi `>=` thành `>` trong `src/giayphep.js` → 1 test hỏng (đã khôi phục). Cục bộ: 5/5 đạt.
