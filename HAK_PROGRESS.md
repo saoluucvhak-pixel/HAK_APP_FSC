@@ -261,3 +261,9 @@ Trạng thái: PARTIAL, chờ KCS lần 2. Ma trận 86 PASS / 114 PARTIAL / 10 
 - 5 ca bỏ qua trên Windows (chmod/symlink) đều chạy và đạt ở Linux không root (1439/0/0).
 - Gemini PR #129 (`21813ab`): gỡ `.pyc` + chặn trong CI; workflow dọn tác vụ treo (ca 7); CI xanh. Gemini thật chưa chạy (cần chủ sở hữu, `docs/GOI_NGHIEM_THU_THAT.md` mục 7).
 - Ứng viên cuối `c71aa18`: SHA-256 bộ cài phát hành `6D5383C1…8A79` (artifact 16124207588).
+
+## 08/12/2026 — Đợt 11 (chỉ đạo P0 hoàn thiện dứt điểm)
+- Phân loại đủ 124 hàng chưa PASS (114 PARTIAL + 10 BLOCKED) vào A/B/C/D: docs/PHAN_LOAI_DOT11.md — A đã làm 9, A còn lại 37, B 16, C 8 (kèm mã yêu cầu liên repo), D 54. Không hàng nào tự nâng PASS.
+- Nhóm A đã làm (test mới, đạt cục bộ, đã push): FSC-25 (e2e-export, ZIP không trùng tên), TC-45/FSC-03 (MST đối tác), FSC-05 (mồ côi tổng quát), RC-19/RC-51..54 (RC2 Recovery QA ↔ bộ kiểm HAKR1 FSC, không cần app Lương); TC-26 thêm test legacy/migration.
+- Nhóm B: bằng chứng đã có trong CI c71aa18 (run 47952765915, job 147094930883): kiểm gói sản xuất, cài/gỡ /S, nâng cấp 2.2.0/2.3.0/3.8.0/3.9.0, e2e-admin-cuoi, e2e-mau-hai-cong-ty, e2e-schema-moi-hon — nộp KCS.
+- Chưa merge, chưa tag, chưa ký, chưa phát hành; HAKR1/HAKRA1 production vẫn TẮT.
