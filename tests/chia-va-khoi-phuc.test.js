@@ -50,7 +50,7 @@ test('optsKhoiPhuc: chỉ giữ cách xử lý và mã lô mới; bỏ lịch s�
 });
 
 test('tiến trình chính: import:preview và import:apply chỉ nhận tùy chọn qua optsKhoiPhuc', () => {
-  const m = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const m = require('./helpers/nguon-main').nguonChinh();   // main.js + module tách (src/ipc, src/main-*)
   assert.match(m, /handle\('import:preview', afterReloc\(\(e, db, opts\) => wrap\(\(\) => store\.previewImport\(db, optsKhoiPhuc\(opts\)\)\)\(\)\)\);/);
   assert.match(m, /handle\('import:apply', afterReloc\(\(e, db, strategy, opts\) => wrap\(\(\) => \{[\s\S]*?lechDuLieuNgoaiCongTy\(db && db\.congTy[\s\S]*?store\.applyImport\(db, strategy, optsKhoiPhuc\(opts\)\)/);
 });

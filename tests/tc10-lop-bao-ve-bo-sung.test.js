@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const {CompanyUsers} = require('../src/company-users');
 const {allows} = require('../src/account-permissions');
-const MAIN = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+const MAIN = require('./helpers/nguon-main').nguonChinh();   // main.js + module tách (src/ipc, src/main-*)
 const CH = ['users:list', 'users:add', 'users:setDisabled', 'users:setRole', 'users:changePassword'];
 const mk = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tc10-bs-')); t.after(() => fs.rmSync(d, {recursive: true, force: true})); return d; };
 const cred = (user, role) => ({user, role, password: 'Password123!', confirm: 'Password123!'});

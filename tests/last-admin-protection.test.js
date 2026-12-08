@@ -131,7 +131,7 @@ test('TC-10 L9: chủ hồ sơ (LocalAccount) và danh mục đường gọi —
   assert.deepEqual(proto, ['configureSingle', 'persist', 'reload', 'request', 'resetPassword', 'status', 'verifyAdmin', 'verifySingle'], 'LocalAccount không có hành vi xóa/vô hiệu/hạ quyền; thêm hành vi mới phải cập nhật danh mục và test này');
   const cu = Object.getOwnPropertyNames(CompanyUsers.prototype).filter(n => n !== 'constructor').sort();
   assert.deepEqual(cu, ['add', 'authenticate', 'changePassword', 'list', 'persist', 'setDisabled', 'setRole'], 'CompanyUsers không có thao tác xóa; chỉ setDisabled/setRole là hạ quyền');
-  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const main = require('./helpers/nguon-main').nguonChinh();   // main.js + module tách (src/ipc, src/main-*)
   const handlers = [...main.matchAll(/handle\('((?:users|account|installAdmin)[:\w]*)'/g)].map(m => m[1]).sort();
   const nguyHiem = handlers.filter(h => /remove|delete|disable|purge|setRole|demote/i.test(h));
   assert.deepEqual(nguyHiem, ['users:setDisabled', 'users:setRole'], 'chỉ hai kênh IPC thay đổi trạng thái tài khoản; cả hai qua CompanyUsers và ownerOnly()');

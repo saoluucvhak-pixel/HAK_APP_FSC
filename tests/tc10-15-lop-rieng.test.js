@@ -11,7 +11,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const {CompanyUsers} = require('../src/company-users');
 const {LocalAccount} = require('../src/local-account');
 const {allows} = require('../src/account-permissions');
-const MAIN = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+const MAIN = require('./helpers/nguon-main').nguonChinh();   // main.js + module tách (src/ipc, src/main-*)
 const CH = ['users:list', 'users:add', 'users:setDisabled', 'users:setRole', 'users:changePassword'];
 const mk = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tc10-lop-')); t.after(() => fs.rmSync(d, {recursive: true, force: true})); return d; };
 const cred = (user, role) => ({user, role, password: 'Password123!', confirm: 'Password123!'});

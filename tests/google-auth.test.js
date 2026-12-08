@@ -288,7 +288,7 @@ test('token legacy trong userData (configDir đúng như main.js truyền) và �
 });
 
 test('main.js không còn gọi di chuyển token legacy', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'src', 'google-auth.js'), 'utf8');
+  const src = require('./helpers/nguon-main').nguonChinh() + fs.readFileSync(path.join(__dirname, '..', 'src', 'google-auth.js'), 'utf8');
   assert.ok(!/migrateLegacyToken/.test(src));
 });
 

@@ -27,7 +27,10 @@ function kiem(pkg) {
   if (!pkg || !fs.existsSync(pkg)) return ['Không thấy app.asar: ' + pkg];
   const ds = asar.listPackage(pkg).map(f => f.replace(/\\/g, '/').replace(/^\//, ''));
   let p; try { p = JSON.parse(asar.extractFile(pkg, 'src/license-policy.json').toString('utf8')); } catch (e) { return ['Không đọc được src/license-policy.json: ' + e.message]; }
-  return kiemNoiDung(ds, p, asar.extractFile(pkg, 'src/main.js').toString('utf8'));
+  /* mã tiến trình chính: main.js và các module tách từ nó (src/main-*.js, src/ipc/*.js) — hook kiểm thử chuyển file vẫn bị kiểm */
+  if (!ds.includes('src/main.js')) return ['Gói thiếu src/main.js'];
+  const nguon = ['src/main.js'].concat(ds.filter(f => /^src\/main-[\w-]+\.js$/.test(f) || /^src\/ipc\/[\w-]+\.js$/.test(f)).sort());
+  return kiemNoiDung(ds, p, nguon.map(f => asar.extractFile(pkg, f).toString('utf8')).join('\n').replace(/\b(?:chinh|ipcChung)\./g, ''));
 }
 module.exports = {kiem, kiemNoiDung};
 if (require.main === module) {
