@@ -43,12 +43,10 @@ Số đếm sau đợt 12: **84 PASS · 116 PARTIAL · 10 BLOCKED · 0 NO_EVIDEN
 - `renderer/index.html` đã commit **không khớp** bản dựng lại từ `src/` (khác trong thư viện xlsx nhúng và băm CSP) — lỗi đã biết từ trước
   (test "renderer/index.html đã commit khớp…" đỏ cục bộ); chưa xử lý trong đợt 12.
 
-## Phát hiện cần chủ sở hữu quyết định (không tự sửa)
+## Phát hiện và quyết định
 
-- **Electron fuses chưa cấu hình.** Bản EXE đóng gói vẫn nhận `NODE_OPTIONS` (vd `--require`) và `ELECTRON_RUN_AS_NODE`: ai đặt được biến môi trường
-  cho tiến trình có thể nạp mã vào ứng dụng đã cấp phép (vượt kiểm tra giấy phép trong tiến trình). Đề xuất: tắt fuse `RunAsNode`,
-  `EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments` khi đóng gói (@electron/fuses). Đây là thay đổi cấu hình phát hành
-  → chờ phê duyệt; các test dùng Electron dev không bị ảnh hưởng.
+- **Electron fuses** (phát hiện trong đợt 12): bản EXE trước đây vẫn nhận `NODE_OPTIONS` và `ELECTRON_RUN_AS_NODE`. **Đã xử lý theo chỉ đạo MASTER V4.0
+  (mục 6)** ở commit b1edfba: tắt RunAsNode, NODE_OPTIONS, --inspect khi đóng gói; CI đọc fuse trong EXE phát hành (scripts/ci-kiem-fuse.js).
 - **LC-42** (bộ kiểm trung thực ma trận, bản nháp chưa commit): 9 hàng PASS (TC-06, 07, 14, 34, 46, 57; LC-04, 05, 46) có cột Điều kiện đóng
   còn câu "Bổ sung bằng chứng…". Cần chọn: (a) bỏ quy tắc đó khỏi bộ kiểm, giữ nguyên lời KCS; hoặc (b) KCS rà và sửa lời 9 hàng.
 
