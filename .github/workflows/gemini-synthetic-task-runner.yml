@@ -78,18 +78,26 @@ jobs:
           PY
   provider_gate:
     needs: [intake, quota_preflight]
-    permissions: {}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       provider_authorized: ${{ steps.policy.outputs.provider_authorized }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
       - id: policy
-        # This candidate cannot independently prove Google project billing or available free quota.
-        # No manual input, local capacity, pilot result or secret presence can authorize a live call.
-        run: |
-          echo 'provider_authorized=false' >> "$GITHUB_OUTPUT"
-          echo 'BLOCKED_QUOTA_UNVERIFIED: provider verification not implemented'
+        # Two-key switch read ONLY from repository variables set by the owner (tools/gemini/live_switch.py).
+        # Unset variables (current state) => provider_authorized=false. No secret, workflow input or Issue/PR text is read.
+        env:
+          GEMINI_LIVE: ${{ vars.GEMINI_LIVE }}
+          GEMINI_QUOTA_VERIFIED_UNTIL: ${{ vars.GEMINI_QUOTA_VERIFIED_UNTIL }}
+          GEMINI_MAX_RUN_CALLS: ${{ vars.GEMINI_MAX_RUN_CALLS }}
+        run: PYTHONPATH=tools/gemini python3 -B tools/gemini/live_switch.py
   reserve_quota:
     needs: [intake, quota_preflight, provider_gate]
     if: needs.provider_gate.result == 'success' && needs.provider_gate.outputs.provider_authorized == 'true' && needs.quota_preflight.result == 'success'
@@ -136,38 +144,29 @@ jobs:
     concurrency:
       group: hak-gemini-free-project-generation
       cancel-in-progress: false
-    permissions: {}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 9 # <= 3 calls x 90 s + backoff 65 s + 130 s
     outputs:
       code: ${{ steps.generate.outputs.code }}
+      model: ${{ steps.generate.outputs.model }}
+      api_calls: ${{ steps.generate.outputs.api_calls }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
       - id: generate
+        # Pinned model, prompt allowlist, <= GEMINI_MAX_RUN_CALLS (max 3) calls, retry only on per-minute 429, key never printed.
         env:
           GEMINI_API_KEY: ${{ secrets.HAP_APP_FSC_KEY }}
+          GEMINI_MODEL: models/gemini-3.5-flash-lite
+          GEMINI_MAX_RUN_CALLS: ${{ vars.GEMINI_MAX_RUN_CALLS }}
           TASK: ${{ needs.intake.outputs.task }}
           LOCAL_RESERVED: ${{ needs.reserve_quota.outputs.local_reserved }}
-        run: |
-          python3 - <<'PY'
-          import os,json,urllib.request,urllib.error,base64
-          if os.environ.get('LOCAL_RESERVED')!='true': raise SystemExit('DENIED: missing local reservation')
-          tasks={
-              "GM-05-add":"Return only Python source: def add(a, b): return a + b",
-              "GM-05-clamp":"Return only Python source: def clamp(x): return min(10, max(0, x))"
-          }
-          task=os.environ["TASK"]
-          prompt=tasks[task]
-          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",data=json.dumps({"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"temperature":0,"maxOutputTokens":1024}}).encode(),headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"})
-          try:
-              with urllib.request.urlopen(req,timeout=90) as response:
-                  result=json.load(response)
-          except urllib.error.HTTPError as exc:
-              raise SystemExit("Gemini HTTP "+str(exc.code)+"; no retry")
-          code="".join(p.get("text","") for p in result["candidates"][0]["content"]["parts"] if not p.get("thought"))
-          if len(code)>4096: raise SystemExit("Output too large")
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              f.write("code="+base64.b64encode(code.encode()).decode()+"\n")
-          PY
+        run: PYTHONPATH=tools/gemini python3 -B tools/gemini/generate_entrypoint.py
   audit_generated:
     needs: [intake, audit_attempt, generate]
     if: always() && needs.audit_attempt.result == 'success' && needs.generate.result == 'success'

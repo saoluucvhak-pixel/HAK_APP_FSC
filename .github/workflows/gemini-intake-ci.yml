@@ -52,8 +52,11 @@ jobs:
               import re
               return re.split(r'\n  [A-Za-z_][A-Za-z0-9_-]*:\n',src.split('\n  '+name+':\n',1)[1],maxsplit=1)[0]
           gate=job('provider_gate')
-          assert "echo 'provider_authorized=false'" in gate
-          assert 'secrets.' not in gate and 'inputs.' not in gate
+          assert 'tools/gemini/live_switch.py' in gate and 'vars.GEMINI_LIVE' in gate
+          assert 'secrets.' not in gate and 'inputs.' not in gate and 'github.event' not in gate
+          # the provider key is referenced exactly once, only inside the (disabled) generate job
+          assert src.count('secrets.') == 1 and 'secrets.HAP_APP_FSC_KEY' in job('generate')
+          assert 'tools/gemini/generate_entrypoint.py' in job('generate')
           reserve=job('reserve_quota')
           assert 'needs: [intake, quota_preflight, provider_gate]' in reserve
           assert "needs.provider_gate.outputs.provider_authorized == 'true'" in reserve
@@ -67,7 +70,7 @@ jobs:
           print('Provider gate and workflow dependency regression OK')
           import base64
           scripts=src.split("python3 - <<'PY'\n")[1:]
-          validate=textwrap.dedent(scripts[2].split("\n          PY",1)[0])
+          validate=textwrap.dedent(scripts[1].split("\n          PY",1)[0])
           def output(name, task, code, allowed):
               with patch.dict(os.environ,{'TASK':task,'CODE':code},clear=True):
                   try: exec(compile(validate,'<validate>','exec'),{})
@@ -89,7 +92,7 @@ jobs:
           check('ledger conflict',{},'HTTP 409',1,urllib.error.HTTPError('https://example.invalid',409,'conflict',{},io.BytesIO()))
           check('ledger forbidden',{},'HTTP 403',1,urllib.error.HTTPError('https://example.invalid',403,'forbidden',{},io.BytesIO()))
           import hashlib
-          publish=textwrap.dedent(scripts[3].split("\n          PY",1)[0])
+          publish=textwrap.dedent(scripts[2].split("\n          PY",1)[0])
           raw=b'def add(a, b): return a + b'
           good=dict(TASK='GM-05-add',TASK_ID='TEST-0001',CODE=base64.b64encode(raw).decode(),DIGEST=hashlib.sha256(raw).hexdigest())
           def preflight(name, change, allowed):
