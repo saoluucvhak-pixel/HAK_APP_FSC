@@ -466,6 +466,7 @@ class Lookup {
       this.db.prepare('DELETE FROM lookup_sets WHERE id<>?').run(id);
       this.db.prepare('UPDATE lookup_sets SET active=1 WHERE id=?').run(id);
       this._hdKs = null;
+      this._hdRowsCache = null;
       if (key) { const tm = this.getMeta('tabmap') || {}; tm[key] = parsed.picks; this.setMeta('tabmap', tm); }   // ghi nhớ ánh xạ sau khi đã kiểm tra cấu trúc
     })();
     this.setMeta('lastAttempt', {at, source, detail, ok: true, notes: parsed.notes || [], picks: parsed.picks});
@@ -581,6 +582,8 @@ class Lookup {
   /* Đọc ba tab theo MÃ HỢP ĐỒNG đã chuẩn hóa (HOA, gọn khoảng trắng) mà KHÔNG cần migration: k_hd lưu nguyên văn nên chọn các giá trị k_hd phân biệt rồi so chuẩn hóa trong JS, truy vấn tiếp theo vẫn dùng idx_lr_hd. */
   hdRows(hd) {
     const a = this.activeSet(), none = {rung: [], toado: [], keo: []}; if (!a) return none;
+    if (!this._hdRowsCache || this._hdRowsCache.setId !== a.id) this._hdRowsCache = {setId: a.id, map: new Map()};
+    if (this._hdRowsCache.map.has(hd)) return this._hdRowsCache.map.get(hd);
     if (!this._hdKs || this._hdKs.setId !== a.id) {   // đệm theo set_id (AUTOINCREMENT nên không tái dùng); load() cũng xóa đệm. Chỉ mục Map<normHd, [k_hd thô]> dựng một lần: tra O(1), không lọc tuyến tính mỗi lần buildHd
       const idx = new Map();
       this.db.prepare("SELECT DISTINCT k_hd FROM lookup_rows WHERE set_id=? AND k_hd<>''").all(a.id).forEach(r => { const n = normHd(r.k_hd); if (!idx.has(n)) idx.set(n, []); idx.get(n).push(r.k_hd); });
@@ -588,7 +591,7 @@ class Lookup {
       this._stmtHd1 = null;
     }
     const ks = this._hdKs.idx.get(hd) || [];
-    if (!ks.length) return none;
+    if (!ks.length) { this._hdRowsCache.map.set(hd, none); return none; }
     let raw;
     if (ks.length === 1) {
       if (!this._stmtHd1) this._stmtHd1 = this.db.prepare('SELECT tab, row_no, data FROM lookup_rows WHERE set_id=? AND k_hd=?');
@@ -597,7 +600,9 @@ class Lookup {
       raw = this.db.prepare('SELECT tab, row_no, data FROM lookup_rows WHERE set_id=? AND k_hd IN (' + ks.map(() => '?').join(',') + ')').all(a.id, ...ks);
     }
     const all = raw.sort((x, y) => (x.tab < y.tab ? -1 : x.tab > y.tab ? 1 : x.row_no - y.row_no)).map(r => Object.assign(JSON.parse(r.data), {_tab: r.tab, _row: r.row_no}));
-    return {rung: all.filter(r => r._tab === 'HoSoRung_QC'), toado: all.filter(r => r._tab === 'ToaDoRung_QC'), keo: all.filter(r => r._tab === 'HoSoKeo_QC')};
+    const result = {rung: all.filter(r => r._tab === 'HoSoRung_QC'), toado: all.filter(r => r._tab === 'ToaDoRung_QC'), keo: all.filter(r => r._tab === 'HoSoKeo_QC')};
+    this._hdRowsCache.map.set(hd, result);
+    return result;
   }
 
   /* Tra cứu theo MÃ HỢP ĐỒNG (S1, QĐ1, QĐ4, QĐ10). Nhiều CCCD là CẢNH BÁO NẶNG (canhBaoNang), không phải lỗi. */
@@ -607,6 +612,55 @@ class Lookup {
     if (!hd) return {ok: false, hd, error: 'Mã hợp đồng trống.'};
     const {rung: Rg, toado: Td, keo: Ke} = this.hdRows(hd);
     if (!Rg.length && !Td.length && !Ke.length) return {ok: false, hd, error: 'Không có dòng nào của mã hợp đồng ' + hd + ' trong bản tra cứu.'};
+    if (light) {
+      const warns = [], notes = [], cKey = (tab, r) => { const c = keysOf(tab, r).cccd; return c ? (NL.cccdSo(c) || c) : ''; };
+      const shown = new Map();
+      Rg.forEach(r => { const k = cKey('HoSoRung_QC', r); if (k && !shown.has(k)) shown.set(k, keysOf('HoSoRung_QC', r).cccd); });
+      let cccdList = [...shown.values()].sort(); const keys = new Set(shown.keys());
+      const extra = new Map();
+      if (!keys.size) [['ToaDoRung_QC', Td], ['HoSoKeo_QC', Ke]].forEach(([tab, rows]) => rows.forEach(r => { const k = cKey(tab, r); if (k && !extra.has(k)) extra.set(k, keysOf(tab, r).cccd); }));
+      const noRung = !keys.size && extra.size > 1;
+      if (noRung) cccdList = [...extra.values()].sort();
+      const nhieuCccd = cccdList.length > 1 || extra.size > 1;
+      const canhBaoNang = nhieuCccd ? [{ma: 'nhieu-cccd', cccd: cccdList.slice()}] : [];
+      const lech = [], lechKeo = new Set();
+      [['HoSoKeo_QC', Ke], ['ToaDoRung_QC', Td]].forEach(([tab, rows]) => rows.forEach(r => {
+        const k = cKey(tab, r);
+        if (k && keys.size && !keys.has(k)) { lech.push({tab: roleLabel(tab), row: r._row, cccd: keysOf(tab, r).cccd}); if (tab === 'HoSoKeo_QC') lechKeo.add(r._row); }
+      }));
+      const byCode = new Map();
+      Td.forEach(r => { const code = clean(r['Mã rừng']); if (code) { if (!byCode.has(code)) byCode.set(code, []); byCode.get(code).push(r); } });
+      const usedCode = new Set(), forests = [];
+      Rg.forEach(R => {
+        const hecta = typeof R['HECTA'] === 'number' ? R['HECTA'] : null;
+        const dinhMuc = typeof R['Định mức tấn/Ha'] === 'number' ? R['Định mức tấn/Ha'] : null;
+        let code = '', match = null;
+        for (const [c, rows] of byCode) {
+          if (usedCode.has(c)) continue;
+          const m2 = rows.map(x => x['DienTich_m2']).find(v => typeof v === 'number' && v > 0);
+          if (hecta != null && m2 != null && Math.abs(hecta - m2 / 10000) / (m2 / 10000) <= 0.005 + 1e-9) { code = c; match = rows; break; }
+        }
+        if (!code) {
+          for (const [c, rows] of byCode) { if (!usedCode.has(c)) { code = c; match = rows; break; } }
+        }
+        if (code) usedCode.add(code);
+        const duKienKg = hecta != null && dinhMuc != null && hecta > 0 && dinhMuc > 0 ? Math.round(hecta * dinhMuc * 1000) : null;
+        const gps = (match || []).map(r => {
+          const la = parseCoord(r['Latitude_Vĩ độ'], 'lat'), lo = parseCoord(r['Longtitude_Kinh độ'], 'lng');
+          return {ok: la.ok && lo.ok};
+        });
+        forests.push({dong: R._row, maRung: code, duKienKg, ghepTam: false, gps});
+      });
+      byCode.forEach((rows, code) => { if (!usedCode.has(code)) forests.push({dong: null, maRung: code, duKienKg: null, ghepTam: false, gps: rows.map(r => { const la = parseCoord(r['Latitude_Vĩ độ'], 'lat'), lo = parseCoord(r['Longtitude_Kinh độ'], 'lng'); return {ok: la.ok && lo.ok}; })}); });
+      if (nhieuCccd) warns.push('thuộc ' + cccdList.length + ' CCCD khác nhau');
+      const primary = (noRung ? '' : cccdList[0]) || Td.map(r => keysOf('ToaDoRung_QC', r).cccd).find(Boolean) || Ke.map(r => keysOf('HoSoKeo_QC', r).cccd).find(Boolean) || '';
+      const pk = primary ? (NL.cccdSo(primary) || primary) : '';
+      const pick = (tab, rows) => rows.find(r => { const k = keysOf(tab, r).cccd; return pk && (NL.cccdSo(k) || k) === pk; }) || rows[0] || null;
+      const R0 = pick('HoSoRung_QC', Rg), T0 = pick('ToaDoRung_QC', Td), K0 = pick('HoSoKeo_QC', Ke);
+      const owner = ownerOf(primary, R0, T0, K0);
+      const phieu = Ke.map(r => Object.assign(phieuOf(r, true), {lechCccd: lechKeo.has(r._row)}));
+      return {ok: true, hd, cccd: primary, cccdList, nhieuCccd, canhBaoNang, lech, owner, forests, phieu, others: [], warns, notes};
+    }
     const warns = [], notes = [];
     const cKey = (tab, r) => { const c = keysOf(tab, r).cccd; return c ? (NL.cccdSo(c) || c) : ''; };   // chỉ so chữ số, KHÔNG bù số 0 (CMND 9 ≠ CCCD 12)
     const shown = new Map();
