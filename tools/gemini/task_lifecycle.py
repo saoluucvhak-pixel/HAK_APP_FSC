@@ -90,3 +90,24 @@ def provider_outcome(record, now, outcome):
     if code>=500:
         return _append(record,"AMBIGUOUS",now,"provider-5xx")
     return _append(record,"FAILED",now,"provider-quota" if code==429 else "provider-4xx")
+
+# Retry policy (owner directive 08/12/2026: retry with backoff where it cannot double-bill).
+MAX_RETRIES=2
+BACKOFF_BASE_S=65      # per-minute quota window + margin
+BACKOFF_CAP_S=300
+
+def retry_decision(outcome, retries_done):
+    """Return seconds to wait before ONE more attempt, or None (do not retry).
+    Only a 429 rejected by a per-minute quota is retried: the request was refused before generation, so a retry
+    cannot double-bill or duplicate output. Daily/zero quota, other 4xx, 5xx, timeout and network errors are never
+    retried (a 5xx/timeout may already have been billed or produced output -> AMBIGUOUS)."""
+    if type(retries_done) is not int or retries_done<0:
+        raise ValueError("invalid retry count")
+    if not isinstance(outcome,dict) or outcome.get("kind")!="http" or outcome.get("http_status")!=429:
+        return None
+    if retries_done>=MAX_RETRIES:
+        return None
+    ids=[str(q).lower() for q in outcome.get("quota_ids",[]) if isinstance(q,str)]
+    if not ids or any("perday" in q or "daily" in q for q in ids) or outcome.get("quota_value")==0 or not all("perminute" in q for q in ids):
+        return None
+    return min(BACKOFF_CAP_S, BACKOFF_BASE_S*(2**retries_done))

@@ -71,3 +71,21 @@ class Provider(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+class Retry(unittest.TestCase):
+    def test_only_per_minute_429_retries_with_capped_backoff(self):
+        from task_lifecycle import retry_decision as rd, MAX_RETRIES, BACKOFF_CAP_S
+        m={"kind":"http","http_status":429,"quota_ids":["GenerateRequestsPerMinutePerProjectPerModel"]}
+        waits=[rd(m,i) for i in range(MAX_RETRIES+1)]
+        self.assertEqual(waits[:MAX_RETRIES],[65,130]); self.assertIsNone(waits[MAX_RETRIES])
+        self.assertTrue(all(w<=BACKOFF_CAP_S for w in waits if w))
+    def test_never_retry_when_it_could_double_bill_or_cannot_succeed(self):
+        from task_lifecycle import retry_decision as rd
+        never=[{"kind":"http","http_status":429,"quota_ids":["GenerateRequestsPerDayPerProjectPerModel"]},
+               {"kind":"http","http_status":429,"quota_ids":["GenerateRequestsPerMinute"],"quota_value":0},
+               {"kind":"http","http_status":429,"quota_ids":["PerMinute","PerDay"]},
+               {"kind":"http","http_status":429},
+               {"kind":"http","http_status":500},{"kind":"http","http_status":503},{"kind":"http","http_status":400},
+               {"kind":"timeout"},{"kind":"network"},{"kind":"ok"},None]
+        for o in never: self.assertIsNone(rd(o,0),o)
+        with self.assertRaises(ValueError): rd({"kind":"timeout"},-1)

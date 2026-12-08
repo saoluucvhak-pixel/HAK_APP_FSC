@@ -17,16 +17,16 @@ Chạy: `cd tools/gemini && python3 -m unittest discover -p 'test_*.py' -v` (CI:
 | 6 | Google API lỗi | cùng test trên: 5xx → AMBIGUOUS, 429 → FAILED, 4xx khác → FAILED; không bao giờ GENERATED | synthetic | PASS (synthetic) |
 | 7 | Runner bị hủy | `test_task_lifecycle.Cancel.*` (trước gọi → CANCELLED, sau gọi → AMBIGUOUS); `Stale.*`; `test_reap_entrypoint` (dọn ledger: chỉ tác vụ quá hạn chưa kết thúc, ghi gắn SHA bản đọc, 409 không thử lại, dry-run không ghi, sai danh tính bị từ chối, chỉ chủ sở hữu) | synthetic | PASS (synthetic): đã nối vào workflow `gemini-stale-reaper.yml` (chạy tay, mặc định dry-run); **chưa chạy trên ledger thật** |
 | 8 | Gián đoạn khi ghi code | `test_publish_result.test_partial_publication_never_retries`, `test_unconfirmed_claim_never_creates_branch` | synthetic | PASS (synthetic) |
-| 9 | Tạo Draft PR | `test_publish_result.test_draft`, `test_draft_confirmation_required`, `test_task_audit` DRAFT_CREATED cần `pr_number` | synthetic | PARTIAL: `publish` tắt, chưa tạo Draft PR thật |
+| 9 | Tạo Draft PR | `test_publish_result.*`, `test_draft_pr_e2e` (offline); **job CI `draft-pr-e2e`**: `publish()` + `GitHubTransport` của runner tạo nhánh `gemini-results/E2E-<run>-<attempt>` và Draft PR THẬT vào `main` với payload synthetic, xác minh draft/nhánh/SHA/base/đúng 1 tệp, thử phát hành trùng Task ID phải bị từ chối, rồi đóng PR + xóa nhánh | GitHub thật, không Gemini | Chờ CI (xem kết quả bên dưới) |
 | 10 | Không đủ quyền tạo PR | `test_publish_result.test_scope`, `test_quota_ledger.test_identity_scope_denied_without_ledger_access`, intake chỉ owner (actor_id) | synthetic | PASS (synthetic) |
 | 11 | Đầu vào không an toàn | `test_publish_result.test_unsafe`, `test_queue.test_invalid`, `test_task_lifecycle` lý do hủy không hợp lệ | synthetic | PASS (synthetic) |
 | 12 | Khởi chạy lại sau gián đoạn | `test_quota_ledger.test_uncertain_reservation_not_retried`, `test_task_lifecycle` trạng thái kết thúc không mở lại | synthetic | PASS (synthetic) |
 
 ## Chính sách thử lại / backoff
 
-Runner V1 **không thử lại** bất kỳ lời gọi nào sau timeout, lỗi mạng, 5xx hay xung đột ghi ledger: lời gọi có thể đã
-tính phí hoặc đã sinh kết quả, nên được ghi AMBIGUOUS và cần người xem. 429 ghi FAILED (hết quota). Đây là lựa chọn đóng-khi-lỗi;
-retry có backoff (như `gemini-coding-pilot.yml` trên main) chưa áp dụng cho runner này và cần chủ sở hữu quyết định.
+`task_lifecycle.retry_decision` (test `Retry.*`): chỉ thử lại HTTP 429 do hạn mức **theo phút** (yêu cầu bị từ chối trước khi sinh,
+không thể tính phí hai lần), tối đa 2 lần, backoff 65 s → 130 s, trần 300 s. Không thử lại: 429 hạn mức ngày hoặc hạn mức 0,
+4xx khác, 5xx, timeout, lỗi mạng (có thể đã tính phí/đã sinh kết quả → AMBIGUOUS, cần người xem), xung đột ghi ledger.
 
 ## Còn thiếu để chuyển sang gọi Gemini thật
 

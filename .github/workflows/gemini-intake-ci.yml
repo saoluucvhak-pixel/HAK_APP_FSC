@@ -171,3 +171,40 @@ jobs:
       - name: Every offline test module (discovery, so a new test file cannot be skipped)
         working-directory: tools/gemini
         run: python3 -m unittest discover -p 'test_*.py' -v
+
+  draft-pr-e2e:
+    # Ca 9/12: tạo Draft PR THẬT bằng publish()/GitHubTransport của runner, với payload synthetic (không gọi Gemini),
+    # xác minh nhánh/commit/base/draft rồi luôn đóng PR và xóa nhánh. Chỉ PR cùng repo do chủ sở hữu khởi động.
+    needs: offline
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor_id == '307011516'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: gemini-draft-pr-e2e
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - name: Real Draft PR via runner publication code (synthetic payload, auto-cleanup)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVIDENCE_FILE: draft-pr-e2e.json
+        run: |
+          set -o pipefail
+          PYTHONPATH=tools/gemini python3 -B tools/gemini/draft_pr_e2e.py | tee draft-pr-e2e.log
+      - name: Evidence to run summary
+        if: always()
+        run: |
+          { echo '### Gemini Draft PR e2e (synthetic payload, no provider call)'; echo '```json'; cat draft-pr-e2e.json 2>/dev/null || echo '{}'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: gemini-draft-pr-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: draft-pr-e2e.json
+          if-no-files-found: warn
