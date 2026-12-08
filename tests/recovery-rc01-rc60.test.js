@@ -120,6 +120,31 @@ test('RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, c
   assert.equal(resDel.ok, false);
 });
 
+test('RC-30 (LC-42 đóng khoảng trống): tài khoản bị xóa sau authorize → reset trả RECOVERY_DENIED, không mở journal/snapshot, không tạo lại tệp tài khoản, grant không dùng lại được', async t => {
+  const env = setupEnv(t);
+  const accDir = path.join(env.dir, 'acc-xoa');
+  assert.ok((await new LocalAccount(accDir, {requireSetup: true}).request('create', {user: 'admin', password: 'OldPassword1!', confirm: 'OldPassword1!'})).ok);
+  const acc = new LocalAccount(accDir);
+  const goc = fs.readFileSync(acc.file);
+  const req = env.gate.issue(env.ctx);
+  assert.ok(env.gate.authorize(env.sign(req.wire), env.ctx).ok);
+  fs.rmSync(acc.file);
+  acc.reload();
+  const truocThuMuc = fs.readdirSync(accDir).sort();
+  const res = await env.gate.reset(acc, () => env.ctx, {password: 'NewPassword2!', confirm: 'NewPassword2!'});
+  assert.deepEqual({ok: res.ok, code: res.code}, {ok: false, code: 'RECOVERY_DENIED'}, 'mã lỗi cụ thể, không phải lỗi chung');
+  assert.equal(fs.existsSync(env.gate.journalFile), false, 'không mở giao dịch: không có recovery-journal.json');
+  assert.equal(fs.existsSync(env.gate.snapshotFile), false, 'không chụp credential: không có credential-snapshot.bin');
+  assert.equal(fs.existsSync(acc.file), false, 'không tạo lại tệp tài khoản đã xóa');
+  assert.deepEqual(fs.readdirSync(accDir).sort(), truocThuMuc, 'thư mục tài khoản không đổi');
+  // Khôi phục tệp tài khoản gốc: grant đã bị tiêu ở lần reset lỗi nên không dùng lại được (không có đường vòng)
+  fs.writeFileSync(acc.file, goc); acc.reload();
+  const lai = await env.gate.reset(acc, () => env.ctx, {password: 'NewPassword2!', confirm: 'NewPassword2!'});
+  assert.equal(lai.ok, false);
+  assert.ok(fs.readFileSync(acc.file).equals(goc), 'credential cũ nguyên byte');
+  assert.ok((await new LocalAccount(accDir).request('login', {user: 'admin', password: 'OldPassword1!'})).ok, 'mật khẩu cũ vẫn dùng được');
+});
+
 test('RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact', async t => {
   const {dir, gate, ctx, sign, protect, unprotect} = setupEnv(t);
   const accDir = path.join(dir, 'acc');
