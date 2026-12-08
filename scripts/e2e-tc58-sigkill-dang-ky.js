@@ -83,9 +83,14 @@ const bang = (a, b) => (a === null && b === null) || (!!a && !!b && a.equals(b))
     while (!fs.existsSync(treo) && Date.now() - t0 < 30000) await sleep(100);
     ok(pha + ': tiến trình chính dừng đúng pha', fs.existsSync(treo) && fs.readFileSync(treo, 'utf8').startsWith(pha + ' '), fs.existsSync(treo) ? fs.readFileSync(treo, 'utf8') : 'không treo');
     if (pha !== 'committed') ok(pha + ': lúc treo, nhật ký đăng ký đang mở', fs.existsSync(jf));
-    process.kill(proc.pid, 'SIGKILL');
+    // Linux: SIGKILL thật. Windows không có tín hiệu: taskkill /T /F = TerminateProcess cả cây tiến trình (tiến trình chính + renderer/GPU),
+    // nếu chỉ giết tiến trình chính thì tiến trình con còn giữ khóa userData và lần mở lại không chạy được.
+    if (process.platform === 'win32') require('child_process').execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {stdio: 'ignore'});
+    else process.kill(proc.pid, 'SIGKILL');
     const ex = await exited;
-    ok(pha + ': tiến trình Electron bị SIGKILL', ex.signal === 'SIGKILL', JSON.stringify(ex));
+    ok(pha + ': tiến trình Electron bị giết cưỡng bức (Linux: SIGKILL; Windows: TerminateProcess, mã thoát 1)',
+      process.platform === 'win32' ? ex.code === 1 && ex.signal === null : ex.signal === 'SIGKILL', JSON.stringify(ex));
+    try { await app.close(); } catch (_) { /* tiến trình đã chết */ }
     fs.rmSync(treo, {force: true});
 
     // ---- Lần 2: mở lại bình thường — phục hồi lúc khởi động ----
