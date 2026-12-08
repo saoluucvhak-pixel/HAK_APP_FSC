@@ -15,7 +15,7 @@ Chạy: `cd tools/gemini && python3 -m unittest discover -p 'test_*.py' -v` (CI:
 | 4 | Hết quota | `test_quota_policy` (RPM/TPM/RPD), `test_quota_ledger.test_exhausted`, `test_queue.test_quota_simulation` | synthetic | PASS (synthetic) |
 | 5 | API timeout | `test_task_lifecycle.Provider.test_timeout_and_google_errors_never_retry_never_success` (timeout → AMBIGUOUS, không thử lại); `test_quota_ledger.test_timeout` (GitHub ledger) | synthetic | PASS (synthetic) |
 | 6 | Google API lỗi | cùng test trên: 5xx → AMBIGUOUS, 429 → FAILED, 4xx khác → FAILED; không bao giờ GENERATED | synthetic | PASS (synthetic) |
-| 7 | Runner bị hủy | `test_task_lifecycle.Cancel.*` (trước gọi → CANCELLED, sau gọi → AMBIGUOUS); `Stale.*` (treo quá giới hạn từng pha → STALE/AMBIGUOUS) | synthetic | PARTIAL: hàm thuần, **chưa nối vào workflow** (chưa có job dọn định kỳ) |
+| 7 | Runner bị hủy | `test_task_lifecycle.Cancel.*` (trước gọi → CANCELLED, sau gọi → AMBIGUOUS); `Stale.*`; `test_reap_entrypoint` (dọn ledger: chỉ tác vụ quá hạn chưa kết thúc, ghi gắn SHA bản đọc, 409 không thử lại, dry-run không ghi, sai danh tính bị từ chối, chỉ chủ sở hữu) | synthetic | PASS (synthetic): đã nối vào workflow `gemini-stale-reaper.yml` (chạy tay, mặc định dry-run); **chưa chạy trên ledger thật** |
 | 8 | Gián đoạn khi ghi code | `test_publish_result.test_partial_publication_never_retries`, `test_unconfirmed_claim_never_creates_branch` | synthetic | PASS (synthetic) |
 | 9 | Tạo Draft PR | `test_publish_result.test_draft`, `test_draft_confirmation_required`, `test_task_audit` DRAFT_CREATED cần `pr_number` | synthetic | PARTIAL: `publish` tắt, chưa tạo Draft PR thật |
 | 10 | Không đủ quyền tạo PR | `test_publish_result.test_scope`, `test_quota_ledger.test_identity_scope_denied_without_ledger_access`, intake chỉ owner (actor_id) | synthetic | PASS (synthetic) |
@@ -31,5 +31,5 @@ retry có backoff (như `gemini-coding-pilot.yml` trên main) chưa áp dụng c
 ## Còn thiếu để chuyển sang gọi Gemini thật
 
 - Xác minh quota/billing Google (provider gate) và tài khoản Google QA.
-- Nối `reap_stale` vào một job định kỳ ghi ledger; nối `provider_outcome` vào job `generate`.
+- Chạy `gemini-stale-reaper.yml` trên ledger thật (chủ sở hữu, sau khi có nhiệm vụ thật); nối `provider_outcome` vào job `generate`.
 - Bật `generate`/`publish` sau KCS độc lập và phê duyệt của chủ sở hữu.

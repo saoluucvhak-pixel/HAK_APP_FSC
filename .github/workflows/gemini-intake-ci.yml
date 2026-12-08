@@ -133,6 +133,22 @@ jobs:
 
           PY
 
+      - name: Stale reaper workflow stays owner-only, dispatch-only, provider-free
+        run: |
+          python3 - <<'PY'
+          src=open('.github/workflows/gemini-stale-reaper.yml').read()
+          assert "github.actor_id == '307011516'" in src and "github.ref == 'refs/heads/main'" in src
+          assert 'schedule' not in src and 'pull_request' not in src and 'issue_comment' not in src
+          for forbidden in ('GEMINI','GOOGLE','HAP_APP_FSC_KEY','secrets.'):
+              assert forbidden not in src, forbidden
+          assert 'permissions: {}' in src and 'persist-credentials: false' in src
+          print('reaper workflow policy OK')
+          PY
+
+      - name: No committed Python bytecode
+        run: |
+          if git ls-files | grep -E '(^|/)__pycache__/|\.py[cod]$'; then echo 'Python bytecode is tracked; remove it'; exit 1; fi
+
       - name: Transactional queue tests
         run: python3 tools/gemini/test_queue.py -v
 

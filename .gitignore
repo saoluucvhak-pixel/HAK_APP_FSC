@@ -6,3 +6,7 @@ reports/*
 !reports/perf/
 1
 .claude-flow/
+
+# Python bytecode tự sinh (không commit)
+__pycache__/
+*.py[cod]
