@@ -77,6 +77,26 @@ let fail = 0; const ok = (n, c) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ') + 
   ok('xuất đủ BM-01 đến BM-20 (giao khoán: có BM-20 Giấy ủy quyền, không có BM-03)' + (miss.length ? ' (thiếu ' + miss.join(', ') + ')' : ''), miss.length === 0);
   if (allZip) { const z = await JSZip.loadAsync(fs.readFileSync(path.join(out, allZip))); ok('gói ZIP toàn bộ hồ sơ mở được (' + Object.keys(z.files).filter(n => n.endsWith('.docx')).length + ' file .docx)', Object.keys(z.files).some(n => n.endsWith('.docx'))); }
   else ok('có gói ZIP toàn bộ hồ sơ', false);
+  // FSC-25: JSZip.file() GHI ĐÈ IM LẶNG khi trùng đường dẫn. Bọc JSZip.prototype.file trong renderer để ghi lại mọi lần thêm tệp,
+  // bấm lại “Tải toàn bộ”, rồi khẳng định: không lần thêm nào trùng tên trong gói, và ZIP tải về chứa đúng từng tệp đã thêm.
+  {
+    await w.evaluate(() => { const Z = window.JSZip, f0 = Z.prototype.file; window.__zipAdds = []; let id = 0;
+      Z.prototype.file = function (name, data, o) { if (data !== undefined && typeof name === 'string') { if (!this.__id) this.__id = ++id; window.__zipAdds.push([this.__id, name]); } return f0.apply(this, arguments); }; });
+    const btnAll = await w.$('button[data-act=dl][data-kind=all]');
+    const truoc = new Set(fs.readdirSync(out));
+    if (btnAll && !(await btnAll.isDisabled())) { await btnAll.click(); for (let i = 0; i < 80 && fs.readdirSync(out).every(f => truoc.has(f)); i++) await w.waitForTimeout(100); await w.waitForTimeout(500); }
+    const moi = fs.readdirSync(out).filter(f => !truoc.has(f) && f.endsWith('.zip'));
+    const adds = await w.evaluate(() => window.__zipAdds || []);
+    const goi = [...new Set(adds.map(x => x[0]))].map(i => adds.filter(x => x[0] === i).map(x => x[1])).find(n => n.includes('00_Muc_luc.docx')) || [];
+    const dup = goi.filter((n, i) => goi.indexOf(n) !== i);
+    ok('FSC-25: gói “Tải toàn bộ” thêm ' + goi.length + ' tệp, không tên nào trùng (không biểu mẫu nào bị ghi đè im lặng)', goi.length > 1 && dup.length === 0, dup.join(', '));
+    // tệp tải về có thể trùng tên với lần bấm trước (ghi đè trong thư mục thử) → đọc tệp _all mới nhất
+    const allNow = moi.find(f => /_all(_BAN_NHAP)?\.zip$/.test(f)) || zips.find(f => /_all(_BAN_NHAP)?\.zip$/.test(f));
+    const z = await JSZip.loadAsync(fs.readFileSync(path.join(out, allNow)));
+    const inZip = Object.keys(z.files).filter(n => !z.files[n].dir).sort();
+    ok('FSC-25: ZIP tải về chứa đúng từng tệp đã thêm, không mất/không thừa (' + inZip.length + ' mục)', JSON.stringify(inZip) === JSON.stringify([...new Set(goi)].sort()),
+      'thiếu: ' + goi.filter(p => !inZip.includes(p)).join(', ') + ' | thừa: ' + inZip.filter(n => !goi.includes(n)).join(', '));
+  }
   ok('không có lỗi JavaScript', errs.length === 0); if (errs.length) console.log(errs);
   await app.close();
   console.log('Thư mục kết quả: ' + out);
