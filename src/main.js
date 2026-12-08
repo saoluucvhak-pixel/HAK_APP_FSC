@@ -429,6 +429,12 @@ function checkModel(where) {
     fs.appendFileSync(f, 'OK ' + where + '\n');
   } catch (e) { fs.appendFileSync(f, 'LECH ' + where + ' ' + String(e.message).slice(0, 4000).replace(/\n/g, ' ⏎ ') + '\n'); }
 }
+/* TC-40: nhật ký kiểm toán khi tầng lưu (Store._kiemKhoaCongTy) chặn sửa/xóa trường khóa theo giấy phép; trả kèm số lần chặn cho giao diện */
+function auditKhoa(r, kenh) {
+  const ds = store && Array.isArray(store.auditKhoa) ? store.auditKhoa.splice(0) : [];
+  ds.forEach(x => log('WARN', 'AUDIT TRUONG_KHOA ' + JSON.stringify({kenh, ...x}), true));
+  return ds.length && r && typeof r === 'object' ? {...r, khoaDongBo: ds.length} : r;
+}
 function wrap(fn, anyState) { return (...a) => { try { if (!store && !anyState) throw Object.assign(new Error(NO_STORE()), {unavailable: true}); return {ok: true, ...fn(...a)}; } catch (e) { if (e.code !== 'STALE') log('ERROR', e.message); return {ok: false, error: e.message, code: e.code, unavailable: !!e.unavailable, ...(e.blockedOwners && {blockedOwners: e.blockedOwners})}; } }; }
 /* Mọi thao tác ghi/đọc dữ liệu chờ nếu đang đổi thư mục dữ liệu: không mất thao tác lưu phát sinh lúc đó, và chạy trên cơ sở dữ liệu mới sau khi chuyển */
 const licenseDenied = () => {
@@ -964,7 +970,7 @@ function registerIpc() {
       delO: opts && Array.isArray(opts.delO) ? opts.delO : undefined
     }))();
     if (r.ok) checkModel('save');
-    return r;
+    return auditKhoa(r, 'db:save');
   })()));
   /* Quản lý và dọn dẹp hồ sơ chủ rừng trên SQLite */
   handle('owners:list', () => wrap(() => ({ok: true, owners: store.danhSachChuRong()}))());
@@ -973,7 +979,7 @@ function registerIpc() {
   handle('lot:remove', afterReloc((e, oid, fid) => wrap(() => store.xoaLoRung(String(oid), String(fid)))()));
   handle('owners:purgeUnlisted', (e, ids) => wrap(() => ({ok: true, ...store.donDepChuRong(ids)}))());
   /* Lưu theo phần thay đổi (src/delta.js, Store.saveDelta): chỉ các chủ rừng / lô đã đổi; lệch phiên bản thì giao diện tự lưu toàn bộ */
-  handle('db:saveDelta', afterReloc((e, d) => (process.env.HAKQN_FAIL_SAVE && fs.existsSync(process.env.HAKQN_FAIL_SAVE)) ? {ok: false, error: 'giả lập lỗi ghi (kiểm thử)'} : (() => { const r = wrap(() => store.saveDelta(d))(); if (r.ok) checkModel('delta'); return r; })()));
+  handle('db:saveDelta', afterReloc((e, d) => (process.env.HAKQN_FAIL_SAVE && fs.existsSync(process.env.HAKQN_FAIL_SAVE)) ? {ok: false, error: 'giả lập lỗi ghi (kiểm thử)'} : (() => { const r = wrap(() => store.saveDelta(d))(); if (r.ok) checkModel('delta'); return auditKhoa(r, 'db:saveDelta'); })()));
   /* B5: đọc gói đóng băng của lô đã chốt (bảng chot_goi); phienBan bỏ trống = bản mới nhất. Gói không nạp sẵn khi mở app. */
   handle('db:goiChot', (e, forestId, phienBan) => wrap(() => ({goi: store.docGoi(forestId, phienBan), ds: store.dsGoi(forestId)}))());
   /* kiểm gói đã chốt của một lô (cấu trúc, JSON, dấu vân tay) trên SQLite; giao diện so tiếp dữ liệu hiện tại (src/vongdoi.js kiemToanVen). Đồng bộ, không kèm dữ liệu gói. */

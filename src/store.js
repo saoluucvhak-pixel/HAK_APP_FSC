@@ -339,14 +339,35 @@ class Store {
     this.db.prepare('INSERT OR IGNORE INTO danh_muc_bang(kind) VALUES(?)').run(k);
     return n;
   }
+  /* TC-40: công ty có danh sách giayPhep (trường lấy từ giấy phép HAK, src/congtygp.js ganVaoStore) — mọi đường lưu thông thường (db:save / db:saveDelta /
+   * nhập / khôi phục) ĐỒNG BỘ THEO GIẤY PHÉP: trường khóa và danh sách khóa luôn giữ giá trị đang có; lưu thiếu/xóa công ty đó thì GIỮ dòng.
+   * Mỗi lần chặn được ghi vào this.auditKhoa (tiến trình chính ghi nhật ký kiểm toán). Chỉ ganVaoStore (SQL trực tiếp khi mở theo giấy phép) đổi được.
+   * Trả null (không có khóa / không vi phạm), 'giu' (giữ dòng khi bị xóa) hoặc đối tượng đã đồng bộ. Gọi TRONG giao dịch. */
+  _kiemKhoaCongTy(id, moi) {
+    const row = this.db.prepare('SELECT data FROM companies WHERE id=?').get(String(id)); if (!row) return null;
+    let cu; try { cu = JSON.parse(row.data); } catch (e) { return null; }
+    const khoa = Array.isArray(cu && cu.giayPhep) ? cu.giayPhep : []; if (!khoa.length) return null;
+    const ghi = (hanhDong, truong) => { (this.auditKhoa = this.auditKhoa || []).push({congTyId: String(id), mst: String(cu.mst || ''), hanhDong, truong, at: now()}); };
+    if (!moi) { ghi('giu-cong-ty', []); return 'giu'; }
+    const doi = khoa.filter(k => String(moi[k] == null ? '' : moi[k]) !== String(cu[k] == null ? '' : cu[k]));
+    const doiDs = JSON.stringify(moi.giayPhep || []) !== JSON.stringify(khoa);
+    if (!doi.length && !doiDs) return null;
+    const ra = {...moi}; khoa.forEach(k => { ra[k] = cu[k]; }); ra.giayPhep = khoa.slice();
+    ghi('dong-bo-truong-khoa', doi.concat(doiDs ? ['giayPhep'] : []));
+    return ra;
+  }
   /* Danh mục công ty (db.congTy) và các khóa meta: ghi theo đúng trạng thái trong `side` (như lưu toàn bộ). Gọi TRONG giao dịch. */
   _writeSide(side, t) {
     const st = this._stmts(); let changed = 0;
     const comps = Object.entries(side.congTy || {}).map(([id, c]) => { const o = {...c, id: c.id || id}, data = JSON.stringify(o); return {id: o.id, ten: String(o.ten || ''), mst: String(o.mst || ''), data, hash: sha(data)}; });
     const haveC = new Map(this.db.prepare('SELECT id, hash FROM companies').all().map(r => [r.id, r.hash]));
-    comps.forEach(c => { if (haveC.get(c.id) !== c.hash) { st.upC.run({...c, t}); changed++; } });
+    comps.forEach(c0 => {
+      let c = c0; const sua = this._kiemKhoaCongTy(c.id, JSON.parse(c.data));
+      if (sua && sua !== 'giu') { const data = JSON.stringify(sua); c = {id: c.id, ten: String(sua.ten || ''), mst: String(sua.mst || ''), data, hash: sha(data)}; }
+      if (haveC.get(c.id) !== c.hash) { st.upC.run({...c, t}); changed++; }
+    });
     const keepC = new Set(comps.map(c => c.id));
-    haveC.forEach((h, id) => { if (!keepC.has(id)) { st.delC.run(id); changed++; } });
+    haveC.forEach((h, id) => { if (!keepC.has(id) && this._kiemKhoaCongTy(id, null) !== 'giu') { st.delC.run(id); changed++; } });
     const dmBang = this._coBangDM(), laDM = k => dmBang && DM_BANG.includes(k) && Array.isArray(side[k]);
     if (dmBang) DM_BANG.forEach(k => { changed += this._ghiDM(k, laDM(k) ? side[k] : null); });   // danh mục theo dòng; không phải mảng thì lưu ở meta như cũ
     const metaKeys = Object.keys(side).filter(k => k !== 'rs' && k !== 'v' && k !== 'congTy' && !laDM(k) && side[k] !== undefined);
@@ -365,7 +386,7 @@ class Store {
     const dm = k => { const m = /^d:([A-Za-z]+)(?::(\d+))?$/.exec(k); if (!m || !DM_BANG.includes(m[1]) || !dmBang) bad(k); return {kind: m[1], ord: m[2] == null ? null : +m[2]}; };
     del.forEach(k => {
       if (k.startsWith('m:')) { if (k.startsWith('m:lk:')) bad(k); changed += this.db.prepare('DELETE FROM meta WHERE key=?').run(k.slice(2)).changes; }
-      else if (k.startsWith('c:')) changed += st.delC.run(k.slice(2)).changes;
+      else if (k.startsWith('c:')) { if (this._kiemKhoaCongTy(k.slice(2), null) !== 'giu') changed += st.delC.run(k.slice(2)).changes; }
       else if (k.startsWith('d:')) { const x = dm(k); if (x.ord == null) changed += this._ghiDM(x.kind, null); else changed += this.db.prepare('DELETE FROM danh_muc WHERE kind=? AND ord=?').run(x.kind, x.ord).changes; }
       else bad(k);
     });
@@ -375,7 +396,8 @@ class Store {
         st.putMeta.run(key, j); if (dmBang && DM_BANG.includes(key)) this._ghiDM(key, null); changed++;
       } else if (k.startsWith('c:')) {
         const c = parse(k, j); if (!c || typeof c !== 'object' || String(c.id) !== k.slice(2)) bad(k);
-        st.upC.run({id: k.slice(2), ten: String(c.ten || ''), mst: String(c.mst || ''), data: j, hash: sha(j), t}); changed++;
+        const sua = this._kiemKhoaCongTy(k.slice(2), c), o = sua && sua !== 'giu' ? sua : c, jj = o === c ? j : JSON.stringify(o);
+        st.upC.run({id: k.slice(2), ten: String(o.ten || ''), mst: String(o.mst || ''), data: jj, hash: sha(jj), t}); changed++;
       } else if (k.startsWith('d:')) {
         const x = dm(k);
         if (x.ord == null) { const n = /^#(\d+)$/.exec(j); if (!n) bad(k); changed += this.db.prepare('DELETE FROM danh_muc WHERE kind=? AND ord>=?').run(x.kind, +n[1]).changes; this.db.prepare('INSERT OR IGNORE INTO danh_muc_bang(kind) VALUES(?)').run(x.kind); this.db.prepare('DELETE FROM meta WHERE key=?').run(x.kind); }

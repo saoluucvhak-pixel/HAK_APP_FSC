@@ -126,10 +126,25 @@ const openCompany = async (w, setup, mst='4001234567', credentials=admin) => {
   const ct0 = docCongTyFixture();
   ok('lưu tay các trường còn lại: có trong dữ liệu; các trường theo giấy phép giữ nguyên', ct0.nguoiDaiDien === 'Nguyễn Văn A' && ct0.chucVu === 'Giám đốc' && ct0.email === 'a@example.com' && ct0.ten === CT1.TenCty && ct0.mst === '4001234567' && Array.isArray(ct0.giayPhep), JSON.stringify(ct0));
   // sửa trái phép trực tiếp trong dữ liệu (ngoài giao diện): lần mở sau khôi phục theo giấy phép, trường sửa tay vẫn giữ
-  { const Store = require('../src/store').Store, st = new Store(path.join(ud, 'hakqn.sqlite')); const d = st.load(); const id = Object.keys(d.congTy)[0]; d.congTy[id].ten = 'TÊN SỬA TRÁI PHÉP'; d.congTy[id].diaChi = 'Địa chỉ sai'; st.save(d); st.close(); }
+  // (TC-40: đường Store.save nay đồng bộ trường khóa theo giấy phép, nên mô phỏng sửa NGOÀI app bằng SQL trực tiếp vào dòng công ty)
+  { const D = require('better-sqlite3'), db = new D(path.join(ud, 'hakqn.sqlite')); const r = db.prepare('SELECT id, data FROM companies LIMIT 1').get(); const o = JSON.parse(r.data); o.ten = 'TÊN SỬA TRÁI PHÉP'; o.diaChi = 'Địa chỉ sai';
+    db.prepare('UPDATE companies SET data=?, ten=? WHERE id=?').run(JSON.stringify(o), o.ten, r.id); db.close(); }
   app = await launch(); w = await app.firstWindow(); await openCompany(w,false); await app.close();
   const ct1 = docCongTyFixture();
   ok('sửa trái phép tên/địa chỉ trong dữ liệu: mở lại được khôi phục theo giấy phép, người đại diện sửa tay giữ nguyên', ct1.ten === CT1.TenCty && ct1.diaChi === CT1.DiaChi && ct1.nguoiDaiDien === 'Nguyễn Văn A', JSON.stringify(ct1));
+  // TC-40: sửa trường khóa trực tiếp qua IPC db:save / db:saveDelta (không qua giao diện): tầng lưu đồng bộ theo giấy phép, ghi nhật ký kiểm toán; trường không khóa vẫn lưu
+  {
+    app = await launch(); w = await app.firstWindow(); await openCompany(w, false);
+    const rIpc = await w.evaluate(() => { const L = window.hak.loadSync(); const d = L.db, id = Object.keys(d.congTy)[0];
+      Object.assign(d.congTy[id], {ten: 'IPC SỬA TÊN', mst: '0309999999', sdt: '0000000000', giayPhep: [], ghiChu: 'ghi chú hợp lệ qua IPC'}); return window.hak.save(d); });
+    const rDel = await w.evaluate(() => { const d = window.hak.loadSync().db; d.congTy = {}; return window.hak.save(d); });
+    await app.close();
+    const ctIpc = docCongTyFixture(), logTxt = fs.readFileSync(path.join(ud, 'logs', 'app.log'), 'utf8');
+    ok('TC-40: IPC db:save sửa tên/MST/SĐT/danh sách khóa → đồng bộ theo giấy phép (không ghi), trả khoaDongBo', rIpc.ok === true && rIpc.khoaDongBo >= 1 && ctIpc.ten === CT1.TenCty && ctIpc.mst === '4001234567' && ctIpc.sdt === '0901234567' && JSON.stringify(ctIpc.giayPhep) === JSON.stringify(['ten', 'diaChi', 'mst', 'sdt']), JSON.stringify({rIpc, ctIpc}).slice(0, 400));
+    ok('TC-40: trường không khóa (ghi chú) gửi cùng lần đó vẫn được lưu', ctIpc.ghiChu === 'ghi chú hợp lệ qua IPC', JSON.stringify(ctIpc));
+    ok('TC-40: IPC db:save bỏ công ty theo giấy phép → công ty vẫn còn, MST gốc không đổi', rDel.ok === true && duLieu().companies.length === 1 && duLieu().marker === '4001234567', JSON.stringify(rDel));
+    ok('TC-40: nhật ký kiểm toán ghi lần bị chặn (AUDIT TRUONG_KHOA, kênh db:save)', /WARN AUDIT TRUONG_KHOA .*"kenh":"db:save".*dong-bo-truong-khoa/.test(logTxt) && /AUDIT TRUONG_KHOA .*giu-cong-ty/.test(logTxt), logTxt.split('\n').filter(l => /AUDIT/.test(l)).join(' | ').slice(0, 300));
+  }
 
   // ---- 3. giấy phép của công ty khác (MST khác) với dữ liệu hiện có ----
   const luuCt1 = fs.readFileSync(gpDangDung()); xoaGiayPhep();
