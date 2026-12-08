@@ -141,11 +141,27 @@ function wireTuPhamVi(scope) {
     const npw = 'FSC-Company-QA-Recovery-2026!';
     await w.fill('#resetNew', npw); await w.fill('#resetConfirm', npw); await w.click('#resetSaveBtn');
     await w.waitForSelector('#accountForm:visible');
+    // RC-46 (đợt 12): reset thành công → không để lại phiên/grant nào: tài khoản ở trạng thái khóa, nghiệp vụ bị từ chối,
+    // grant đã tiêu (resetSet lần hai không ghi gì), mã yêu cầu chờ đã xóa.
+    const sauReset = fs.readFileSync(credFile(ud));
+    const rc46 = {st: await w.evaluate(() => window.hak.account.status()), owners: await w.evaluate(() => window.hak.owners.list()),
+      lai: await w.evaluate(() => window.hak.account.resetSet({password: 'Second-Reset-2026!', confirm: 'Second-Reset-2026!'})),
+      copy: await w.evaluate(() => window.hak.account.resetCopy())};
+    ok('RC-46: sau reset thành công: chưa mở khóa, nghiệp vụ bị từ chối, resetSet lần hai (không grant) bị từ chối, không còn mã yêu cầu chờ',
+      rc46.st.unlocked === false && rc46.owners.ok === false && rc46.lai.ok === false && !(rc46.copy && rc46.copy.ok) && !sauReset.equals(before) && sauReset.equals(fs.readFileSync(credFile(ud))),
+      JSON.stringify(rc46).slice(0, 300));
     ok('TC-56: phát lại cùng phản hồi bị từ chối', (await w.evaluate(r => window.hak.account.resetVerify(r), replyA)).ok === false);
     await w.fill('#accountUser', admin.user); await w.fill('#accountPassword', admin.password); await w.click('#accountForm button[type=submit]'); await sleep(500);
     ok('TC-54: mật khẩu cũ không còn dùng được sau recovery', (await w.$('#side')) === null && !(await w.evaluate(() => window.hak.owners.list())).ok);
     await w.fill('#accountPassword', npw); await w.click('#accountForm button[type=submit]'); await w.waitForSelector('#side', {timeout: 20000});
     ok('TC-54: sau recovery lockout được xóa, đăng nhập mật khẩu mới vào lại hồ sơ', (await w.evaluate(() => window.hak.owners.list())).ok === true);
+    // RC-46: đang có phiên đăng nhập thì kênh đặt lại mật khẩu bị đóng — không thể đặt lại ngầm tài khoản đang dùng.
+    const dangDn = fs.readFileSync(credFile(ud));
+    const rc46b = {req: await w.evaluate(() => window.hak.account.resetRequest()), ver: await w.evaluate(r => window.hak.account.resetVerify(r), replyA),
+      set: await w.evaluate(() => window.hak.account.resetSet({password: 'While-Logged-In-2026!', confirm: 'While-Logged-In-2026!'}))};
+    ok('RC-46: khi đang đăng nhập: resetRequest/resetVerify/resetSet đều bị từ chối, credential nguyên byte, phiên vẫn dùng được',
+      rc46b.req.ok === false && rc46b.ver.ok === false && rc46b.set.ok === false && dangDn.equals(fs.readFileSync(credFile(ud))) && (await w.evaluate(() => window.hak.owners.list())).ok === true,
+      JSON.stringify(rc46b).slice(0, 300));
     await app.close();
 
     // ---- TC-50 + TC-56 (INSTALL_ADMIN) ----
