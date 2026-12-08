@@ -151,10 +151,14 @@ test('TC-68 prepare/begin với MST chứa đường dẫn bị từ chối trư
   assert.equal(fs.existsSync(f.file), false);
 });
 
-test('TC-68 companies.json là symlink ra ngoài thư mục: rollback không ghi/xóa file đích ở ngoài', {skip: process.platform === 'win32'}, t => {
+/* Windows: symlink tệp cần quyền SeCreateSymbolicLink (runner CI chạy quyền quản trị nên có); chỉ bỏ qua khi hệ thống thật sự từ chối (EPERM),
+ * và ca liên kết CỨNG bên dưới (NTFS không cần quyền) chạy trên mọi nền tảng. */
+test('TC-68 companies.json là symlink ra ngoài thư mục: rollback không ghi/xóa file đích ở ngoài', t => {
   const f = fixture(t), link = path.join(f.dir, 'companies.json');
   fs.rmSync(link);
-  fs.symlinkSync(f.victim, link);
+  try { fs.symlinkSync(f.victim, link, 'file'); }
+  catch (e) { if (process.platform === 'win32' && e.code === 'EPERM') { t.skip('Windows từ chối tạo symlink (thiếu SeCreateSymbolicLink); ca liên kết cứng bên dưới vẫn chạy'); return; } throw e; }
+  assert.ok(fs.lstatSync(link).isSymbolicLink());
   J.begin(f.dir, '0309999999');
   // thay đổi "cấu hình" rồi hoàn tác: việc ghi lại phải thay chính liên kết, không ghi xuyên qua nó
   fs.rmSync(link); fs.writeFileSync(link, 'cau-hinh-moi');
@@ -163,6 +167,45 @@ test('TC-68 companies.json là symlink ra ngoài thư mục: rollback không ghi
   assert.equal(sha(f.victim), victimBefore, 'file ngoài thư mục không bị ghi đè');
   assert.equal(fs.readFileSync(f.victim, 'utf8'), 'khong-duoc-dung-vao');
   assert.equal(fs.existsSync(f.file), false);
+});
+
+test('TC-68 symlink còn nguyên lúc rollback: thay chính liên kết, KHÔNG ghi xuyên tới tệp ngoài', t => {
+  const f = fixture(t), link = path.join(f.dir, 'companies.json');
+  fs.rmSync(link);
+  try { fs.symlinkSync(f.victim, link, 'file'); }
+  catch (e) { if (process.platform === 'win32' && e.code === 'EPERM') { t.skip('Windows từ chối tạo symlink (thiếu SeCreateSymbolicLink); ca liên kết cứng vẫn chạy'); return; } throw e; }
+  J.begin(f.dir, '0309999999');
+  fs.appendFileSync(f.victim, '-bi-doi-ngoai');
+  const victimBefore = sha(f.victim);
+  assert.equal(J.rollback(f.dir), true);
+  assert.equal(sha(f.victim), victimBefore, 'tệp ngoài thư mục không bị ghi lại');
+  assert.ok(!fs.lstatSync(link).isSymbolicLink(), 'companies.json là tệp thường sau rollback');
+  assert.equal(fs.readFileSync(link, 'utf8'), 'khong-duoc-dung-vao');
+});
+test('TC-68 companies.json là liên kết CỨNG tới tệp ngoài thư mục (NTFS/ext4, không cần quyền): rollback không ghi xuyên vào tệp ngoài', t => {
+  const f = fixture(t), link = path.join(f.dir, 'companies.json');
+  fs.rmSync(link);
+  fs.linkSync(f.victim, link);
+  assert.equal(fs.statSync(link).nlink, 2, 'đúng là liên kết cứng');
+  J.begin(f.dir, '0309999999');
+  fs.rmSync(link); fs.writeFileSync(link, 'cau-hinh-moi');
+  const victimBefore = sha(f.victim);
+  assert.equal(J.rollback(f.dir), true);
+  assert.equal(sha(f.victim), victimBefore, 'file ngoài thư mục không bị ghi đè');
+  assert.equal(fs.readFileSync(f.victim, 'utf8'), 'khong-duoc-dung-vao');
+  assert.equal(fs.existsSync(f.file), false);
+});
+test('TC-68 liên kết cứng còn nguyên lúc rollback (chưa bị thay): ghi lại bằng tệp tạm + đổi tên, KHÔNG ghi xuyên liên kết', t => {
+  const f = fixture(t), link = path.join(f.dir, 'companies.json');
+  fs.rmSync(link);
+  fs.linkSync(f.victim, link);
+  J.begin(f.dir, '0309999999');
+  fs.appendFileSync(f.victim, '-bi-doi-ngoai');   // nội dung thay đổi qua chính liên kết: rollback phải khôi phục companies.json mà không chạm tệp ngoài
+  const victimBefore = sha(f.victim);
+  assert.equal(J.rollback(f.dir), true);
+  assert.equal(sha(f.victim), victimBefore, 'tệp ngoài thư mục không bị ghi lại');
+  assert.equal(fs.readFileSync(link, 'utf8'), 'khong-duoc-dung-vao', 'companies.json về đúng nội dung lúc begin');
+  assert.equal(fs.statSync(link).nlink, 1, 'companies.json đã tách khỏi tệp ngoài');
 });
 
 /* ===== TC-68: journal THAY THẾ DATABASE (.hakreplace-journal): quá giới hạn và tên tệp ngoài danh sách cho phép ===== */
