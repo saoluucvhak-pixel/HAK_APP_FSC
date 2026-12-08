@@ -374,6 +374,7 @@ let notice = null;           // thông báo hiện sau khi cửa sổ tải lạ
 let backingUp = false;       // đang sao lưu toàn bộ: chặn bấm hai lần
 
 /* Nhật ký lỗi: không ghi dữ liệu cá nhân (che dãy từ 6 chữ số liên tiếp: CCCD, số điện thoại...) và không ghi nội dung hồ sơ */
+require('./canh-bao').datNoiGhi(m => log('WARN', String(m).replace(/^WARN /, '')));   // lỗi phụ bị bỏ qua ở module (thay catch rỗng) vào nhật ký app
 function log(level, msg, required = false) {
   try {
     const dir = path.join(app.getPath('userData'), 'logs'); fs.mkdirSync(dir, {recursive: true});

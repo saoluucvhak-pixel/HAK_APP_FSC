@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const Database=require('better-sqlite3');
+const {canhBao}=require('./canh-bao');
 // A separate SQLite transaction holds an OS lock for the lifetime of the writer.
 // Never delete the lease file: unlinking an active lock would split ownership.
 function normalizeCase(p){
@@ -47,7 +48,7 @@ function acquire(file){
   db=new Database(lease,{timeout:0});
   db.exec('BEGIN IMMEDIATE');
  }catch(e){
-  if(db)try{db.close();}catch(_){}
+  if(db)try{db.close();}catch(er){canhBao('database-lease','đóng kết nối lease sau lỗi '+(e.code||e.message),er);}
   if(e.code==='SQLITE_BUSY'||e.code==='SQLITE_LOCKED')throw Object.assign(Error('Database đang được tiến trình khác sử dụng.'),{code:'DATABASE_IN_USE'});
   throw e;
  }

@@ -1,6 +1,7 @@
 'use strict';
 // Integrity metadata is not a signature. Never trust a sidecar as proof of ownership.
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
+const {canhBao}=require('./canh-bao');
 const PRODUCT='com.hakgroup.hakqn';
 const VERSION=2;
 const ORIGINS=new Set(['manual','scheduled','safety']);
@@ -48,7 +49,7 @@ function managedSqlite(file,binding,origin) {
     if(doc?.backupFormatVersion!==VERSION||doc.origin!==origin)return false;
     const actual=require('./congtygp').docDuLieu(file);
     return actual.marker===binding.marker&&actual.productId===binding.productId&&actual.databaseId===binding.databaseId;
-  } catch (_) { return false; }
+  } catch (e) { canhBao('backup-manifest', 'xác minh phạm vi quản lý bản sao lưu ' + path.basename(file) + ' (coi như không quản lý, không xóa)', e); return false; }
 }
 // Journal is local to each destination. Its contents contain only hashes and
 // a random token; paths are derived, never accepted from a journal.
@@ -96,7 +97,7 @@ function recover(dest){
   }
   syncDir(path.dirname(dest));
   fs.unlinkSync(p.record);syncDir(path.dirname(dest));
-  for(const file of [p.old,p.oldMeta,p.pending]){try{fs.rmSync(file,{force:true});}catch(_){}}
+  for(const file of [p.old,p.oldMeta,p.pending]){try{fs.rmSync(file,{force:true});}catch(e){canhBao('backup-manifest','dọn tệp tạm '+path.basename(file)+' sau khôi phục',e);}}
   return {recovered:true,committed:complete};
 }
 function publish(staged,dest,doc,opts={}){
@@ -131,7 +132,7 @@ function publish(staged,dest,doc,opts={}){
   }catch(e){
     if(e.simulateCrash)throw e;
     if(recorded){try{recover(dest);}catch(er){throw Error(e.message+'; rollback cần xác minh: '+er.message);}}
-    else if(!building){for(const file of [p.old,p.oldMeta,p.pending]){try{fs.rmSync(file,{force:true});}catch(_){}}}
+    else if(!building){for(const file of [p.old,p.oldMeta,p.pending]){try{fs.rmSync(file,{force:true});}catch(er){canhBao('backup-manifest','dọn tệp tạm '+path.basename(file)+' sau lỗi ghi',er);}}}
     // If journal writing failed, retain all evidence; a corrupt journal blocks recovery.
     throw e;
   }

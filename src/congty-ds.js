@@ -3,6 +3,7 @@
  * Không phụ thuộc Electron để kiểm thử bằng Node. Các hàm sửa danh sách luôn trả bản mới, không đổi bản đầu vào. */
 const fs = require('fs'), path = require('path');
 const {chuanMst} = require('./congtygp');
+const {canhBao} = require('./canh-bao');
 const FILE = 'companies.json', DB_NAME = 'hakqn.sqlite';
 
 const loi = (code, message) => Object.assign(new Error(message), {code});
@@ -67,7 +68,7 @@ function docDs(dir, {readOnly = false} = {}) {
     return {v: 1, active: items.some(it => it.mst === active && !it.removed) ? active : '', items, hong: false};
   } catch (e) {
     if (!readOnly) {
-      try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (_) {}
+      try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (e2) { canhBao('congty-ds', 'giữ bản hỏng ' + path.basename(f) + '.bad', e2); }
     }
     // Semantic conflicts must not trigger automatic reconstruction (which may discard tombstones/settings).
     if (e.code === 'DS_SCHEMA' || e.code === 'DS_IDENTITY') return {...rong(), loi: e.code};

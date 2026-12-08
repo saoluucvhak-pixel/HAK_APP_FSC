@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {randomBytes} = require('node:crypto');
 const {LocalAccount} = require('./local-account');
+const {canhBao} = require('./canh-bao');
 
 const FILE = 'local-account.json';
 function accountDir(root, mst) {
@@ -35,7 +36,7 @@ function migrateLegacyAccount(root, mst, verifiedMst) {
   const tmp = dest + '.' + randomBytes(8).toString('hex') + '.tmp';
   try {
     fs.writeFileSync(tmp, JSON.stringify(legacy.record) + '\n', {flag: 'wx', mode: 0o600});
-    try { const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } } catch (_) {}
+    try { const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } } catch (e) { canhBao('company-account', 'fsync tệp tạm tài khoản khi chuyển', e); }
     /* TC-63: linkSync tạo tên đích nguyên tử (EEXIST nếu đã có) — tiến trình chết ở bất kỳ
      * điểm nào cũng không để lại local-account.json chép dở (copyFileSync thì có thể). */
     try { fs.linkSync(tmp, dest); }
