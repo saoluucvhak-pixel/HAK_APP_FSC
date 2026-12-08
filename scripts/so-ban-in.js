@@ -2,6 +2,7 @@
 /* So BẢN IN giữa hai bản mã nguồn: chạy một bộ lô thử (giao khoán tấn / ha, trực tiếp, nhiều đội, hồ sơ cũ còn đơn giá Tổ trưởng + khối lượng nhập tay + khối lượng từng đội, đội xe doanh nghiệp),
  * xuất gói “Toàn bộ hồ sơ” của từng lô và ghi băm word/document.xml của MỌI tài liệu .docx.
  *   node scripts/so-ban-in.js --root <thư mục mã nguồn> --out <file.json>      (ghi băm)
+ *   node scripts/so-ban-in.js --doclai <file.json>                              (đọc lại cấu trúc từng tài liệu, FSC-23/24/26/30)
  *   node scripts/so-ban-in.js --so <a.json> <b.json>                            (so hai lần chạy, liệt kê tài liệu khác nhau)
  * Dùng: xvfb-run -a node scripts/so-ban-in.js --root /đường/dẫn --out /tmp/a.json */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -38,7 +39,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
   const app = await electron.launch({executablePath: require(path.join(root, 'node_modules', 'electron')), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 'd.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: dl}});
   const w = require('./_hd30').boc(await app.firstWindow()); w.on('dialog', d => d.accept()); await w.waitForSelector('#side');
   await w.evaluate(d => window.hak.save(d), data); await w.reload(); await w.waitForSelector('#side');
-  const res = {};
+  const res = {}, docLai = {};
   for (const k of names) {
     await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.click('[data-forest=' + L[k].id + ']'); await w.click('[data-ftab=xuat]'); await w.waitForTimeout(400);
     for (const f of fs.readdirSync(dl)) fs.unlinkSync(path.join(dl, f));
@@ -52,8 +53,10 @@ const clone = x => JSON.parse(JSON.stringify(x));
     for (const n of Object.keys(z.files).filter(n => n.endsWith('.docx')).sort()) {
       const d = await JSZip.loadAsync(await z.file(n).async('nodebuffer')), xml = await d.file('word/document.xml').async('string');
       res[k + '/' + n.replace(/_(R-\d)/g, '_$1')] = crypto.createHash('sha1').update(xml).digest('hex');
+      if (arg('--doclai')) docLai[k + '/' + n] = await require('./_doc-lai-docx').docLai(await z.file(n).async('nodebuffer'));   // --doclai <file.json>: đọc lại cấu trúc (khổ giấy, lề, bảng, phông, chữ) để so với bản chuẩn (scripts/kiem-ban-in-chuan.js)
       if (arg('--giu')) { const q = path.join(arg('--giu'), k + '__' + n.replace(/[\\/]/g, '__') + '.txt'); fs.mkdirSync(path.dirname(q), {recursive: true}); fs.writeFileSync(q, (xml.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join('\n')); }   // --giu <thư mục>: giữ thêm văn bản từng tài liệu để xem chỗ khác
     }
   }
-  await app.close(); fs.writeFileSync(out, JSON.stringify(res, null, 1)); console.log('Đã ghi ' + Object.keys(res).length + ' tài liệu vào ' + out);
+  await app.close(); if (arg('--doclai')) fs.writeFileSync(arg('--doclai'), JSON.stringify(docLai, null, 1) + '\n');
+  if (out) fs.writeFileSync(out, JSON.stringify(res, null, 1)); console.log('Đã ghi ' + Object.keys(res).length + ' tài liệu vào ' + out);
 })().catch(e => { console.error(e); process.exit(1); });
