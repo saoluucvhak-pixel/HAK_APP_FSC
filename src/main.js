@@ -29,7 +29,7 @@ const LICENSE_POLICY = require('./license-policy.json');
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_TEST_GOOGLE_BASE', 'HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_DOI_CHO_MS', 'HAKQN_TEST_AUTOBK_HANG_MS', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* Đường dẫn file do giao diện gửi lên (thay hộp thoại chọn file) chỉ nhận khi chạy từ mã nguồn (kiểm thử); bản cài luôn hỏi qua hộp thoại của hệ điều hành */
 const rendererPath = p => (!app.isPackaged && typeof p === 'string' && p) ? p : null;
@@ -2408,7 +2408,10 @@ async function doiCongTy() {
       if (ds.loi) throw new Error(DsCongTy.moTaLoiDoc(ud, ds));
       if (!ds.hong && DsCongTy.tim(ds, congTyDangDung)) DsCongTy.ghiDs(ud, CongTyChuyen.luuCaiDatHienTai(ds, ud, congTyDangDung));
     } catch (e) { log('ERROR', 'Đổi công ty: không lưu được cài đặt công ty đang dùng: ' + e.message); return {ok: false, error: 'Không lưu được cài đặt của công ty đang dùng vào danh sách công ty (' + path.join(ud, DsCongTy.FILE) + '): ' + e.message + '. Vẫn dùng công ty hiện tại.'}; }
-    if (autoBkP) { try { await Promise.race([autoBkP, new Promise(r => setTimeout(r, 30000))]); } catch (e) { /* lỗi đã ghi nhật ký */ } }   // không đóng dữ liệu khi bản tự sao lưu đang chạy
+    /* TC-43 (chỉ chạy từ mã nguồn, biến bị xóa trong bản cài): giả lập bản tự sao lưu treo lâu hơn thời gian chờ, và rút ngắn thời gian chờ 30 giây */
+    if (!app.isPackaged && +process.env.HAKQN_TEST_AUTOBK_HANG_MS > 0 && !autoBkP) { const treo = new Promise(r => setTimeout(r, +process.env.HAKQN_TEST_AUTOBK_HANG_MS)); autoBkP = treo; treo.then(() => { if (autoBkP === treo) autoBkP = null; }); }
+    const choSaoLuuMs = (!app.isPackaged && +process.env.HAKQN_TEST_DOI_CHO_MS > 0) ? +process.env.HAKQN_TEST_DOI_CHO_MS : 30000;
+    if (autoBkP) { try { await Promise.race([autoBkP, new Promise(r => setTimeout(r, choSaoLuuMs))]); } catch (e) { /* lỗi đã ghi nhật ký */ } }   // không đóng dữ liệu khi bản tự sao lưu đang chạy
     if (CHAN_DOI()) return {ok: false, code: 'DANG_BAN', error: CHAN_DOI()};
     if (autoBkP || CHAN_DOI()) return {ok:false,code:'DANG_BAN',error:'Tác vụ chưa hoàn thành. Chưa đóng dữ liệu.'};
     if (pcWin && !pcWin.isDestroyed()) pcWin.destroy();
