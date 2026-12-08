@@ -29,10 +29,14 @@ const LICENSE_POLICY = require('./license-policy.json');
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_TEST_GOOGLE_BASE', 'HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_DOI_CHO_MS', 'HAKQN_TEST_AUTOBK_HANG_MS', 'HAKQN_TEST_TREO_DANG_KY', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_DOI_CHO_MS', 'HAKQN_TEST_AUTOBK_HANG_MS', 'HAKQN_TEST_TREO_DANG_KY', 'HAKQN_TEST_CLOCK_OFFSET_FILE', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
 /* TC-58 (chỉ chạy từ mã nguồn): treo tiến trình chính tại một pha đăng ký công ty để kiểm thử bắn SIGKILL tiến trình thật.
  * Bản đóng gói đã xóa biến ở dòng trên và app.isPackaged chặn thêm một lần. */
+/* TC-04/05/47 (chỉ chạy từ mã nguồn): đồng hồ giả cho giấy phép = giờ máy + độ lệch (ms) đọc từ tệp. Bản đóng gói dùng Date.now. */
+const licenseNow = (!app.isPackaged && process.env.HAKQN_TEST_CLOCK_OFFSET_FILE)
+  ? () => { let off = 0; try { off = Number(fs.readFileSync(process.env.HAKQN_TEST_CLOCK_OFFSET_FILE, 'utf8')) || 0; } catch (_) { /* chưa có tệp: lệch 0 */ } return Date.now() + off; }
+  : Date.now;
 function treoThuDangKy(pha) {
   if (app.isPackaged || process.env.HAKQN_TEST_TREO_DANG_KY !== pha) return;
   fs.writeFileSync(path.join(app.getPath('userData'), 'tc58-treo.txt'), pha + ' ' + process.pid);
@@ -1969,12 +1973,14 @@ function makeLicense(fileName, {readOnly = false} = {}) {
   const newClock = () => new LicenseClock({
     dir: baseDir,
     readOnly,
+    now: licenseNow,
     protect: plain ? s => Buffer.from(s,'utf8') : protect,
     unprotect: plain ? b => b.toString('utf8') : unprotect
   });
   if (!bypass && !readOnly && !sharedLicenseClock) sharedLicenseClock = newClock();
   return new GiayPhep({
     clock: !bypass && readOnly ? newClock() : sharedLicenseClock,
+    now: licenseNow,
     dir: baseDir, fileName, product: LICENSE_PRODUCT, tenHienThi: require('../package.json').productName || TITLE,
     issuer: (dev && process.env.HAKQN_LICENSE_ISSUER) || LICENSE_POLICY.publicKey,
     protect: (dev && process.env.HAKQN_LICENSE_PLAIN === '1') ? (s => Buffer.from(s, 'utf8')) : protect,
@@ -2585,7 +2591,9 @@ else {
     if (ARG_ACTIVATE_INSTALL && license.valid) { app.exit(0); return; }   // Setup chạy lại trên máy đã kích hoạt: không hỏi nữa
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {label: 'Tệp', submenu: [{id: 'doiCongTy', label: 'Đổi công ty…', click: () => {
-        if (!licenseOk() || !sessionUnlocked() || manChon || themCongTy) return;
+        /* TC-04: giấy phép công ty đang mở hết hạn / đồng hồ lỗi GIỮA PHIÊN vẫn cho đổi sang công ty khác (chỉ đóng dữ liệu, về màn chọn;
+         * mọi kênh đọc/ghi vẫn bị chặn). Chưa có phiên công ty (chưa kích hoạt / chưa đăng nhập) thì không làm gì. */
+        if (!license || !congTyDangDung || !sessionUnlocked() || manChon || themCongTy) return;
         doiCongTy().then(r => { if (r && !r.ok && !r.canceled && win && !win.isDestroyed()) dialog.showMessageBox(win, {type: 'warning', title: TITLE, message: 'Chưa đổi được công ty', detail: r.error || '', noLink: true}); })
           .catch(e => log('ERROR', 'Đổi công ty: ' + e.message));
       }}, {label: 'Mở thư mục dữ liệu', click: () => { if (licenseOk() && sessionRole() === 'admin' && !manChon && loc) shell.showItemInFolder(loc.dbFile); }}, {type: 'separator'}, {role: 'quit', label: 'Thoát'}]},
