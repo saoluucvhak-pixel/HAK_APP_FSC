@@ -83,12 +83,12 @@ async function chuanBi(ud, expiresAt) {
   await app.close();
 }
 /* yêu cầu HAKR1 cho phạm vi bất kỳ bằng chính bộ phát của app (RecoveryGrant) — dùng cho phạm vi công ty KHÁC */
-function wireTuPhamVi(scope) {
+function wireTuPhamVi(scope, cung) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-rec-b-'));
   const key = crypto.randomBytes(32), protect = s => Buffer.from(s, 'utf8'), unprotect = b => Buffer.from(b).toString('utf8');
   const gate = new RecoveryGrant({publicKey: crypto.generateKeyPairSync('ed25519').publicKey, journalDir: dir, protect, unprotect, clock: new LicenseClock({dir: path.join(dir, 'c'), protect, unprotect})});
   void key;
-  return gate.issue({product: HAKR1.PRODUCT_ID, machine: b64(crypto.randomBytes(16)), installationId: b64(crypto.randomBytes(16)), scope}).wire;
+  return gate.issue({product: HAKR1.PRODUCT_ID, machine: cung ? cung.machine : b64(crypto.randomBytes(16)), installationId: cung ? cung.installationId : b64(crypto.randomBytes(16)), scope}).wire;
 }
 
 (async () => {
@@ -125,6 +125,14 @@ function wireTuPhamVi(scope) {
     const rDb = await w.evaluate(r => window.hak.account.resetVerify(r), await issuer.sign(wireDb, 'E2E TC-33 sai databaseId'));
     ok('TC-33: cùng MST nhưng khác databaseId cũng bị từ chối', rDb.ok === false, JSON.stringify(rDb));
     ok('TC-33: credential của A không đổi, hồ sơ vẫn khóa', before.equals(fs.readFileSync(credFile(ud))) && !(await w.evaluate(() => window.hak.owners.list())).ok);
+    // LC-44 / RC-18 (đợt 12): chiều ngược — phản hồi phạm vi INSTALL_ADMIN (issuer thật, CÙNG máy và CÙNG installationId của app)
+    // đưa vào account.resetVerify của hồ sơ công ty → bị từ chối; credential công ty nguyên byte; yêu cầu công ty đang chờ vẫn dùng được.
+    const wireIA = wireTuPhamVi({kind: 'INSTALL_ADMIN', accountId: install.user, companyId: '', databaseId: '', mst: ''}, reqA);
+    ok('RC-18: yêu cầu INSTALL_ADMIN dựng cùng máy/installationId với yêu cầu thật của app', HAKR1.parseRequest(wireIA).request.machine === reqA.machine && HAKR1.parseRequest(wireIA).request.installationId === reqA.installationId);
+    const rIA = await w.evaluate(r => window.hak.account.resetVerify(r), await issuer.sign(wireIA, 'E2E RC-18 INSTALL_ADMIN cho công ty'));
+    ok('RC-18 / LC-44: phản hồi INSTALL_ADMIN (issuer thật) bị account.resetVerify của hồ sơ công ty từ chối', rIA.ok === false, JSON.stringify(rIA).slice(0, 200));
+    ok('RC-18: credential công ty nguyên byte, hồ sơ vẫn khóa, chưa có grant (resetSet bị từ chối)', before.equals(fs.readFileSync(credFile(ud))) && !(await w.evaluate(() => window.hak.owners.list())).ok &&
+      (await w.evaluate(() => window.hak.account.resetSet({password: 'Install-Scope-Abuse-2026!', confirm: 'Install-Scope-Abuse-2026!'}))).ok === false && before.equals(fs.readFileSync(credFile(ud))));
 
     // RC-43 (đợt 8): renderer tự khai vai trò/phạm vi trong tham số IPC — main process tự suy ra, không có grant thì không ghi gì
     const tuKhai = await w.evaluate(() => window.hak.account.resetSet({password: 'Forged-Pass-2026!', confirm: 'Forged-Pass-2026!', scope: {kind: 'INSTALL_ADMIN'}, role: 'admin', admin: true, mst: '0309999999', user: 'ke-gia-mao'}));
