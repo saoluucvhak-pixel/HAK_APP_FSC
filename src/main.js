@@ -19,6 +19,7 @@ const {requestAdmin} = require('./admin-prompt');
 const {GiayPhep, FILE_NAME} = require('./giayphep');
 const {LicenseClock} = require('./license-clock');
 const CompanyJournal = require('./company-journal');
+const {moGoogleAnToan} = require('./mo-url-ngoai');
 const HAKR1 = require('./hakr1');
 const {RecoveryGrant, getInstallationId} = require('./recovery-grant');
 let sharedLicenseClock = null;
@@ -351,7 +352,7 @@ function buildGoogleAuth(dir, currentStore, current) {
   const gBase = !app.isPackaged && process.env.HAKQN_TEST_GOOGLE_BASE;
   const gOpts = gBase ? {authUrl: gBase + '/auth', tokenUrl: gBase + '/token', driveBase: gBase + '/drive/v3', allowUntrustedEndpoints: true,
     openExternal: async u => { const r = await fetch(u, {redirect: 'manual'}); const loc = r.headers.get('location'); if (loc) await fetch(loc, {redirect: 'manual'}); }} : {};
-  gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: u => shell.openExternal(u), safeStorage, ...gOpts});
+  gauth = new GoogleAuth({dir: googleDir, configDir: dir, context, isCurrent: current, fetch: (u, o) => net.fetch(u, o), openExternal: moGoogleAnToan(u => shell.openExternal(u), log), safeStorage, ...gOpts});
   // Token Google legacy (google-token.bin) không được tự chuyển/nạp (quyết định chính sách 3.9.1): người dùng chủ động kết nối Google.
 }
 
@@ -1956,7 +1957,7 @@ async function openPhieuCan(rows, company) {
   if (!pcWin || pcWin.isDestroyed()) {
     pcWin = new BrowserWindow({width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'In phiếu cân', autoHideMenuBar: true, backgroundColor: '#f5f2ec',
       webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: true}});
-    pcWin.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+    pcWin.webContents.setWindowOpenHandler(() => ({action: 'deny'})); pcWin.webContents.on('will-navigate', ev => ev.preventDefault());   // như win và pw: không điều hướng khỏi trang in
     pcWin.on('closed', () => { pcWin = null; });
   } else { if (pcWin.isMinimized()) pcWin.restore(); pcWin.focus(); }
   const w = pcWin;

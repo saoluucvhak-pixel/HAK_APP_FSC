@@ -133,6 +133,13 @@ const P = (stt, so, bien, c1, c2, kg, kh, g1, g2, gia, tien) => ({donGia: gia ==
     const ran = await pcw.evaluate(() => [!!window.__pcx, !!window.__pcy]);
     ok('CSP cửa sổ in phiếu cân: mã chèn vào trang (thuộc tính sự kiện, thẻ script mới) không chạy', !ran[0] && !ran[1] && csp.length > before, JSON.stringify(ran));
     ok('CSP cửa sổ in phiếu cân: dùng công cụ (nạp phiếu, in, tải PDF) không có vi phạm CSP nào', before === 0, csp.slice(0, before).join(' | '));
+    // will-navigate: trang in không được điều hướng sang địa chỉ khác (kể cả file:// cục bộ khác), giữ nguyên trang công cụ
+    const url0 = pcw.url();
+    await pcw.evaluate(() => { location.href = 'https://example.invalid/phish'; }).catch(() => {});
+    await pcw.waitForTimeout(600);
+    await pcw.evaluate(() => { const a = document.createElement('a'); a.href = 'file:///C:/Windows/win.ini'; document.body.appendChild(a); a.click(); }).catch(() => {});
+    await pcw.waitForTimeout(600);
+    ok('cửa sổ in phiếu cân chặn điều hướng (will-navigate): vẫn ở trang công cụ, bảng phiếu còn nguyên', pcw.url() === url0 && await pcw.evaluate(() => document.querySelectorAll('#tb tr.row').length) === 4, pcw.url());
   } else ok('còn cửa sổ công cụ in để kiểm tra CSP', false);
   await app.close(); console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
