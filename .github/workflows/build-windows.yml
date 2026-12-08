@@ -471,6 +471,9 @@ jobs:
           node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
           node scripts/ci-kiem-goi-san-xuat.js dist/win-unpacked/resources/app.asar   # chặn nếu gói chứa tests/máy Google giả/bộ phát hành thử, bật recovery hoặc thiếu cổng !isPackaged
           node scripts/ci-compare-asar.js "$env:RUNNER_TEMP/qa-resources/app.asar" dist/win-unpacked/resources/app.asar   # chặn nếu khác bản đã cài thử ngoài src/license-policy.json
+          $appExe = Get-ChildItem dist/win-unpacked -Filter '*.exe' | Where-Object { $_.Name -notmatch 'Uninstall|elevate' } | Select-Object -First 1
+          node scripts/ci-kiem-fuse.js $appExe.FullName   # chặn nếu bản phát hành còn bật RunAsNode / NODE_OPTIONS / --inspect (nạp mã vào ứng dụng đã cấp phép)
+          if ($LASTEXITCODE -ne 0) { throw 'Electron fuses của bản phát hành chưa tắt RunAsNode / NODE_OPTIONS / --inspect' }
           $exe = Get-ChildItem dist -Filter '*Setup*.exe'
           if (-not $exe) { throw 'Không có file bộ cài (*Setup*.exe) sau khi đóng gói bản phát hành' }
           if ($exe.Length -lt 50MB) { throw "Bộ cài nhỏ bất thường: $($exe.Length) byte" }

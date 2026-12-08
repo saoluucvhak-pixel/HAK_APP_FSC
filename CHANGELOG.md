@@ -2,6 +2,14 @@
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
+- Bảo mật bản phát hành: tắt Electron fuses RunAsNode, NODE_OPTIONS và --inspect khi đóng gói (không nạp mã vào ứng dụng đã cấp phép qua biến môi trường); CI đọc fuse trong EXE phát hành và chặn nếu còn bật.
+- Sửa: gia hạn giấy phép fsync tệp tạm trước khi đổi tên (mất điện không để lại giấy phép rỗng) — TC-14.
+- Sửa: tệp tài khoản hồ sơ bị mất không còn cho thiết lập lại quản trị âm thầm — TC-67.
+- Sửa: cho Tệp → Đổi công ty… khi giấy phép hết hạn giữa phiên — TC-04/TC-47.
+- Sửa: migration tài khoản / lockout ghi nguyên tử, crash giữa chừng phục hồi được — TC-63.
+- Kiểm thử đợt 12: đọc lại bản in BM-01..BM-20 so với bản chuẩn commit; migration từ bản HTML cũ; chèn lỗi giữa chép và commit khi migration giấy phép legacy; symlink / liên kết cứng journal trên Windows;
+  đổi công ty khi đang chạy, step-up chế độ, khôi phục cùng MST khác UUID, dữ liệu chưa rõ chủ sở hữu, SIGKILL đăng ký trên Windows (docs/PHAN_LOAI_DOT12.md).
+
 - Kiểm thử (không đổi mã sản phẩm): LC-35 cách ly hết hạn giấy phép giữa nhiều công ty (biên ±1 s, mở lại, A→B→C→A, đồng thời, lùi đồng hồ); sửa test LC-35/LC-41 và harness HTML cấp phép chập chờn; NTFS Standard User thêm ca restore khi sao lưu nguồn cấm đọc và thư mục sao lưu an toàn cấm ghi (81/81).
 - Giấy phép: chấp nhận `issuedAt` trong tương lai tối đa 120 s (đồng hồ máy cấp phép đi trước); không đổi hạn dùng, chữ ký, ràng buộc máy/sản phẩm hay kiểm đồng hồ lùi.
 - Nhập Excel: cảnh báo cột không nhận ra ở phiếu cân; danh mục đối tượng/xe báo lỗi rõ khi không nhận ra cột nào, thay vì nhập sai âm thầm.

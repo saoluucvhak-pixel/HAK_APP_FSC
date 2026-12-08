@@ -64,7 +64,12 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "HAKQN-HoSoKhaiThac-Setup-${version}.exe"
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    }
   },
   "overrides": {
     "app-builder-lib": {
