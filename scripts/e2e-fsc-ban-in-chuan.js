@@ -14,12 +14,14 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const {spawnSync} = require('child_process');
 const {soSanh} = require('./_doc-lai-docx');
 const CHUAN = path.join(__dirname, '..', 'tests', 'fixtures', 'ban-in-chuan.json');
+/* mỗi tài liệu một dòng: file chuẩn gọn (< 1000 dòng, .hakquality.json maxLines) và diff theo tài liệu khi cập nhật */
+const ghiGon = o => '{\n' + Object.keys(o).map(k => JSON.stringify(k) + ': ' + JSON.stringify(o[k])).join(',\n') + '\n}\n';
 let loi = 0; const ok = (t, c, x) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ') + t + (c || x == null ? '' : '  → ' + x)); if (!c) loi++; };
 const tam = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-fsc-bi-')), moiF = path.join(tam, 'doclai.json');
 const r = spawnSync(process.execPath, [path.join(__dirname, 'so-ban-in.js'), '--doclai', moiF], {stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', env: process.env, timeout: 540000});
 if (r.status !== 0 || !fs.existsSync(moiF)) { console.log('LỖI  chạy so-ban-in.js --doclai: mã ' + r.status + '\n' + (r.stdout || '') + (r.stderr || '')); process.exit(2); }
 const moi = JSON.parse(fs.readFileSync(moiF, 'utf8'));
-if (process.argv.includes('--cap-nhat')) { fs.writeFileSync(CHUAN, JSON.stringify(moi, null, 1) + '\n'); console.log('Đã ghi bản chuẩn ' + Object.keys(moi).length + ' tài liệu vào ' + CHUAN); process.exit(0); }
+if (process.argv.includes('--cap-nhat')) { fs.writeFileSync(CHUAN, ghiGon(moi)); console.log('Đã ghi bản chuẩn ' + Object.keys(moi).length + ' tài liệu vào ' + CHUAN); process.exit(0); }
 const chuan = JSON.parse(fs.readFileSync(CHUAN, 'utf8'));
 const ten = Object.keys(moi);
 ok('gói xuất của 8 lô thử đọc lại được ' + ten.length + ' tài liệu .docx (bản chuẩn ' + Object.keys(chuan).length + ')', ten.length > 0 && ten.length === Object.keys(chuan).length);

@@ -14,7 +14,8 @@
   const s = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const so = v => String(v == null ? '' : v).replace(/\D/g, '');
   const NL = () => (typeof require === 'function' ? require('./nhaplieu.js') : root.HAKNhapLieu);   // quy tắc CCCD duy nhất (src/nhaplieu.js, phiếu #14): 9 hoặc 12 chữ số
-  const fold = v => s(v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  const TRA = typeof require === 'function' ? require('./dttracuu.js') : root.HAKDTTraCuu;   // tra cứu thuần, tầng dưới chung với xedm.js (bỏ vòng doituong ↔ xedm)
+  const {fold, tatCaNguoi, tim, timNguoi, timCccd, nhanNguoi, nguoiTheoVaiTro} = TRA;
   const clone = x => JSON.parse(JSON.stringify(x));
   const LOAI = {phapnhan: 'Pháp nhân', thenhan: 'Thể nhân'};
   const VAI_TRO = {nhanCong: 'Nhân công', taiXe: 'Tài xế', chuXe: 'Chủ xe'};
@@ -44,20 +45,11 @@
   }
 
   /* ---------- ID và mã ---------- */
-  const tatCaNguoi = dm => (dm || []).flatMap(dt => (dt.nguoi || []).map(ng => ({dt, ng})));
   function idDoiTuong(dm) { const used = new Set((dm || []).map(x => x.id)); let k = used.size + 1; while (used.has('dt' + k)) k++; return 'dt' + k; }
   function idNguoi(dm, them) { const used = new Set(tatCaNguoi(dm).map(x => x.ng.id).concat(them || [])); let k = used.size + 1; while (used.has('ng' + k)) k++; return 'ng' + k; }
   function maMoi(dm) { const used = new Set((dm || []).map(x => s(x.ma).toUpperCase())); let k = (dm || []).length + 1; while (used.has('DT' + String(k).padStart(4, '0'))) k++; return 'DT' + String(k).padStart(4, '0'); }
 
   /* ---------- truy vấn ---------- */
-  const tim = (dm, id) => (dm || []).find(x => x.id === id) || null;
-  const timNguoi = (dm, id) => { for (const dt of dm || []) { const ng = (dt.nguoi || []).find(p => p.id === id); if (ng) return {dt, ng}; } return null; };
-  const timCccd = (dm, cccd) => { const k = so(cccd); return k ? tatCaNguoi(dm).find(x => so(x.ng.cccd) === k) || null : null; };
-  /* nhãn một người cho bộ chọn: tên đối tượng và họ tên khi khác nhau (một đối tượng nhiều người) */
-  const nhanNguoi = (dt, ng) => (dt.nguoi || []).length > 1 || fold(dt.ten) !== fold(ng.hoTen) ? dt.ten + ' — ' + ng.hoTen : ng.hoTen;
-  /* mọi người đang dùng có chức vụ `vai` (nhanCong | taiXe | chuXe): [{dt, ng, nhan}] */
-  const nguoiTheoVaiTro = (dm, vai) => tatCaNguoi(dm).filter(x => !x.dt.ngung && !x.ng.ngung && x.ng.vaiTro && x.ng.vaiTro[vai]).map(x => Object.assign(x, {nhan: nhanNguoi(x.dt, x.ng)}))
-    .sort((a, b) => a.nhan.localeCompare(b.nhan, 'vi'));
   /* bên ký được loại hợp đồng `loai` (vanChuyen | nhanCong): pháp nhân có quyền ký (qua người đại diện) và người (thể nhân) có quyền ký. [{dt, ng|null, nhan, daiDien, chucVu}] */
   function benKy(dm, loai) {
     const out = [];
