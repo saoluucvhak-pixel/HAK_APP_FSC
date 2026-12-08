@@ -8,7 +8,7 @@ Chạy trong workflow `windows-ntfs-acl.yml` và trong job `build` của `build-
 
 | # | Ca bắt buộc | Ca trong kịch bản | Kiểm tra trạng thái cuối |
 |---|---|---|---|
-| 1 | Không có quyền đọc tệp | C (`icacls file /deny R,W,D`) | SHA-256 CSDL không đổi, không tạo DB thừa |
+| 1 | Không có quyền đọc tệp | C (`icacls file /deny R,W,D` trên CSDL); **K** (`/deny R` trên tệp sao lưu NGUỒN khi restore) — bổ sung đợt 10 | SHA-256 CSDL không đổi, không tạo DB thừa |
 | 2 | Không có quyền ghi tệp | J (`/deny W`, ACL) — bổ sung; D (thuộc tính chỉ đọc) | SHA-256 không đổi, ghi lại được sau khi gỡ |
 | 3 | Không có quyền thư mục | B (`/deny WD,AD` thư mục dữ liệu) | `NO_PERMISSION` rõ ràng, không file lạ |
 | 4 | Tệp đang bị khóa | E (tiến trình khác mở `FileShare.None`) | không ghi đè, ghi được khi hết khóa |
@@ -16,7 +16,7 @@ Chạy trong workflow `windows-ntfs-acl.yml` và trong job `build` của `build-
 | 6 | Không thay thế được database | H3 (tiến trình khác giữ file đích, không cho xóa: Preflight/staging/verify qua, hỏng ở bước đổi tên file đích) — bổ sung; H2 (`/deny D` file đích: Windows chặn ngay khi phân giải đường dẫn, tức Preflight); G (đổi tên thô) | H3: `rolledBack=true`, đích/nguồn nguyên byte, không staging/journal, `recover` không còn gì để replay |
 | 7 | Không ghi được journal | I (`/deny WD,AD` userDir khi restore đổi databaseId) — bổ sung | CSDL, registry nguyên byte, registry giữ databaseId cũ, userDir không thêm tệp |
 | 8 | Backup bị từ chối quyền | F (`snapshotFile` vào thư mục cấm ghi) | bản sao lưu tốt trước đó nguyên byte |
-| 9 | Restore bị từ chối quyền | H (`replaceDatabase`, thư mục đích cấm tạo file) — bổ sung | đích/nguồn nguyên byte, không rác |
+| 9 | Restore bị từ chối quyền | H (`replaceDatabase`, thư mục đích cấm tạo file); **K2** (thư mục sao lưu an toàn cấm ghi: không bản dở, đích nguyên byte) — bổ sung đợt 10 | đích/nguồn nguyên byte, không rác |
 | 10 | Khôi phục sau khi cấp lại quyền | B, C, D, E, F, H, H2, I, J | thao tác thành công; H/H2/I: dữ liệu bản sao lưu, databaseId đúng (I: CSDL và registry cùng databaseId mới) |
 
 Ca H/H2/I/J được thêm ở commit `e23866e`, ca H3 ở commit sau đó; trước đó ca 6/9 chỉ là `fs.renameSync` thô (không qua mã restore) và chưa có ca 7.
@@ -28,3 +28,9 @@ Kết quả CI theo SHA: xem `HAK_PROGRESS.md`. Ca A–G đạt ở run 47857865
 H3 thực tế: restore ném `EBUSY` ở bước đổi tên file đích sang `hakqn.sqlite.thay-…` (sau Preflight/staging/verify), `rolledBack=true`, CSDL đích và bản sao lưu nguồn nguyên byte (SHA-256),
 không còn staging/journal/`.thay-`; `recover` trả `n=0`; hết khóa thì restore lại thành công và giữ databaseId.
 Giới hạn: một runner Windows của GitHub (không phải máy QA vật lý), một tài khoản Standard User; không kiểm ổ mạng/ổ ngoài, không kiểm mất điện thật.
+
+## Đợt 10: ca K, K2
+
+K: tệp sao lưu nguồn bị `/deny R` → restore lỗi, đích + nguồn nguyên byte, không bản sao lưu an toàn dở, `recover` n=0; gỡ deny → restore thành công, giữ databaseId.
+K2: thư mục sao lưu an toàn bị `/deny WD,AD` → restore lỗi trước khi đụng đích, thư mục sao lưu rỗng; gỡ deny → restore thành công và có bản `truoc-thay-the` (đã kiểm trên Linux: restore luôn tạo `truoc-thay-the-*.sqlite` + manifest).
+Kết quả Windows: chờ CI trên commit chứa ca K/K2.

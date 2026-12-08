@@ -188,6 +188,33 @@ khongDoi(J, truoc, 'J'); khongRong(J, 'J');
 icacls(path.join(J, 'hakqn.sqlite'), '/remove:d', USER);
 o = chayUser(['write', J]); ghi('J cấp lại quyền ghi → ghi thành công', o.ok === true, JSON.stringify(o).slice(0, 160));
 
+/* ---- K. tệp sao lưu NGUỒN bị cấm đọc (ACL deny R) khi restore → bị chặn, không đụng đích; cấp lại quyền đọc → restore thành công ---- */
+const K = path.join(ROOT, 'K'), kDb = path.join(K, 'hakqn.sqlite'), kSrc = path.join(ROOT, 'K-nguon.sqlite'), kBk = path.join(ROOT, 'K-bk');
+const kGoc = FX.taoDbGan(kDb); FX.taoNguon(kDb, kSrc, {sameId: true}); fs.mkdirSync(kBk);
+for (const p of [K, kBk]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(kSrc, '/grant', USER + ':R');
+tr = khoiPhucTruoc('K', K); const kSrcSha = FX.sha(kSrc), kBkTruoc = fs.readdirSync(kBk).sort().join(',');
+icacls(kSrc, '/deny', USER + ':(R)');
+o = chayUser(['restore', K, kSrc, kBk]); ghi('K tệp sao lưu nguồn cấm đọc → restore lỗi, không thành công giả', o.ok === false && !!o.code, JSON.stringify(o).slice(0, 220));
+kiemNguyen('K', K, tr, kSrc, kSrcSha);
+ghi('K: không tạo bản sao lưu an toàn dở', fs.readdirSync(kBk).sort().join(',') === kBkTruoc, fs.readdirSync(kBk).join(','));
+icacls(kSrc, '/remove:d', USER);
+o = chayUser(['recover', K]); ghi('K khởi động lại: không còn giao dịch dở để replay', o.ok === true && o.n === 0, JSON.stringify(o));
+o = chayUser(['restore', K, kSrc, kBk]); ghi('K cấp lại quyền đọc → restore thành công', o.ok === true, JSON.stringify(o).slice(0, 220));
+sau = FX.docCsdl(kDb); ghi('K sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === kGoc.databaseId, JSON.stringify(sau));
+
+/* ---- K2. thư mục sao lưu an toàn (trước khi thay) cấm ghi → restore bị chặn trước khi đụng đích, không bản sao lưu dở ---- */
+const K2 = path.join(ROOT, 'K2'), k2Db = path.join(K2, 'hakqn.sqlite'), k2Src = path.join(ROOT, 'K2-nguon.sqlite'), k2Bk = path.join(ROOT, 'K2-bk');
+const k2Goc = FX.taoDbGan(k2Db); FX.taoNguon(k2Db, k2Src, {sameId: true}); fs.mkdirSync(k2Bk);
+for (const p of [K2, k2Bk]) icacls(p, '/grant', USER + ':(OI)(CI)M'); icacls(k2Src, '/grant', USER + ':R');
+tr = khoiPhucTruoc('K2', K2); const k2SrcSha = FX.sha(k2Src);
+icacls(k2Bk, '/deny', USER + ':(OI)(CI)(WD,AD)');
+o = chayUser(['restore', K2, k2Src, k2Bk]); ghi('K2 thư mục sao lưu an toàn cấm ghi → restore lỗi, không thành công giả', o.ok === false && !!o.code, JSON.stringify(o).slice(0, 220));
+kiemNguyen('K2', K2, tr, k2Src, k2SrcSha);
+ghi('K2: thư mục sao lưu không có bản dở', fs.readdirSync(k2Bk).length === 0, fs.readdirSync(k2Bk).join(','));
+icacls(k2Bk, '/remove:d', USER);
+o = chayUser(['restore', K2, k2Src, k2Bk]); ghi('K2 cấp lại quyền → restore thành công, có bản sao lưu an toàn', o.ok === true && fs.readdirSync(k2Bk).length > 0, JSON.stringify(o).slice(0, 220));
+sau = FX.docCsdl(k2Db); ghi('K2 sau restore: dữ liệu bản sao lưu, giữ databaseId', sau.tag === 'MOI' && sau.databaseId === k2Goc.databaseId, JSON.stringify(sau));
+
 /* ---- dọn ---- */
 sh('net', ['user', USER, '/delete']);
 fs.writeFileSync('acl-evidence.json', JSON.stringify({when: new Date().toISOString(), node: process.version, results: ev}, null, 1));
