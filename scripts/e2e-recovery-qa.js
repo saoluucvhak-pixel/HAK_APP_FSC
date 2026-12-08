@@ -138,9 +138,17 @@ function wireTuPhamVi(scope) {
     ok('RC-41: sau resetVerify thành công, trước khi đặt mật khẩu: owners.list/loadSync bị từ chối, tài khoản chưa mở khóa, credential nguyên byte', giuaChung.owners.ok === false && giuaChung.load && giuaChung.load.ok === false && giuaChung.st.unlocked === false && before.equals(fs.readFileSync(credFile(ud))), JSON.stringify(giuaChung).slice(0, 240));
     const tuKhai2 = await w.evaluate(() => window.hak.account.resetSet({password: 'Wk', confirm: 'Wk', scope: {kind: 'INSTALL_ADMIN'}, role: 'admin'}));
     ok('RC-43: sau xác minh, tham số tự khai thêm (role/scope) không đổi phạm vi: mật khẩu sai chính sách vẫn bị từ chối, credential nguyên byte', tuKhai2.ok === false && before.equals(fs.readFileSync(credFile(ud))), JSON.stringify(tuKhai2).slice(0, 200));
-    const npw = 'FSC-Company-QA-Recovery-2026!';
-    await w.fill('#resetNew', npw); await w.fill('#resetConfirm', npw); await w.click('#resetSaveBtn');
+    // TC-60 (đợt 12): HAI lần submit đặt mật khẩu đồng thời qua IPC Electron thật (cùng grant, hai mật khẩu khác nhau):
+    // đúng một lần thành công, lần kia bị từ chối; credential là của bên thắng.
+    const PWS = ['FSC-Company-QA-Recovery-2026!', 'FSC-Company-QA-Recovery-2026!-B'];
+    const dongThoi = await w.evaluate(p => Promise.all(p.map(x => window.hak.account.resetSet({password: x, confirm: x}))), PWS);
+    ok('TC-60: hai resetSet đồng thời qua IPC: đúng một ok, một bị từ chối', dongThoi.filter(r => r && r.ok).length === 1 && dongThoi.filter(r => r && r.ok === false).length === 1, JSON.stringify(dongThoi).slice(0, 240));
+    const npw = PWS[Math.max(0, dongThoi.findIndex(r => r && r.ok))], npwThua = PWS[1 - PWS.indexOf(npw)];
+    await w.reload(); await w.waitForSelector('#dsCongTy .muc, #accountForm:visible', {timeout: 30000});
+    if (await w.$('#dsCongTy .muc')) { await w.click('#dsCongTy .muc[data-mst="' + CT1.MST + '"]'); await w.click('#moBtn'); }
     await w.waitForSelector('#accountForm:visible');
+    const thua = await w.evaluate(cr => window.hak.account.login(cr), {user: admin.user, password: npwThua});
+    ok('TC-60: mật khẩu của lần submit thua không đăng nhập được', thua.ok === false, JSON.stringify(thua).slice(0, 160));
     // RC-46 (đợt 12): reset thành công → không để lại phiên/grant nào: tài khoản ở trạng thái khóa, nghiệp vụ bị từ chối,
     // grant đã tiêu (resetSet lần hai không ghi gì), mã yêu cầu chờ đã xóa.
     const sauReset = fs.readFileSync(credFile(ud));
