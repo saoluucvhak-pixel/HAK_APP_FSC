@@ -7,10 +7,10 @@ Nguồn: HAK_ACCEPTANCE_MATRIX.md (124 hàng chưa PASS: 54 TC, 29 LC, 29 FSC, 1
 | Nhóm | Định nghĩa | Số hàng |
 |---|---|---|
 | A (đã làm đợt 11) | Tự sửa code/test được — đã viết test, chạy đạt cục bộ, đã push, chờ CI HEAD mới | 9 |
-| A (còn lại) | Tự làm được nhưng chưa làm trong đợt 11 (ưu tiên đợt sau) | 37 |
+| A (còn lại) | Tự làm được nhưng chưa làm trong đợt 11 (ưu tiên đợt sau) | 36 |
 | B | Đã có bằng chứng CI/test — chỉ cần nộp KCS xác nhận | 16 |
 | C | Phụ thuộc License Center / repo app khác — cần yêu cầu liên repo | 8 |
-| D | Thực sự bên ngoài: Windows/ổ vật lý/máy khách thật, Google thật, chủ sở hữu/chủ nghiệp vụ quyết định, HAKR1 production | 54 |
+| D | Thực sự bên ngoài: Windows/ổ vật lý/máy khách thật, Google thật, chủ sở hữu/chủ nghiệp vụ quyết định, HAKR1 production | 55 |
 | **Tổng** | | **124** |
 
 ## Nhóm A — đã thực hiện trong đợt 11
@@ -52,7 +52,6 @@ Nguồn: HAK_ACCEPTANCE_MATRIX.md (124 hàng chưa PASS: 54 TC, 29 LC, 29 FSC, 1
 | TC-61 | PARTIAL | IPC gọi từ màn sai, iframe, session cũ hoặc đang drain | E2E IPC từ iframe/phiên cũ/đang drain |
 | TC-63 | PARTIAL | Crash trong migration account và lockout | Kill tiến trình thật giữa migration account/ghi lockout (Linux, SIGKILL từng pha) |
 | TC-67 | PARTIAL | Gia hạn/reattach với admin bản cài nhưng thiếu admin hồ sơ | Ca gia hạn/reattach (congty:ketNoiLai) có Install Admin nhưng thiếu admin hồ sơ |
-| TC-71 | PARTIAL | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | Ca xóa file đồng hồ ở đường GiayPhep/khởi động thường; phần khôi phục snapshot toàn máy là giới hạn offline đã chốt (xem LC-48) |
 | LC-34 | PARTIAL | UI không thực thi nội dung nhập, không tải script mạng | Rà mọi ô nhập tên/ghi chú toàn bộ màn hình: không thực thi nội dung, không tải script mạng |
 | LC-42 | PARTIAL | Không có chức năng chưa hỗ trợ được báo PASS giả | Test tổng quát: mọi mục chưa hỗ trợ báo trung thực |
 | LC-44 | PARTIAL | Recovery Install Admin dùng phản hồi admin công ty và ngược  | Assertion chiều ngược (phản hồi INSTALL_ADMIN dùng cho admin công ty) trên Electron; HAKR1/HAKRA1 production TẮT |
@@ -163,4 +162,5 @@ SHA tham chiếu phía FSC: License Center RC2 đang được kiểm trong FSC l
 | FSC-22 | PARTIAL | Hồ sơ đã chốt | Đối chiếu fixture baseline/dữ liệu thật nhiều công ty trên artifact Windows (hiện chỉ Linux/Electron + dữ liệu mẫu nhỏ) |
 | FSC-27 | PARTIAL | Đồng bộ hợp đồng | Google thật với tài khoản QA (docs/QA_GOOGLE_THAT.md); mất mạng giữa chừng khi ghi hợp đồng |
 | RC-56 | BLOCKED | Issuer mới, verifier chưa hỗ trợ | HAKR1/HAKRA1 production TẮT theo chốt chủ sở hữu — chỉ mở khi chủ sở hữu phê duyệt bật Recovery production |
+| TC-71 | PARTIAL | Khôi phục snapshot cũ hoặc xóa clock trong hồ sơ đã cấp phép | Đợt 11 đã thêm tests/tc71-xoa-dong-ho.test.js ghi nhận hành vi thật: xóa file đồng hồ khi đang chạy vẫn chặn lùi giờ; xóa rồi KHỞI ĐỘNG LẠI thì đường GiayPhep thường coi như lần đầu (không phát hiện lùi giờ). Expected “không tự coi lần đầu” chỉ đạt khi đổi chính sách cấp phép → chủ sở hữu quyết định (đổi chính sách hoặc chấp nhận giới hạn offline LC-48). |
 
