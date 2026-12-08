@@ -65,3 +65,27 @@ Kết luận nguyên nhân: **test harness** (trộn `nowS()` thật với đồ
 Bổ sung `tests/lc35-cach-ly-het-han.test.js` (5 test, mọi thời điểm theo đồng hồ ảo):
 biên ±1 s quanh hạn A (B, C hợp lệ, số ngày còn lại đúng tuyệt đối); đóng/mở lại B, C ba lần với đồng hồ nạp lại từ đĩa; chuyển A→B→C→A trước hạn A, đúng hạn A, đúng hạn B; `Promise.all` sáu đối tượng × 5 vòng × 5 thời điểm; lùi đồng hồ 1 ngày → mọi công ty CLOCK_ROLLBACK (cơ chế chung), trả giờ → A vẫn EXPIRED, B hợp lệ. File giấy phép không đổi byte.
 Kiểm thử đột biến: đổi `>=` thành `>` trong `src/giayphep.js` → 1 test hỏng (đã khôi phục). Cục bộ: 5/5 đạt.
+
+CI `c71aa18`: run push 47952765915 và run PR 47952776926 đều xanh (unit Windows 1434/0/5, NTFS 81/81, e2e 170/170); Linux không root 1439/0/0. LC-35 đạt ở cả hai run, kể cả run PR là loại đã hỏng trước đó.
+
+## Đối chiếu 15 tình huống của chỉ đạo P0 đợt 10
+
+| # | Tình huống | Bằng chứng |
+|---|---|---|
+| 1 | Backup hợp lệ | `S1 … chạy lại replaceDatabase đầy đủ: đích == nguồn byte-by-byte`; `S12 after-commit` roll-forward; NTFS H/H2/H3/I/K/K2 restore thành công sau cấp lại quyền |
+| 2 | Backup hỏng | S3 (3 test) |
+| 3 | Sai databaseId | S4 (4 test); NTFS I (đổi databaseId có ủy quyền) |
+| 4 | Legacy | S5 (3 test) |
+| 5 | Không đủ dung lượng | S2 ENOSPC giữa chừng; S7 |
+| 6 | Không có quyền đọc/ghi | S6 (5 test; chmod chạy ở Linux không root); NTFS B, C, H, H2, J, **K (đọc nguồn)**, **K2 (ghi thư mục sao lưu)** |
+| 7 | Staging bị sửa sau kiểm tra | S8 TOCTOU tại 6 pha |
+| 8 | Crash trước commit | S9; S1/S2 SIGKILL |
+| 9 | Crash sau commit | S10 SIGKILL sau retire; S12 after-commit |
+| 10 | Crash khi publish | S11 (logic + SIGKILL) |
+| 11 | Crash khi cleanup | S12 postcheck/before-cleanup |
+| 12 | Recovery từ journal | S13 (tiến trình mới) |
+| 13 | Replay nhiều lần | S14 (5 lần, idempotent) |
+| 14 | Rollback khi lỗi | S6, S9, S11; NTFS H3 (`rolledBack=true` giữa giao dịch), K, K2 |
+| 15 | Đổi công ty/tài khoản khi restore | S15 (5 test) |
+
+Điều kiện hoàn thành (không mất DB nguồn, không ghi nhầm databaseId, không hỏng Registry, không phát hành staging chưa xác minh, không xóa backup hợp lệ, journal/rollback nhất quán, không rò dữ liệu giữa công ty) được khẳng định bằng SHA-256 đích/nguồn/registry trong từng test trên. "Không mở rộng quyền khi phục hồi": S4 (đổi databaseId cần `authorized` + userDir + MST), S15. Không phát hiện lỗi sản phẩm mới trong đợt 10.

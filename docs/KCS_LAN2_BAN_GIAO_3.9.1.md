@@ -7,7 +7,7 @@ Tài liệu này là **hồ sơ đầu vào** cho người KCS có thẩm quyề
 | Mục | Giá trị |
 |---|---|
 | PR | saoluucvhak-pixel/HAK_APP_FSC#123 (nhánh `chatgpt/fsc-v33-backup-journal`) |
-| SHA mã nguồn ứng viên | `106bb4f` (các commit sau chỉ đổi tài liệu, `[skip ci]`) |
+| SHA mã nguồn ứng viên | `c71aa1843bcc06b776468bce81fb14e304282b0f` (các commit sau chỉ đổi tài liệu, `[skip ci]`) |
 | CI build + installer | Run 47873043273 (push) và 47873061107 (PR) — xem mục 3 |
 | CI NTFS Standard User | Run 47873043254 / job 146817372990: 66/66 đạt |
 | PR Gemini | saoluucvhak-pixel/HAK_APP_FSC#129 HEAD `a1c82f9`: offline, chất lượng mã, PDF, build đều xanh; chỉ synthetic, **không gọi API Gemini thật** |
@@ -57,3 +57,21 @@ Lượt chạy `pull_request` song song (run 47873061107) có `e2e-datlai-mat-kh
 
 Run push 47887913913: unit 1429/0/5, NTFS 66/66, e2e 170/170 (gồm `e2e-datlai-mat-khau` 38/38). Bộ cài QA `8912E30AF27695C93D5B00A0356589992A09DB2D4F21045BB8595504DB1E1620` (132970859 byte); ứng viên phát hành `74EF44A03C154FBE0654A01668626BD6C5299D5399DEC54DEE18EB5DE8557D12` (132970956 byte), artifact ID 16095902200.
 Run pull_request 47887925952 hỏng unit LC-35 do test phụ thuộc thời gian (xem `docs/P0-02-BANG-CHUNG.md`); đã sửa ở commit kế tiếp. **Không dùng bộ cài `d16e8d8` làm ứng viên cuối.**
+
+## ỨNG VIÊN CUỐI: `c71aa1843bcc06b776468bce81fb14e304282b0f`
+
+| Lượt CI | Kết quả |
+|---|---|
+| Run push 47952765915, job build 147094894209 | unit Windows 1434/0 lỗi/5 bỏ qua (1439); NTFS 81/81; e2e 170/170 bộ (3508 kiểm tra); cài, smoke, chặn Setup, đổi thư mục dữ liệu, nâng cấp từ 1.0.0, 1.4.0, 1.4.33, 1.4.38, 2.0.0, 2.2.0, 2.3.0, 3.8.0, 3.9.0, gỡ/cài lại, cài đè 3.9.0 bằng bản phát hành: đều đạt |
+| Cùng run, job e2e-pdf (Ubuntu, tài khoản không root) | unit 1439/1439, **0 bỏ qua** — 5 ca Windows bỏ qua (chmod/symlink) đều chạy và đạt ở đây |
+| Run PR 47952776926, job build 147094930883 | như trên: 1434/0/5, NTFS 81/81, e2e 170/170 |
+| Run NTFS riêng 47952765852 | 81/81 (gồm K, K2) |
+
+| Bản (run push 47952765915) | Kích thước | SHA-256 |
+|---|---|---|
+| QA (khóa thử, KHÔNG phát hành) | 132970856 | `4739C63C6258623C3A1424DE7A5413525F7FD6A22895261D4D8D24F61C02A506` |
+| **Ứng viên phát hành** (khóa HAK chính thức `d30874bf…`, qa=false) | 132970905 | `6D5383C16F8EA122DE8C1515563046DBBC5B6F0EA4353B0FF304FD24DDAB8A79` |
+
+Artifact `HAKQN-Setup-c71aa1843bcc06b776468bce81fb14e304282b0f`, ID **16124207588** (chứa EXE, BUILD_INFO.txt/json, SHA256SUMS.txt, smoke-*.json).
+Lưu ý: bản dựng KHÔNG tất định — run PR cùng commit cho EXE khác byte (QA `5FA4EC4D…F763`, phát hành `EDFD0A73…0089`, artifact 16123078905). KCS phải đối chiếu đúng một artifact (đề xuất 16124207588) và băm lại EXE nhận được.
+Chưa có: ký Authenticode, attestation, cài trên máy QA vật lý đã kích hoạt thật (xem `docs/GOI_NGHIEM_THU_THAT.md`).

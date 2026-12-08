@@ -250,3 +250,14 @@ Trạng thái: PARTIAL (ma trận 86 PASS / 114 PARTIAL / 10 BLOCKED, không đ�
 - Gemini PR #129 (`a1c82f9`): vòng đời nhiệm vụ (hủy, treo, phân loại lỗi provider), 11 test, bảng 12 ca; chỉ synthetic, chưa gọi API thật.
 - Khôi phục `gemini-agent.yml`, `gemini-coding-pilot.yml` mà PR #123 đã xóa nhầm (`9790a8c`).
 - Còn lại: KCS lần 2 (`docs/KCS_LAN2_BAN_GIAO_3.9.1.md`), các điều kiện ngoài (`docs/GOI_NGHIEM_THU_THAT.md`), phê duyệt merge/tag/phát hành của chủ sở hữu.
+
+## 08/12/2026 — Đợt 10 (chỉ đạo P0 xử lý dứt điểm)
+
+Trạng thái: PARTIAL, chờ KCS lần 2. Ma trận 86 PASS / 114 PARTIAL / 10 BLOCKED (không đổi). Không merge, tag, ký, phát hành.
+
+- LC-35: nguyên nhân là test (đồng hồ thật/ảo), không phải sản phẩm; sửa LC-35, LC-41; thêm `tests/lc35-cach-ly-het-han.test.js` (5 test, kiểm đột biến). CI xanh ở cả run push và run PR trên `c71aa18`.
+- NTFS: thêm K (sao lưu nguồn cấm đọc), K2 (thư mục sao lưu an toàn cấm ghi); 81/81.
+- 15 tình huống restore đã đối chiếu (`docs/P0-02-BANG-CHUNG.md`); không phát hiện lỗi sản phẩm mới.
+- 5 ca bỏ qua trên Windows (chmod/symlink) đều chạy và đạt ở Linux không root (1439/0/0).
+- Gemini PR #129 (`21813ab`): gỡ `.pyc` + chặn trong CI; workflow dọn tác vụ treo (ca 7); CI xanh. Gemini thật chưa chạy (cần chủ sở hữu, `docs/GOI_NGHIEM_THU_THAT.md` mục 7).
+- Ứng viên cuối `c71aa18`: SHA-256 bộ cài phát hành `6D5383C1…8A79` (artifact 16124207588).

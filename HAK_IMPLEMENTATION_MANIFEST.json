@@ -238,6 +238,36 @@
           "skip": 1
         },
         "rootCause": "active DB guard order"
+      },
+      {
+        "id": 47873043273,
+        "sha": "106bb4f8c526281abae284439245ab7e8b081261",
+        "status": "success (push); superseded"
+      },
+      {
+        "id": 47887913913,
+        "sha": "d16e8d873e09d075c79eca99ebcd7f57cc46c552",
+        "status": "success (push); superseded"
+      },
+      {
+        "id": 47887925952,
+        "sha": "d16e8d873e09d075c79eca99ebcd7f57cc46c552",
+        "status": "failure: LC-35 test timing (fixed 1f293cf)"
+      },
+      {
+        "id": 47952765852,
+        "sha": "c71aa1843bcc06b776468bce81fb14e304282b0f",
+        "status": "success: NTFS ACL 81/81"
+      },
+      {
+        "id": 47952765915,
+        "sha": "c71aa1843bcc06b776468bce81fb14e304282b0f",
+        "status": "success: unit 1434/0/5, NTFS 81/81, e2e 170/170, installer+upgrades; Linux non-root unit 1439/0/0"
+      },
+      {
+        "id": 47952776926,
+        "sha": "c71aa1843bcc06b776468bce81fb14e304282b0f",
+        "status": "success (pull_request)"
       }
     ],
     "independentTests": "NOT_RUN"
@@ -279,15 +309,29 @@
     "productionLicenseUpgrade": "NOT_RUN",
     "productionHakr1": "DISABLED",
     "latestTestSourceSha": "3eeac7d350eb411be1ba91ebc78b1c7a6ddb1a3f",
-    "integratedElectron": {"sha": "3eeac7d350eb411be1ba91ebc78b1c7a6ddb1a3f", "suites": 5, "pass": 361, "fail": 0, "skip": 0},
-    "integratedUnit": {"sha": "f3aa2e1c574524afd64772dbcf5f293d8e091402", "pass": 1160, "fail": 0, "skip": 0},
+    "integratedElectron": {
+      "sha": "3eeac7d350eb411be1ba91ebc78b1c7a6ddb1a3f",
+      "suites": 5,
+      "pass": 361,
+      "fail": 0,
+      "skip": 0
+    },
+    "integratedUnit": {
+      "sha": "f3aa2e1c574524afd64772dbcf5f293d8e091402",
+      "pass": 1160,
+      "fail": 0,
+      "skip": 0
+    },
     "recoveryQaCheckpoint": {
       "sha": "c0f5f88d416ea988039cefc54a04f9d8835a4b82",
       "platform": "Linux Chromium",
       "pass": 12,
       "fail": 0,
       "skip": 0,
-      "scopes": ["COMPANY_ADMIN", "INSTALL_ADMIN"],
+      "scopes": [
+        "COMPANY_ADMIN",
+        "INSTALL_ADMIN"
+      ],
       "clockLossEvidence": "Chứng minh tệp hỏng bị chặn. Cần bổ sung ca mất mốc đã khởi tạo."
     },
     "licenseScopeE2e": {
@@ -311,6 +355,24 @@
       "trackedAppFilesCompared": 96,
       "authenticodeSigned": false,
       "productionModeUpgrade": "PASS_NO_LICENSE_PROFILE"
+    }
+  },
+  "releaseCandidate": {
+    "sha": "c71aa1843bcc06b776468bce81fb14e304282b0f",
+    "run": 47952765915,
+    "artifactId": 16124207588,
+    "file": "HAKQN-HoSoKhaiThac-Setup-3.9.1.exe",
+    "size": 132970905,
+    "sha256": "6D5383C16F8EA122DE8C1515563046DBBC5B6F0EA4353B0FF304FD24DDAB8A79",
+    "qaSha256": "4739C63C6258623C3A1424DE7A5413525F7FD6A22895261D4D8D24F61C02A506",
+    "signed": false,
+    "attestation": false,
+    "reproducible": false,
+    "kcs": "pending (pass 2)",
+    "matrix": {
+      "PASS": 86,
+      "PARTIAL": 114,
+      "BLOCKED": 10
     }
   }
 }

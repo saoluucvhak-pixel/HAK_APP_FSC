@@ -2,6 +2,7 @@
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
+- Kiểm thử (không đổi mã sản phẩm): LC-35 cách ly hết hạn giấy phép giữa nhiều công ty (biên ±1 s, mở lại, A→B→C→A, đồng thời, lùi đồng hồ); sửa test LC-35/LC-41 và harness HTML cấp phép chập chờn; NTFS Standard User thêm ca restore khi sao lưu nguồn cấm đọc và thư mục sao lưu an toàn cấm ghi (81/81).
 - Giấy phép: chấp nhận `issuedAt` trong tương lai tối đa 120 s (đồng hồ máy cấp phép đi trước); không đổi hạn dùng, chữ ký, ràng buộc máy/sản phẩm hay kiểm đồng hồ lùi.
 - Nhập Excel: cảnh báo cột không nhận ra ở phiếu cân; danh mục đối tượng/xe báo lỗi rõ khi không nhận ra cột nào, thay vì nhập sai âm thầm.
 - Kiểm thử: cổng thử chỉ khi không đóng gói cho nhánh "quản trị viên cuối" của CompanyUsers; CI kiểm gói production bắt buộc cổng này.

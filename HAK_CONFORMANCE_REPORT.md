@@ -159,3 +159,12 @@ Parent `c9b541301f76192a35553e19ab5d32df7cb613ac`: permit manifest-less JSON onl
   - Kích thước `132,963,895` byte, SHA-256 `2A9365F73FCCD2E8EA23D8167287D753A98AFB58D13AC21E0053B9D929089087`.
   - `node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar`: `qa=false`, khóa HAK chính thức `d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a`; `better-sqlite3` native `.node` đã unpack.
 - **Trạng thái bàn giao**: **SẴN SÀNG KIỂM (KCS ĐỘC LẬP)** với phạm vi ngoại lệ còn mở: cần push `c65c110` để lấy full CI 155 bộ E2E trên GitHub Actions và kiểm tra bằng giấy phép production V4 thật do chủ sở hữu cấp trên máy sạch; HAKR1 production vẫn tắt (`hakr1Enabled=false`) cho tới khi được phê duyệt.
+
+## Tiếp quản P0 đợt 9–10 — ứng viên `c71aa1843bcc06b776468bce81fb14e304282b0f` (08/12/2026)
+
+- Không đổi mã sản phẩm trong đợt 9–10; chỉ test, harness, kịch bản NTFS và hồ sơ. Không đổi trạng thái hàng nào trong ma trận (86 PASS / 114 PARTIAL / 10 BLOCKED).
+- Lỗi chập chờn đã xác định nguyên nhân gốc và sửa: S6 (đường 8.3), `e2e-datlai-mat-khau` (harness bắt nhầm lần tải `.hakkey`), LC-35/LC-41 (test trộn đồng hồ thật/ảo).
+- CI `c71aa18`: run push 47952765915 và run PR 47952776926 xanh — unit Windows 1434/0/5 (5 ca chmod/symlink chạy và đạt ở Linux không root: 1439/0/0), NTFS 81/81, e2e 170/170, cài/nâng cấp từ 1.0.0 → 3.9.0, gỡ/cài lại, cài đè bản phát hành.
+- Bộ cài phát hành ứng viên (run 47952765915, artifact 16124207588): 132970905 byte, SHA-256 `6D5383C16F8EA122DE8C1515563046DBBC5B6F0EA4353B0FF304FD24DDAB8A79`; chưa ký Authenticode, chưa attestation. Bản dựng không tất định (run PR cùng commit ra EXE khác byte).
+- Gemini PR #129 (`21813ab`): synthetic 11/12 ca PASS (synthetic), ca 9 PARTIAL; chưa gọi API thật.
+- Trạng thái: **chờ KCS độc lập lần 2** (`docs/KCS_LAN2_BAN_GIAO_3.9.1.md`) và các điều kiện ngoài (`docs/GOI_NGHIEM_THU_THAT.md`). Agent không tự kết luận nghiệm thu.
