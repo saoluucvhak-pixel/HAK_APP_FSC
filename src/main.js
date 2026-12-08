@@ -157,6 +157,28 @@ function clearAccountSession() {
   localAccount = null; accountScope = null; resetAuthAt = 0; companyUsers = null; memberSession = null;
   if (license) license.pendingReset = null;
 }
+/* TC-67 / TC-23: dấu "hồ sơ đã có quản trị" lưu trong chính SQLite của công ty (khóa lk: — không thuộc hồ sơ, lần lưu hồ sơ không xóa).
+ * Tệp tài khoản quản trị (company-accounts/<MST>/local-account.json) bị mất mà dấu còn: KHÔNG cho thiết lập quản trị mới âm thầm —
+ * chỉ khi Quản trị bản cài đã đăng nhập ở màn chọn công ty ngay trước khi mở công ty này (quyenDatLaiHoSo). Máy chưa có Quản trị bản cài
+ * (chuyển dữ liệu sang máy mới): vẫn cho thiết lập nhưng ghi nhật ký kiểm toán. */
+const DAU_QUAN_TRI = 'lk:taiKhoanHoSo';
+let quyenDatLaiHoSo = null;
+function hoSoDaCoQuanTri() {
+  try { return !!(store && store.db.prepare('SELECT 1 FROM meta WHERE key=?').get(DAU_QUAN_TRI)); } catch (e) { return false; }
+}
+function ghiDauQuanTri() {
+  try { if (store && accountScope) store.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING').run(DAU_QUAN_TRI, JSON.stringify({v: 1, mst: accountScope, at: new Date().toISOString()})); }
+  catch (e) { log('WARN', 'Không ghi được dấu quản trị hồ sơ: ' + e.message); }
+}
+function chanDatLaiQuanTri(account, scope) {
+  if (!scope || account?.mode !== 'setup' || !hoSoDaCoQuanTri()) return null;
+  if (installAdmin?.mode === 'account' && quyenDatLaiHoSo !== scope) {
+    log('WARN', 'AUDIT COMPANY_ADMIN_MISSING_DENIED mst=' + scope, true);
+    return {ok: false, code: 'QUAN_TRI_HO_SO_MAT', error: 'Tài khoản quản trị của hồ sơ công ty này đã bị mất hoặc bị xóa. Để thiết lập lại, Quản trị bản cài cần đăng nhập ở màn chọn công ty rồi mở lại công ty này.'};
+  }
+  log('WARN', 'AUDIT COMPANY_ADMIN_RESETUP mst=' + scope + (installAdmin?.mode === 'account' ? ' by=install-admin' : ' by=no-install-admin'), true);
+  return null;
+}
 function selectAccountScope() {
   const ud = app.getPath('userData'), mst = congTyDangDung;
   if (localAccount && accountScope === mst) return;
@@ -793,7 +815,9 @@ function registerIpc() {
   handle('account:configureSingle', async (e, credentials) => {
     const account=localAccount, scope=accountScope;
     if (!scope || account.mode !== 'setup' || memberSession || !companyUsers?.available || companyUsers.users.length) return forbidden();
+    { const chan = chanDatLaiQuanTri(account, scope); if (chan) return chan; }
     const result=await account.configureSingle(credentials);
+    if (result.ok && account===localAccount && scope===accountScope) { ghiDauQuanTri(); quyenDatLaiHoSo = null; }
     if (account!==localAccount || scope!==accountScope || !licenseOk()) return locked();
     if(result.ok) setImmediate(()=>{if(account===localAccount && scope===accountScope && licenseOk()) openWorkspace();});
     return result;
@@ -937,6 +961,7 @@ function registerIpc() {
       const account = localAccount, scope = accountScope, wasUnlocked = account.unlocked;
       if (memberSession || account.busy || (companyUsers && companyUsers.busy)) return forbidden();
       if (action === 'disable' && companyUsers && (!companyUsers.available || companyUsers.users.length)) return forbidden();
+      if (action === 'create') { const chan = chanDatLaiQuanTri(account, scope); if (chan) return chan; }
       let result;
       const users = companyUsers;
       const isMember = action === 'login' && !wasUnlocked && account.mode === 'account' && users && typeof credentials?.user === 'string' && credentials.user.normalize('NFKC').trim().toLowerCase() !== account.record.user.toLowerCase();
@@ -947,6 +972,7 @@ function registerIpc() {
       } else result = await account.request(action, credentials);
       if (localAccount !== account || accountScope !== scope || congTyDangDung !== scope) return locked();
       if (result.ok && !wasUnlocked) {
+        if (scope && (action === 'create' || action === 'login')) { ghiDauQuanTri(); if (action === 'create') quyenDatLaiHoSo = null; }
         resetAuthAt = 0; if (license) license.pendingReset = null;
         setImmediate(() => { if (localAccount === account && accountScope === scope && sessionUnlocked() && !manChon && !themCongTy) openWorkspace(); });
       }
@@ -2506,6 +2532,7 @@ function createWindow() {
 /* Sau khi giấy phép hợp lệ: tiếp tục luồng cũ (mở hồ sơ, hoặc màn đăng nhập tài khoản nếu có). */
 function afterLicense() {
   if (!win || win.isDestroyed()) return;
+  quyenDatLaiHoSo = installAuthorized() && congTyDangDung ? congTyDangDung : null;   // TC-67: quyền thiết lập lại quản trị hồ sơ chỉ cho lần mở này
   if (installAdmin) installAdmin.unlocked = false;
   try { selectAccountScope(); } catch (e) { log('ERROR', e.message); dialog.showErrorBox(TITLE, e.message); app.quit(); return; }
   if (localAccount.unlocked) openWorkspace();
