@@ -1,0 +1,358 @@
+# Gemini Task Runner V1 — synthetic candidate
+name: Gemini synthetic task runner
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Approved synthetic task
+        required: true
+        type: choice
+        options:
+          - GM-05-add
+          - GM-05-clamp
+      task_id:
+        description: Unique task ID (same namespace as comment commands)
+        required: true
+        type: string
+permissions: {}
+jobs:
+  intake:
+    if: github.actor_id == '307011516' && (github.event_name == 'workflow_dispatch' || (github.event.issue.number == 121 && startsWith(github.event.comment.body, '/gemini run ')))
+    outputs:
+      task: ${{ steps.intake.outputs.task }}
+      task_id: ${{ steps.intake.outputs.task_id }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - id: intake
+        env:
+          ACTOR_ID: ${{ github.actor_id }}
+          SENDER_ID: ${{ github.event.sender.id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          EVENT: ${{ github.event_name }}
+          COMMENT: ${{ github.event.comment.body }}
+          ISSUE: ${{ github.event.issue.number }}
+          TASK: ${{ inputs.task }}
+          TASK_ID: ${{ inputs.task_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,re
+          e=os.environ
+          if e['ACTOR_ID']!='307011516' or e['SENDER_ID']!='307011516' or e['TRIGGERING_ACTOR']!='saoluucvhak-pixel' or e['RUN_ATTEMPT']!='1':
+              raise SystemExit('DENIED: owner')
+          if e['REF']!='refs/heads/main': raise SystemExit('DENIED: non-default ref')
+          if e['EVENT']=='issue_comment':
+              m=re.fullmatch(r'/gemini run (GM-05-add|GM-05-clamp) ([A-Z0-9-]{8,64})',e['COMMENT'])
+              if e['ISSUE']!='121' or not m: raise SystemExit('DENIED: scope or syntax')
+              task,tid=m.groups()
+          elif e['EVENT']=='workflow_dispatch' and e['TASK'] in ('GM-05-add','GM-05-clamp'):
+              task,tid=e['TASK'],e['TASK_ID']
+              if not re.fullmatch(r'[A-Z0-9-]{8,64}',tid): raise SystemExit('DENIED: task ID')
+          else: raise SystemExit('DENIED: input')
+          # Atomic create-only task marker: never overwrite or retry ambiguous writes.
+          import json,urllib.request,urllib.error,base64
+          record=dict(schema=1,task_id=tid,task=task,run_id=e['GITHUB_RUN_ID'],sha=e['GITHUB_SHA'],model='UNVERIFIED',status='QUEUED',test_result='NOT_RUN',api_calls=0,history=[{'status':'QUEUED'}])
+          url='https://api.github.com/repos/'+e['GITHUB_REPOSITORY']+'/contents/.hak-gemini/tasks/'+tid+'.json'
+          # Dedicated ledger branch; create-only reservation, never update task IDs.
+          body=json.dumps(dict(message='Gemini task '+tid,branch='gemini-task-ledger',content=base64.b64encode(json.dumps(record,sort_keys=True).encode()).decode())).encode()
+          req=urllib.request.Request(url,data=body,method='PUT',headers={'Authorization':'Bearer '+e['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as response:
+                  if response.status!=201: raise SystemExit('BLOCKED: unexpected ledger response')
+          except urllib.error.HTTPError as exc:
+              raise SystemExit('BLOCKED: duplicate or ledger unavailable HTTP '+str(exc.code))
+          except (TimeoutError,urllib.error.URLError):
+              raise SystemExit('BLOCKED: ambiguous ledger write; no retry')
+          print(f'task={task} task_id={tid} run={e["GITHUB_RUN_ID"]} sha={e["GITHUB_SHA"]} model=UNVERIFIED result=QUEUED')
+          if e.get('GITHUB_OUTPUT'):
+              with open(e['GITHUB_OUTPUT'],'a') as out:
+                  out.write(f'task={task}\ntask_id={tid}\n')
+          raise SystemExit(0)
+          PY
+  provider_gate:
+    needs: [intake, quota_preflight]
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      provider_authorized: ${{ steps.policy.outputs.provider_authorized }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - id: policy
+        # Two-key switch read ONLY from repository variables set by the owner (tools/gemini/live_switch.py).
+        # Unset variables (current state) => provider_authorized=false. No secret, workflow input or Issue/PR text is read.
+        env:
+          GEMINI_LIVE: ${{ vars.GEMINI_LIVE }}
+          GEMINI_QUOTA_VERIFIED_UNTIL: ${{ vars.GEMINI_QUOTA_VERIFIED_UNTIL }}
+          GEMINI_MAX_RUN_CALLS: ${{ vars.GEMINI_MAX_RUN_CALLS }}
+        run: PYTHONPATH=tools/gemini python3 -B tools/gemini/live_switch.py
+  reserve_quota:
+    needs: [intake, quota_preflight, provider_gate]
+    if: needs.provider_gate.result == 'success' && needs.provider_gate.outputs.provider_authorized == 'true' && needs.quota_preflight.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      local_reserved: ${{ steps.reserve.outputs.local_reserved }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - id: reserve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/reserve_entrypoint.py
+  audit_attempt:
+    needs: [intake, reserve_quota]
+    if: needs.reserve_quota.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: attempt
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  generate:
+    needs: [intake, reserve_quota, audit_attempt]
+    if: false # P0 fail closed until provider quota and persistent ledger are verified
+    concurrency:
+      group: hak-gemini-free-project-generation
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 9 # <= 3 calls x 90 s + backoff 65 s + 130 s
+    outputs:
+      code: ${{ steps.generate.outputs.code }}
+      model: ${{ steps.generate.outputs.model }}
+      api_calls: ${{ steps.generate.outputs.api_calls }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - id: generate
+        # Pinned model, prompt allowlist, <= GEMINI_MAX_RUN_CALLS (max 3) calls, retry only on per-minute 429, key never printed.
+        env:
+          GEMINI_API_KEY: ${{ secrets.HAP_APP_FSC_KEY }}
+          GEMINI_MODEL: models/gemini-3.5-flash-lite
+          GEMINI_MAX_RUN_CALLS: ${{ vars.GEMINI_MAX_RUN_CALLS }}
+          TASK: ${{ needs.intake.outputs.task }}
+          LOCAL_RESERVED: ${{ needs.reserve_quota.outputs.local_reserved }}
+        run: PYTHONPATH=tools/gemini python3 -B tools/gemini/generate_entrypoint.py
+  audit_generated:
+    needs: [intake, audit_attempt, generate]
+    if: always() && needs.audit_attempt.result == 'success' && needs.generate.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: generated
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  audit_generation_unknown:
+    needs: [intake, audit_attempt, generate]
+    if: always() && needs.audit_attempt.result == 'success' && needs.generate.result != 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: generation_unknown
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  validate:
+    needs: [intake, generate, audit_generated]
+    outputs:
+      validated_sha256: ${{ steps.validate.outputs.validated_sha256 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - id: validate
+        env:
+          TASK: ${{ needs.intake.outputs.task }}
+          CODE: ${{ needs.generate.outputs.code }}
+        run: |
+          python3 - <<'PY'
+          import os,ast,base64
+          expected={
+              "GM-05-add":"def add(a, b): return a + b",
+              "GM-05-clamp":"def clamp(x): return min(10, max(0, x))"
+          }
+          task=os.environ["TASK"]
+          encoded=os.environ['CODE']
+          if len(encoded)>5464: raise SystemExit('Rejected: encoded output too large')
+          raw=base64.b64decode(encoded,validate=True)
+          if len(raw)>4096: raise SystemExit('Rejected: output too large')
+          tree=ast.parse(raw.decode('utf-8'))
+          if ast.dump(tree)!=ast.dump(ast.parse(expected[task])):
+              raise SystemExit("Rejected: AST not allowlisted")
+          ns={}
+          exec(compile(tree,"<synthetic>","exec"),{"__builtins__":{},"min":min,"max":max},ns)
+          if task=="GM-05-add":
+              assert ns["add"](2,3)==5 and ns["add"](-2,3)==1
+          else:
+              assert [ns["clamp"](x) for x in [-1,0,5,10,11]]==[0,0,5,10,10]
+          print("Synthetic task validated:",task)
+          import hashlib
+          digest=hashlib.sha256(raw).hexdigest()
+          if os.environ.get('GITHUB_OUTPUT'):
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+                  out.write('validated_sha256='+digest+'\n')
+          PY
+  audit_validated:
+    needs: [intake, validate]
+    if: needs.validate.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: validated
+          DIGEST: ${{ needs.validate.outputs.validated_sha256 }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  audit_validation_failed:
+    needs: [intake, audit_generated, validate]
+    if: always() && needs.audit_generated.result == 'success' && needs.validate.result != 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          AUDIT_STAGE: validation_failed
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/audit_entrypoint.py
+  publish:
+    needs: [intake, generate, validate, audit_validated]
+    if: false # Publication remains blocked pending independent KCS and owner policy
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          CODE: ${{ needs.generate.outputs.code }}
+          DIGEST: ${{ needs.validate.outputs.validated_sha256 }}
+        run: |
+          python3 - <<'PY'
+          import os,base64,hashlib,re,ast
+          e=os.environ
+          expected={'GM-05-add':'def add(a, b): return a + b','GM-05-clamp':'def clamp(x): return min(10, max(0, x))'}
+          if not re.fullmatch(r'[A-Z0-9-]{8,64}',e['TASK_ID']): raise SystemExit('Invalid task ID')
+          if len(e['CODE'])>5464: raise SystemExit('Oversized payload')
+          raw=base64.b64decode(e['CODE'],validate=True)
+          if len(raw)>4096 or hashlib.sha256(raw).hexdigest()!=e['DIGEST']: raise SystemExit('Payload mismatch')
+          if ast.dump(ast.parse(raw.decode('utf-8')))!=ast.dump(ast.parse(expected[e['TASK']])): raise SystemExit('Unsafe payload')
+          # Canonical synthetic source only; no generated comments or arbitrary paths.
+          print('Publication preflight validated')
+          PY
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          CODE: ${{ needs.generate.outputs.code }}
+          DIGEST: ${{ needs.validate.outputs.validated_sha256 }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/publish_entrypoint.py
+  quota_preflight:
+    needs: intake
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/quota_preflight.py
+  worker:
+    needs: [intake, quota_preflight, provider_gate]
+    if: always() && needs.intake.result == 'success' && (needs.provider_gate.result != 'success' || needs.provider_gate.outputs.provider_authorized != 'true' || needs.quota_preflight.result != 'success')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gemini
+      - env:
+          TASK: ${{ needs.intake.outputs.task }}
+          TASK_ID: ${{ needs.intake.outputs.task_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=tools/gemini python3 tools/gemini/block_worker.py

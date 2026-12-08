@@ -1,0 +1,32 @@
+name: Gemini stale task reaper
+# Case 7 (runner cancelled or lost): mark hung audited tasks STALE (before any provider call) or AMBIGUOUS (after one).
+# Owner-dispatched only. Never calls Gemini, never retries, never reopens a terminal task. Dry-run unless apply=yes.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Write the reaped states to the ledger (yes) or only list them (no)
+        required: true
+        default: 'no'
+        type: choice
+        options: ['no', 'yes']
+permissions: {}
+concurrency:
+  group: gemini-task-ledger
+  cancel-in-progress: false
+jobs:
+  reap:
+    if: github.actor_id == '307011516' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Reap stale tasks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REAP_APPLY: ${{ inputs.apply }}
+        run: PYTHONPATH=tools/gemini python3 -B tools/gemini/reap_entrypoint.py
