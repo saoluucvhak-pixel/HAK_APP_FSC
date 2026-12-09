@@ -68,9 +68,10 @@ Trạng thái: PASS = có bằng chứng đạt · FAIL = lỗi hoặc thiếu b
 | Mục | Giá trị |
 |---|---|
 | Phiên bản | 3.9.1 (Stable nội bộ) |
-| Commit nguồn | _(commit merge vào main — điền khi phát hành)_ |
-| CI Run ID | 48161755390 (ec5fa95); 48074250321 (5e28f69); lượt chạy thẻ v3.9.1: _(điền khi phát hành)_ |
-| Bộ cài | HAKQN-HoSoKhaiThac-Setup-3.9.1.exe (GitHub Release v3.9.1) |
-| SHA-256 | _(theo SHA256SUMS.txt của Release)_ |
+| Commit nguồn | 223906f1979dadec51f15a2bcded81a4f0717457 (merge PR #123 vào main; thẻ v3.9.1 trỏ đúng commit này; cây mã trùng đầu nhánh 6f06376 đã kiểm thử) |
+| CI Run ID | Lượt phát hành v3.9.1: 48214422951 (223906f, attempt 1 — quality, e2e-pdf, build 33/33 bước, release đều success; 1537/1541 unit đạt, 0 lỗi; e2e 185/185 bộ, 3858 kiểm tra, 0 lỗi). Lượt PR trên 6f06376: 48204545229 (build), 48204545237 (NTFS ACL), 48204545206 (OAuth). Trước đó: 48161755390 (ec5fa95), 48074250321 (5e28f69) |
+| Bộ cài | HAKQN-HoSoKhaiThac-Setup-3.9.1.exe, 132982664 byte — https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.1 (Stable: không prerelease, không draft; 4 tệp: exe, BUILD_INFO.txt, BUILD_INFO.json, SHA256SUMS.txt) |
+| SHA-256 | 1ebe7f33e3b36521932f58f10548680dfb4307c05f9a9e261b549282ae2302f3 (khớp SHA256SUMS.txt, BUILD_INFO.txt/.json và digest GitHub) |
+| Cấp phép | HAK V4, khóa công khai chính thức d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a, qa=false; fuses RunAsNode/NODE_OPTIONS/--inspect TẮT (ci-kiem-fuse); app.asar phát hành khớp bản đã cài thử 229 file (ci-compare-asar) |
 
 Ma trận 210 tiêu chí cũ (HAK_ACCEPTANCE_MATRIX.md) và docs/PHAN_LOAI_DOT11/12.md giữ để tham chiếu lịch sử theo V4.0.
