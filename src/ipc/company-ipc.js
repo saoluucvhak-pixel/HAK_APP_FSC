@@ -21,6 +21,10 @@ module.exports = function dangKyCompanyIpc(chinh, ipcChung) {
   const dungLuongThap = () => { let st = {}; try { st = Settings.load(app.getPath('userData')); } catch (e) { /* mặc định */ } return Settings.kiemDungLuong([['Thư mục dữ liệu', chinh.loc.dataDir], ['Thư mục sao lưu SQLite', chinh.loc.backupDir], ['Thư mục sao lưu JSON', chinh.loc.backupDirJson], ['Thư mục sao lưu thứ hai', st.backupDir2]], Settings.NGUONG_DUNG_LUONG_MB); };
   const setView = () => ({issue: chinh.dataIssue, dbInfo: dbInfo(), remind: remind(), auto: autoView(), dbFile: chinh.loc.dbFile, dataDir: chinh.loc.dataDir, defaultDataDir: chinh.loc.defaultDataDir, customData: chinh.loc.customData, backupDir: chinh.loc.backupDir, defaultBackupDir: chinh.loc.defaultBackupDir, customBackup: chinh.loc.customBackup, backupDirJson: chinh.loc.backupDirJson, customBackupJson: chinh.loc.customBackupJson, lockedByEnv: chinh.loc.lockedByEnv, missing: chinh.loc.missing, dungLuong: dungLuongThap()});
   const pickFolder = async title => {
+    if (!app.isPackaged && process.env.HAKQN_PICK_DELAY_MS) {
+      const ms = Number(process.env.HAKQN_PICK_DELAY_MS);
+      if (Number.isFinite(ms) && ms > 0) await new Promise(resolve => setTimeout(resolve, Math.min(ms, 1000)));
+    }
     if (process.env.HAKQN_PICK_DIR) return process.env.HAKQN_PICK_DIR;
     const r = await dialog.showOpenDialog(chinh.win, {title, properties: ['openDirectory', 'createDirectory']});
     return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
@@ -28,9 +32,12 @@ module.exports = function dangKyCompanyIpc(chinh, ipcChung) {
   /* ===== Công ty mới theo giấy phép vừa nhận (khung "Tạo dữ liệu cho công ty này" ở màn kích hoạt). Chạy được khi chưa có giấy phép hợp lệ (licenseChannels),
    * chỉ khi có giấy phép chờ (gpCho); không đọc hồ sơ. ===== */
   const CHUA_CO_GP_MOI = () => ({ok: false, code: 'KHONG_CHO', error: 'Chưa có giấy phép mới để tạo dữ liệu. Hãy kích hoạt giấy phép của công ty trước.'});
+  let thuMucMoiBusy = false;
   ipcChung.handle('congty:thuMucMoi', async () => {
+    if (thuMucMoiBusy) return {ok:false,code:'DANG_BAN',error:'Đang mở hộp thoại chọn thư mục.'};
     if (!chinh.gpCho) return CHUA_CO_GP_MOI();
     if (chinh.ARG_DATA_DIR) return {ok: false, error: 'Thư mục dữ liệu đã chọn trong bộ cài (' + chinh.ARG_DATA_DIR + '); không chọn lại ở đây.'};
+    thuMucMoiBusy = true;
     try {
       const chon = await pickFolder('Chọn thư mục lưu dữ liệu cho công ty ' + chinh.gpCho.cfg.congTy.ten);
       if (!chon) return {ok: true, canceled: true};
@@ -38,6 +45,7 @@ module.exports = function dangKyCompanyIpc(chinh, ipcChung) {
       const ud = app.getPath('userData');
       return {ok: true, dir, dich: CongTyTao.thuMucDich(dir, chinh.gpCho.cfg.mst, ud, DsCongTy.docDs(ud))};
     } catch (err) { return {ok: false, error: err.message}; }
+    finally { thuMucMoiBusy = false; }
   });
   ipcChung.handle('congty:taoMoi', async (e, chon) => {
     if (!chinh.gpCho) return CHUA_CO_GP_MOI();
@@ -48,7 +56,7 @@ module.exports = function dangKyCompanyIpc(chinh, ipcChung) {
     finally { chinh.dangTao = false; }
   });
   ipcChung.handle('congty:huyMoi', () => {   // bỏ giấy phép chờ: không lưu gì; muốn kích hoạt lại cần mã yêu cầu mới
-    if (chinh.dangTao) return {ok: false, error: 'Đang tạo dữ liệu, vui lòng đợi.'};
+    if (chinh.dangTao) return {ok: false, error: 'Đang xử lý giấy phép hoặc tạo dữ liệu, vui lòng đợi.'};
     chinh.gpCho = null;
     try { fs.rmSync(path.join(app.getPath('userData'), chinh.GP_TAM), {force: true}); } catch (err) { chinh.log('WARN', 'Không xóa được file giấy phép tạm: ' + (err.code || err.message)); }
     return {ok: true};
@@ -103,19 +111,19 @@ module.exports = function dangKyCompanyIpc(chinh, ipcChung) {
     try { return await chinh.chonCongTy(mst); }
     finally { chinh.dangDoi = false; }
   });
-  ipcChung.handle('congty:them', () => {   // "Thêm công ty": màn kích hoạt với giấy phép trống; giấy phép công ty trước giữ lại để quay về danh sách
+  ipcChung.handle('congty:them', async () => {   // "Thêm công ty": màn kích hoạt với giấy phép trống; giấy phép công ty trước giữ lại để quay về danh sách
     if (!chinh.manChon) return {ok: false, error: 'Chỉ thêm công ty ở màn chọn công ty.'};
     if (chinh.gpCho || chinh.dangTao || chinh.dangDoi || chinh.installAdmin?.busy) return {ok: false, error: 'Đang xử lý công ty khác, vui lòng đợi.'};
     const moi = chinh.makeLicense();
     if (moi.trangThai.bypass) return {ok: false, error: 'Bản chạy không cần giấy phép (bản thử/mã nguồn): không thêm công ty bằng giấy phép ở đây.'};
     chinh.renewal = null;
     chinh.themCongTy = {license: chinh.license}; chinh.license = moi; chinh.manChon = false;
-    if (chinh.win && !chinh.win.isDestroyed()) chinh.win.loadFile(path.join(SRC_DIR, '..', 'renderer', 'kichhoat.html'));
-    return {ok: true};
+    try { if (!chinh.win || chinh.win.isDestroyed()) throw new Error('Cửa sổ ứng dụng không còn mở.'); await chinh.win.loadFile(path.join(SRC_DIR, '..', 'renderer', 'kichhoat.html')); return {ok: true}; }
+    catch (err) { chinh.license = chinh.themCongTy.license; chinh.themCongTy = null; chinh.manChon = true; return {ok:false,error:'Không mở được màn kích hoạt: ' + err.message}; }
   });
   ipcChung.handle('congty:veDs', () => {   // bỏ "Thêm công ty": trả giấy phép của công ty trước, không lưu gì, về màn chọn công ty
     if (!chinh.themCongTy) return {ok: false, error: 'Không ở bước thêm công ty.'};
-    if (chinh.dangTao) return {ok: false, error: 'Đang tạo dữ liệu, vui lòng đợi.'};
+    if (chinh.dangTao) return {ok: false, error: 'Đang xử lý giấy phép hoặc tạo dữ liệu, vui lòng đợi.'};
     chinh.gpCho = null;
     try { fs.rmSync(path.join(app.getPath('userData'), chinh.GP_TAM), {force: true}); } catch (err) { chinh.log('WARN', 'Không xóa được file giấy phép tạm: ' + (err.code || err.message)); }
     chinh.license = chinh.themCongTy.license; chinh.themCongTy = null;

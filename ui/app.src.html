@@ -87,6 +87,8 @@ h4{font-size:13.5px}
 .mbars{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:end;height:150px}.mb{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;font-size:11.5px;color:var(--mut-aa)}.mb b{color:var(--ink);font-size:12px}.mb>span{flex:1;width:100%;display:flex;align-items:flex-end;border-bottom:1px solid var(--line);overflow:hidden;min-height:8px;max-height:96px}.mb>span i{display:block;width:100%;background:var(--acc);border-radius:6px 6px 0 0}
 .sysl{display:flex;flex-direction:column;gap:4px;font-size:13px}.warnTxt{color:var(--warn)}
 .grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.account-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.account-grid2 .account-submit{grid-column:1/-1}
 .dlist{display:flex;flex-direction:column;gap:2px}
 .drow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:var(--rs);padding:9px 10px;cursor:pointer;font:inherit;color:inherit}
 .drow:hover{background:var(--accSoft)}.drow small{display:block;color:var(--mut-aa)}
@@ -208,6 +210,7 @@ tr.lkg{cursor:pointer}tr.lkg.on td{background:var(--accSoft)}tr.lkg:focus-visibl
 .chipx{border:0;background:none;color:inherit;cursor:pointer;font:inherit;padding:0 2px}.chipx:hover{color:var(--err)}
 .hak-ui .hak-detail-tabs{gap:6px;padding:4px 0}
 @media (max-width:1100px){.grid2{grid-template-columns:1fr}}
+@media (max-width:700px){.account-grid2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line)}main{padding:14px}header.top,#ctxBar{position:static}header.top h1 small{display:none}header.top{padding:8px 12px;gap:6px}.nav .nb,.hbtn{padding:5px 10px;font-size:13px}.nav{order:3;flex:1 1 100%}}
 .mucLayout{display:grid;grid-template-columns:minmax(180px,max-content) minmax(0,1fr);gap:12px;align-items:start}
 @media (min-width:901px) and (max-width:1300px){.mucLayout{grid-template-columns:minmax(0,1fr)}.mucNav{display:flex;flex-wrap:wrap}.mucNav button{flex:0 0 auto}}

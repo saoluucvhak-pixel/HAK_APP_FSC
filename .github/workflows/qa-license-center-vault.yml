@@ -1,10 +1,10 @@
 name: QA License Center vault and management archive
 on:
   push:
-    branches: [chatgpt/fsc-v33-backup-journal]
-    paths:
-      - '10_LICENSE_CENTER/**'
-      - '.github/workflows/qa-license-center-vault.yml'
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -16,8 +16,8 @@ jobs:
       matrix:
         browser: [Chrome, Edge]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
       - name: Install QA test dependency

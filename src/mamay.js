@@ -8,7 +8,7 @@
  * định danh gốc thì báo lỗi (KHÔNG im lặng dùng mã khác, vì sẽ làm giấy phép không khớp lần sau). */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const {execFile} = require('node:child_process');
+const {spawn} = require('node:child_process');
 
 const PLACEHOLDER = /^(?:0+|F+|[0-]+|[F-]+|DEFAULT STRING|TO BE FILLED BY O\.?E\.?M\.?|UNKNOWN|NONE|NOT SPECIFIED|SYSTEM SERIAL NUMBER)$/;
 function chuanHoa(value) {
@@ -18,12 +18,30 @@ function chuanHoa(value) {
 }
 
 const run = (file, args, timeout) => new Promise(resolve => {
-  execFile(file, args, {timeout, windowsHide: true, maxBuffer: 1 << 20}, (err, stdout) => resolve(err ? null : String(stdout)));
+  let child, settled = false, timer;
+  const finish = value => { if (settled) return; settled = true; clearTimeout(timer); resolve(value); };
+  try {
+    child = spawn(file, args, {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', chunk => { if (stdout.length < 1 << 20) stdout += chunk; });
+    child.stderr.resume();
+    child.once('error', () => finish(null));
+    child.once('close', code => finish(code === 0 ? stdout : null));
+    timer = setTimeout(() => {
+      child.stdout.destroy(); child.stderr.destroy();
+      if (process.platform === 'win32' && child.pid) {
+        try { const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {windowsHide: true, stdio: 'ignore'}); killer.once('error', () => {}); killer.unref(); } catch (_) {}
+      }
+      try { child.kill(); } catch (_) {}
+      finish(null);
+    }, timeout);
+    timer.unref?.();
+  } catch (_) { finish(null); }
 });
 
 async function windows(exec) {
   const reg = await exec(`${process.env.SystemRoot || 'C:\\Windows'}\\System32\\reg.exe`,
-    ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64'], 5000);
+    ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64'], 3500);
   const m = reg && /MachineGuid\s+REG_SZ\s+(\S+)/i.exec(reg);
   const machine = chuanHoa(m && m[1]);
   if (!machine) throw new Error('Không đọc được định danh Windows của máy.');
@@ -32,7 +50,7 @@ async function windows(exec) {
     "function q($c,$p,$f){try{(Get-CimInstance -ClassName $c -Filter $f -OperationTimeoutSec 2 | Select-Object -First 1).$p}catch{''}};" +
     "q 'Win32_BaseBoard' 'SerialNumber' $null;q 'Win32_ComputerSystemProduct' 'UUID' $null;q 'Win32_DiskDrive' 'SerialNumber' 'Index = 0'";
   const out = await exec(`${process.env.SystemRoot || 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], 15000);
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], 6000);
   const lines = out ? out.split(/\r?\n/) : [];
   const serial = [0, 1, 2].map(i => chuanHoa(lines[i] || '')).find(Boolean) || '';
   return {machine, serial};
@@ -55,14 +73,20 @@ async function macos(exec) {
 }
 
 /* opts.platform / opts.exec chỉ để kiểm thử (đưa lệnh giả). */
+let cachedMachineCode = null, machineCodePending = null;
 async function maMay(opts = {}) {
+  const cacheable = !opts.platform && !opts.exec;
+  if (cacheable && cachedMachineCode) return cachedMachineCode;
+  if (cacheable && machineCodePending) return machineCodePending;
   const platform = opts.platform || process.platform, exec = opts.exec || run;
-  const {machine, serial} = platform === 'win32' ? await windows(exec) : platform === 'darwin' ? await macos(exec) : await linux();
-  return bangBam(machine, serial);
+  const task = (async () => { const {machine, serial} = platform === 'win32' ? await windows(exec) : platform === 'darwin' ? await macos(exec) : await linux(); return bangBam(machine, serial); })();
+  if (cacheable) machineCodePending = task;
+  try { const code = await task; if (cacheable) cachedMachineCode = code; return code; }
+  finally { if (cacheable && machineCodePending === task) machineCodePending = null; }
 }
 function bangBam(machine, serial) {
   const hash = crypto.createHash('sha256').update('hak-device-v1\n' + machine + '\n' + (serial || ''), 'utf8').digest();
   return hash.subarray(0, 16).toString('base64url');
 }
 
-module.exports = {maMay, bangBam, chuanHoa};
+module.exports = {maMay, bangBam, chuanHoa, run};

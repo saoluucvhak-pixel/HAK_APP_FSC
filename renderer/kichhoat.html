@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kích hoạt HAK</title>
+  <link rel="stylesheet" href="./hak-luxe.css">
   <link rel="stylesheet" href="./account.css">
   <link rel="stylesheet" href="./kichhoat.css">
   <script defer src="./kichhoat.js"></script>
@@ -52,8 +53,10 @@
       </div>
       <button id="huyTaoBtn" type="button" class="link">Hủy</button>
     </section>
-    <button id="veDsBtn" type="button" class="link" hidden>← Quay lại danh sách công ty</button>
-    <button id="quitBtn" type="button" class="link">Thoát</button>
+    <div id="bottomLinks" class="bottom-links">
+      <button id="veDsBtn" type="button" class="link" hidden>← Quay lại danh sách công ty</button>
+      <button id="quitBtn" type="button" class="link">Thoát</button>
+    </div>
   </main>
 </body>
 </html>

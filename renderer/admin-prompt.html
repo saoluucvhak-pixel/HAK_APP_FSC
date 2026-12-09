@@ -5,10 +5,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Xác thực quản trị</title>
+<link rel="stylesheet" href="hak-luxe.css">
 <link rel="stylesheet" href="account.css">
 <script defer src="admin-prompt.js"></script>
 </head>
-<body><main>
+<body><main class="admin-prompt">
+<p class="brand">HAK GROUP · XÁC THỰC QUẢN TRỊ</p>
 <h1>Xác thực quản trị</h1>
 <p>Nhập tài khoản quản trị công ty để tiếp tục thao tác nhạy cảm.</p>
 <form id="adminForm">
@@ -16,8 +18,10 @@
 <input id="adminUser" type="text" maxlength="64" required autocomplete="username" autofocus>
 <label for="adminPassword">Mật khẩu</label>
 <input id="adminPassword" type="password" maxlength="256" required autocomplete="current-password">
+<div class="row">
 <button type="submit" id="adminSubmit">Xác thực</button>
-<button type="button" id="adminCancel">Hủy</button>
+<button type="button" id="adminCancel" class="second">Hủy</button>
+</div>
 </form>
 <p id="adminFeedback" role="status"></p>
 </main></body></html>

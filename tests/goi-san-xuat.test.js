@@ -39,3 +39,11 @@ test('TC-10: kiểm gói chặn khi hook hasExternalOwner=false thiếu cổng !
   assert.ok(kiemNoiDung(SACH, POL, MAIN.replace("!app.isPackaged && process.env.HAKQN_TEST_NO_EXTERNAL_OWNER === '1'", "process.env.HAKQN_TEST_NO_EXTERNAL_OWNER === '1'")).some(l => /hasExternalOwner/.test(l)));
   assert.ok(kiemNoiDung(SACH, POL, MAIN.replace(", 'HAKQN_TEST_NO_EXTERNAL_OWNER'];", '];')).some(l => /TEST_ONLY_ENV/.test(l)));
 });
+
+test('TEST_ONLY_ENV xóa HAKQN_DS_LOI khỏi mọi bản đóng gói; HAKQN_SMOKE chỉ chạy trên mã nguồn hoặc bản QA', () => {
+  const declaration = MAIN.match(/const TEST_ONLY_ENV = \[([^\]]*)\];/);
+  assert.ok(declaration && declaration[1].includes('HAKQN_DS_LOI'));
+  assert.match(MAIN, /if \(app\.isPackaged\) TEST_ONLY_ENV\.forEach\(k => \{ delete process\.env\[k\]; \}\);/);
+  assert.match(MAIN, /if \(app\.isPackaged && LICENSE_POLICY\.qa !== true\) for \(const k of \['HAKQN_SMOKE', 'HAKQN_SMOKE_PHASE', 'HAKQN_SMOKE_DIR'\]\) delete process\.env\[k\];/);
+  assert.match(MAIN, /if \(\(!app\.isPackaged \|\| LICENSE_POLICY\.qa === true\) && process\.env\.HAKQN_SMOKE\)/);
+});

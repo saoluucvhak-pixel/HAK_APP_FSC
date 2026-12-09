@@ -1,29 +1,36 @@
-/* Màn chọn công ty: cùng kiểu thẻ với màn kích hoạt (account.css + kichhoat.css), rộng hơn để đủ đường dẫn thư mục */
-body{padding:12px}
-main{width:min(100%,680px);padding:18px 26px 14px;border-radius:14px}
-.brand{font-size:12px}
-h1{margin:4px 0 6px;font-size:19px;line-height:1.25}
-.hint{margin:0 0 8px;font-size:13px}
-.warn{margin:0 0 8px;padding:7px 10px;border-radius:8px;background:#fff3e0;color:#7a4a00;font-size:13px}
-.tim-wrap{margin:0 0 8px}
-.tim-wrap input{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #c9dbe9;border-radius:8px;font-size:13.5px}
-.ds{display:grid;gap:8px;max-height:min(58vh,460px);overflow:auto;padding:2px}
-.muc{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;padding:9px 12px;border:1px solid #c9dbe9;border-radius:10px;background:#fff;cursor:pointer;font-weight:400;margin:0}
-.muc:hover{border-color:#889fb2}
-.muc.chon{border-color:#175c9c;box-shadow:0 0 0 1px #175c9c;background:#f2f8fd}
-.muc input{grid-row:1 / span 4;width:auto;margin:3px 0 0}
-.muc .ten{font-weight:700;font-size:14.5px}
-.muc .phu{font-size:12.5px;color:#445c70}
-.muc .path{font:12px/1.35 Consolas,"Cascadia Mono",monospace;background:#eef5fb;padding:2px 6px;border-radius:4px;word-break:break-all;color:#132f44}
-.muc .tt{font-size:12.5px;font-weight:600}
-.tt.ok{color:#17623a}
-.tt.loi{color:#9f271c}
-.rong{padding:10px 12px;border:1px dashed #889fb2;border-radius:10px;color:#445c70;font-size:13.5px}
-.row{display:flex;gap:10px}
-.row button{margin-top:10px;padding:9px;font-size:14px}
-button.link{margin-top:6px;font-size:13px;padding:2px 0}
-#ctFeedback{margin:8px 0 0;font-size:13.5px;color:#9f271c;white-space:pre-line}
-#ctFeedback.ok{color:#17623a;font-weight:600}
-#ctFeedback:empty{display:none}
-.muc button.doiThuMuc{grid-column:2;justify-self:start;margin-top:2px;font-size:12.5px}
-.muc button.doiThuMuc.canChon{font-weight:600}
+body { padding: 12px; }
+main { width: min(100%, 720px); padding: 20px 24px 16px; }
+main > .brand { font-size: 12px; }
+main > h1 { margin: 4px 0 6px; font-size: 20px; }
+main > .hint { margin: 0 0 10px; font-size: 13px; }
+.tim-wrap { margin: 0 0 8px; }
+.tim-wrap input { min-height: 38px; }
+.ds { display: grid; gap: 8px; max-height: min(48vh, 400px); overflow: auto; padding: 2px; }
+.muc { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; align-items: start; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; font-weight: 400; }
+.muc:hover { border-color: var(--ctl); background: #fff; }
+.muc.chon { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); background: var(--soft-blue); }
+.muc input { grid-column: 1; grid-row: 1; width: 16px; min-height: 16px; margin: 3px 0 0; padding: 0; accent-color: var(--navy); }
+.muc .details { grid-column: 2; min-width: 0; display: grid; gap: 4px; }
+.muc .ten { color: var(--ink); font-size: 14px; font-weight: 700; }
+.muc .phu { color: var(--mut); font-size: 12.5px; }
+.muc .path { overflow-wrap: anywhere; padding: 3px 6px; border-radius: 5px; background: var(--soft); color: var(--ink); font: 12px/1.35 Consolas, "Cascadia Mono", monospace; }
+.muc .tt { font-size: 12.5px; font-weight: 650; }
+.tt.ok { color: #17623a; }
+.tt.loi { color: #9b2c20; }
+.muc .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 1px; }
+.muc .actions button.link { min-height: 28px; margin: 0; padding: 3px 2px; font-size: 12.5px; }
+.rong { margin: 0; padding: 10px 12px; border: 1px dashed var(--ctl); border-radius: 10px; background: var(--soft); color: var(--mut); font-size: 13.5px; }
+#installPanel, #renewPanel { margin: 10px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+#installPanel h2, #renewPanel h2 { margin: 0 0 8px; color: var(--navy); font-size: 16px; }
+#installPanel .hint, #renewPanel .hint { margin: 4px 0 8px; font-size: 13px; }
+#installPanel section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+#installPanel textarea, #renewPanel textarea { font-size: 12px; }
+#installFeedback, #renewFeedback { margin: 6px 0 0; color: #9b2c20; font-size: 13px; }
+#installFeedback:empty, #renewFeedback:empty { display: none; }
+.row { gap: 10px; }
+.row button { margin-top: 10px; padding: 9px; font-size: 14px; }
+button.link { margin-top: 4px; font-size: 13px; }
+#ctFeedback { margin: 8px 0 0; color: #9b2c20; font-size: 13.5px; white-space: pre-line; }
+#ctFeedback.ok { color: #17623a; font-weight: 600; }
+#ctFeedback:empty { display: none; }
+@media (max-width: 600px) { main { padding: 16px; } .ds { max-height: 44vh; } .muc { padding: 9px; } }

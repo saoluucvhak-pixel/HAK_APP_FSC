@@ -263,6 +263,13 @@ const BIZ = w => w.evaluate(async () => {
     let dr2 = null;
     try {
       const p2 = await popup2P; await p2.waitForSelector('#adminUser', {timeout: 8000});
+      const adminFit = await p2.evaluate(() => {
+        const rects = ['#adminSubmit','#adminCancel'].map(id => document.querySelector(id).getBoundingClientRect());
+        return {scroll: document.documentElement.scrollHeight <= window.innerHeight + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1,
+          buttons: rects.every(r => r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth),
+          sameRow: Math.abs(rects[0].top - rects[1].top) < 3};
+      });
+      ok('Hộp thoại xác thực quản trị: không cuộn, hai nút cùng hàng và không bị cắt', adminFit.scroll && adminFit.buttons && adminFit.sameRow, adminFit);
       await p2.fill('#adminUser', single.user); await p2.fill('#adminPassword', single.password); await p2.click('#adminSubmit');
       dr2 = await op2P;
     } catch (e) { dr2 = {loi: String(e.message || e).split('\n')[0]}; }

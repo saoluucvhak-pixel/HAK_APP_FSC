@@ -59,33 +59,36 @@ function ve(r) {
     const tt = tinhTrang(it);
     const ttEl = el('span', 'tt ' + (tt.ok ? 'ok' : 'loi'), 'Tình trạng: ' + (it.removed ? 'Đã gỡ · ' : '') + tt.text);
     if (it.lyDoGp) ttEl.title = it.lyDoGp;
-    m.append(radio, el('span', 'ten', it.ten || '(chưa có tên)'),
+    const details = el('div', 'details'), actions = el('div', 'actions');
+    details.append(el('span', 'ten', it.ten || '(chưa có tên)'),
       el('span', 'phu', 'MST ' + (it.mstHien || it.mst) + ' · Chế độ: ' + cheDoText(it) + ' · Dùng lần cuối: ' + ngay(it.lastUsed)),
       el('span', 'path', it.chuaRo ? 'Chưa rõ thư mục dữ liệu (danh sách được dựng lại từ giấy phép)' : it.dataDir + (it.macDinh ? ' (mặc định)' : '')), ttEl);
     const doiBtn = el('button', 'link doiThuMuc' + (it.chuaRo ? ' canChon' : ''), 'Đổi thư mục…'); doiBtn.type = 'button'; doiBtn.dataset.mst = it.mst;
     doiBtn.title = 'Thư mục dữ liệu của công ty đã dời chỗ (ổ khác, đổi tên): chọn thư mục mới chứa file hakqn.sqlite của công ty này';
     doiBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); doiThuMuc(it.mst); });
-    m.append(doiBtn);
+    actions.append(doiBtn);
     if(!it.removed && it.giayPhep === 'HET_HAN') {
       const b=el('button','link recoverAccount','Quên mật khẩu quản trị…');b.type='button';
       b.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();startRecovery(it.mst);});
-      m.append(b);
+      actions.append(b);
     }
     if(it.expiresAt) {
       const expiry = new Date(it.expiresAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
-      m.append(el('span','phu '+(it.warningDays?'loi':''),'Hết hạn: '+expiry+' · Còn '+it.daysRemaining+' ngày'));
+      details.append(el('span','phu '+(it.warningDays?'loi':''),'Hết hạn: '+expiry+' · Còn '+it.daysRemaining+' ngày'));
     }
     if(installState?.unlocked) {
       const b=el('button','link renewLicense','Gia hạn giấy phép…');b.type='button';
       b.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();startRenew(it.mst);});
-      m.append(b);
+      actions.append(b);
     }
     if(installState?.unlocked && (it.removed || it.mst !== r.active)) {
       const b = el('button','link companyLifecycle',it.removed?'Kết nối lại':'Gỡ công ty');
       b.type='button';
       b.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();companyLifecycle(it.mst,!!it.removed);});
-      m.append(b);
+      actions.append(b);
     }
+    if (actions.childElementCount) details.append(actions);
+    m.append(radio, details);
     m.addEventListener('click', () => {if(!it.removed) chonMuc(it.mst);});
     m.addEventListener('dblclick', () => {if(!it.removed){chonMuc(it.mst); mo();}});
     dsEl.append(m);
@@ -97,6 +100,7 @@ function ve(r) {
 if (timEl) timEl.addEventListener('input', () => { if (lastList) { ve(lastList); paintInstall(); } });
 async function taiDs() {
   dsEl.dataset.dangTai = '1';
+  dsEl.replaceChildren(el('p', 'rong', 'Đang tải danh sách công ty…'));
   try {
     const r = await window.hak.congTy.ds();
     if (!r?.ok) { say(r?.error || 'Không đọc được danh sách công ty.'); return; }
@@ -158,7 +162,7 @@ themBtn.addEventListener('click', async () => {
   catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
   paintInstall();
 });
-$('thoatBtn').addEventListener('click', () => { window.hak.license.quit(); });
+$('thoatBtn').addEventListener('click', async () => { try { const r = await window.hak.license.quit(); if (!r?.ok) say(r?.error || 'Không thoát được.'); } catch (_) { say('Không kết nối được với ứng dụng.'); } });
 $('installLogin').addEventListener('submit', async ev => {
   ev.preventDefault();
   if(installBusy || dangMo) return;
