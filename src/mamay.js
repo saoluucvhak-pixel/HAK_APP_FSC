@@ -75,7 +75,7 @@ async function macos(exec) {
 /* opts.platform / opts.exec chỉ để kiểm thử (đưa lệnh giả). */
 let cachedMachineCode = null, machineCodePending = null;
 async function maMay(opts = {}) {
-  const cacheable = !opts.platform && !opts.exec;
+  const cacheable = opts.cache !== false;
   if (cacheable && cachedMachineCode) return cachedMachineCode;
   if (cacheable && machineCodePending) return machineCodePending;
   const platform = opts.platform || process.platform, exec = opts.exec || run;

@@ -1,46 +1,38 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const loadMamay = () => { delete require.cache[require.resolve('../src/mamay')]; return require('../src/mamay'); };
+const machineGuid = 'MachineGuid    REG_SZ    11111111-2222-3333-4444-555555555555\n';
+const fakeWindowsExec = fn => async (...args) => fn(...args);
 
 test('maMay không giữ promise lỗi; lần gọi sau có thể đọc lại và thành công', async () => {
   const {maMay, bangBam} = loadMamay();
-  const original = fs.readFileSync;
-  let fallbackReads = 0;
-  fs.readFileSync = function (file, ...args) {
-    if (String(file) === '/etc/machine-id') throw Error('chưa sẵn sàng');
-    if (String(file) === '/var/lib/dbus/machine-id') {
-      fallbackReads++;
-      if (fallbackReads === 1) throw Error('chưa sẵn sàng');
-      return 'machine-test\n';
-    }
-    if (String(file) === '/sys/class/dmi/id/board_serial' || String(file) === '/sys/class/dmi/id/product_uuid') throw Error('không có DMI');
-    return original.call(this, file, ...args);
-  };
-  try {
-    await assert.rejects(maMay(), /Không đọc được định danh/);
-    assert.equal(await maMay(), bangBam('MACHINE-TEST', ''));
-    assert.equal(fallbackReads, 2);
-  } finally { fs.readFileSync = original; }
+  let requests = 0;
+  const exec = fakeWindowsExec(async () => {
+    requests++;
+    if (requests === 1) return null;
+    return requests === 2 ? machineGuid : 'Board-serial\n\n';
+  });
+  await assert.rejects(maMay({platform: 'win32', exec}), /Không đọc được định danh Windows/);
+  assert.equal(await maMay({platform: 'win32', exec}), bangBam('11111111-2222-3333-4444-555555555555', 'BOARD-SERIAL'));
+  assert.equal(requests, 3);
 });
 
 test('maMay cache dùng chung single-flight và cache kết quả thành công', async () => {
   const {maMay, bangBam} = loadMamay();
-  const original = fs.readFileSync;
-  let machineReads = 0;
-  fs.readFileSync = function (file, ...args) {
-    if (String(file) === '/etc/machine-id') { machineReads++; return 'machine-cache-test'; }
-    if (String(file).startsWith('/sys/class/dmi/id/')) throw Error('không có DMI');
-    return original.call(this, file, ...args);
-  };
-  try {
-    const results = await Promise.all([maMay(), maMay(), maMay()]);
-    assert.deepEqual(results, [bangBam('MACHINE-CACHE-TEST', ''), bangBam('MACHINE-CACHE-TEST', ''), bangBam('MACHINE-CACHE-TEST', '')]);
-    assert.equal(machineReads, 1);
-    assert.equal(await maMay(), results[0]);
-    assert.equal(machineReads, 1);
-  } finally { fs.readFileSync = original; }
+  let requests = 0;
+  const exec = fakeWindowsExec(async () => {
+    requests++;
+    await new Promise(resolve => setTimeout(resolve, 30));
+    return requests === 1 ? machineGuid : 'Board-cache\n\n';
+  });
+  const opts = {platform: 'win32', exec};
+  const expected = bangBam('11111111-2222-3333-4444-555555555555', 'BOARD-CACHE');
+  const results = await Promise.all([maMay(opts), maMay(opts), maMay(opts)]);
+  assert.deepEqual(results, [expected, expected, expected]);
+  assert.equal(requests, 2);
+  assert.equal(await maMay(opts), expected);
+  assert.equal(requests, 2);
 });
 
 test('lệnh định danh bị treo kết thúc theo timeout', async () => {
