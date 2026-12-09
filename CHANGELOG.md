@@ -1,5 +1,105 @@
 # Nhật ký thay đổi
 
+## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
+
+- Rà soát theo HAK MASTER V4.0 / .hakquality.json (không đổi quy cách bản in BM-01..BM-20, HAKR1 production vẫn tắt):
+  - Bảo mật: cửa sổ công cụ in phiếu cân chặn điều hướng (will-navigate); đăng nhập Google chỉ mở URL `https://accounts.google.com/`
+    (sai scheme/host/cổng/userinfo bị từ chối, ghi WARN OPEN_EXTERNAL_DENIED); e2e mới nạp chuỗi tấn công vào file Excel danh mục
+    đối tượng/xe (xem trước, lưu SQLite, danh mục, tìm kiếm) — rà innerHTML ở ui/app: dữ liệu SQLite/Excel/Sheets đều qua esc() hoặc textContent.
+  - Cấu trúc: gỡ vòng phụ thuộc doituong.js ↔ xedm.js (src/dttracuu.js); src/main.js 2636 → 715 dòng, tách sang src/ipc/*-ipc.js
+    (khung, license, data, print, google, company, settings, backup) và src/main-*.js; tên kênh IPC, fromMainFrame, kiểm quyền giữ nguyên.
+  - Ghi cảnh báo có ngữ cảnh thay cho catch rỗng ở congty-ds, company-account, database-lease, backup-manifest (src/canh-bao.js → nhật ký app).
+  - scripts/kiem-kich-thuoc.js kiểm thêm maxLines và vòng require; CI chặn khi mã ứng dụng vượt 1000 dòng hoặc có vòng.
+    hak_code_quality_test: 5 → 2 cảnh báo, 0 vòng (còn package-lock.json sinh tự động và công cụ QA một-file 10_LICENSE_CENTER/…RC2_RECOVERY_QA.html).
+  - Kết quả CI run 48161755390 (ec5fa95, Windows + Ubuntu): unit 1541 test (1537 đạt, 0 lỗi); e2e 185/185 bộ, 3858 kiểm tra đạt, 0 lỗi;
+    PDF bố cục đạt; cài đặt/nâng cấp/đóng gói bước 15–29 đạt. Job build nâng giới hạn 70 → 100 phút (run 48148234067 hết giờ ở mốc 70 phút).
+- CI/CD phát hành: build-windows chỉ chạy cho PR vào main, thẻ `v*` và chạy tay (bỏ trigger nhánh tạm, không còn hai runner Windows chạy trùng);
+  job release chặn khi phiên bản thẻ khác `package.json` hoặc BUILD_INFO.txt/.json; windows-ntfs-acl chạy trên PR vào main, main và thẻ `v*`
+  (kiểm NTFS Standard User cũng là bước 7 của job build mà release phụ thuộc); fsc-oauth-session-ci theo dõi main và src/ipc/google-ipc.js, src/mo-url-ngoai.js.
+- Ghi chú phát hành cập nhật đúng thực tế: thay thế SQLite qua staging/journal đã kiểm thử tự động; HAKR1 production TẮT; bộ cài kèm BUILD_INFO.txt/.json, SHA256SUMS.txt, chưa ký số.
+- Bảo mật bản phát hành: tắt Electron fuses RunAsNode, NODE_OPTIONS và --inspect khi đóng gói (không nạp mã vào ứng dụng đã cấp phép qua biến môi trường); CI đọc fuse trong EXE phát hành và chặn nếu còn bật.
+- Sửa: gia hạn giấy phép fsync tệp tạm trước khi đổi tên (mất điện không để lại giấy phép rỗng) — TC-14.
+- Sửa: tệp tài khoản hồ sơ bị mất không còn cho thiết lập lại quản trị âm thầm — TC-67.
+- Sửa: cho Tệp → Đổi công ty… khi giấy phép hết hạn giữa phiên — TC-04/TC-47.
+- Sửa: migration tài khoản / lockout ghi nguyên tử, crash giữa chừng phục hồi được — TC-63.
+- Kiểm thử đợt 12: đọc lại bản in BM-01..BM-20 so với bản chuẩn commit; migration từ bản HTML cũ; chèn lỗi giữa chép và commit khi migration giấy phép legacy; symlink / liên kết cứng journal trên Windows;
+  đổi công ty khi đang chạy, step-up chế độ, khôi phục cùng MST khác UUID, dữ liệu chưa rõ chủ sở hữu, SIGKILL đăng ký trên Windows (docs/PHAN_LOAI_DOT12.md).
+
+- Kiểm thử (không đổi mã sản phẩm): LC-35 cách ly hết hạn giấy phép giữa nhiều công ty (biên ±1 s, mở lại, A→B→C→A, đồng thời, lùi đồng hồ); sửa test LC-35/LC-41 và harness HTML cấp phép chập chờn; NTFS Standard User thêm ca restore khi sao lưu nguồn cấm đọc và thư mục sao lưu an toàn cấm ghi (81/81).
+- Giấy phép: chấp nhận `issuedAt` trong tương lai tối đa 120 s (đồng hồ máy cấp phép đi trước); không đổi hạn dùng, chữ ký, ràng buộc máy/sản phẩm hay kiểm đồng hồ lùi.
+- Nhập Excel: cảnh báo cột không nhận ra ở phiếu cân; danh mục đối tượng/xe báo lỗi rõ khi không nhận ra cột nào, thay vì nhập sai âm thầm.
+- Kiểm thử: cổng thử chỉ khi không đóng gói cho nhánh "quản trị viên cuối" của CompanyUsers; CI kiểm gói production bắt buộc cổng này.
+- Sửa: thay thế cơ sở dữ liệu không còn để lại tệp -wal/-shm mồ côi cạnh bản sao lưu truoc-thay-the.
+- Kiểm thử Google giả lập: A→B→C→A (Ca 03) và đổi công ty/đăng xuất khi yêu cầu đang chờ (Ca 06); mỗi công ty có phiên Google riêng, không tự nạp phiên cũ khi mở lại ; token legacy `google-token.bin` không còn được tự nạp/chuyển/xóa (bỏ `migrateLegacyToken`).
+- Bảo mật Google: `localhost`/`127.0.0.1` không còn mặc định tin cậy làm máy chủ token/Drive; chỉ endpoint Google (kể cả chuyển hướng). Callback loopback PKCE giữ nguyên.
+- CI kiểm nội dung gói phát hành: không có tests, máy Google giả, bộ phát hành thử; chính sách chính thức, Recovery production tắt.
+- Giữ thông tin và bản nháp từng lô khi ghi tra cứu thất bại. Khôi phục riêng giữ danh mục công ty đang dùng.
+- Tách tệp in tạm theo công ty, cơ sở dữ liệu, tài khoản và lượt in.
+- Kiểm hồ sơ và SQLite ở thư mục ngoài đã đăng ký khi Setup kiểm tra trước.
+- Recovery QA giữ lại nhật ký nếu chưa hoàn tác được mật khẩu và chặn khi mất mốc thời gian đã lưu.
+
+- Ràng buộc bản JSON đối chứng xuyên suốt xem trước và xác nhận khôi phục.
+- Bổ sung kiểm thử giao diện phục hồi quản trị công ty và quản trị bản cài bằng khóa QA.
+- Chặn Setup khi HAKQN đang chạy hoặc còn nhật ký giao dịch ở vùng đã kiểm tra.
+- Tách lựa chọn bảng Google Sheets, Excel đang chờ và token theo phiên FSC; tránh tự khôi phục token legacy đã đăng xuất.
+
+- Tách bản nháp desktop theo công ty, cơ sở dữ liệu và tài khoản. Giữ lại bản nháp cũ thiếu thông tin để tự động gán tài khoản.
+- Setup kiểm tra giấy phép ở chế độ chỉ đọc. Dừng nếu SQLite đang giữ khóa ghi hoặc còn giao dịch chờ phục hồi.
+- Giữ khóa ghi xuyên suốt quá trình đổi thư mục dữ liệu và phục hồi các file đã đổi tên nếu thao tác chưa commit thất bại.
+
+### Nâng cấp HAK V3.3
+
+- Đối chứng JSON legacy với SQLite có manifest cùng UUID; bổ sung E2E tài khoản và vai trò riêng từng công ty.
+
+- Chặn đổi công ty khi xác thực quản trị, ràng buộc JSON theo UUID và thời hạn, bổ sung E2E cách ly backup.
+
+- Kiểm thử xác nhận phục hồi, hủy xác thực, sai mật khẩu; kiểm tra lại Registry trước ghi.
+
+- Bổ sung E2E hủy xác nhận phục hồi legacy ngoài kho, đối chiếu UUID và dữ liệu.
+
+- Nhận nguồn SQLite legacy đủ điều kiện vào kho staging và bổ sung E2E ba công ty.
+
+- Phục hồi đặc biệt SQLite qua xác nhận riêng và xác thực quản trị, giữ UUID đích.
+
+- Chặn phục hồi từ database đang mở hoặc hard link của nó trước khi kiểm tra WAL.
+
+- Khắc phục lỗi cú pháp snapshotFile, loại bỏ mã Store bị lặp và kiểm tra journal trước tái sử dụng snapshot.
+
+- Bổ sung phân loại nguồn phục hồi và kích hoạt CI cho nhánh backup journal.
+
+- Kiểm tra lại định danh trên snapshot staging và bổ sung test cách ly A-B-C-A.
+
+- Sửa thông báo MST và E2E phân biệt cùng MST khác UUID với snapshot cùng UUID.
+
+- Chặn restore sai định danh từng phần, kiểm tra WAL và nguồn JSON theo phiên.
+
+- Xác thực lại quản trị khi restore và manifest snapshot trước migration; đóng SQLite khi migration lỗi.
+
+- Kiểm thử journal: thư mục biến mất, bản rollback thiếu và phục hồi lại khi có bản đúng.
+
+- Journal backup ghi trước thay thế, kiểm tra hash và phục hồi giao dịch dang dở.
+
+
+- Manifest sao lưu tự động, kiểm tra định danh và hash khi làm mới/chép sang ổ thứ hai; bảo toàn manifest nhập SQLite ngoài.
+
+- Backup toàn bộ: manifest SHA-256 theo file có định danh, đồng bộ JSON từ SQLite, xác minh bản chép ổ thứ hai.
+
+- Bảo vệ định danh tại tầng di chuyển/restore SQLite, kiểm tra vùng đường dẫn dành riêng; bổ sung test snapshot và UUID.
+
+- Registry: giữ databaseId, kiểm tra định danh trước mở/chọn lại/di chuyển/restore SQLite; chưa có luồng xác nhận thay thế databaseId.
+
+- SQLite: UUID và Product ID trong marker; kiểm tra dữ liệu trước Store, chặn tạo DB trắng cho hồ sơ đã đăng ký.
+
+- Siết xác minh chủ sở hữu DB legacy khi mở/gắn/chọn lại; lockout riêng thành viên, giữ tương thích throttle legacy.
+
+- Registry: từ chối version không hỗ trợ, MST trùng hoặc sai và giấy phép lệch MST/dùng chung; không tự dựng lại registry có xung đột định danh.
+
+- PR #122: lưu trạng thái giới hạn đăng nhập sai cho CompanyUsers và LocalAccount; bổ sung kiểm thử hồi quy.
+- Bổ sung hồ sơ triển khai và ma trận 210 tiêu chí.
+
+- Sửa hồi quy CI: dọn sidecar SQLite rỗng của bản sao, giữ mã lỗi đường dẫn và kiểm thử lockout bền.
+
+
 ## 3.9.0 — Nhiều công ty trên một máy
 
 Giả định: mỗi công ty một giấy phép (HAK cấp một giấy phép cho mỗi công ty) và mỗi công ty một thư mục dữ liệu riêng. Không gộp nhiều công ty vào một cơ sở dữ liệu.

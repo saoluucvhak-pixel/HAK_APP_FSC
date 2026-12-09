@@ -193,6 +193,9 @@ class GiayPhep {
     const temp = this.file + '.' + crypto.randomBytes(8).toString('hex') + '.tmp';
     try {
       fs.writeFileSync(temp, data, {mode: 0o600, flag: 'wx'});
+      /* TC-14: đẩy nội dung tệp tạm xuống đĩa trước khi đổi tên đè, để mất điện ngay sau đổi tên không để lại giấy phép rỗng/dở */
+      const fd = fs.openSync(temp, 'r+');
+      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       fs.renameSync(temp, this.file);
     } finally {
       try { fs.rmSync(temp, {force: true}); } catch (_) { /* không ghi đè giấy phép đang dùng */ }

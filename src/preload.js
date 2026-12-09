@@ -13,7 +13,12 @@ contextBridge.exposeInMainWorld('hak', {
     status: () => ipcRenderer.invoke('install:status'),
     login: credentials => ipcRenderer.invoke('install:login', credentials),
     create: credentials => ipcRenderer.invoke('install:create', credentials),
-    lock: () => ipcRenderer.invoke('install:lock')
+    lock: () => ipcRenderer.invoke('install:lock'),
+    resetRequest: () => ipcRenderer.invoke('install:resetRequest'),
+    resetCopy: () => ipcRenderer.invoke('install:resetCopy'),
+    resetVerify: reply => ipcRenderer.invoke('install:resetVerify', String(reply || '')),
+    resetSet: credentials => ipcRenderer.invoke('install:resetSet', credentials),
+    resetCancel: () => ipcRenderer.invoke('install:resetCancel')
   },
   account: {
     status: () => ipcRenderer.invoke('account:status'),
@@ -26,6 +31,7 @@ contextBridge.exposeInMainWorld('hak', {
     resetCopy: () => ipcRenderer.invoke('account:resetCopy'),
     resetVerify: (reply, file) => ipcRenderer.invoke('account:resetVerify', String(reply || ''), file instanceof Uint8Array ? file : new Uint8Array(0)),
     resetSet: credentials => ipcRenderer.invoke('account:resetSet', credentials),
+    resetCancel: () => ipcRenderer.invoke('account:resetCancel'),
     users: {
       list: () => ipcRenderer.invoke('users:list'),
       add: credentials => ipcRenderer.invoke('users:add', credentials),
@@ -61,6 +67,11 @@ contextBridge.exposeInMainWorld('hak', {
   testLegacyImport: process.argv.includes('--hakqn-test-legacy-import'),
   testHooks: process.argv.includes('--hakqn-test-hooks'),   // chỉ khi chạy từ mã nguồn (xem src/main.js)
   loadSync: () => ipcRenderer.sendSync('db:load'),
+  draft: {
+    read: () => ipcRenderer.sendSync('draft:read'),
+    write: payload => ipcRenderer.sendSync('draft:write', payload),
+    remove: () => ipcRenderer.sendSync('draft:remove')
+  },
   saveDelta: d => ipcRenderer.invoke('db:saveDelta', d),
   goiChot: (fid, pb) => ipcRenderer.invoke('db:goiChot', fid, pb),
   kiemGoiSync: fid => ipcRenderer.sendSync('db:kiemGoi', fid),
@@ -110,7 +121,7 @@ contextBridge.exposeInMainWorld('hak', {
     list: () => ipcRenderer.invoke('bk:list'),
     verify: f => ipcRenderer.invoke('bk:verify', f),
     preview: f => ipcRenderer.invoke('bk:preview', f),
-    restore: f => ipcRenderer.invoke('bk:restore', f),
+    restore: (f, physical) => ipcRenderer.invoke('bk:restore', f, physical === true),
     readJson: f => ipcRenderer.invoke('bk:readJson', f),
     remove: f => ipcRenderer.invoke('bk:delete', f),
     autoNow: () => ipcRenderer.invoke('bk:autoNow'),

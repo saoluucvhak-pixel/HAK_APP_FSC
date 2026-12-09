@@ -1,0 +1,439 @@
+{
+  "TC-37": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/datamove.test.js :: sao chép sang thư mục trống: khớp nội dung, không để lại file tạm, nguồn nguyên vẹn, cấu hình đổi sau cùng",
+      "tests/datamove.test.js :: lỗi sao chép giữa chừng (sau khi ghi file tạm): đích y nguyên từng byte, không còn file tạm, cấu hình không đổi, bản dự phòng đã kiểm tra được giữ",
+      "tests/datamove.test.js :: lỗi sau khi đã thay file đích / sau khi mở / khi lưu cấu hình: hoàn tác, đích cũ (kể cả WAL) trở lại, cấu hình không đổi",
+      "tests/datamove.test.js :: bị ngắt đột ngột (app đóng) sau khi đổi tên file đích: cấu hình vẫn là vị trí cũ, lần sau tự khôi phục file đích",
+      "tests/physical-replace-and-recovery.test.js :: SIGKILL và phục hồi replaceDatabase tại after-retire-main"
+    ],
+    "actual": "Hook inject lỗi EIO ('ổ bị rút giữa chừng') sau khi ghi file tạm: đích giữ nguyên từng byte, không còn file tạm, dataDir trong cấu hình không đổi, bản dự phòng đọc được còn giữ; nguồn nguyên vẹn khi sao chép thành công. Lỗi ở after-retire-main/after-replace/after-open/commit hoàn tác về đích cũ kể cả WAL; mô phỏng ngắt sau đổi tên rồi recoverInterrupted khôi phục. Có ca SIGKILL tiến trình thật ở tầng replaceDatabase. Đã chạy: datamove 17 đạt/1 skip, physical-replace 8/8 đạt.",
+    "gap": "Mọi ca chạy trong os.tmpdir() (cùng một volume), lỗi EIO là inject bằng hook; chưa có ca chuyển qua hai volume/ổ thật (ổ ngoài, rút ổ). 'Registry nhất quán' chỉ được khẳng định trong ca physical-replace, không trong datamove.relocate."
+  },
+  "TC-38": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/database-lease.test.js :: writer lease blocks independent process and releases after exit",
+      "tests/database-lease-extended.test.js :: SIGKILL trên tiến trình giữ khóa tự động giải phóng khóa cho tiến trình mới",
+      "tests/database-lease-extended.test.js :: Setup và App chạy đồng thời bị loại trừ xuyên suốt thời gian Setup",
+      "tests/datamove.test.js :: đích đang được tiến trình khác dùng: ghi đè dừng và báo rõ, không đổi gì",
+      "tests/database-lease-extended.test.js :: relocate cutover bị từ chối khi writer khác đang giữ khóa ở đích"
+    ],
+    "actual": "Ca 1 giữ lease trong tiến trình test rồi spawn tiến trình Node thứ hai: acquire lần hai ném DATABASE_IN_USE (exit 77) khi chủ khóa còn sống, và vào được (exit 0) sau release. Ca 2: tiến trình con giữ khóa, cha bị DATABASE_IN_USE; sau SIGKILL con thì cha acquire được. Setup lock chặn new Store(db) bằng DATABASE_IN_USE. Là cơ chế khóa ghi độc quyền (tiến trình thứ hai bị chặn hẳn), không phải cho ghi đồng thời theo policy. Đã chạy: database-lease 7/7, database-lease-extended 6/6 đạt trên Linux.",
+    "gap": "Ma trận ghi 'Windows và Linux' nhưng chỉ chạy được Linux. Ca 'canonical path trên Windows' (database-lease-extended) chạy trên Linux không kiểm ngữ nghĩa LockFileEx/junction thật của Windows. Chưa có ca hai tiến trình Electron thật cùng mở một SQLite."
+  },
+  "TC-39": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/congty-ds.test.js :: docDs: JSON hỏng → hong, giữ .bad, lần hai không ghi đè .bad",
+      "tests/congty-ds.test.js :: registry semantic conflicts fail closed and preserve original bytes",
+      "tests/congty-ds.test.js :: I1 docDs: lỗi đọc khác ENOENT (companies.json là thư mục) → loi, không hong; ghiDs từ chối, file giữ nguyên",
+      "tests/installer-preflight.test.js :: Setup fails closed on an unavailable registered database or malformed Registry",
+      "tests/local-account.test.js :: local administrator invalid lockout fails closed without changing registry",
+      "tests/local-account.test.js :: local administrator rejects all auth in instance if failure persistence fails",
+      "tests/company-users.test.js :: malformed registry fails closed rather than overwriting existing file",
+      "tests/company-users.test.js :: malformed persisted lockout fails closed"
+    ],
+    "actual": "Registry companies.json hỏng/xung đột: docDs trả mã lỗi (DS_SCHEMA/DS_IDENTITY, hong/loi), ghiDs từ chối và file giữ nguyên từng byte; JSON hỏng được lưu .bad và không bị ghi đè lần hai. Lockout hỏng (failures=-1) khiến LocalAccount về mode 'unavailable' và file không bị sửa; lỗi persist bộ đếm khiến cả đăng nhập đúng cũng bị từ chối; registry company-users hỏng không bị ghi đè. Đã chạy: congty-ds 18 đạt/1 skip (chmod, chạy root), local-account 6/6, company-users 8/8, installer-preflight 7/7.",
+    "gap": "Chỉ kiểm ở tầng module; chưa có e2e khởi động app với companies.json hỏng để xem màn hình/hướng dẫn recovery. Ca chmod 000 bị skip khi chạy bằng root."
+  },
+  "TC-40": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/congtygp.test.js :: ganVaoStore: khóa trường theo giấy phép và từ chối đổi MST gốc ngay tại tầng lưu trữ",
+      "scripts/e2e-congty-giayphep.js :: màn công ty: tên, địa chỉ, MST, SĐT lấy từ giấy phép và bị khóa (chỉ đọc)",
+      "scripts/e2e-congty-giayphep.js :: sửa trái phép tên/địa chỉ trong dữ liệu: mở lại được khôi phục theo giấy phép, người đại diện sửa tay giữ nguyên",
+      "scripts/e2e-congty-giayphep.js :: nhập dữ liệu có công ty khác (MST khác giấy phép): bị chặn, nêu lý do",
+      "scripts/e2e-congty-giayphep.js :: JSON cùng MST nhưng chưa xác minh nguồn: bị chặn"
+    ],
+    "actual": "ganVaoStore ném lỗi 'MST gốc' khi giấy phép MST khác và dữ liệu Store không đổi (s.load() bằng nhau); marker hỏng bị từ chối. UI: bốn ô ten/diaChi/mst/sdt readonly, các ô khác sửa được. Sửa tên/địa chỉ thẳng trong SQLite rồi mở lại: được đồng bộ về giá trị giấy phép (sync theo mode). Import công ty khác MST hoặc JSON chưa xác minh nguồn bị chặn và hồ sơ không đổi. Đã chạy: congtygp 13/13; e2e-congty-giayphep chạy hết, các kiểm tra ĐẠT (không có dòng LỖI).",
+    "gap": "Không có assertion nào cho bản ghi audit/nhật ký khi bị từ chối. Không có ca gọi trực tiếp IPC db:save với trường khóa bị sửa (chỉ đường UI readonly, import, tầng Store và đồng bộ khi mở lại)."
+  },
+  "TC-41": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "scripts/e2e-congty-giayphep.js :: giấy phép chưa có thông tin công ty: vẫn vào app như trước (chưa đối chiếu mã số thuế)",
+      "scripts/e2e-congty-giayphep.js :: giấy phép chưa có thông tin công ty: thông báo cho người dùng nhờ HAK cấp lại",
+      "scripts/e2e-congty-giayphep.js :: giấy phép chưa có công ty: dữ liệu chưa ghi mã số thuế gốc",
+      "scripts/e2e-congty-giayphep.js :: chính sách bắt buộc công ty: giấy phép thiếu công ty bị chặn, nêu lý do và đề nghị HAK cấp lại",
+      "scripts/e2e-chuyen-may-cu.js :: giấy phép chưa có công ty: không tạo companies.json, giữ license.haklic"
+    ],
+    "actual": "Chính sách optional (batBuocCongTy=false): giấy phép không có thông tin công ty vẫn mở app, có thông báo nhờ HAK cấp lại, marker MST chưa ghi. Chính sách required: e2e tạm ghi batBuocCongTy=true vào src/license-policy.json, giấy phép thiếu công ty bị chặn (không có #side) kèm thông báo 'chưa có thông tin công ty', rồi khôi phục chính sách và kiểm lại = false. Đã chạy: e2e-chuyen-may-cu ĐẠT; e2e-congty-giayphep ĐẠT toàn bộ (kể cả hai ca chính sách).",
+    "gap": "Ca required sửa tạm file src/license-policy.json trong repo (tôi chạy trên bản sao /tmp/claude-0/work/repo nên repo gốc không đổi). Chưa kiểm cờ batBuocCongTy=true ở bản build official."
+  },
+  "TC-42": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/store.test.js :: từ chối cơ sở dữ liệu thuộc phiên bản mới hơn",
+      "tests/datamove.test.js :: đích thuộc phiên bản mới hơn: không cho dùng; ghi đè được nhưng có bản dự phòng đọc được của bản mới"
+    ],
+    "actual": "Đặt user_version=99 rồi new Store(f) ném lỗi khớp /phiên bản mới hơn/ (thông điệp trong src/store.js:205 có hướng dẫn 'Hãy cài bản ứng dụng mới hơn'); với datamove, chọn 'use' trên đích schema mới hơn trả NEWER_VERSION, dataDir không đổi, đích không đổi; 'overwrite' vẫn có bản dự phòng đọc được ở schema SCHEMA_VERSION+1. Đã chạy: store 34/34, datamove đạt.",
+    "gap": "Ca Store chỉ khẳng định ném lỗi (không khẳng định byte file không đổi hay nội dung hướng dẫn); không có e2e hiển thị hướng dẫn recovery trên UI."
+  },
+  "TC-43": {
+    "status": "PARTIAL",
+    "tests": [
+      "scripts/e2e-congty-giayphep.js :: company switch blocked while recovery authentication pending",
+      "scripts/e2e-congty-giayphep.js :: blocked switch and canceled authentication leave owners unchanged",
+      "tests/backup-queue-regression.test.js :: completed backup releases the company-switch guard",
+      "tests/backup-queue-regression.test.js :: backup rejection releases the guard and allows retry"
+    ],
+    "actual": "Đổi công ty khi đang chờ xác thực quản trị trả code DANG_BAN, và dữ liệu hồ sơ không đổi sau khi chặn/hủy; guard đổi công ty được nhả sau backup thành công/thất bại và cho thử lại. Đã chạy: backup-queue-regression 3/3.",
+    "gap": "Nhánh 'timeout' trong doiCongTy (src/main.js ~2419-2421: Promise.race 30 giây với autoBkP rồi trả DANG_BAN 'Tác vụ chưa hoàn thành') không có test nào; không có Worker thật trong src (grep). Chưa có ca khẳng định không báo thành công/không ép thoát khi tác vụ quá hạn."
+  },
+  "TC-44": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "scripts/e2e-congty-giayphep.js :: Launcher chặn đọc hồ sơ trước xác thực",
+      "scripts/e2e-congty-giayphep.js :: Tài khoản chưa xác thực: chặn đọc hồ sơ",
+      "scripts/e2e-congty-giayphep.js :: HAKR1 QA: Install Admin dùng mật khẩu mới, hồ sơ công ty vẫn khóa và credential công ty nguyên vẹn",
+      "scripts/e2e-recovery-qa.js :: TC-50: mật khẩu mới vào được Install Admin; hồ sơ công ty vẫn khóa, credential công ty nguyên vẹn",
+      "tests/account-permissions.test.js :: company roles have explicitly bounded IPC permissions"
+    ],
+    "actual": "Khi chưa xác thực (Launcher/Install Admin), window.hak.owners.list() trả ok=false. Sau khi Install Admin đăng nhập bằng mật khẩu mới, hồ sơ công ty vẫn khóa (owners.list vẫn bị từ chối) và file credential công ty giữ nguyên byte. allows('install-admin','db:load') === false. Đã chạy: account-permissions 1/1, e2e-recovery-qa phần TC-50 đạt (4/4).",
+    "gap": "Kiểm trên QA key/Chromium Linux; không có ca Windows."
+  },
+  "TC-45": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/congtygp.test.js :: ganVaoStore: cập nhật công ty cùng MST (giữ trường khác), giữ công ty khác; lưu toàn bộ sau đó không làm mất khóa gốc",
+      "tests/muahang.test.js :: bắt buộc tên và địa chỉ; MST trùng chỉ cảnh báo, không chặn",
+      "scripts/e2e-congty-giayphep.js :: dữ liệu ghi MST gốc theo giấy phép và có công ty mua hàng đúng tên, MST"
+    ],
+    "actual": "Chỉ tìm thấy assertion gián tiếp: danh mục công ty (congTy) giữ nguyên công ty có MST khác và MST gốc (marker) không bị đổi; MST trùng trong danh mục công ty mua hàng chỉ cảnh báo chứ không chặn. Chưa tìm được ca nào dựng phiếu cân với MST đối tác khác MST công ty rồi lưu/nhập.",
+    "gap": "Không có test phiếu cân (phieucan/e2e-phieucan) khẳng định đối tác khác MST được nhập hợp lệ và không bị nhầm là owner binding. Mức khớp thấp; cần ca mới."
+  },
+  "TC-46": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/backup.test.js :: bound manual backup carries verified manifests and rejects tampering",
+      "tests/khosaoluu.test.js :: exceptional recovery is one-shot, keeps target UUID, rolls back failed writes",
+      "scripts/e2e-congty-giayphep.js :: confirmed legacy recovery applies only after second admin authentication"
+    ],
+    "actual": "Manifest V2 ghi scope='business' và origin; ca kiểm sửa sidecar với scope='credentials', productId khác, origin lạ đều làm M.verify ném lỗi; manifest và UUID đích được giữ khi phục hồi ngoại lệ. Đã chạy: backup 13/13, khosaoluu 17/17.",
+    "gap": "Không có assertion nào kiểm sau khi restore thì local-account.json, company-users.json, đồng hồ giấy phép (license-clock) và file .haklic không bị ghi đè hay nhập từ gói nghiệp vụ. Chưa nghiệm thu thay SQLite vật lý."
+  },
+  "TC-47": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "scripts/e2e-het-han-giua-phien.js :: sau hạn (giữa phiên, app vẫn mở): ghi thật (db:save) bị từ chối",
+      "scripts/e2e-het-han-giua-phien.js :: sau hạn: đọc dữ liệu nghiệp vụ bị từ chối",
+      "scripts/e2e-het-han-giua-phien.js :: sau hạn: tệp SQLite không đổi một byte so với lần ghi hợp lệ cuối",
+      "scripts/e2e-het-han-giua-phien.js :: sau khi đóng: SQLite có bản ghi trước hạn, không có bản ghi sau hạn",
+      "tests/license-runtime-expiry.test.js :: runtime expiry and warnings for already verified license state",
+      "tests/license-clock.test.js :: clock persists across restart and tolerates small correction without decreasing trusted time"
+    ],
+    "actual": "Electron thật với giấy phép hết hạn sau ~75 giây: trước hạn db:save thành công; sau hạn khi app vẫn mở db:save và loadSync bị từ chối, SHA-256 file SQLite không đổi, sau khi đóng chỉ có bản ghi trước hạn. Unit: valid=false đúng giây expiresAt, status EXPIRED, lùi giờ không tự mở lại. Đã chạy: e2e-het-han-giua-phien 6/6 đạt; license-runtime-expiry 2/2, license-clock 4/4.",
+    "gap": "Không có ca hết hạn trong lúc một giao dịch ghi đang dở (chỉ kiểm các lần gọi mới sau hạn). Thời gian thật (sleep), không phải đồng hồ giả, ở e2e."
+  },
+  "TC-48": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/physical-replace-and-recovery.test.js :: fault injection tại mọi pha replaceDatabase hoàn tác nhất quán và recoverInterrupted idempotent",
+      "tests/physical-replace-and-recovery.test.js :: SIGKILL và phục hồi replaceDatabase tại before-registry-journal",
+      "tests/physical-replace-and-recovery.test.js :: SIGKILL và phục hồi replaceDatabase tại after-retire-main",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at registry",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at committed",
+      "tests/recovery-grant.test.js :: Mandatory audit failure aborts pre-commit without mutating password"
+    ],
+    "actual": "11 pha inject (before-journal tới after-commit, kể cả ENOSPC, EIO ở stage/snapshot): sau lỗi hoặc crash giả lập, recoverInterrupted chạy hai lần idempotent, databaseId trong SQLite và Registry khớp (cũ nếu chưa commit, mới nếu after-commit); khi Registry bị hỏng sau dấu commit, journal được giữ và rollback/commit bị chặn bằng REPLACE_RECOVERY_REQUIRED. SIGKILL tiến trình thật tại hai pha. Lỗi audit chỉ có ở luồng recovery-grant: abort trước commit, mật khẩu không đổi. Đã chạy: physical-replace 8/8, company-journal 15/15, recovery-grant 8/8.",
+    "gap": "Thiếu: (1) lỗi ghi audit trong giao dịch replaceDatabase/registry (datamove và company-journal không có audit; chỉ recovery-grant có); (2) ngắt ổ, mất điện và hành vi ghi lỗi của ổ thật (cần phần cứng/Windows); (3) SIGKILL mới phủ 2/11 pha của replaceDatabase."
+  },
+  "TC-49": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "scripts/e2e-datlai-mat-khau.js :: đúng mã phản hồi + file: HAK phê duyệt, hiện form đặt mật khẩu mới",
+      "scripts/e2e-datlai-mat-khau.js :: mật khẩu CŨ không còn đăng nhập được",
+      "scripts/e2e-datlai-mat-khau.js :: mật khẩu MỚI đăng nhập được, vào giao diện làm việc",
+      "scripts/e2e-datlai-mat-khau.js :: dữ liệu giữ nguyên sau khi đặt lại mật khẩu",
+      "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN",
+      "tests/datlai-mat-khau.test.js :: LocalAccount.resetPassword: đổi mật khẩu, giữ tên đăng nhập, KHÔNG tự đăng nhập; mật khẩu cũ hết dùng, mới dùng được"
+    ],
+    "actual": "Reset không yêu cầu mật khẩu cũ: chỉ cần phản hồi HAK đúng; sau reset không tự đăng nhập, mật khẩu cũ bị từ chối, mật khẩu mới vào được, dữ liệu hồ sơ trước/sau giống nhau, tài khoản giữ tên/chế độ và chỉ muối+băm đổi, file tài khoản khác không đổi. Đã chạy: e2e-datlai-mat-khau 36 kiểm tra ĐẠT (exit 0); recovery-grant 8/8, datlai-mat-khau 8/8.",
+    "gap": "Dùng khóa QA/issuer giả lập; HAKR1/HAKRA1 production đang TẮT; CI run 46895219227 từng timeout ở e2e-datlai-mat-khau dòng 140 (flaky, ghi trong ma trận) - lần chạy của tôi đạt."
+  },
+  "TC-50": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "scripts/e2e-recovery-qa.js :: TC-50: yêu cầu INSTALL_ADMIN, không mang MST/công ty",
+      "scripts/e2e-recovery-qa.js :: TC-50: phản hồi COMPANY_ADMIN (issuer thật) không đặt lại được Install Admin",
+      "scripts/e2e-recovery-qa.js :: TC-50: mật khẩu Install Admin cũ bị từ chối",
+      "scripts/e2e-recovery-qa.js :: TC-50: mật khẩu mới vào được Install Admin; hồ sơ công ty vẫn khóa, credential công ty nguyên vẹn",
+      "scripts/e2e-recovery-qa.js :: TC-50: phản hồi đã dùng không dùng lại được",
+      "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for INSTALL_ADMIN"
+    ],
+    "actual": "Yêu cầu INSTALL_ADMIN có scope.mst rỗng; phản hồi COMPANY_ADMIN do issuer HTML thật ký bị từ chối; issuer ký đúng thì đặt lại được, mật khẩu cũ bị từ chối, mật khẩu mới vào được, hồ sơ công ty vẫn khóa và credential công ty không đổi byte; phát lại bị từ chối. Đã chạy: 5/5 kiểm tra TC-50 của e2e-recovery-qa ĐẠT (cả hai lần chạy); recovery-grant 8/8.",
+    "gap": "Khóa QA, issuer Chromium Linux; chưa chạy trên Windows/CI; HAKR1/HAKRA1 production TẮT. Lưu ý e2e-recovery-qa kết thúc LỖI ở dòng 168 (xem TC-54), nhưng các kiểm tra TC-50 nằm trước điểm lỗi."
+  },
+  "TC-51": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits",
+      "scripts/e2e-recovery-qa.js :: TC-33: phản hồi của công ty B (issuer thật) bị app của công ty A từ chối",
+      "scripts/e2e-recovery-qa.js :: TC-33: cùng MST nhưng khác databaseId cũng bị từ chối",
+      "scripts/e2e-recovery-qa.js :: TC-33: credential của A không đổi, hồ sơ vẫn khóa",
+      "scripts/e2e-recovery-qa.js :: TC-50: phản hồi COMPANY_ADMIN (issuer thật) không đặt lại được Install Admin",
+      "scripts/e2e-datlai-mat-khau.js :: phản hồi cho máy khác (yêu cầu khác) → từ chối"
+    ],
+    "actual": "hakr1 lặp qua các ctx bị đổi (product=com.hakgroup.baocaongay, installationId lạ, scope.kind khác, mst/companyId khác, databaseId khác, accountId khác) và verifyResponse từ chối từng cái. Ở app thật: phản hồi công ty B và phản hồi cùng MST khác databaseId bị từ chối, credential A không đổi byte, hồ sơ vẫn khóa; phản hồi COMPANY_ADMIN không dùng cho INSTALL_ADMIN. Đã chạy: hakr1 3/3; các kiểm tra e2e tương ứng ĐẠT.",
+    "gap": "Ma trận ghi 'IPC chưa tích hợp' đã lỗi thời: e2e-recovery-qa đi qua IPC resetVerify. Khóa QA, Linux."
+  },
+  "TC-52": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account",
+      "tests/hakr1.test.js :: HAKR1 rejects wrong signature, wrong key, wrong domain, wrong encoding, duplicate/unknown keys, and size limits",
+      "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN",
+      "scripts/e2e-recovery-qa.js :: TC-56: phát lại cùng phản hồi bị từ chối",
+      "scripts/e2e-datlai-mat-khau.js :: phản hồi hết hạn → từ chối",
+      "scripts/e2e-datlai-mat-khau.js :: phê duyệt chỉ dùng một lần: đặt tiếp bằng kênh trực tiếp bị từ chối"
+    ],
+    "actual": "Chuỗi HAKA4 không dùng được như phản hồi HAKRA1; phản hồi quá 15 phút+skew và yêu cầu quá 24 giờ+skew bị từ chối; chữ ký/khóa/domain sai bị từ chối; hai reset song song với cùng grant chỉ một cái thành công (gate.reset Promise.all) và grant sau đó không authorize lại được; e2e phát lại phản hồi đã dùng bị từ chối. Đã chạy: recovery-rc01-rc60 3/3, hakr1 3/3, recovery-grant 8/8; e2e liên quan ĐẠT.",
+    "gap": "Khóa QA/Linux. Giả mạo mới kiểm bằng khóa lạ/chữ ký sửa, chưa kiểm với khóa production."
+  },
+  "TC-53": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed",
+      "tests/recovery-grant.test.js :: Mandatory audit failure aborts pre-commit without mutating password",
+      "tests/recovery-grant.test.js :: Failed COMMITTED write retains recovery files when credential rollback must wait",
+      "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account",
+      "scripts/e2e-congty-giayphep.js :: HAKR1 QA: lỗi ghi COMMITTED giữ credential, không đánh dấu giao dịch đã commit và hồ sơ vẫn khóa"
+    ],
+    "actual": "Crash giả lập ở pha STAGED: gate.recover() trả rolled_back, đăng nhập mật khẩu cũ vẫn được; crash sau COMMITTED: roll-forward, mật khẩu mới đăng nhập được và phản hồi cũ không authorize lại (không tái sử dụng); journal hỏng làm recover/issue ném lỗi; lỗi audit hoặc lỗi ghi COMMITTED (ENOSPC) rollback về file tài khoản y nguyên, grant chưa bị tiêu; hủy yêu cầu làm authorize thất bại. Đã chạy: recovery-grant 8/8, recovery-rc01-rc60 3/3.",
+    "gap": "'Crash' là ném lỗi qua hook onPhase trong cùng tiến trình, không phải SIGKILL tiến trình thật khi đang đặt mật khẩu; ma trận cũng ghi 'crash thực tế khi reset chưa kiểm thử'."
+  },
+  "TC-54": {
+    "status": "PARTIAL",
+    "tests": [
+      "scripts/e2e-recovery-qa.js :: TC-54: nhập sai nhiều lần → tài khoản bị khóa, mật khẩu đúng cũng bị từ chối",
+      "scripts/e2e-recovery-qa.js :: TC-54: sau recovery lockout được xóa, đăng nhập mật khẩu mới vào lại hồ sơ",
+      "scripts/e2e-recovery-qa.js :: TC-54: giấy phép hết hạn → vào chế độ chỉ-khôi-phục-quản-trị",
+      "scripts/e2e-recovery-qa.js :: TC-54: sau reset khi hết hạn, giấy phép VẪN hết hạn (không gia hạn ngầm)",
+      "scripts/e2e-het-han-giua-phien.js :: sau hạn (giữa phiên, app vẫn mở): ghi thật (db:save) bị từ chối",
+      "tests/recovery-rc01-rc60.test.js :: RC-33, RC-34, RC-44, RC-48, RC-49, RC-55: invalid password, expired license not extended, mode/license preserved, V4 golden intact"
+    ],
+    "actual": "Phần lockout: sau nhiều lần nhập sai, mật khẩu đúng cũng bị từ chối; sau recovery lockout bị xóa và mật khẩu mới vào được (ĐẠT trong e2e-recovery-qa). Phần hết hạn: unit RC-33/34 khẳng định reset không gia hạn và file giấy phép hết hạn giữ nguyên byte; e2e-het-han-giua-phien 6/6 ĐẠT cho hết hạn giữa phiên.",
+    "gap": "Trong 2 lần chạy e2e-recovery-qa trên Linux, script kết thúc LỖI ở scripts/e2e-recovery-qa.js:168 ('page.evaluate: Execution context was destroyed, most likely because of a navigation') ngay trước các kiểm tra 'giấy phép hết hạn → chế độ chỉ-khôi-phục' (dòng 169-187). Nên các kiểm tra TC-54 phần hết hạn của e2e này CHƯA được xác nhận đạt trong phiên của tôi (máy đang chạy nhiều e2e song song, có thể là race của script: waitForSelector('#dsCongTy') rồi evaluate trong lúc trang điều hướng). Phần hết hạn chỉ được xác nhận bằng unit và e2e-het-han."
+  },
+  "TC-55": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN",
+      "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for INSTALL_ADMIN",
+      "tests/datlai-mat-khau.test.js :: LocalAccount.resetPassword: đổi mật khẩu, giữ tên đăng nhập, KHÔNG tự đăng nhập; mật khẩu cũ hết dùng, mới dùng được",
+      "scripts/e2e-recovery-qa.js :: TC-54: mật khẩu cũ không còn dùng được sau recovery"
+    ],
+    "actual": "Sau reset thành công: callback thu hồi phiên được gọi đúng một lần với scope.kind của đích (revocations deepEqual [scopeKind]), account.unlocked=false (phải đăng nhập lại), mật khẩu cũ bị từ chối, mật khẩu mới vào; file local-account.json của tài khoản khác ('other') giữ nguyên byte. Ở app thật, sau recovery hồ sơ không mở được bằng phiên cũ (owners.list bị từ chối). Đã chạy: recovery-grant 8/8, datlai-mat-khau 8/8.",
+    "gap": "Việc thu hồi phiên Electron cụ thể (clearAccountSession trong main.js) chỉ được kiểm gián tiếp qua callback trong unit và qua kết quả IPC; khóa QA/Linux."
+  },
+  "TC-56": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/recovery-license-center-e2e.test.js :: E2E Chromium: License Center RC2 HTML <-> actual FSC verifier (COMPANY_ADMIN & INSTALL_ADMIN + negative checks)",
+      "scripts/e2e-recovery-qa.js :: TC-56: yêu cầu của app đúng sản phẩm FSC, phạm vi COMPANY_ADMIN, MST/DB của hồ sơ",
+      "scripts/e2e-recovery-qa.js :: TC-56: phản hồi HAKRA1 do issuer HTML thật ký",
+      "scripts/e2e-recovery-qa.js :: TC-56: phát lại cùng phản hồi bị từ chối"
+    ],
+    "actual": "Issuer HTML License Center RC2 chạy trong Chromium thật ký HAKRA1 cho COMPANY_ADMIN và INSTALL_ADMIN; verifier thật của FSC xác minh bằng khóa công khai QA; yêu cầu mang product com.hakgroup.hakqn, scope và MST/DB đúng; phát lại bị từ chối. Đã chạy: recovery-license-center-e2e 1/1 đạt; 3 kiểm tra TC-56 của e2e-recovery-qa ĐẠT.",
+    "gap": "Khóa QA, issuer Chromium Linux; chưa chạy trên Windows/CI; production HAKR1/HAKRA1 TẮT. Chưa có assertion nào tìm 'mật khẩu chung/bypass' một cách tường minh, chỉ gián tiếp qua các ca từ chối."
+  },
+  "TC-57": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/congtygp.test.js :: docDuLieu: không coi file rỗng hoặc đường dẫn thư mục là dữ liệu mới",
+      "tests/congtygp.test.js :: ganVaoStore: khóa trường theo giấy phép và từ chối đổi MST gốc ngay tại tầng lưu trữ",
+      "tests/congty-tao.test.js :: kiemTraDich: file hakqn.sqlite không phải dữ liệu HAKQN → từ chối, không ghi đè",
+      "tests/physical-replace-and-recovery.test.js :: journal hỏng chặn phục hồi thay thế database và không tạo database trắng khi file mất",
+      "tests/settings.test.js :: Lô 6 (T-09): settings.json bị hỏng JSON — checkConfigured báo SETTINGS_CORRUPT và lưu bản .bad, không âm thầm mở DB trống",
+      "scripts/e2e-congty-giayphep.js :: giấy phép MST khác dữ liệu trên máy: không mở app, nêu rõ cả hai MST, đề nghị tạo dữ liệu mới hoặc cấp lại"
+    ],
+    "actual": "docDuLieu (đọc trước Store) ném lỗi 'không hợp lệ' với file rỗng/thư mục, size file không đổi; marker JSON hỏng/thiếu MST ném lỗi 'MST gốc'; kiemTraDich trả DICH_HONG và giữ nguyên nội dung file giả; file đích mất thì replaceDatabase trả MISSING_TARGET và không tạo file; settings hỏng trả SETTINGS_CORRUPT kèm .bad; MST giấy phép lệch dữ liệu thì app không mở và dữ liệu giữ nguyên (marker, companies). Lỗi phân biệt theo mã. Đã chạy: congtygp 13/13, congty-tao, settings 10/10, physical-replace 8/8 đạt.",
+    "gap": "Trường hợp 'schema lạ' (user_version mới hơn) được kiểm ở tầng Store/datamove (xem TC-42) chứ không ở đường đọc-trước-Store; chưa có ca một SQLite hợp lệ nhưng schema/bảng lạ đi qua docDuLieu."
+  },
+  "TC-58": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/company-journal.test.js :: company registration survives abrupt termination at before-journal",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at journal",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at license",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at registry",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at settings",
+      "tests/company-journal.test.js :: company registration survives abrupt termination at committed",
+      "tests/company-journal.test.js :: failed registration removes newly created license but preserves SQLite and pending request"
+    ],
+    "actual": "Sáu ca spawn tiến trình Node con rồi SIGKILL thật ở từng pha; rollback chạy trong tiến trình mới (lần 1 trả true với pha 1-4, lần 2 false): companies.json và settings.json trở về byte cũ (hoặc giá trị mới nếu đã committed), file license mới bị xóa trừ khi committed, license công ty khác, file yêu cầu chờ (license-moi.haklic) và SQLite giữ nguyên byte, journal bị dọn. Đã chạy: company-journal 15/15 đạt.",
+    "gap": "Tiến trình con chỉ gọi trực tiếp API src/company-journal và tự ghi file giả (không chạy luồng đăng ký công ty trong app, không phải Electron như ma trận mô tả 'qua Electron/Linux'). Chưa có ca dừng ứng dụng thật giữa thao tác đăng ký."
+  },
+  "TC-59": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/company-journal.test.js :: legacy migration interrupted after license copy restores pre-migration registry",
+      "tests/company-journal.test.js :: successful legacy migration retains both source and target licenses",
+      "tests/company-journal.test.js :: registration rollback restores exact license bytes and leaves other companies intact",
+      "tests/congty-chuyen.test.js :: chuyenMayCu: gọi lần hai → {da: false}, không đổi companies.json",
+      "scripts/e2e-chuyen-may-cu.js :: giấy phép theo MST giống từng byte và giữ nguồn license.haklic"
+    ],
+    "actual": "Migration bị ngắt sau khi copy license: rollback xóa bản đích, không có companies.json, license.haklic, local-account.json và SQLite nguồn giữ nguyên; migration thành công giữ cả nguồn lẫn đích (copy COPYFILE_EXCL trong test); gọi lại lần hai không đổi companies.json; e2e kiểm bản license theo MST giống từng byte với nguồn. Đã chạy: company-journal 15/15, congty-chuyen, e2e-chuyen-may-cu ĐẠT.",
+    "gap": "Không tìm thấy ca 'đích tồn tại' (license-<MST>.haklic đã có, không ghi đè) hay 'xác minh bản sao trước commit' trong tests/ và scripts/e2e; mã có COPYFILE_EXCL (src/main.js ~2275) nhưng chưa có test gọi vào nhánh đó."
+  },
+  "TC-60": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/capphep.test.js :: recovery verification is single-use even with concurrent submissions and does not replace license",
+      "tests/capphep.test.js :: recovery request replaced during verification cannot grant approval",
+      "tests/recovery-grant.test.js :: QA issuer → grant → credential reset → re-login for COMPANY_ADMIN",
+      "tests/local-account.test.js :: tạo tài khoản ghi một lần khi có yêu cầu đồng thời, thông tin trả về không có bản băm",
+      "scripts/e2e-congty-giayphep.js :: company switch blocked while recovery authentication pending",
+      "scripts/e2e-congty-giayphep.js :: cancel second admin prompt leaves data unchanged"
+    ],
+    "actual": "Hai xacMinhDatLai song song cùng phản hồi: đúng một ok=true, lần thứ ba false, file giấy phép không đổi; yêu cầu bị thay trong lúc xác minh trả SESSION_CHANGED và không tạo giấy phép; hai gate.reset song song: một thành công, một bị từ chối, revoke gọi một lần; hai create đồng thời: một cái bị từ chối; đổi công ty trong khi chờ xác thực trả DANG_BAN và dữ liệu không đổi; hủy hộp xác thực thứ hai không đổi dữ liệu. Đã chạy: capphep 21/21, recovery-grant 8/8, local-account 6/6.",
+    "gap": "Chưa có ca hai submit đồng thời qua IPC Electron (chỉ ở tầng module). 'Không commit vào context khác' được kiểm qua gate.reset(account, () => context) và hakr1, chưa có ca đổi công ty ngay giữa lúc commit."
+  },
+  "TC-61": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/account-permissions.test.js :: company roles have explicitly bounded IPC permissions",
+      "tests/recovery-rc01-rc60.test.js :: RC-42, RC-43, Last-Admin Protection: permissions default deny & standalone last-admin protection",
+      "tests/admin-prompt.test.js :: isolated admin prompt rejects unrelated sender and subframe",
+      "scripts/e2e-congty-giayphep.js :: A B C A: foreign backup IPC denied <mst> / <mst khác>",
+      "scripts/e2e-congty-giayphep.js :: view role cannot write draft through IPC",
+      "scripts/e2e-ux01-isolation.js :: Tài khoản view bị chặn draft:write, db:save, google:login và print:html ở IPC"
+    ],
+    "actual": "Kênh lạ và null role bị default-deny (allows(...,'unknown:channel') === false; allows(null,'db:load') === false); vai trò view/entry/admin bị chặn đúng kênh; cửa sổ xác thực quản trị từ chối sender không liên quan và subframe; truy cập IPC sao lưu của công ty khác bị từ chối; Launcher chặn đọc hồ sơ trước xác thực. Đã chạy: account-permissions 1/1, recovery-rc01-rc60 3/3, admin-prompt (trong nhóm 30/30 đạt), e2e-ux01-isolation exit 0 (23 kiểm tra ĐẠT).",
+    "gap": "Không có test cho cửa sổ chính: gọi IPC từ iframe/subframe (fromMainFrame trong src/main.js:457-460), từ phiên cũ ('Phiên làm việc đã thay đổi') hoặc khi đang drain (drainingCompany, main.js:523-574) - không tìm thấy trong tests/ và scripts/e2e."
+  },
+  "TC-62": {
+    "status": "COVERED_LINUX",
+    "tests": [
+      "tests/backup-queue-regression.test.js :: queued backups remain serialized until the last task settles",
+      "tests/backup-queue-regression.test.js :: completed backup releases the company-switch guard",
+      "tests/backup-queue-regression.test.js :: backup rejection releases the guard and allows retry",
+      "tests/backup.test.js :: sao lưu thành công: cả JSON và SQLite qua kiểm tra, không còn file tạm",
+      "tests/backup.test.js :: lỗi khi sao lưu SQLite (mất kết nối giữa chừng): JSON dùng được; file tạm SQLite và phần phụ bị dọn"
+    ],
+    "actual": "Hai tác vụ nối hàng: tác vụ thứ hai chỉ chạy sau khi tác vụ đầu settle, guard busy vẫn true cho tới tác vụ cuối rồi về false; backup bị reject: guard được nhả, autoBk.ok=false và chạy lại được; backup thành công nhả guard đổi công ty. Backup thật: thành công không để file tạm; lỗi SQLite dọn file tạm. Đã chạy: backup-queue-regression 3/3, backup 13/13.",
+    "gap": "Hàng đợi được kiểm bằng fixture giả (pending promise), không phải main.js với Electron; ca 'đổi công ty được' chỉ qua guard.busy()=false, không gọi doiCongTy."
+  },
+  "TC-63": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/company-account.test.js :: legacy migration preserves credentials and source, cannot clone into a second company",
+      "tests/company-journal.test.js :: legacy migration interrupted after license copy restores pre-migration registry",
+      "tests/local-account.test.js :: local administrator failure count and lockout persist across restart",
+      "tests/company-users.test.js :: company user lockout and partial failure count survive restart",
+      "tests/company-users.test.js :: malformed persisted lockout fails closed"
+    ],
+    "actual": "migrateLegacyAccount: migrate sang công ty B bị ném lỗi, sang A thành công (migrated=true), lần hai migrated=false (replay an toàn), file nguồn không đổi byte, công ty B vẫn ở mode 'setup' (không clone credential). Bộ đếm sai và lockout sống qua restart; lockout hỏng fail closed (không tự reset). Migration license bị ngắt giữa chừng giữ nguyên local-account.json. Đã chạy: company-account 2/2, local-account 6/6, company-users 8/8, company-journal 15/15.",
+    "gap": "Không có ca crash/SIGKILL ngay giữa migrateLegacyAccount hoặc giữa ghi lockout; PR #122 chỉ nghiệm thu 'lockout bền' và replay, không nghiệm thu fault injection cho migration account."
+  },
+  "TC-64": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/installer-preflight.test.js :: kiểm tra Setup từ chối journal và dấu vết cutover, giữ nguyên trên đĩa",
+      "tests/installer-preflight.test.js :: Setup check-only detects a pending journal and a writer in an inactive company directory",
+      "tests/installer-preflight.test.js :: kiểm tra Setup dùng khóa ghi hiện có, không tạo sidecar khi chưa cài",
+      "tests/installer-preflight.test.js :: Setup can hand off each registered database lease independently",
+      "tests/database-lease-extended.test.js :: Setup và App chạy đồng thời bị loại trừ xuyên suốt thời gian Setup",
+      "tests/installer-nsh.test.js :: hook trước khi thay tệp phát hiện tiến trình mà không tự đóng ứng dụng",
+      "tests/installer-nsh.test.js :: Setup dừng khi preflight báo mã 3, trước khi chạy kích hoạt"
+    ],
+    "actual": "Preflight (module Node): khi có journal hoặc writer lease ở thư mục công ty ngoài profile, assertIdle/acquireSetupLock ném lỗi (SQLITE_BUSY hoặc 'chuyển dữ liệu') và thư mục/file giữ nguyên byte, không tạo file mới (check-only không mutate); khi Setup giữ lock, new Store(db) ném DATABASE_IN_USE và ngược lại acquireSetupLock bị SQLITE_BUSY khi Store đang mở. Test nsh chỉ regex trên installer.nsh: hook dùng nsProcess::FindProcess, SetErrorLevel 3 + Quit, không có KillProcess/taskkill, có kiểm tra journal; lệnh check mã 3 → Abort. Đã chạy: installer-preflight 7/7, installer-nsh 9/9, database-lease-extended 6/6 đạt trên Linux.",
+    "gap": "Phần Linux chỉ phủ mô-đun preflight/lease và kiểm văn bản NSIS; phần chạy installer NSIS thật (Setup.exe đồng thời với app, APP ghi sau preflight, ổ ngoài, so SQLite/app.asar) là WINDOWS_ONLY và thuộc artifact 47078452736 smoke-installer-fence.json, không tái hiện được ở đây. Ma trận chính nó ghi chưa xác minh đường NSIS trước giải nén với journal ngoài profile và APP mở muộn."
+  },
+  "TC-65": {
+    "status": "PARTIAL",
+    "tests": [
+      "scripts/e2e-congty-giayphep.js :: A B C A: three distinct database UUIDs",
+      "scripts/e2e-congty-giayphep.js :: A B C A: draft belongs to active database and owner",
+      "scripts/e2e-congty-giayphep.js :: A B C A: isolated owner list <mst>",
+      "scripts/e2e-congty-giayphep.js :: A B C A: foreign backup IPC denied <mst> / <mst khác>",
+      "scripts/e2e-congty-giayphep.js :: A B C A: member role <mst>",
+      "scripts/e2e-ux01-isolation.js :: A → B → C → A: cùng danh tính báo cáo qua hai tiến trình Electron",
+      "scripts/e2e-ux01-isolation.js :: A → B → C → A: hồ sơ giấy tờ của A giữ nguyên và không có hồ sơ B/C",
+      "scripts/e2e-ux01-isolation.js :: Công ty C không thấy bản nháp của B và chỉ thấy dữ liệu C",
+      "tests/khosaoluu.test.js :: A B C A: isolated snapshots and rejected cross-company partial restore",
+      "tests/scoped-draft.test.js :: drafts are isolated by product, company, database and account"
+    ],
+    "actual": "Ba công ty A/B/C qua các lần khởi động Electron mới: UUID database khác nhau và ổn định, danh sách chủ rừng và danh sách thành viên chỉ của công ty hiện tại, bản nháp theo database+chủ rừng và thành viên 'view' không thấy/ghi được bản nháp của owner, backup chỉ chứa file của công ty đó và IPC backup công ty khác bị từ chối, vai trò admin/entry/view độc lập sau A→B→C→A; báo cáo cùng danh tính qua hai tiến trình. Đã chạy: e2e-ux01-isolation exit 0 (23 kiểm tra ĐẠT); khosaoluu 17/17, scoped-draft 1/1; e2e-congty-giayphep ĐẠT toàn bộ.",
+    "gap": "Ma trận tự ghi 'còn kiểm thử token và callback trong lúc chuyển phiên'; tôi cũng không tìm thấy ca nào kiểm token (ví dụ Google) bị thu hồi khi đổi công ty. Chưa khẳng định PID mới bằng assertion trực tiếp (chỉ gián tiếp qua khởi động tiến trình mới)."
+  },
+  "TC-66": {
+    "status": "WINDOWS_ONLY",
+    "tests": [
+      "scripts/ci-production-install-check.ps1 :: (kịch bản PowerShell, không phải ca test; không chạy được trên Linux)"
+    ],
+    "actual": "Không có test Linux nào cài đè từ bản production liền trước. Bằng chứng duy nhất là script ci-production-install-check.ps1 chạy trên Windows Actions (cài đè silent EXE official, giữ hash SQLite) và scripts/ci-license-upgrade.js; mới xác nhận chế độ official trên hồ sơ chưa cấp phép.",
+    "gap": "Cần Windows + bộ cài NSIS thật + EXE production trước đó; chưa có nâng cấp tương tác, hồ sơ đã kích hoạt, so quyền/dữ liệu/cấu hình đầy đủ. Các ca e2e-nangcap*.js chỉ kiểm nâng cấp schema SQLite (xem TC-72), không phải nâng cấp bộ cài."
+  },
+  "TC-67": {
+    "status": "PARTIAL",
+    "tests": [
+      "scripts/e2e-capphep.js :: Chưa xác thực Install Admin: không được gia hạn",
+      "scripts/e2e-congty-giayphep.js :: Chưa xác thực: từ chối gia hạn CT1",
+      "scripts/e2e-congty-giayphep.js :: Gia hạn CT1 bằng giấy phép CT2 bị từ chối, không ghi đè",
+      "scripts/e2e-congty-giayphep.js :: Setup không xác thực Install Admin: từ chối thêm công ty",
+      "tests/congty-ds.test.js :: detach and reattach preserve database, license, accounts and reserved paths"
+    ],
+    "actual": "Chưa có Install Admin: renewal.request bị từ chối; giấy phép sai MST bị từ chối với GP_LECH_MST và file giấy phép giữ nguyên; Setup không xác thực Install Admin không thêm được công ty (INSTALL_ADMIN_REQUIRED). Registry detach/reattach giữ DB, license, accounts. Đã chạy: congty-ds 18/18 (1 skip).",
+    "gap": "Chưa có ca đúng kịch bản của tiêu chí: đã có Install Admin nhưng thiếu admin hồ sơ (company admin) khi gia hạn/reattach (congty:ketNoiLai) và kiểm tra cả hai quyền; chỉ có ca thiếu Install Admin."
+  },
+  "TC-68": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/company-journal.test.js :: corrupt journal refuses recovery without changing configuration",
+      "tests/physical-replace-and-recovery.test.js :: journal hỏng chặn phục hồi thay thế database và không tạo database trắng khi file mất",
+      "tests/backup-journal.test.js :: corrupt journal blocks publication and preserves old payload",
+      "tests/backup-journal.test.js :: journal recovery refuses unrelated destination modification",
+      "tests/installer-preflight.test.js :: kiểm tra Setup từ chối journal và dấu vết cutover, giữ nguyên trên đĩa",
+      "tests/recovery-grant.test.js :: Crash before commit rolls back; crash after COMMITTED rolls forward without replay; corrupt journal fails closed"
+    ],
+    "actual": "Journal bị sửa (sai checksum) thì rollback ném /checksum/, settings.json không đổi và journal được giữ; journal replace DB hỏng ném CORRUPT_JOURNAL và byte journal nguyên, không tạo DB trắng; journal backup hỏng chặn publish và giữ payload cũ, dest bị sửa lạ thì recover từ chối và giữ journal; journal recovery-grant hỏng làm recover/issue ném lỗi. Đã chạy: company-journal 15/15, physical-replace 8/8, backup-journal 13/13, recovery-grant 8/8.",
+    "gap": "Không tìm thấy ca cho 'quá giới hạn' (company-journal.js: 'Journal too large' MAX*5, 'Snapshot too large') và 'đường dẫn ngoài allowlist' (không có test dựng journal trỏ ra ngoài thư mục)."
+  },
+  "TC-69": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/ci-compare-asar.test.js :: khác file khác, thiếu hoặc thừa file thì báo lỗi",
+      "tests/ci-compare-asar.test.js :: thiếu hoặc thừa src/license-policy.json vẫn báo lỗi"
+    ],
+    "actual": "Chỉ phần 'thiếu artifact' ở mức so sánh asar: script ci-compare-asar báo lỗi khi file khác/thiếu/thừa và chỉ cho qua nếu chỉ license-policy.json khác. Đã chạy: ci-compare-asar 3/3 đạt.",
+    "gap": "Tiêu chí chủ yếu là quy trình CI GitHub (hủy run, timeout, SHA khác, tái chạy đúng SHA) - không có test mã nào; bằng chứng là bản ghi các run (46895219227 fail vs 46895234049 pass) và ma trận ghi c65c110 chưa có CI run. Không kiểm được ở môi trường này."
+  },
+  "TC-70": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/capphep.test.js :: khóa công khai chính thức của HAK: SHA-256 của 32 byte x khớp giá trị đã công bố; chính sách bản phát hành là qa=false",
+      "tests/capphep.test.js :: GiayPhep: bypass (chỉ bản QA / chạy từ mã nguồn) báo hợp lệ và ghi rõ là bypass",
+      "tests/license-runtime-expiry.test.js :: QA bypass retains existing behavior without expiry",
+      "tests/ci-compare-asar.test.js :: chỉ khác license-policy.json thì đạt"
+    ],
+    "actual": "src/license-policy.json trong git có qa=false, publicKey bằng khóa chính thức và publicKeySha256 d30874bf...; chỉ bản QA/mã nguồn mới có bypass và status ghi rõ bypass=true; so sánh asar QA vs official chỉ cho phép khác license-policy.json. Đã chạy: capphep 21/21, license-runtime-expiry 2/2, ci-compare-asar 3/3.",
+    "gap": "Không có test nào mở app.asar đã build để xác nhận qa=false và không bypass (đó là bước CI scripts/ci-*.ps1/license-policy.js trên bản build); chưa có ca kiểm QA build 'không thể phát hành'. Cần build Windows/CI."
+  },
+  "TC-71": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/license-clock.test.js :: clock persists across restart and tolerates small correction without decreasing trusted time",
+      "tests/license-clock.test.js :: corrupted clock or failed protection blocks authorization",
+      "tests/license-clock.test.js :: clock state is shared by multiple company license objects",
+      "tests/recovery-rc01-rc60.test.js :: RC-20, RC-21, RC-22, RC-26, RC-27, RC-29, RC-30: HAKA4 rejected, expiry, clock rollback, missing clock, cancel, deleted account",
+      "tests/recovery-grant.test.js :: QA recovery denies a missing clock anchor in the same process and after restart"
+    ],
+    "actual": "Lùi giờ quá 120 giây làm check trả CLOCK_ROLLBACK (cả với tiến trình mới) và mọi đối tượng giấy phép dùng chung đồng hồ cùng bị khóa; file đồng hồ hỏng hoặc lỗi bảo vệ trả CLOCK_UNAVAILABLE (không tự tạo lại); recovery với requireClockAnchor trả CLOCK_UNAVAILABLE khi xóa file đồng hồ, trong cùng tiến trình và sau restart, pending và file tài khoản giữ nguyên. Đã chạy: license-clock 4/4, recovery-grant 8/8, recovery-rc01-rc60 3/3.",
+    "gap": "Không có ca mở hồ sơ đã cấp phép sau khi XÓA file đồng hồ ở đường GiayPhep/khởi động app thường (ca xóa chỉ ở luồng recovery có requireClockAnchor và ở unit đồng hồ khi protect lỗi); không có ca 'khôi phục snapshot cũ' của userData/đồng hồ. Giới hạn offline chưa có assertion."
+  },
+  "TC-72": {
+    "status": "PARTIAL",
+    "tests": [
+      "tests/store.test.js :: nâng cấp từ cơ sở dữ liệu v1.0.0 THẬT (tests/fixtures/hakqn_v1_0_0.sqlite) trên bản sao: giữ nguyên hồ sơ cũ, điểm đến nhập tay, cước theo bậc, phiếu cũ sai ngày, bản tra cứu",
+      "tests/chuyendoi30.test.js :: SQLite v15: sao lưu trước; dựng danh mục mới; lô chưa khóa có ID + liên kết, dữ liệu in không đổi; lô khóa giữ nguyên từng byte",
+      "scripts/e2e-nangcap30.js :: lô đã chốt: không đổi một byte, dấu vân tay khớp, vẫn chỉ đọc",
+      "scripts/e2e-nangcap-v14.js :: gói đóng băng đọc được qua IPC, đúng như trước nâng cấp",
+      "scripts/e2e-nangcap-v14.js :: lưu sau nâng cấp: thêm một dòng danh mục"
+    ],
+    "actual": "Nâng cấp schema SQLite từ v1/v8/v14 lên bản mới nhất: có bản sao lưu trước nâng cấp, hồ sơ/phiếu/điểm đến nhập tay giữ nguyên, bậc cước chuyển có bản bacCu, lô đã chốt giữ nguyên byte và dấu vân tay, dữ liệu in không đổi, lưu được sau nâng cấp. Chưa chạy lại các e2e-nangcap* trong phiên này (store 34/34 đạt).",
+    "gap": "Không có assertion so khớp kết quả/số liệu export (Excel/PDF), template và quy tắc kỳ trước và sau nâng cấp, cũng không kiểm import/export định dạng qua nâng cấp; 'nghiệp vụ đặc thù' không xác định rõ. Chỉ dữ liệu SQLite được bảo toàn. Mức bao phủ cho tiêu chí đầy đủ là thấp."
+  }
+}

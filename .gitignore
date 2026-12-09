@@ -6,3 +6,6 @@ reports/*
 !reports/perf/
 1
 .claude-flow/
+
+# Không gian làm việc cục bộ của agent (bản sao repo), không commit
+.claude/

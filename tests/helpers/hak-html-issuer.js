@@ -35,15 +35,27 @@ class HtmlQuanTri {
     await h.page.click('#issuerDetails > summary');
     await h.page.fill('#newIssuerPassword', PASSWORD);
     await h.page.fill('#repeatIssuerPassword', PASSWORD);
+    // HTML tải HAK-KhoaChung.hakkey ngay sau khi tạo khóa; chờ hẳn lần tải này để nó không lọt vào lần cấp phép đầu tiên
+    // (nguyên nhân lỗi chập chờn e2e-datlai-mat-khau, runs 47860446924 và 47873061107: capPhep bắt nhầm file .hakkey).
+    const taiKhoa = h.page.waitForEvent('download', {timeout: 20000, predicate: d => /\.hakkey$/i.test(d.suggestedFilename())}).catch(() => null);   // HTML khác (HAK_CAPPHEP_HTML) có thể không tải
     await h.page.click('#initializeIssuer button[type=submit]');
     await h.page.waitForFunction(() => !!localStorage.getItem('hak-ed25519-issuer-v1'), null, {timeout: 20000});
+    { const k = await taiKhoa; if (k) await k.cancel().catch(() => {}); }
     h.publicKey = await h.page.evaluate(() => JSON.parse(localStorage.getItem('hak-ed25519-issuer-v1')).publicKey.x);
     return h;
   }
 
-  /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}. */
-  async capPhep(wire, {expiry, congTy} = {}) {
+  /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}.
+   * lechGio (giây, mặc định 0): giả lập đồng hồ máy cấp phép đi trước (+) hoặc chậm hơn (-) máy người dùng — HTML ghi issuedAt = Date.now() của trình duyệt,
+   * nên chỉ lệch Date.now() của TRANG HTML trong lúc bấm cấp (không đụng HTML, không đụng đồng hồ app). */
+  async capPhep(wire, {expiry, congTy, lechGio = 0} = {}) {
     const p = this.page;
+    await p.evaluate(off => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow.call(Date) + off * 1000; }, lechGio);
+    try { return await this._capPhep(p, wire, {expiry, congTy}); }
+    finally { await p.evaluate(() => { if (window.__realNow) Date.now = window.__realNow; }); }
+  }
+
+  async _capPhep(p, wire, {expiry, congTy}) {
     await p.fill('#requestCode', wire);
     if (congTy !== null && await p.evaluate(() => !document.getElementById('companyDetails').hidden)) {   // mặc định điền công ty mẫu; congTy: null = để trống
       await p.evaluate(() => { const d = document.getElementById('companyDetails'); if (d) d.open = true; });
@@ -52,7 +64,7 @@ class HtmlQuanTri {
     const summary = await p.evaluate(() => { const s = document.getElementById('requestSummary'); return s.hidden ? null : s.textContent; });
     if (expiry) await p.fill('#expiry', expiry);
     await p.evaluate(() => { document.getElementById('replyCode').value = ''; document.getElementById('issueStatus').textContent = ''; });
-    const download = p.waitForEvent('download', {timeout: 20000}).catch(() => null);
+    const download = p.waitForEvent('download', {timeout: 20000, predicate: d => /\.haksetup$/i.test(d.suggestedFilename())}).catch(() => null);   // chỉ nhận file cài đặt, bỏ mọi lần tải khác
     await p.click('#issueForm button[type=submit]');
     const d = await download;
     const status = await p.evaluate(() => document.getElementById('issueStatus').textContent);
@@ -60,6 +72,12 @@ class HtmlQuanTri {
     const tmp = path.join(require('node:os').tmpdir(), 'hak-dl-' + process.pid + '-' + Date.now() + '.haksetup');
     await d.saveAs(tmp);
     const file = fs.readFileSync(tmp); fs.rmSync(tmp, {force: true});
+    // Chẩn đoán harness (lỗi chập chờn run 47860446924): file tải về phải là phong bì .haksetup JSON {format, body, signature}.
+    // Nếu không, báo rõ ở đây thay vì để app trả "Chọn file .haksetup..." gây hiểu nhầm là lỗi sản phẩm.
+    let env = null; try { env = JSON.parse(file.toString('utf8')); } catch (_) { /* không phải JSON */ }
+    if (!env || typeof env !== 'object' || typeof env.body !== 'string' || !env.body || typeof env.signature !== 'string' || !env.format)
+      throw new Error('HTML cấp phép: file tải về không phải phong bì .haksetup (harness) — tên ' + d.suggestedFilename() + ', ' + file.length +
+        ' byte, đầu: ' + JSON.stringify(file.subarray(0, 80).toString('utf8')) + ', trạng thái HTML: ' + JSON.stringify(status));
     const reply = await p.inputValue('#replyCode');
     return {summary, status, reply, file, filename: d.suggestedFilename()};
   }

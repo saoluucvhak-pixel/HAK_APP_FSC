@@ -1,0 +1,44 @@
+name: FSC OAuth session regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/google-auth.js'
+      - 'src/mo-url-ngoai.js'
+      - 'src/main.js'
+      - 'src/ipc/google-ipc.js'
+      - 'ui/app/17-*.js'
+      - 'tests/google-auth-session.test.js'
+      - '.github/workflows/fsc-oauth-session-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/google-auth.js'
+      - 'src/mo-url-ngoai.js'
+      - 'src/main.js'
+      - 'src/ipc/google-ipc.js'
+      - 'ui/app/17-*.js'
+      - 'tests/google-auth-session.test.js'
+      - '.github/workflows/fsc-oauth-session-ci.yml'
+permissions:
+  contents: read
+jobs:
+  scoped-session:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: {node-version: 22}
+      - run: node --check src/main.js
+      - run: node --check src/ipc/google-ipc.js
+      - run: node --check src/mo-url-ngoai.js
+      - run: node --check ui/app/17-a-tra-cuu.js
+      - run: node --check ui/app/17-e-ghi-vao-ho-so.js
+      - run: node --test tests/google-auth-session.test.js tests/mo-url-ngoai.test.js

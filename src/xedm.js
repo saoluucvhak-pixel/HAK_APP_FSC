@@ -9,7 +9,7 @@
   const D = () => (typeof HAKDates !== 'undefined' ? HAKDates : (typeof require === 'function' ? require('./dates.js') : root.HAKDates));
   const B = () => (typeof require === 'function' ? require('./bks.js') : root.HAKBks);
   const NL = () => (typeof require === 'function' ? require('./nhaplieu.js') : root.HAKNhapLieu);   // quy tắc CCCD duy nhất (src/nhaplieu.js, phiếu #14): 9 hoặc 12 chữ số
-  const DT = () => (typeof require === 'function' ? require('./doituong.js') : root.HAKDoiTuong);
+  const DT = () => (typeof require === 'function' ? require('./dttracuu.js') : root.HAKDTTraCuu);   // chỉ tra cứu đối tượng; không require doituong.js (bỏ vòng phụ thuộc)
   const s = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const so = v => String(v == null ? '' : v).replace(/\D/g, '');
   const clone = x => JSON.parse(JSON.stringify(x));

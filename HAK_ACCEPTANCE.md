@@ -1,0 +1,76 @@
+# HAK_APP_FSC 3.9.1 — Nghiệm thu theo HAK MASTER V4.0
+
+Căn cứ: HAK_MASTER_V4.0.md (đóng băng 08/12/2026) và .hakquality.json. Ngày đánh giá: 08/12/2026, cập nhật 09/12/2026 sau rà soát Bước 1–4.
+Bằng chứng mới nhất: GitHub Actions **run 48161755390** trên commit **ec5fa95** (PR #123 + rà soát bảo mật/cấu trúc): unit 1541 test (1537 đạt, 0 lỗi),
+e2e Electron **185/185 bộ, 3858 kiểm tra đạt, 0 lỗi**, bố cục PDF đạt, bước cài đặt/nâng cấp/đóng gói 15–29 đạt. Lượt trước đó:
+Bằng chứng chính: GitHub Actions **run 48074250321** trên commit **5e28f69** (nhánh PR #123), GitHub-hosted Windows Runner + Ubuntu:
+unit 1524 test (1520 đạt, 0 lỗi, 4 bỏ qua chmod — ứng với bước NTFS ACL thật), e2e Electron **184/184 bộ, 3848 kiểm tra đạt**,
+bố cục Word qua PDF 6/6 bộ (159 kiểm tra), 29 bước cài đặt/nâng cấp/đóng gói đều đạt. Lượt chạy trên thẻ phát hành v3.9.1 dựng và kiểm lại toàn bộ trước khi tạo Release.
+
+Chốt PASS trên đúng commit phát hành: lượt CI của thẻ v3.9.1 (dựng lại độc lập, kiểm lại toàn bộ trước khi tạo Release) — số liệu ở mục Bàn giao.
+
+Trạng thái: PASS = có bằng chứng đạt · FAIL = lỗi hoặc thiếu bằng chứng bắt buộc · N/A = không áp dụng · NOT_RUN = kiểm thử tùy chọn chưa chạy.
+
+| TC | Tiêu chí | Trạng thái | Bằng chứng (CI run 48074250321 trừ khi ghi khác) |
+|---|---|---|---|
+| TC01 | Đầy đủ chức năng nghiệp vụ đã thống nhất | PASS | 184 bộ e2e: lô rừng, hợp đồng, nhân công, đội xe, phiếu cân, chấm công, định mức, nghiệm thu 2 đợt, danh mục, tra cứu |
+| TC02 | Công thức tính toán chính xác | PASS | e2e-khoan, e2e-luongpc, e2e-dongia-vitri, e2e-tien-ich, tests/report-standard; bản in BM-08/14 kiểm thành tiền |
+| TC03 | Nhập, sửa, xóa đúng nghiệp vụ | PASS | e2e-nhaplieu, e2e-gopdulieu, e2e-danhmuc30, e2e-luuvaolo, e2e-motcachluu |
+| TC04 | Kiểm soát dữ liệu sai và trùng | PASS | e2e-idtrung, e2e-cheo-lo(-ngay), e2e-phieu30, e2e-gopdulieu (phiếu trùng số khác dữ liệu), e2e-khoi-phuc-json-xau |
+| TC05 | Tổng hợp, báo cáo, đối chiếu chính xác | PASS | e2e-reports, e2e-doichieu(30), e2e-doisoat, e2e-baocao-doi, e2e-tongquan |
+| TC06 | Nhập xuất đúng định dạng | PASS | e2e-excel-abc, e2e-excel-bangcon, e2e-export (ZIP không trùng tên), e2e-phieucan, Google Sheets giả lập |
+| TC07 | Hồ sơ in đầy đủ, chính xác | PASS | e2e-fsc-ban-in-chuan: 206 tài liệu BM-01..BM-20 của 8 lô đọc lại, đúng mã biểu mẫu, không khác bản chuẩn; e2e-inan2, e2e-bm08 |
+| TC08 | Bố cục, phân trang, chữ ký đúng quy cách | PASS | Ubuntu/LibreOffice dựng PDF: e2e-sohd, e2e-inde, e2e-bm08, e2e-chuky, e2e-nghiemthu-dot2, e2e-cai-de (159 kiểm tra); khổ A4, hướng, lề trong bản chuẩn. Giới hạn: bản chuẩn là bản in hiện tại, chưa đối chiếu mẫu giấy FSC ban hành |
+| TC09 | Lưu trữ ổn định | PASS | e2e-chot-sqlite, e2e-toanven, e2e-dongapp, SIGKILL thật từng pha (tests/tc14-sigkill-gia-han, TC-53/58/63) |
+| TC10 | Cách ly dữ liệu giữa công ty | PASS | e2e-nhieu-cong-ty(-sua), e2e-ux01-isolation, e2e-tc24-bo-nho-trinh-duyet, e2e-mau-hai-cong-ty, Google A→B→C→A (ca03, ca06) |
+| TC11 | Phân quyền và bảo vệ tài khoản | PASS | e2e-tai-khoan, e2e-admin-cuoi(-*), e2e-tc32-step-up-che-do, e2e-tc22-go-ket-noi-lai (TC-67 đã sửa), lockout bền, NTFS ACL Standard User (bước 7) |
+| TC12 | Sao lưu hoạt động | PASS | e2e-tusaoluu, e2e-kho-sao-luu, e2e-saoluu2, e2e-luudelta, sao lưu trước nâng cấp |
+| TC13 | Khôi phục hoạt động | PASS | e2e-khoi-phuc-ngoai, e2e-tc35 (cùng MST khác UUID), e2e-tc36, e2e-fsc29-html-cu (sao lưu bản HTML cũ), journal thay thế CSDL |
+| TC14 | Không mất dữ liệu khi nâng cấp | PASS | Bước 19–27: nâng cấp từ bộ cài thật v1.0.0, v1.4.0, v1.4.33, 1.4.38, 2.0.0, v2.2.0, v2.3.0, v3.8.0, production 3.9.0; e2e-nangcap(-v14, 30, 2111) |
+| TC15 | Phục hồi khi nâng cấp lỗi | PASS | sao lưu tự động trước nâng cấp (truoc-nang-cap-*), e2e-tc59 (lỗi giữa chép và commit migration giấy phép, giết cứng → phục hồi journal), Setup chặn khi còn journal (bước 16–17) |
+| TC16 | Không còn rủi ro bảo mật nghiêm trọng chưa kiểm soát | PASS | Run 48161755390: cửa sổ in phiếu cân chặn will-navigate (e2e-phieucan, đối chứng), openExternal Google chỉ https://accounts.google.com/ (tests/mo-url-ngoai, 11 ca), e2e-xss-excel-danh-muc (đối chứng bỏ esc → LỖI); Electron fuses RunAsNode/NODE_OPTIONS/--inspect TẮT trong EXE phát hành (ci-kiem-fuse, bước 28); e2e-lc34 (nội dung nhập không thực thi), e2e-tc61-ipc-nguon, CSP; Google chỉ tin endpoint Google |
+| TC17 | Cấp phép offline thống nhất | PASS | HAK4/HAKA4 giữ nguyên; tests cấp phép, e2e-capphep(-html), e2e-congty-giayphep |
+| TC18 | Kích hoạt giấy phép hợp lệ | PASS | e2e-capphep, e2e-congty-giayphep, bước 29 (cài đè production 3.9.0 bằng artifact chính thức) |
+| TC19 | Từ chối giấy phép sai, giả mạo, hết hạn | PASS | tests giấy phép (chữ ký, máy, sản phẩm, hạn, đồng hồ lùi), e2e-het-han-giua-phien, e2e-tc04-dong-ho-gia |
+| TC20 | Bảo toàn giấy phép hợp lệ khi nâng cấp | PASS | bước 26–27, 29 (nâng cấp production 3.9.0 giữ giấy phép); ci-license-upgrade; e2e-chuyen-may-cu, e2e-tc59 (bản đích giống từng byte nguồn) |
+| TC21 | Bảo vệ khóa ký production của chủ sở hữu | PASS | Khóa ký production không có trong repo/CI; license-policy.js official/check/asar và ci-kiem-goi-san-xuat chặn gói phát hành mang khóa thử hoặc qa=true |
+| TC22 | Kiểm thử QA tự động, cách ly production | PASS | Khóa QA do tests/helpers/hak-issuer tạo; bản QA (bước 13) "KHÔNG BAO GIỜ phát hành"; ci-compare-asar: bản phát hành chỉ khác bản QA ở src/license-policy.json |
+| TC23 | Tạo bộ cài Windows | PASS | bước 13–14, 28: HAKQN-HoSoKhaiThac-Setup-3.9.1.exe, BUILD_INFO, SHA256SUMS |
+| TC24 | Kiểm thử cài đặt, khởi động, gỡ cài đặt | PASS | bước 15 (cài, mở, ghi, đóng, mở lại), 27 (gỡ, cài lại), 16 (chặn Setup khi app đang mở) |
+| TC25 | Kiểm thử nâng cấp | PASS | bước 19–27, 29 |
+| TC26 | Không còn lỗi nghiêm trọng ảnh hưởng vận hành | PASS | Toàn bộ bộ kiểm thử đạt; lỗi phát hiện trong đợt đã sửa (xem CHANGELOG 3.9.1) |
+| TC27 | Giao diện thuận tiện | PASS | e2e-skins, e2e-tuong-phan, e2e-thu-tu-tab, e2e-pc-hep, e2e-loc-nhanh, e2e-timkiem, e2e-viec-can-lam, e2e-hop-thoai-nhan. Đánh giá chủ quan người dùng: NOT_RUN |
+| TC28 | Kiểm thử bắt buộc đạt | PASS | run 48161755390 (ec5fa95) và 48074250321 (5e28f69): build, quality, e2e-pdf đều success; 0 kiểm tra lỗi. Lượt cuối trên đầu nhánh được merge: xem Bàn giao |
+| TC29 | Bộ cài có phiên bản, SHA-256, commit nguồn | PASS | BUILD_INFO.txt/.json + SHA256SUMS.txt; job release kiểm khớp commit, kích thước, SHA-256 trước khi tạo Release |
+| TC30 | Kiểm tra độc lập và bàn giao bộ cài | PASS (tự động) | Mọi test mới có đối chứng âm (làm hỏng mã → test báo lỗi); CI dựng lại độc lập trên runner sạch. Người kiểm tra độc lập (KCS): NOT_RUN — tùy chọn theo V4.0 |
+
+## Chất lượng mã (.hakquality.json, maxLines 1000)
+
+- hak_code_quality_test (ghim b78d9b2): 0 lỗi, 2 cảnh báo long-file, 0 vòng phụ thuộc (trước rà soát: 5 cảnh báo, 1 vòng doituong ↔ xedm).
+- Còn vượt 1000 dòng, có lý do: package-lock.json (npm sinh tự động); 10_LICENSE_CENTER/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html
+  (1092 dòng, công cụ QA một-file được harness FSC và repo Lương nạp nguyên tệp; không đóng gói vào app). Mã ứng dụng (src/, ui/) không file nào vượt.
+- scripts/kiem-kich-thuoc.js --ngat-cau-truc chạy trong CI: chặn mã ứng dụng vượt maxLines và mọi vòng require (đối chứng: tạo vòng / file 1001 dòng → exit 1).
+
+## Ngoại lệ đã được chủ sở hữu phê duyệt (giữ nguyên)
+
+- HAKR1 production TẮT (không tự bật); quyết định LU-D07, LU-D08, TC-50 theo LU-D03.
+- Thiết kế offline không có nguồn thời gian độc lập: không tuyên bố chống được khôi phục snapshot toàn bộ VM/OS (TC71_QUYET_DINH_CHINH_SACH.md).
+- Không ký số: Windows SmartScreen có thể cảnh báo khi cài (V4.0 không bắt buộc Code Signing).
+
+## Giới hạn thực tế
+
+- Google: kiểm thử bằng máy chủ Google giả lập; chưa chạy với tài khoản Google thật trong CI (NOT_RUN, không đưa token lên GitHub).
+- Bản chuẩn bản in là bản in hiện tại; khớp mẫu giấy FSC ban hành do người dùng xác nhận khi dùng thực tế.
+- Migration bản HTML cũ thử với dữ liệu giả lập đúng định dạng; chưa thử tệp thật của khách hàng.
+
+## Bàn giao
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản | 3.9.1 (Stable nội bộ) |
+| Commit nguồn | _(commit merge vào main — điền khi phát hành)_ |
+| CI Run ID | 48161755390 (ec5fa95); 48074250321 (5e28f69); lượt chạy thẻ v3.9.1: _(điền khi phát hành)_ |
+| Bộ cài | HAKQN-HoSoKhaiThac-Setup-3.9.1.exe (GitHub Release v3.9.1) |
+| SHA-256 | _(theo SHA256SUMS.txt của Release)_ |
+
+Ma trận 210 tiêu chí cũ (HAK_ACCEPTANCE_MATRIX.md) và docs/PHAN_LOAI_DOT11/12.md giữ để tham chiếu lịch sử theo V4.0.

@@ -3,6 +3,7 @@
  * Không phụ thuộc Electron để kiểm thử bằng Node. Các hàm sửa danh sách luôn trả bản mới, không đổi bản đầu vào. */
 const fs = require('fs'), path = require('path');
 const {chuanMst} = require('./congtygp');
+const {canhBao} = require('./canh-bao');
 const FILE = 'companies.json', DB_NAME = 'hakqn.sqlite';
 
 const loi = (code, message) => Object.assign(new Error(message), {code});
@@ -19,10 +20,30 @@ function tenFileGiayPhep(mst) {
 
 /* Tên file giấy phép trong danh sách chỉ được là license-<MST 10/13 số>.haklic hoặc tên cũ license.haklic (không có đường dẫn); sai dạng → tên theo MST. */
 const RE_GIAY_PHEP = /^license(-\d{10}|-\d{13})?\.haklic$/;
+function kiemTraDinhDanh(j) {
+  if (!j || j.v !== 1 || !Array.isArray(j.items)) throw loi('DS_SCHEMA', 'Phiên bản hoặc cấu trúc danh sách công ty không được hỗ trợ.');
+  const seen = new Set(), licenses = new Set(), databases = new Set();
+  for (const it of j.items) {
+    const mst = chuanMst(it?.mst);
+    if (!hopLe(mst) || seen.has(mst)) throw loi('DS_IDENTITY', 'Danh sách có MST không hợp lệ hoặc trùng nhau.');
+    seen.add(mst);
+    if (it.databaseId !== undefined) {
+      if (typeof it.databaseId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(it.databaseId) || databases.has(it.databaseId.toLowerCase())) throw loi('DS_IDENTITY', 'DatabaseId không hợp lệ hoặc trùng nhau.');
+      databases.add(it.databaseId.toLowerCase());
+    }
+    const lf = str(it.licenseFile);
+    if (RE_GIAY_PHEP.test(lf)) {
+      if (lf !== 'license.haklic' && lf !== tenFileGiayPhep(mst)) throw loi('DS_IDENTITY', 'Tên giấy phép không khớp MST.');
+      if (licenses.has(lf)) throw loi('DS_IDENTITY', 'Nhiều hồ sơ cùng tham chiếu một giấy phép.');
+      licenses.add(lf);
+    }
+  }
+}
 function chuanMuc(it) {
   const mst = chuanMst(it.mst), lf = str(it.licenseFile);
   return {mst, ten: str(it.ten), dataDir: str(it.dataDir), licenseFile: RE_GIAY_PHEP.test(lf) ? lf : hopLe(mst) ? 'license-' + mst + '.haklic' : '',
     lastUsed: str(it.lastUsed), caiDat: caiDatChuan(it.caiDat),
+    ...(it.databaseId !== undefined ? {databaseId: it.databaseId} : {}),
     ...(it.removed === true ? {removed: true, removedAt: str(it.removedAt)} : {}),
     /* danh sách dựng lại từ giấy phép (companies.json hỏng): chưa biết thư mục dữ liệu, người dùng phải chọn bằng "Đổi thư mục…" trước khi mở */
     ...(it.chuaRoThuMuc === true ? {chuaRoThuMuc: true} : {})};
@@ -35,24 +56,32 @@ function moTaLoiDoc(dir, ds) {
     '. Có thể file đang bị chương trình khác giữ (phần mềm diệt virus, OneDrive) hoặc không có quyền đọc. HAKQN không thay đổi gì; đóng chương trình đó hoặc kiểm tra quyền rồi thử lại.';
 }
 
-function docDs(dir) {
+function docDs(dir, {readOnly = false} = {}) {
   const f = path.join(dir, FILE);
   let txt;
   try { txt = fs.readFileSync(f, 'utf8'); } catch (e) { return e.code === 'ENOENT' ? rong() : {...rong(), loi: e.code || 'EIO'}; }
   try {
     const j = JSON.parse(txt);
-    if (!j || typeof j !== 'object' || !Array.isArray(j.items)) throw new Error('sai cấu trúc');
-    const items = j.items.filter(it => it && typeof it === 'object').map(chuanMuc);
+    kiemTraDinhDanh(j);
+    const items = j.items.map(chuanMuc);
     const active = chuanMst(j.active);
     return {v: 1, active: items.some(it => it.mst === active && !it.removed) ? active : '', items, hong: false};
   } catch (e) {
-    try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (_) {}
+    if (!readOnly) {
+      try { if (!fs.existsSync(f + '.bad')) fs.copyFileSync(f, f + '.bad'); } catch (e2) { canhBao('congty-ds', 'giữ bản hỏng ' + path.basename(f) + '.bad', e2); }
+    }
+    // Semantic conflicts must not trigger automatic reconstruction (which may discard tombstones/settings).
+    if (e.code === 'DS_SCHEMA' || e.code === 'DS_IDENTITY') return {...rong(), loi: e.code};
     return {...rong(), hong: true};
   }
 }
 
 function ghiDs(dir, ds) {
   if (ds && ds.loi) throw loi('DS_LOI', moTaLoiDoc(dir, ds));
+  kiemTraDinhDanh(ds);
+  // Also protect an existing conflicting registry from direct write callers.
+  const existing = docDs(dir);
+  if (existing.loi) throw loi('DS_LOI', moTaLoiDoc(dir, existing));
   fs.mkdirSync(dir, {recursive: true});
   const f = path.join(dir, FILE), tmp = f + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify({v: 1, active: ds.active || '', items: ds.items}, null, 2));
@@ -104,15 +133,34 @@ function them(ds, item) {
   if (!hopLe(it.mst)) throw loi('MST_SAI', 'Mã số thuế “' + item.mst + '” không đúng dạng (10 hoặc 13 chữ số).');
   if (tim(ds, it.mst)) throw loi('TRUNG_MST', 'Công ty có mã số thuế ' + it.mst + ' đã có trong danh sách.');
   kiemTraThuMuc(ds.items, it.mst, it.dataDir, it.chuaRoThuMuc);
-  return {...ds, items: [...ds.items, it]};
+  const next = {...ds, items: [...ds.items, it]};
+  kiemTraDinhDanh(next);
+  return next;
 }
 
 function capNhat(ds, mst, patch) {
   const m = chuanMst(mst), cu = tim(ds, m);
   if (!cu) throw loi('KHONG_CO', 'Không có công ty có mã số thuế ' + mst + '.');
+  if (cu.databaseId && Object.hasOwn(patch,'databaseId') && patch.databaseId !== cu.databaseId) throw loi('DB_ID_MISMATCH', 'Không tự thay đổi định danh cơ sở dữ liệu đã đăng ký.');
   const moi = chuanMuc({...cu, ...patch, mst: m});
   kiemTraThuMuc(ds.items, m, moi.dataDir, moi.chuaRoThuMuc);
-  return {...ds, items: ds.items.map(x => x.mst === m ? moi : x)};
+  const next = {...ds, items: ds.items.map(x => x.mst === m ? moi : x)};
+  kiemTraDinhDanh(next);
+  return next;
+}
+
+function thayDatabaseId(ds, mst, expectedOldId, newId, opts = {}) {
+  if (!opts || opts.authorized !== true) throw loi('UNAUTHORIZED', 'Thay đổi databaseId yêu cầu xác thực hợp lệ.');
+  const m = chuanMst(mst), cu = tim(ds, m);
+  if (!cu) throw loi('KHONG_CO', 'Không có công ty có mã số thuế ' + mst + '.');
+  if (cu.databaseId && cu.databaseId !== expectedOldId) throw loi('DB_ID_MISMATCH', 'DatabaseId hiện tại không khớp hợp đồng thay thế.');
+  if (typeof newId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(newId)) {
+    throw loi('DB_ID_INVALID', 'DatabaseId mới không hợp lệ.');
+  }
+  const moi = chuanMuc({...cu, databaseId: newId, mst: m});
+  const next = {...ds, items: ds.items.map(x => x.mst === m ? moi : x)};
+  kiemTraDinhDanh(next);
+  return next;
 }
 
 function datHoatDong(ds, mst, nowIso) {
@@ -137,6 +185,35 @@ function ketNoiLai(ds, mst, verifiedMst) {
   if (chuanMst(verifiedMst) !== item.mst) throw loi('GP_LECH_MST', 'Không xác minh được MST công ty.');
   return capNhat(ds, item.mst, {removed: false, removedAt: ''});
 }
+function kiemTraDatabaseId(item, du) {
+  if (!item || !item.databaseId) return;
+  if (du?.marker && du.marker !== item.mst) throw loi('DB_ID_MISMATCH', 'Cơ sở dữ liệu có mã số thuế (MST) '+du.marker+' khác mã số thuế đã đăng ký '+item.mst+'. Giữ nguyên dữ liệu.');
+  if (!du || du.marker !== item.mst || du.productId !== 'com.hakgroup.hakqn' || du.databaseId !== item.databaseId)
+    throw loi('DB_ID_MISMATCH', 'Cơ sở dữ liệu không khớp định danh đã đăng ký. Giữ nguyên dữ liệu; cần xác minh khôi phục.');
+}
+// The legacy default DB occupies userData/hakqn.sqlite, not every child of userData.
+function kiemTraVungDuLieu(ds, userDir, mst, dataDir) {
+  const root = khoaThuMuc(userDir), target = khoaThuMuc(dataDir || userDir);
+  const reserved = ['company-accounts','company-auth','install-admin','license','logs','cache','temp','backups'];
+  if (target !== root && reserved.some(n => chongLan(target,path.join(root,n))))
+    throw loi('PATH_RESERVED','Thư mục dữ liệu chồng lấn vùng dành riêng của ứng dụng.');
+  if (target !== root && chongLan(target,root) && path.dirname(target) !== root)
+    throw loi('PATH_RESERVED','Không dùng thư mục cha hoặc thư mục lồng sâu trong vùng cài đặt.');
+  for (const it of ds.items) {
+    if (it.mst === mst || it.chuaRoThuMuc) continue;
+    const other = khoaThuMuc(it.dataDir || userDir);
+    // Preserve the existing direct-child MST layout beside a legacy default DB.
+    const legacyPair = (other === root && target === khoaThuMuc(path.join(root,mst))) ||
+      (target === root && other === khoaThuMuc(path.join(root,it.mst)));
+    if (!legacyPair && chongLan(target,other)) throw loi('TRUNG_THU_MUC','Thư mục dữ liệu chồng lấn công ty '+it.ten+'.');
+    const backup = it.caiDat || {};
+    for (const dir of [backup.backupDirSql,backup.backupDirJson,backup.backupDir2,path.join(other,'backups')].filter(Boolean)) {
+      // The default root may contain its own backups, but must not claim another company's backup.
+      if (chongLan(target,dir) && !(legacyPair && target === root && khoaThuMuc(dir) === khoaThuMuc(path.join(other,'backups'))))
+        throw loi('TRUNG_THU_MUC','Thư mục dữ liệu chồng lấn vùng sao lưu công ty khác.');
+    }
+  }
+}
 function trangThai(item, dir) {
   const dl = item.dataDir || dir;
   let thuMuc = 'ok';
@@ -148,4 +225,4 @@ function trangThai(item, dir) {
   return {thuMuc, giayPhep: item.licenseFile && fs.existsSync(path.join(dir, item.licenseFile)) ? 'ok' : 'THIEU'};
 }
 
-module.exports = {khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, datHoatDong, goCongTy, ketNoiLai, trangThai};
+module.exports = {kiemTraVungDuLieu, kiemTraDatabaseId, khoaThuMuc, chongLan, FILE, RE_GIAY_PHEP, tenFileGiayPhep, moTaLoiDoc, docDs, ghiDs, them, tim, capNhat, thayDatabaseId, datHoatDong, goCongTy, ketNoiLai, trangThai};

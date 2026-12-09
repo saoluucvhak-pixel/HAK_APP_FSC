@@ -29,6 +29,8 @@ test('lưu rồi đọc lại hai thư mục riêng và chu kỳ; resolve trả 
 
 test('tự sao lưu hằng tuần: một bản mỗi tuần ISO, tuần sau tạo bản mới, xoay vòng chỉ bản hằng tuần', async () => {
   const s = coDuLieu(), dir = tmp();
+  const CT = require('../src/congtygp');
+  CT.ganVaoStore(s,CT.docCauHinh({TenCty:'Test company',DiaChi:'Test address',MST:'0401234567'}));
   fs.writeFileSync(path.join(dir, 'tu-dong-2026-11-01.sqlite'), 'x');   // bản hằng ngày cũ: không bị xóa khi xoay vòng bản tuần
   const r1 = await A.tuDong(s, {dir, keep: 1, chuKy: 'tuan', now: () => new Date(2026, 10, 19, 9)});
   assert.ok(r1.ok && !r1.skipped); assert.equal(path.basename(r1.file), 'tu-dong-tuan-2026-W47.sqlite');

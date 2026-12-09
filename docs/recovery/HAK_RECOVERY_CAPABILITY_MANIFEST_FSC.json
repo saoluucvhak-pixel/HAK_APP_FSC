@@ -1,0 +1,67 @@
+{
+  "status": "QA_VERIFIED",
+  "protocolApproved": false,
+  "productionHakr1Enabled": false,
+  "productId": "com.hakgroup.hakqn",
+  "appId": "vn.hakgroup.hakqn.hosokhaithac",
+  "repo": "https://github.com/saoluucvhak-pixel/HAK_APP_FSC",
+  "bindingPolicy": {
+    "companyAdmin": ["product", "machine", "installationId", "companyId", "databaseId", "mst", "accountId", "scope.kind", "requestId", "nonce", "requestHash"],
+    "installAdmin": ["product", "machine", "installationId", "accountId", "scope.kind", "requestId", "nonce", "requestHash"]
+  },
+  "capabilities": {
+    "companyAdmin": {
+      "supported": true,
+      "scopeKind": "COMPANY_ADMIN",
+      "credentialStore": "company-accounts/<mst>/local-account.json"
+    },
+    "installAdmin": {
+      "supported": true,
+      "scopeKind": "INSTALL_ADMIN",
+      "credentialStore": "install-admin/local-account.json"
+    },
+    "osAuth": {
+      "supported": false,
+      "note": "FSC uses internal scrypt LocalAccount for both COMPANY_ADMIN and INSTALL_ADMIN; never resets Windows OS passwords or bypasses SID."
+    }
+  },
+  "wireSpec": {
+    "requestPrefix": "HAKR1.",
+    "responsePrefix": "HAKRA1.",
+    "purpose": "RESET_ADMIN_PASSWORD",
+    "signatureAlgorithm": "Ed25519",
+    "responseDomain": "hak-recovery-response-v1\\n",
+    "serialization": "canonical-json-nfc-sorted-keys",
+    "encoding": "strict-base64url",
+    "requestHash": "sha256-base64url",
+    "pendingTtlSeconds": 86400,
+    "responseTtlSeconds": 900,
+    "grantTtlSeconds": 300,
+    "clockSkewSeconds": 60,
+    "maxRequestWireBytes": 2048,
+    "maxResponseWireBytes": 4096
+  },
+  "clockPolicy": {
+    "module": "src/license-clock.js",
+    "failClosedOnRollback": true,
+    "failClosedOnMissingOrCorrupt": true
+  },
+  "kdf": {
+    "algorithm": "scrypt",
+    "N": 131072,
+    "r": 8,
+    "p": 1
+  },
+  "journal": {
+    "module": "src/recovery-grant.js",
+    "states": ["PREPARED", "VERIFIED", "STAGED", "COMMITTING", "COMMITTED", "CLEANED"],
+    "interProcessLock": true,
+    "protectedSnapshot": true,
+    "failClosedOnCorruptJournal": true,
+    "failClosedOnAuditFailure": true
+  },
+  "legacyCompatibility": {
+    "v4Preserved": true,
+    "haka4ActivationNotUsedForHakr1Recovery": true
+  }
+}

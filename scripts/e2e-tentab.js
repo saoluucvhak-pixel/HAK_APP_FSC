@@ -17,7 +17,7 @@ const wf = (name, v) => { const f = path.join(dir, name); fs.writeFileSync(f, bu
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const url = 'http://127.0.0.1:' + srv.address().port + '/export.xlsx';
-  const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: dbFile, HAKQN_SHEET_URL: url, HAKQN_DOWNLOAD_DIR: out}});
+  const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DB: dbFile, HAKQN_SHEET_URL: url, HAKQN_DOWNLOAD_DIR: out}});
   const w = require('./_hd30').boc(await app.firstWindow()); const errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept());
   const pick = p => app.evaluate(({dialog}, p) => { dialog.showOpenDialog = async () => ({canceled: false, filePaths: [p]}); }, p);
   const txt = () => w.innerText('#lkBody'), status = () => w.evaluate(() => window.hak.lookup.status());
@@ -87,6 +87,24 @@ const wf = (name, v) => { const f = path.join(dir, name); fs.writeFileSync(f, bu
   let f = null; for (let i = 0; i < 50 && !f; i++) { f = fs.readdirSync(out).find(x => x === 'HAK_Mau_TraCuu.xlsx'); if (!f) await w.waitForTimeout(150); }
   ok('tải file mẫu tra cứu', !!f);
   if (f) { const wb = XLSX.read(fs.readFileSync(path.join(out, f)), {type: 'buffer'}); ok('file mẫu có trang HUONG_DAN và đúng ba tab chuẩn HoSoKeo, HoSoRung, ToaDoRung', JSON.stringify(wb.SheetNames) === JSON.stringify(['HUONG_DAN', 'HoSoKeo', 'HoSoRung', 'ToaDoRung'])); }
+  // IPC: bảng Excel đang chờ thuộc phiên một người dùng, không được ghi sau khi đổi sang tài khoản.
+  const pendingFile = wf('chuyen_che_do.xlsx', 'names:Moi1|Moi2|Moi3');
+  const pickPending = () => w.evaluate(file => window.hak.lookup.importExcel(file), pendingFile);
+  const activeBeforeModeChange = (await status()).active;
+  const pendingBeforeModeChange = await pickPending();
+  const modeChange = await w.evaluate(() => window.hak.account.create({
+    user: 'qa-tentab', password: 'TestOnly-Account-2026!', confirm: 'TestOnly-Account-2026!'
+  }));
+  const confirmPending = () => w.evaluate(() => window.hak.lookup.confirmTabs({
+    HoSoKeo_QC: 'Moi1', HoSoRung_QC: 'Moi2', ToaDoRung_QC: 'Moi3'
+  }));
+  const stale = await confirmPending();
+  const activeAfterModeChange = (await status()).active;
+  ok('IPC: Excel đang chờ của chế độ cũ bị chặn sau đổi sang tài khoản',
+    pendingBeforeModeChange.pending && modeChange.ok && !stale.ok && stale.code === 'SESSION_CHANGED' &&
+    JSON.stringify(activeAfterModeChange) === JSON.stringify(activeBeforeModeChange), JSON.stringify({modeChange, stale}));
+  ok('IPC: chọn lại bảng Excel trong phiên tài khoản mới, xác nhận được',
+    (await pickPending()).pending && (await confirmPending()).ok);
   ok('không có lỗi JavaScript', errs.length === 0, errs.join('|'));
   await app.close(); srv.close(); console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

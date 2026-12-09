@@ -1,0 +1,34 @@
+{
+  "cauHinh": {
+    "dinhMucTu": "01/01/2025",
+    "dinhMuc": {
+      "Tổ trưởng": {"qa": "1 bộ", "giay": "1 đôi", "mu": "1 cái", "gang": "3 đôi", "nut": "", "kinh": ""},
+      "Công nhân khai thác": {"qa": "1 bộ", "giay": "1 đôi", "mu": "1 cái", "gang": "3 đôi", "nut": "", "kinh": ""},
+      "Công nhân cưa": {"qa": "1 bộ", "giay": "1 đôi", "mu": "1 cái", "gang": "3 đôi", "nut": "2 đôi", "kinh": "3 cái"}
+    },
+    "dinhMucBan": [
+      {"tuNgay": "01/07/2026", "dm": {
+        "Tổ trưởng": {"qa": "2 bộ", "giay": "1 đôi", "mu": "1 cái", "gang": "4 đôi", "nut": "", "kinh": ""},
+        "Công nhân khai thác": {"qa": "2 bộ", "giay": "2 đôi", "mu": "1 cái", "gang": "6 đôi", "nut": "", "kinh": ""},
+        "Công nhân cưa": {"qa": "2 bộ", "giay": "2 đôi", "mu": "1 cái", "gang": "6 đôi", "nut": "4 đôi", "kinh": "3 cái"},
+        "Công nhân phụ": {"qa": "1 bộ", "giay": "1 đôi", "mu": "1 cái", "gang": "2 đôi", "nut": "", "kinh": ""}
+      }}
+    ],
+    "chucDanhThem": ["Công nhân phụ"],
+    "dinhMucKeo": [
+      {"tuNgay": "01/01/2025", "tanHa": 95},
+      {"tuNgay": "01/07/2026", "tanHa": 110.5}
+    ],
+    "dinhMucNgay": [
+      {"tuNgay": "01/01/2025", "ngayHa": 6},
+      {"tuNgay": "01/07/2026", "ngayHa": 4.5}
+    ]
+  },
+  "lo": [
+    {"ma": "L1", "info": {"tuNgay": "15/03/2026", "denNgay": "31/03/2026", "dienTich": 2.4}, "pc": [24.5, "25,35", 23.125]},
+    {"ma": "L2", "info": {"tuNgay": "01/07/2026", "denNgay": "20/07/2026", "dienTich": 3.25}, "pc": [30.2, 29.875, 31, 28.4006]},
+    {"ma": "L3", "info": {"tuNgay": "10/08/2026", "denNgay": "", "dienTich": 1.5, "dinhMucTanHa": 120}, "pc": []},
+    {"ma": "L4", "info": {"tuNgay": "", "denNgay": "", "dienTich": 2}, "pc": ["1.250,5", "x", -3, 0]},
+    {"ma": "L5", "info": {"tuNgay": "31/12/2024", "denNgay": "", "dienTich": 1}, "pc": []}
+  ]
+}

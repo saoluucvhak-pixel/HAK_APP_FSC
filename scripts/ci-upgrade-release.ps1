@@ -21,58 +21,64 @@ $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
 if ($h -ne $Sha256) { throw "Bộ cài v$OldVersion tải về không khớp mã băm công bố: $h" }
 # Licensed historical releases need a separate QA build for unattended data creation.
 # Verify and install the authentic release first; never modify its licensing policy.
-if ($OldVersion -eq '3.8.0') {
-  $officialDir = Join-Path $env:RUNNER_TEMP 'HAKQN-v380-official'
-  $ec = Install-Setup -Setup $oldSetup -Dir $officialDir -Tag 'upgrade-v380-official'
-  if ($ec -ne 0) { throw "Official v3.8.0 installation failed: $ec" }
+$licensedBaselines = @{
+  '3.8.0' = 'd09ab930a353529716de2846898bc91960f75094'
+  '3.9.0' = '47f3314699f0b133ddee3f78c93b21af2bf778e7'
+}
+if ($licensedBaselines.ContainsKey($OldVersion)) {
+  $officialDir = Join-Path $env:RUNNER_TEMP "HAKQN-v${short}-official"
+  $ec = Install-Setup -Setup $oldSetup -Dir $officialDir -Tag "upgrade-v${short}-official"
+  if ($ec -ne 0) { throw "Official v${OldVersion} installation failed: $ec" }
   $officialApp = Get-ChildItem $officialDir -Filter '*.exe' | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
-  if (-not $officialApp) { throw 'Official v3.8.0 executable missing' }
-  $env:HAKQN_USERDATA = Join-Path $env:RUNNER_TEMP 'hakqn-v380-official-clean'
+  if (-not $officialApp) { throw "Official v$OldVersion executable missing" }
+  $env:HAKQN_USERDATA = Join-Path $env:RUNNER_TEMP "hakqn-v${short}-official-clean"
   Remove-Item Env:HAKQN_SMOKE, Env:HAKQN_SMOKE_PHASE -ErrorAction SilentlyContinue
   $pr = Start-Process -FilePath $officialApp.FullName -ArgumentList '--hakqn-license-check' -PassThru -WindowStyle Hidden
-  if (-not $pr.WaitForExit(30000)) { $pr.Kill(); throw 'Official v3.8.0 license check timed out' }
-  if ($pr.ExitCode -ne 1) { throw "Official v3.8.0 must reject missing license (expected 1, got $($pr.ExitCode))" }
-  Write-Host 'Official v3.8.0 installed; clean profile correctly rejected without license.'
-  $oldSha = 'd09ab930a353529716de2846898bc91960f75094'
-  $oldSrc = Join-Path $env:RUNNER_TEMP 'src-380-qa'
+  if (-not $pr.WaitForExit(30000)) { $pr.Kill(); throw "Official v$OldVersion license check timed out" }
+  if ($pr.ExitCode -ne 1) { throw "Official v${OldVersion} must reject missing license (expected 1, got $($pr.ExitCode))" }
+  Write-Host "Official v$OldVersion installed; clean profile correctly rejected without license."
+  $oldSha = $licensedBaselines[$OldVersion]
+  $oldSrc = Join-Path $env:RUNNER_TEMP "src-${short}-qa"
   git fetch -q --depth 1 origin $oldSha
-  if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch pinned v3.8.0 source' }
+  if ($LASTEXITCODE -ne 0) { throw "Cannot fetch pinned v$OldVersion source" }
   git worktree add --detach $oldSrc $oldSha
-  if ($LASTEXITCODE -ne 0) { throw 'Cannot create v3.8.0 worktree' }
+  if ($LASTEXITCODE -ne 0) { throw "Cannot create v$OldVersion worktree" }
   Push-Location $oldSrc
   try {
-    if ((Get-Content package.json -Raw | ConvertFrom-Json).version -ne '3.8.0') { throw 'Unexpected baseline version' }
+    if ((Get-Content package.json -Raw | ConvertFrom-Json).version -ne $OldVersion) { throw 'Unexpected baseline version' }
     npm ci --silent
-    if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 npm ci failed' }
+    if ($LASTEXITCODE -ne 0) { throw "v$OldVersion npm ci failed" }
     npm run build:html
-    if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 HTML build failed' }
+    if ($LASTEXITCODE -ne 0) { throw "v$OldVersion HTML build failed" }
     node scripts/license-policy.js qa
-    if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 QA policy setup failed' }
+    if ($LASTEXITCODE -ne 0) { throw "v$OldVersion QA policy setup failed" }
     # Worktree .git is a pointer file; electron-builder cannot infer repository metadata.
     # Set it only in this disposable historical QA checkout; never publish from it.
     $pkg = Get-Content package.json -Raw | ConvertFrom-Json
     $pkg | Add-Member -NotePropertyName repository -NotePropertyValue ([ordered]@{type='git'; url="https://github.com/$env:GITHUB_REPOSITORY.git"}) -Force
     $pkg | ConvertTo-Json -Depth 100 | Set-Content package.json -Encoding utf8
     npm run dist
-    if ($LASTEXITCODE -ne 0) { throw 'v3.8.0 QA installer build failed' }
+    if ($LASTEXITCODE -ne 0) { throw "v$OldVersion QA installer build failed" }
     $qaSetups = @(Get-ChildItem dist -Filter '*Setup*.exe')
     if ($qaSetups.Count -ne 1) { throw 'Expected exactly one historical QA installer' }
     $oldSetup = $qaSetups[0].FullName
-    Write-Host "Migration baseline: v3.8.0 QA from $oldSha (not the official installer)"
+    Write-Host "Migration baseline: v${OldVersion} QA from $oldSha (not the official installer)"
   } finally { Pop-Location }
   # Exercise the real v3.8 activation and v3.9 startup using the same Windows
   # account and DPAPI, with an ephemeral test issuer (not the production key).
   # Restore the historical source's enforcing policy before starting it.
-  Push-Location $oldSrc
-  try {
-    node scripts/license-policy.js official
-    if ($LASTEXITCODE -ne 0) { throw 'Restore baseline license policy failed' }
-  } finally { Pop-Location }
-  $env:HAKQN_BASELINE_SOURCE = $oldSrc
-  try {
-    node scripts/ci-license-upgrade.js
-    if ($LASTEXITCODE -ne 0) { throw 'DPAPI license upgrade regression failed' }
-  } finally { Remove-Item Env:HAKQN_BASELINE_SOURCE -ErrorAction SilentlyContinue }
+  if ($OldVersion -eq '3.8.0') {
+    Push-Location $oldSrc
+    try {
+      node scripts/license-policy.js official
+      if ($LASTEXITCODE -ne 0) { throw 'Restore baseline license policy failed' }
+    } finally { Pop-Location }
+    $env:HAKQN_BASELINE_SOURCE = $oldSrc
+    try {
+      node scripts/ci-license-upgrade.js
+      if ($LASTEXITCODE -ne 0) { throw 'DPAPI license upgrade regression failed' }
+    } finally { Remove-Item Env:HAKQN_BASELINE_SOURCE -ErrorAction SilentlyContinue }
+  }
 }
 $dir = Join-Path $env:RUNNER_TEMP "HAKQN-upgrade${short}"; $ud = Join-Path $env:RUNNER_TEMP "hakqn-upgrade${short}-userdata"
 $ec = Install-Setup -Setup $oldSetup -Dir $dir -Tag "upgrade-v${short}-old"
@@ -106,3 +112,14 @@ if ($r.version -ne $ver) { throw "Sau khi cài đè vẫn chạy phiên bản $(
 if ($r.chotTaoLuc) { throw "Sau khi cài đè không còn lô đã chốt của bản $OldVersion (bản mới phải tạo lại)" }
 if (-not ($r.checks.chotReadOnly -and $r.checks.chotVersion -and $r.checks.chotIntegrity -and $r.checks.chotUi)) { throw "Sau khi cài đè lên ${OldVersion}: lô đã chốt không còn chỉ đọc / sai phiên bản / không nguyên vẹn" }
 Copy-Item $out "dist/smoke-upgrade${short}.json"
+if ($OldVersion -eq '3.9.0') {
+  $db = Join-Path $ud 'hakqn.sqlite'
+  $expected = (Get-FileHash $db -Algorithm SHA256).Hash
+  $uninstall = @(Get-ChildItem $dir -Filter '*Uninstall*.exe')
+  if ($uninstall.Count -ne 1) { throw 'Không thấy đúng một bộ gỡ cài đặt' }
+  $remove = Start-Process -FilePath $uninstall[0].FullName -ArgumentList '/S' -Wait -PassThru
+  if ($remove.ExitCode -ne 0 -or (Test-Path $newApp.FullName)) { throw 'Gỡ cài đặt QA thất bại' }
+  if ((Get-FileHash $db -Algorithm SHA256).Hash -ne $expected) { throw 'Gỡ cài đặt đã thay đổi dữ liệu' }
+  $ec = Install-Setup -Setup $setup -Dir $dir -Tag "upgrade-v${short}-reinstall"
+  if ($ec -ne 0 -or (Get-FileHash $db -Algorithm SHA256).Hash -ne $expected) { throw 'Cài lại QA không giữ SQLite' }
+}

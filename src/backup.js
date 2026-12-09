@@ -9,6 +9,8 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Settings = require('./settings');
 const DM = require('./datamove');
+const Manifest = require('./backup-manifest');
+const CT = require('./congtygp');
 
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -37,7 +39,7 @@ function uniqueBase(dir, base, exts, io) {
 }
 
 /* Ghi text vào file qua tên tạm: ghi, đọc lại so sánh, (verify tùy chọn), đổi tên. Lỗi thì xóa file tạm và ném lỗi tiếng Việt. */
-function writeFileVerified(file, text, io, verify, replace = false) {
+function writeFileVerified(file, text, io, verify, replace = false, publish = null) {
   const tmp = file + '.tmp-' + process.pid;
   try {
     io.writeFileSync(tmp, text);
@@ -45,7 +47,8 @@ function writeFileVerified(file, text, io, verify, replace = false) {
     if (back.length !== text.length || sha(back) !== sha(text)) throw new Error('nội dung ghi ra không khớp bản gốc');
     if (verify) verify(back);
     if (!replace && io.existsSync(file)) throw new Error('file đã tồn tại (không ghi đè)');
-    io.renameSync(tmp, file);
+    if(publish) publish(tmp,file,replace);
+    else io.renameSync(tmp, file);
     return file;
   } catch (e) {
     try { io.unlinkSync(tmp); } catch (er) { /* chưa tạo */ }
@@ -65,13 +68,30 @@ function chepSangOThuHai(dir2, parts, io) {
     const to = path.join(dir2, path.basename(p.file)), tmp = to + '.tmp-' + process.pid;
     try {
       if (io.existsSync(to)) throw new Error('file đã tồn tại ở thư mục thứ hai (không ghi đè)');
-      (io.copyFileSync || fs.copyFileSync)(p.file, tmp); io.renameSync(tmp, to); out.files.push(to);
+      (io.copyFileSync || fs.copyFileSync)(p.file, tmp);
+      const a=Manifest.digest(p.file), b=Manifest.digest(tmp);
+      if(a.size!==b.size||a.sha256!==b.sha256) throw Error('Bản sao ở ổ thứ hai không khớp SHA-256.');
+      const doc=Manifest.verify(p.file);
+      if(doc) Manifest.publish(tmp,to,doc,{replace:false});
+      else io.renameSync(tmp, to);
+      out.files.push(to);
+      if(doc) out.files.push(Manifest.sidecar(to));
     } catch (e) {
       try { io.unlinkSync(tmp); } catch (er) { /* chưa tạo */ }
       out.ok = false; out.error += (out.error ? '; ' : '') + path.basename(p.file) + ': ' + Settings.describeError(e, to);
     }
   }
   return out;
+}
+
+function publishFile(staged,dest,binding,schema,now,replace=false) {
+  const doc=binding?.databaseId ? Manifest.create(staged,binding,schema,now.toISOString(),require('../package.json').version) : null;
+  if(doc&&replace&&fs.existsSync(dest)) {
+    Manifest.recover(dest);
+    if(!Manifest.verify(dest,binding))throw Error('Không ghi đè bản sao lưu chưa xác minh nguồn gốc. Hãy chọn tên khác.');
+    if(/\.sqlite$/i.test(dest))DM.assertSameBinding(binding,CT.docDuLieu(dest));
+  }
+  Manifest.publish(staged,dest,doc,{replace});
 }
 
 /* Sao lưu toàn bộ. o = {db (better-sqlite3), data (đối tượng JSON), outDir, outDir2 (thư mục thứ hai, tùy chọn), dbBytes, now, io, hooks}
@@ -88,6 +108,8 @@ async function backupAll(o) {
     }
   };
   const base = 'HoSoKhaiThac_SaoLuu_' + stampOf(now);
+  const binding=()=>CT.docTuDb(o.db);
+  const jsonPublish=(staged,dest,replace)=>publishFile(staged,dest,binding(),o.db.pragma('user_version',{simple:true}),now,replace);
   let jsonFile = '', sqlFile = '';
   // Mỗi định dạng kiểm tra thư mục, dung lượng và dữ liệu nguồn riêng.
   try {
@@ -98,7 +120,7 @@ async function backupAll(o) {
     jsonFile = path.join(dir, uniqueBase(dir, base, ['.json', '.sqlite'], io) + '.json');
     if (hooks.beforeJson) hooks.beforeJson();
     writeFileVerified(jsonFile, text, io, t => { const j = JSON.parse(t); if (!j || typeof j !== 'object' || !j.rs) throw new Error('JSON sao lưu thiếu dữ liệu hồ sơ');
-      if (Array.isArray(data.goiLichSu) && (!Array.isArray(j.goiLichSu) || j.goiLichSu.length !== data.goiLichSu.length)) throw new Error('JSON sao lưu thiếu bản chụp chốt'); });   // phiếu #11
+      if (Array.isArray(data.goiLichSu) && (!Array.isArray(j.goiLichSu) || j.goiLichSu.length !== data.goiLichSu.length)) throw new Error('JSON sao lưu thiếu bản chụp chốt'); },false,binding().databaseId?jsonPublish:null);   // phiếu #11
     res.json = {ok: true, file: jsonFile, error: ''};
   } catch (e) { res.json = {ok: false, file: jsonFile, error: e.described ? e.message : Settings.describeError(e, jsonFile || o.outDirJson || o.outDir)}; }
   // 2. SQLite
@@ -121,27 +143,37 @@ async function backupAll(o) {
     const khopSau = JSON.stringify(bi.counts) === JSON.stringify(fpAfter.counts) && bi.version === fpAfter.version;
     if (!khopTruoc && !khopSau) throw new Error('file SQLite sao lưu không khớp số bản ghi của dữ liệu gốc');
     if (io.existsSync(sqlFile)) throw new Error('file đã tồn tại (không ghi đè)');
-    io.renameSync(sqlTmp, sqlFile);
+    const snapshotBinding=CT.docDuLieu(sqlTmp);
+    DM.cleanSidecars(sqlTmp);
+    DM.assertSameBinding(binding(),snapshotBinding);
+    if(snapshotBinding.databaseId) publishFile(sqlTmp,sqlFile,snapshotBinding,bi.version,now);
+    else io.renameSync(sqlTmp, sqlFile);
     res.sqlite = {ok: true, file: sqlFile, error: ''};
     /* lô 6 (T-08): nếu có thao tác lưu chen vào giữa lúc db.backup đang chạy, đồng bộ lại file .json từ chính bản .sqlite vừa sao lưu để hai file cùng một mốc */
-    if (!khopTruoc && khopSau && res.json.ok) {
+    if (res.json.ok) {
       try {
         const KSL = require('./khosaoluu'), snap = KSL.docBanSqlite(sqlFile);
         const snapData = Object.assign({}, snap.data, snap.goi && snap.goi.length ? {goiLichSu: snap.goi} : {});
-        writeFileVerified(jsonFile, JSON.stringify(snapData, null, 2), io, undefined, true);
-      } catch (_) { /* giữ nguyên bản JSON đã ghi */ }
+        writeFileVerified(jsonFile, JSON.stringify(snapData, null, 2), io, undefined, true,
+          snap.binding.databaseId ? (tmp,dest)=>publishFile(tmp,dest,snap.binding,bi.version,now,true) : null);
+      } catch (e) {
+        // The original JSON publication remains intact; report that it could not be synchronized.
+        res.syncError='Không đồng bộ được snapshot SQLite: '+e.message;
+      }
     }
   } catch (e) {
     if (sqlTmp) for (const x of ['', '-wal', '-shm', '-journal']) { try { io.unlinkSync(sqlTmp + x); } catch (er) { /* không có */ } }
     res.sqlite = {ok: false, file: sqlFile, error: Settings.describeError(e, sqlFile || o.outDir)};
   }
-  res.ok = res.json.ok && res.sqlite.ok;
+  const parts=[res.json,res.sqlite];
+  res.manifests=parts.filter(p=>p.ok&&io.existsSync(Manifest.sidecar(p.file))).map(p=>({ok:true,file:Manifest.sidecar(p.file)}));
+  res.ok = res.json.ok && res.sqlite.ok && !res.syncError;
   /* BK-01: có thư mục sao lưu thứ hai (USB/ổ ngoài) thì chép các file đã qua kiểm tra sang đó. Lỗi ổ thứ hai KHÔNG làm hỏng kết quả chính, chỉ báo riêng. */
-  res.copy2 = chepSangOThuHai(o.outDir2, [res.json, res.sqlite], io);
+  res.copy2 = chepSangOThuHai(o.outDir2, parts, io);
   if (res.ok) res.message = 'Đã sao lưu: ' + jsonFile + ' và ' + sqlFile + (res.copy2.skipped ? '' : res.copy2.ok ? '. Đã chép thêm sang thư mục thứ hai: ' + res.copy2.dir : '. CẢNH BÁO: chưa chép được sang thư mục thứ hai (' + res.copy2.error + '); bản sao lưu chính vẫn đầy đủ.');
   else {
     const usable = [res.json.ok ? 'JSON (' + jsonFile + ')' : '', res.sqlite.ok ? 'SQLite (' + sqlFile + ')' : ''].filter(Boolean);
-    res.message = 'Sao lưu KHÔNG đầy đủ. ' + (res.json.ok ? '' : 'Lỗi file JSON: ' + res.json.error + '. ') + (res.sqlite.ok ? '' : 'Lỗi file SQLite: ' + res.sqlite.error + '. ') +
+    res.message = 'Sao lưu KHÔNG đầy đủ. ' + (res.syncError ? res.syncError+'. ' : '') + (res.json.ok ? '' : 'Lỗi file JSON: ' + res.json.error + '. ') + (res.sqlite.ok ? '' : 'Lỗi file SQLite: ' + res.sqlite.error + '. ') +
       (usable.length ? 'File dùng được: ' + usable.join('; ') + '. ' : 'Không có file nào dùng được. ') + 'Kiểm tra kết nối ổ, quyền ghi và dung lượng của thư mục bị lỗi, hoặc chọn thư mục khác rồi sao lưu lại.';
   }
   return res;
@@ -170,4 +202,4 @@ function saveLotFile(o) {
   }
 }
 
-module.exports = {backupDestination, backupAll, saveLotFile, writeFileVerified, stampOf};
+module.exports = {backupDestination, backupAll, publishFile, saveLotFile, writeFileVerified, stampOf};

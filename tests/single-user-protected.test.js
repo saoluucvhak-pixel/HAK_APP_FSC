@@ -60,7 +60,8 @@ test('protected single-to-multiple conversion cannot overwrite administrator cre
   const wrong={user:'other-admin',password:'Different-Test-2026!',confirm:'Different-Test-2026!'};
   assert.equal((await a.request('create',wrong)).ok,false);
   assert.equal(a.mode,'single');
-  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),before);
+  // Credentials/mode unchanged, but a failed verification must persist its throttle.
+  assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),{...before,lockout:{failures:1,retryAt:0}});
   assert.equal((await a.request('create',credentials)).ok,true);
   assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),{...before,mode:'account'});
   const reopened=openCompanyAccount(root,'4001234567');
@@ -71,4 +72,15 @@ test('protected single-to-multiple conversion cannot overwrite administrator cre
   assert.equal((await reopened.request('disable',credentials)).ok,true);
   assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),before);
   assert.equal((await reopened.verifySingle(credentials)).ok,true);
+});
+
+test('owner account step-up verifies password without changing account mode',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'hak-stepup-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const a=openCompanyAccount(root,'4001234567');assert.equal((await a.request('create',credentials)).ok,true);
+ const before=JSON.parse(fs.readFileSync(a.file,'utf8'));
+ assert.equal((await a.verifyAdmin({...credentials,password:'incorrect'})).ok,false);
+ assert.equal(a.mode,'account');assert.equal(a.unlocked,true);
+ assert.equal((await a.verifyAdmin(credentials)).ok,true);
+ assert.deepEqual(JSON.parse(fs.readFileSync(a.file,'utf8')),before);
+ a.unlocked=false;assert.equal((await a.verifyAdmin(credentials)).ok,false);
 });

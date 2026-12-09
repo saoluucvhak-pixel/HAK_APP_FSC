@@ -227,6 +227,18 @@ const loginInstall = async w => {
   const rBack = await w.evaluate(() => window.hak.congTy.doi());
   ok('Đổi công ty + Quay lại chỉnh sửa: vẫn ở công ty A, lô chưa lưu còn', rBack.ok === false && rBack.canceled === true && await w.evaluate(() => !!document.getElementById('side') && !document.getElementById('dsCongTy') && (window.__stDirty ? window.__stDirty().length : 0) > 0) && docDs(ud).active === '4001234567', JSON.stringify(rBack));
   await app.evaluate(() => { process.env.HAKQN_CLOSE = 'discard'; });
+  // TC-43: tác vụ (tự sao lưu) treo quá thời gian chờ khi đổi công ty → KHÔNG báo thành công, KHÔNG ép thoát, vẫn ở công ty A và dùng tiếp được
+  {
+    const dsTruoc = fs.readFileSync(path.join(ud, 'companies.json'), 'utf8');
+    await app.evaluate(() => { process.env.HAKQN_TEST_AUTOBK_HANG_MS = '6000'; process.env.HAKQN_TEST_DOI_CHO_MS = '1500'; });
+    const t0 = Date.now(), rTreo = await w.evaluate(() => window.hak.congTy.doi()), ms = Date.now() - t0;
+    await app.evaluate(() => { delete process.env.HAKQN_TEST_AUTOBK_HANG_MS; delete process.env.HAKQN_TEST_DOI_CHO_MS; });
+    ok('TC-43: tác vụ treo quá thời gian chờ → đổi công ty trả DANG_BAN, không báo thành công (' + ms + ' ms)', rTreo.ok === false && rTreo.code === 'DANG_BAN' && ms >= 1400 && ms < 6000, JSON.stringify(rTreo));
+    await sleep(500);
+    ok('TC-43: tiến trình không bị ép thoát, cửa sổ vẫn ở hồ sơ công ty A', app.process().exitCode === null && await w.evaluate(() => !!document.getElementById('side') && !document.getElementById('dsCongTy')));
+    ok('TC-43: dữ liệu công ty A vẫn mở và đọc được, companies.json không đổi', (await w.evaluate(() => window.hak.owners.list())).ok === true && fs.readFileSync(path.join(ud, 'companies.json'), 'utf8') === dsTruoc);
+    // lần đổi kế tiếp (ngay dưới, thời gian chờ thật 30 giây): CHỜ tác vụ còn treo xong rồi mới đóng dữ liệu, sau đó đổi thành công và tiến trình cũ thoát mã 0
+  }
   await restartLauncher(app,()=>doiCongTyMenu(app));
   await w.click('#dsCongTy .muc[data-mst="4001234567"] .ten'); await w.click('#moBtn'); await loginCompany(w,false);
   ok('Bỏ thay đổi khi đổi công ty: lô chưa lưu không được ghi', !(await tenNc(w)).includes('LÊ QUAY LẠI'));

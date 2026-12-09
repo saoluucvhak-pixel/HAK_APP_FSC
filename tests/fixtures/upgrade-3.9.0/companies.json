@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "active": "4001234567",
+  "items": [
+    {
+      "mst": "4001234567",
+      "ten": "CÔNG TY THỬ NÂNG CẤP",
+      "dataDir": "/hak-fixture-390/du-lieu",
+      "licenseFile": "license-4001234567.haklic",
+      "lastUsed": "",
+      "caiDat": {
+        "backupDirSql": "",
+        "backupDirJson": "",
+        "backupDir2": "",
+        "lastBackup": ""
+      }
+    }
+  ]
+}

@@ -128,4 +128,4 @@ test('LT-12 mức lưu trữ: info.nguon giữ nguyên "at" qua lưu/đọc/lưu
   for (let i = 0; i < 3; i++) s.save(s.load());
   assert.deepStrictEqual(rowOf(s, 'f1'), h0); assert.strictEqual(s.load().rs.r1.forests.f1.info.nguon.at, NGUON.at); s.close();
 });
-test.skip('LT-13 [THIẾU Ở GIAO DIỆN] info.nguon.at chỉ ghi khi dữ liệu lô thật đổi: áp dụng lần hai (T8) không đổi at/băm. Logic nằm ở ui/app/17-e-ghi-vao-ho-so.js (lkApply), hiện CHƯA ghi info.nguon và không có hàm thuần để gọi từ Node; bổ sung test khi có hàm thuần hoặc e2e (thiết kế LT-10, R7).', () => {});
+// LT-13 chạy qua giao diện Electron tại scripts/e2e-lookup2.js.

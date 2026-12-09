@@ -46,10 +46,12 @@
       <button id="resetCopy" type="button" class="second">Sao chép mã yêu cầu</button>
       </div>
       <div id="resetVerifyBox">
-        <label for="resetReply">Mã phản hồi (HAKA4.…)</label>
+        <label id="resetReplyLabel" for="resetReply">Mã phản hồi (HAKA4.…)</label>
         <textarea id="resetReply" rows="2" spellcheck="false" autocomplete="off" placeholder="HAKA4.…"></textarea>
-        <label for="resetFile">File phản hồi (.haksetup)</label>
-        <input id="resetFile" type="file" accept=".haksetup,application/json">
+        <div id="resetFileBox">
+          <label for="resetFile">File phản hồi (.haksetup)</label>
+          <input id="resetFile" type="file" accept=".haksetup,application/json">
+        </div>
         <button id="resetVerifyBtn" type="button">Xác minh</button>
       </div>
       <form id="resetNewForm" hidden>

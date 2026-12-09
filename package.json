@@ -1,7 +1,7 @@
 {
   "name": "hakqn-ho-so-khai-thac",
   "productName": "HAKQN - Hồ sơ khai thác và vận chuyển gỗ keo",
-  "version": "3.9.0",
+  "version": "3.9.1",
   "description": "Phần mềm desktop quản lý hồ sơ khai thác và vận chuyển gỗ keo theo từng rừng (HAK Group)",
   "main": "src/main.js",
   "private": true,
@@ -64,7 +64,12 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "HAKQN-HoSoKhaiThac-Setup-${version}.exe"
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    }
   },
   "overrides": {
     "app-builder-lib": {
