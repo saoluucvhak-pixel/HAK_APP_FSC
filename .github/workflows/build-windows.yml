@@ -1,7 +1,8 @@
 name: Build Windows installer
 on:
+  # Chỉ PR vào main, thẻ phát hành v* và chạy tay: không chạy trùng hai runner Windows cho cùng một lần đẩy nhánh PR.
   pull_request:
-    branches: [main, chatgpt/fsc-v33-durable-lockout]
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -9,7 +10,6 @@ on:
         required: false
         default: ''
   push:
-    branches: [chatgpt/fsc-v33-backup-journal]
     tags: ['v*']
 permissions:
   contents: read
@@ -518,10 +518,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1 — chỉ để đọc package.json của đúng commit đã kiểm thử
+        with:
+          ref: ${{ env.TESTED_SHA }}
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131   # v7.0.0
         with:
           name: HAKQN-Setup-${{ github.sha }}
           path: dist
+      - name: Kiểm phiên bản thẻ khớp package.json và BUILD_INFO (chặn phát hành nếu lệch)
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "Thẻ phát hành phải dạng vX.Y.Z: $env:TAG" }
+          $tagVer = $env:TAG.Substring(1)
+          $pkgVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $infoTxt = (Get-Content dist/BUILD_INFO.txt | ConvertFrom-StringData).version
+          $infoJson = (Get-Content dist/BUILD_INFO.json -Raw | ConvertFrom-Json).version
+          Write-Host "thẻ=$tagVer package.json=$pkgVer BUILD_INFO.txt=$infoTxt BUILD_INFO.json=$infoJson"
+          if ($tagVer -cne $pkgVer -or $tagVer -cne $infoTxt -or $tagVer -cne $infoJson) { throw 'Phiên bản thẻ, package.json và BUILD_INFO không khớp: không phát hành' }
       - name: Tạo bản phát hành (Release) kèm bộ cài
         shell: pwsh
         env:

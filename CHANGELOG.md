@@ -13,6 +13,10 @@
     hak_code_quality_test: 5 → 2 cảnh báo, 0 vòng (còn package-lock.json sinh tự động và công cụ QA một-file 10_LICENSE_CENTER/…RC2_RECOVERY_QA.html).
   - Kết quả CI run 48161755390 (ec5fa95, Windows + Ubuntu): unit 1541 test (1537 đạt, 0 lỗi); e2e 185/185 bộ, 3858 kiểm tra đạt, 0 lỗi;
     PDF bố cục đạt; cài đặt/nâng cấp/đóng gói bước 15–29 đạt. Job build nâng giới hạn 70 → 100 phút (run 48148234067 hết giờ ở mốc 70 phút).
+- CI/CD phát hành: build-windows chỉ chạy cho PR vào main, thẻ `v*` và chạy tay (bỏ trigger nhánh tạm, không còn hai runner Windows chạy trùng);
+  job release chặn khi phiên bản thẻ khác `package.json` hoặc BUILD_INFO.txt/.json; windows-ntfs-acl chạy trên PR vào main, main và thẻ `v*`
+  (kiểm NTFS Standard User cũng là bước 7 của job build mà release phụ thuộc); fsc-oauth-session-ci theo dõi main và src/ipc/google-ipc.js, src/mo-url-ngoai.js.
+- Ghi chú phát hành cập nhật đúng thực tế: thay thế SQLite qua staging/journal đã kiểm thử tự động; HAKR1 production TẮT; bộ cài kèm BUILD_INFO.txt/.json, SHA256SUMS.txt, chưa ký số.
 - Bảo mật bản phát hành: tắt Electron fuses RunAsNode, NODE_OPTIONS và --inspect khi đóng gói (không nạp mã vào ứng dụng đã cấp phép qua biến môi trường); CI đọc fuse trong EXE phát hành và chặn nếu còn bật.
 - Sửa: gia hạn giấy phép fsync tệp tạm trước khi đổi tên (mất điện không để lại giấy phép rỗng) — TC-14.
 - Sửa: tệp tài khoản hồ sơ bị mất không còn cho thiết lập lại quản trị âm thầm — TC-67.

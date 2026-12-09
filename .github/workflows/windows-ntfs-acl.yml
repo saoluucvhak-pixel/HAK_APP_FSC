@@ -1,9 +1,12 @@
 name: Windows NTFS ACL (Standard User)
 on:
+  # Chạy trên PR vào main, main, thẻ phát hành v* và chạy tay (cùng kiểm này cũng là bước 7 của job build trong build-windows.yml).
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
-    branches: [chatgpt/fsc-v33-backup-journal, claude/sleepy-cerf-t7f6nu]
-    paths: ['scripts/windows-ntfs-acl.js', 'scripts/acl-probe.js', 'scripts/acl-fixture.js', '.github/workflows/windows-ntfs-acl.yml', 'src/settings.js', 'src/store.js', 'src/backup.js', 'src/datamove.js', 'src/backup-manifest.js', 'src/company-journal.js', 'src/congty-ds.js', 'src/congtygp.js', 'src/database-lease.js']
+    branches: [main]
+    tags: ['v*']
 permissions:
   contents: read
 concurrency:

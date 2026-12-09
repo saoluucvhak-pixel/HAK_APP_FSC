@@ -1,12 +1,22 @@
 name: FSC OAuth session regression
 on:
   push:
-    branches: [chatgpt/fsc-oauth-session-hardening]
-  pull_request:
-    branches: [chatgpt/fsc-v33-backup-journal]
+    branches: [main]
     paths:
       - 'src/google-auth.js'
+      - 'src/mo-url-ngoai.js'
       - 'src/main.js'
+      - 'src/ipc/google-ipc.js'
+      - 'ui/app/17-*.js'
+      - 'tests/google-auth-session.test.js'
+      - '.github/workflows/fsc-oauth-session-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/google-auth.js'
+      - 'src/mo-url-ngoai.js'
+      - 'src/main.js'
+      - 'src/ipc/google-ipc.js'
       - 'ui/app/17-*.js'
       - 'tests/google-auth-session.test.js'
       - '.github/workflows/fsc-oauth-session-ci.yml'
@@ -27,6 +37,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version: 22}
       - run: node --check src/main.js
+      - run: node --check src/ipc/google-ipc.js
+      - run: node --check src/mo-url-ngoai.js
       - run: node --check ui/app/17-a-tra-cuu.js
       - run: node --check ui/app/17-e-ghi-vao-ho-so.js
-      - run: node --test tests/google-auth-session.test.js
+      - run: node --test tests/google-auth-session.test.js tests/mo-url-ngoai.test.js

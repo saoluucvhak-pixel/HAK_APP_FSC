@@ -7,6 +7,8 @@ Bằng chứng chính: GitHub Actions **run 48074250321** trên commit **5e28f69
 unit 1524 test (1520 đạt, 0 lỗi, 4 bỏ qua chmod — ứng với bước NTFS ACL thật), e2e Electron **184/184 bộ, 3848 kiểm tra đạt**,
 bố cục Word qua PDF 6/6 bộ (159 kiểm tra), 29 bước cài đặt/nâng cấp/đóng gói đều đạt. Lượt chạy trên thẻ phát hành v3.9.1 dựng và kiểm lại toàn bộ trước khi tạo Release.
 
+Chốt PASS trên đúng commit phát hành: lượt CI của thẻ v3.9.1 (dựng lại độc lập, kiểm lại toàn bộ trước khi tạo Release) — số liệu ở mục Bàn giao.
+
 Trạng thái: PASS = có bằng chứng đạt · FAIL = lỗi hoặc thiếu bằng chứng bắt buộc · N/A = không áp dụng · NOT_RUN = kiểm thử tùy chọn chưa chạy.
 
 | TC | Tiêu chí | Trạng thái | Bằng chứng (CI run 48074250321 trừ khi ghi khác) |
