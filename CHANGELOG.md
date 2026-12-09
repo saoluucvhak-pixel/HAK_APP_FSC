@@ -2,6 +2,17 @@
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 
+- Rà soát theo HAK MASTER V4.0 / .hakquality.json (không đổi quy cách bản in BM-01..BM-20, HAKR1 production vẫn tắt):
+  - Bảo mật: cửa sổ công cụ in phiếu cân chặn điều hướng (will-navigate); đăng nhập Google chỉ mở URL `https://accounts.google.com/`
+    (sai scheme/host/cổng/userinfo bị từ chối, ghi WARN OPEN_EXTERNAL_DENIED); e2e mới nạp chuỗi tấn công vào file Excel danh mục
+    đối tượng/xe (xem trước, lưu SQLite, danh mục, tìm kiếm) — rà innerHTML ở ui/app: dữ liệu SQLite/Excel/Sheets đều qua esc() hoặc textContent.
+  - Cấu trúc: gỡ vòng phụ thuộc doituong.js ↔ xedm.js (src/dttracuu.js); src/main.js 2636 → 715 dòng, tách sang src/ipc/*-ipc.js
+    (khung, license, data, print, google, company, settings, backup) và src/main-*.js; tên kênh IPC, fromMainFrame, kiểm quyền giữ nguyên.
+  - Ghi cảnh báo có ngữ cảnh thay cho catch rỗng ở congty-ds, company-account, database-lease, backup-manifest (src/canh-bao.js → nhật ký app).
+  - scripts/kiem-kich-thuoc.js kiểm thêm maxLines và vòng require; CI chặn khi mã ứng dụng vượt 1000 dòng hoặc có vòng.
+    hak_code_quality_test: 5 → 2 cảnh báo, 0 vòng (còn package-lock.json sinh tự động và công cụ QA một-file 10_LICENSE_CENTER/…RC2_RECOVERY_QA.html).
+  - Kết quả CI run 48161755390 (ec5fa95, Windows + Ubuntu): unit 1541 test (1537 đạt, 0 lỗi); e2e 185/185 bộ, 3858 kiểm tra đạt, 0 lỗi;
+    PDF bố cục đạt; cài đặt/nâng cấp/đóng gói bước 15–29 đạt. Job build nâng giới hạn 70 → 100 phút (run 48148234067 hết giờ ở mốc 70 phút).
 - Bảo mật bản phát hành: tắt Electron fuses RunAsNode, NODE_OPTIONS và --inspect khi đóng gói (không nạp mã vào ứng dụng đã cấp phép qua biến môi trường); CI đọc fuse trong EXE phát hành và chặn nếu còn bật.
 - Sửa: gia hạn giấy phép fsync tệp tạm trước khi đổi tên (mất điện không để lại giấy phép rỗng) — TC-14.
 - Sửa: tệp tài khoản hồ sơ bị mất không còn cho thiết lập lại quản trị âm thầm — TC-67.

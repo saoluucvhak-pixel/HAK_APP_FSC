@@ -108,7 +108,7 @@ jobs:
         run: test -f reports/e2e-pdf/summary.md && cat reports/e2e-pdf/summary.md >> "$GITHUB_STEP_SUMMARY" || true
   build:
     runs-on: windows-latest
-    timeout-minutes: 70   # Electron E2E và dựng lại các bản QA từ mã nguồn cũ
+    timeout-minutes: 100   # Electron E2E (185 bộ, ~53 phút) và dựng lại các bản QA từ mã nguồn cũ; 70 phút đã hết giờ ở run 48148234067
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
