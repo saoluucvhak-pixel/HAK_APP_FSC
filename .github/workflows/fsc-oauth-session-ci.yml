@@ -7,6 +7,8 @@ on:
       - 'src/mo-url-ngoai.js'
       - 'src/main.js'
       - 'src/ipc/google-ipc.js'
+      - 'src/ipc/khung-ipc.js'
+      - 'tests/khung-ipc-activation.test.js'
       - 'ui/app/17-*.js'
       - 'tests/google-auth-session.test.js'
       - '.github/workflows/fsc-oauth-session-ci.yml'
@@ -17,6 +19,8 @@ on:
       - 'src/mo-url-ngoai.js'
       - 'src/main.js'
       - 'src/ipc/google-ipc.js'
+      - 'src/ipc/khung-ipc.js'
+      - 'tests/khung-ipc-activation.test.js'
       - 'ui/app/17-*.js'
       - 'tests/google-auth-session.test.js'
       - '.github/workflows/fsc-oauth-session-ci.yml'
@@ -41,4 +45,4 @@ jobs:
       - run: node --check src/mo-url-ngoai.js
       - run: node --check ui/app/17-a-tra-cuu.js
       - run: node --check ui/app/17-e-ghi-vao-ho-so.js
-      - run: node --test tests/google-auth-session.test.js tests/mo-url-ngoai.test.js
+      - run: node --test tests/google-auth-session.test.js tests/mo-url-ngoai.test.js tests/khung-ipc-activation.test.js

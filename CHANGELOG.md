@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.9.3 — Sửa cổng quyền kích hoạt và race condition
+- Cho phép bootstrap kích hoạt trong setup chỉ khi danh sách công ty hợp lệ, chưa hỏng và đang rỗng; danh sách có dữ liệu hoặc lỗi vẫn yêu cầu quyền quản trị.
+- Tách trạng thái bận của `license:request` và `license:submit`; chặn quay lại danh sách khi đang xác minh giấy phép hoặc tạo dữ liệu, nhưng cho phép hủy request đang chạy.
+- Hiển thị lỗi quay lại danh sách ở đúng vùng phản hồi của màn kích hoạt hoặc khung tạo dữ liệu.
+- Bổ sung kiểm thử hồi quy cho setup rỗng/dữ liệu lỗi và các race condition request/submit.
+
 ## 3.9.2 — Khởi động, cấp phép và dữ liệu bền vững
 - Tránh treo khi lấy mã máy bằng cache tiến trình, single-flight và timeout có dọn tiến trình con.
 - Sửa quyền và hoàn tác luồng thêm công ty, quay lại danh sách, thoát màn kích hoạt; chặn mở chồng hộp thoại chọn thư mục.

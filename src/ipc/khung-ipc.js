@@ -18,7 +18,9 @@ module.exports = function dangKyKhungIpc(chinh, ipcChung) {
   const licenseChannels = new Set(['license:status', 'license:request', 'license:copy', 'license:submit', 'license:quit', 'congty:ds', 'congty:chon', 'congty:them', 'congty:veDs', 'congty:doiThuMuc', 'congty:taoMoi', 'congty:thuMucMoi', 'congty:huyMoi', 'congty:go', 'congty:ketNoiLai', 'congty:recovery']);
   const installChannels = new Set(['install:status','install:login','install:lock','install:create','install:resetRequest','install:resetCopy','install:resetVerify','install:resetSet','install:resetCancel','renew:request','renew:copy','renew:submit','renew:cancel']);
   const installMutations = new Set(['congty:them','congty:doiThuMuc','congty:taoMoi','congty:thuMucMoi','license:submit','congty:go','congty:ketNoiLai']);
-  let activationBusy = false;
+  const canBootstrapEmptySetup = ds => chinh.installAdmin?.mode === 'setup' && !ds.loi && !ds.hong && ds.items.length === 0;
+  let requestBusy = false;
+  let submitBusy = false;
   let activationEpoch = 0;
   const activationChannels = new Set(['license:request','license:copy','license:submit','congty:veDs','congty:taoMoi','congty:thuMucMoi','congty:huyMoi']);
   const recoveryChannels = new Set(['account:status','account:resetRequest','account:resetCopy','account:resetVerify','account:resetSet','account:resetCancel','account:resetBack']);
@@ -74,8 +76,8 @@ module.exports = function dangKyKhungIpc(chinh, ipcChung) {
     }
     if (chinh.drainingCompany || chinh.relaunchingCompany) return {ok:false,code:'DANG_BAN',error:'Đang đóng phiên công ty.'};
     if (activationChannels.has(channel)) {
-      if ((channel === 'license:quit' && chinh.dangTao) || (channel !== 'license:quit' && (chinh.manChon || chinh.store || (chinh.licenseOk() && !chinh.themCongTy) || chinh.dangDoi || (activationBusy && channel !== 'congty:veDs')))) return forbidden();
-      if (chinh.themCongTy && !chinh.installAuthorized()) return forbidden();
+      if (chinh.manChon || chinh.store || (chinh.licenseOk() && !chinh.themCongTy) || chinh.dangDoi || ((requestBusy || submitBusy) && channel !== 'congty:veDs') || (channel === 'congty:veDs' && (submitBusy || chinh.dangTao))) return forbidden();
+      if (chinh.themCongTy && !(chinh.installAuthorized() || canBootstrapEmptySetup(DsCongTy.docDs(app.getPath('userData'))))) return forbidden();
     }
     if (channel === 'congty:ds' && !chinh.manChon) return forbidden();
     if (installChannels.has(channel)) {
@@ -87,18 +89,18 @@ module.exports = function dangKyKhungIpc(chinh, ipcChung) {
     }
     if (installMutations.has(channel)) {
       const ds = DsCongTy.docDs(app.getPath('userData'));
-      if (ds.loi || ds.hong || ds.items.length || chinh.installAdmin?.mode !== 'setup') {
-        if (!(chinh.installAuthorized() || (channel === 'congty:them' && chinh.installAdmin?.mode === 'setup' && !ds.loi && !ds.hong && ds.items.length === 0))) return {ok:false,code:'INSTALL_ADMIN_REQUIRED',error:'Cần đăng nhập quản trị bản cài.'};
-      }
+      if (!canBootstrapEmptySetup(ds) && !chinh.installAuthorized()) return {ok:false,code:'INSTALL_ADMIN_REQUIRED',error:'Cần đăng nhập quản trị bản cài.'};
     }
     if (licenseChannels.has(channel)) {
       if (channel === 'license:request' || channel === 'license:submit') {
         const epoch = ++activationEpoch;
-        activationBusy=true;
-        try {return Promise.resolve(fn(e,...args)).finally(()=>{if(activationEpoch===epoch)activationBusy=false;});}
-        catch(err){if(activationEpoch===epoch)activationBusy=false;throw err;}
+        const busy = channel === 'license:request' ? 'requestBusy' : 'submitBusy';
+        if (channel === 'license:request') requestBusy = true;
+        else submitBusy = true;
+        try {return Promise.resolve(fn(e,...args)).finally(()=>{if(activationEpoch===epoch){if(busy==='requestBusy')requestBusy=false;else submitBusy=false;}});}
+        catch(err){if(activationEpoch===epoch){if(busy==='requestBusy')requestBusy=false;else submitBusy=false;}throw err;}
       }
-      if (channel === 'congty:veDs') { activationEpoch++; activationBusy = false; }
+      if (channel === 'congty:veDs' && requestBusy) { activationEpoch++; requestBusy = false; }
       if (channel === 'license:quit' && chinh.dangTao) return forbidden();
       return fn(e,...args);
     }
