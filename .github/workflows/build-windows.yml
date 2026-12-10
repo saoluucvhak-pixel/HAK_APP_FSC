@@ -315,6 +315,8 @@ jobs:
           gh release download v1.4.33 --repo $env:GITHUB_REPOSITORY -p 'HAKQN-HoSoKhaiThac-Setup-1.4.33.exe' -D $old
           $downloadExit = $LASTEXITCODE
           $oldSetup = Join-Path $old 'HAKQN-HoSoKhaiThac-Setup-1.4.33.exe'
+          $legacyCommit = '91534882c1fe28ec4e12e8cb64714afae3279ae2'
+          $legacyOrigin = 'release-asset'
           if ($downloadExit -eq 0 -and (Test-Path $oldSetup)) {
             $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
             if ($h -ne '15DC58545276FED4C0CE8565B36D9D6856010E4E066E8AAEE91078DA2F68E6AD') { throw "Bộ cài v1.4.33 tải về không khớp mã băm công bố: $h" }
@@ -325,20 +327,24 @@ jobs:
             $legacySource = Join-Path $env:RUNNER_TEMP 'HAKQN-v1.4.33-source'
             git fetch --depth=1 origin refs/tags/v1.4.33
             if ($LASTEXITCODE -ne 0) { throw 'Không tải được tag nguồn v1.4.33' }
-            $legacyCommit = (git rev-parse 'FETCH_HEAD^{commit}').Trim()
-            if ($legacyCommit -ne '91534882c1fe28ec4e12e8cb64714afae3279ae2') { throw "Tag v1.4.33 trỏ tới commit khác: $legacyCommit" }
+            $fetchedCommit = (git rev-parse 'FETCH_HEAD^{commit}').Trim()
+            if ($fetchedCommit -ne $legacyCommit) { throw "Tag v1.4.33 trỏ tới commit khác: $fetchedCommit" }
             git worktree add --detach $legacySource $legacyCommit
             if ($LASTEXITCODE -ne 0) { throw 'Không tạo được worktree nguồn v1.4.33' }
             npm ci --prefix $legacySource
             if ($LASTEXITCODE -ne 0) { throw 'Không cài được dependency của nguồn v1.4.33' }
             npm run build:html --prefix $legacySource
             if ($LASTEXITCODE -ne 0) { throw 'Không dựng được HTML của nguồn v1.4.33' }
-            npm run dist --prefix $legacySource
+            # Builder 25 đọc .git/config trực tiếp, còn worktree dùng tệp .git trỏ sang repo chính.
+            # Cấp metadata GitHub cho lần build thử; script lịch sử vẫn dùng --publish never.
+            $owner, $repo = $env:GITHUB_REPOSITORY.Split('/')
+            npm run dist --prefix $legacySource -- '-c.publish.provider=github' "-c.publish.owner=$owner" "-c.publish.repo=$repo"
             if ($LASTEXITCODE -ne 0) { throw 'Không dựng được bộ cài Windows từ nguồn v1.4.33' }
             $builtOldSetup = Join-Path $legacySource 'dist/HAKQN-HoSoKhaiThac-Setup-1.4.33.exe'
             if (-not (Test-Path $builtOldSetup)) { throw 'Build từ tag không tạo installer v1.4.33 như mong đợi' }
             Copy-Item $builtOldSetup $oldSetup -Force
             $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
+            $legacyOrigin = 'pinned-source-build'
             Write-Host "Nguồn bộ cài cũ: build từ tag v1.4.33, commit $legacyCommit; SHA-256=$h"
           }
           $dir = Join-Path $env:RUNNER_TEMP 'HAKQN-upgrade1433'; $ud = Join-Path $env:RUNNER_TEMP 'hakqn-upgrade1433-userdata'
@@ -375,6 +381,9 @@ jobs:
           if (-not $auto) { throw "Sau nâng cấp không có bản tự sao lưu hằng ngày trong $bk" }
           Write-Host "Bản tự sao lưu: $($auto.Name -join ', ')"
           Copy-Item $out dist/smoke-upgrade1433.json
+          [ordered]@{version=$oldRes.version; origin=$legacyOrigin; commit=$legacyCommit;
+            sha256=$h.ToLowerInvariant(); size=(Get-Item $oldSetup).Length} |
+            ConvertTo-Json | Set-Content dist/smoke-upgrade1433-source.json
       - name: Nâng cấp từ bản dựng 1.4.38 (dựng từ commit cố định 6c37b82, dữ liệu do chính bản đó tạo) lên bản mới, kiểm tra dữ liệu (SQLite v5 sang v6, trường cũ)
         shell: pwsh
         env:
