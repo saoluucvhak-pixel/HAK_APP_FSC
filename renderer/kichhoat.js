@@ -40,7 +40,7 @@ $('newBtn').addEventListener('click', async () => {
 $('quitBtn').addEventListener('click', async () => { try { const r = await window.hak.license.quit(); if (!r?.ok) { const target = !$('taoPanel').hidden ? sayTao : say; target(r?.error || 'Không thoát được.'); } } catch (_) { const target = !$('taoPanel').hidden ? sayTao : say; target('Không kết nối được với ứng dụng.'); } });
 async function veDanhSach() {
   try { const r = await window.hak.congTy.veDs(); if (!r?.ok) { const target = !$('taoPanel').hidden ? sayTao : say; target(r?.error || 'Chưa quay lại được danh sách công ty.'); } }
-  catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+  catch (_) { const target = !$('taoPanel').hidden ? sayTao : say; target('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
 }
 $('veDsBtn').addEventListener('click', veDanhSach);
 
