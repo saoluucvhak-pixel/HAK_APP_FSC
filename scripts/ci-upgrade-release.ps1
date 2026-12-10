@@ -25,7 +25,11 @@ if (Test-Path -LiteralPath $oldSetup -PathType Leaf) {
   $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
   $origin = 'pinned-source-build'
 } else {
-  if ($AllowMissingRelease) { Write-Host "::warning::Không tìm thấy bộ cài v$OldVersion."; return }
+  if ($AllowMissingRelease) {
+    Write-Host "::warning::Không tìm thấy bộ cài v$OldVersion."
+    # The Actions PowerShell wrapper exits with the last native command's code.
+    exit 0
+  }
   throw "Không tìm thấy bộ cài v$OldVersion."
 }
 # Licensed historical releases need a separate QA build for unattended data creation.
