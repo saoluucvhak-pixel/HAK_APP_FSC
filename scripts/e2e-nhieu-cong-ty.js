@@ -32,12 +32,23 @@ const khung = async w => { await w.waitForSelector('#taoPanel:not([hidden])', {t
 const phanHoiTao = async w => { await w.waitForFunction(() => (document.getElementById('taoFeedback').textContent || '').trim() && !document.getElementById('taoBtn').disabled, null, {timeout: 20000}); return w.innerText('#taoFeedback'); };
 const clickQuit = async (app, w, selector) => {
   const p = app.process();
+  await w.locator(selector).waitFor({state: 'visible'});
+  let timer, onExit;
   const exited = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error('Quit button did not exit Electron')), 15000);
-    p.once('exit', code => { clearTimeout(timer); resolve(code); });
+    timer = setTimeout(() => reject(Error('Quit button did not exit Electron')), 15000);
+    onExit = resolve;
+    p.once('exit', onExit);
   });
-  await w.click(selector);
-  return exited;
+  try {
+    // Electron may close the page before Playwright acknowledges the click.
+    const clicked = w.click(selector, {timeout: 12000}).catch(error => {
+      if (!w.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+    });
+    return await Promise.all([clicked, exited]).then(([, code]) => code);
+  } finally {
+    clearTimeout(timer);
+    p.off('exit', onExit);
+  }
 };
 
 const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
