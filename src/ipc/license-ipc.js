@@ -184,7 +184,15 @@ module.exports = function dangKyLicenseIpc(chinh, ipcChung) {
     try { return await chinh.nhanGiayPhep(gpMoi, r, xoaTam); }
     catch (err) { xoaTam(); chinh.gpCho = null; chinh.log('ERROR', 'Không lưu được giấy phép: ' + err.message); return {ok: false, error: 'Không lưu được giấy phép: ' + err.message}; }
   });
-  ipcChung.handle('license:quit', () => { setImmediate(() => app.exit(chinh.ARG_ACTIVATE_INSTALL ? 1 : 0)); return {ok: true}; });
+  ipcChung.handle('license:quit', () => {
+    if (chinh.dangTao) return ipcChung.forbidden();
+    if (chinh.gpCho) {
+      try { fs.rmSync(path.join(app.getPath('userData'), chinh.GP_TAM), {force: true}); }
+      catch (err) { chinh.log('WARN', 'Không xóa được file giấy phép tạm khi thoát: ' + (err.code || err.message)); }
+    }
+    setImmediate(() => app.exit(chinh.ARG_ACTIVATE_INSTALL ? 1 : 0));
+    return {ok: true};
+  });
   ipcChung.handle('congty:thongBao', () => { const m = chinh.thongBaoCongTy; chinh.thongBaoCongTy = []; return {ok: true, thongBao: m}; });
   ipcChung.handle('congty:recovery', async(e,mst)=>{
     if(!chinh.manChon || chinh.dangDoi || chinh.dangTao || chinh.gpCho || chinh.themCongTy || chinh.store || chinh.installAdmin?.busy) return ipcChung.forbidden();

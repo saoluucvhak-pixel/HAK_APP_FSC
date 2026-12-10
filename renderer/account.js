@@ -20,14 +20,24 @@ async function displayAccount() {
   const setup = status.mode === 'setup';
   const mode = document.getElementById('accountMode');
   const modeRow = document.getElementById('accountModeRow');
+  const modeCards = [...document.querySelectorAll('[data-mode-choice]')];
   // Only scoped company accounts support protected single-user setup.
   modeRow.hidden = !(setup && status.companyScoped);
   const updateMode = () => {
     const single = !modeRow.hidden && mode.value === 'single';
+    for (const card of modeCards) {
+      const selected = card.dataset.modeChoice === mode.value;
+      card.classList.toggle('selected', selected);
+      card.setAttribute('aria-pressed', String(selected));
+    }
     title.textContent = setup ? 'Thiết lập chế độ sử dụng' : 'Đăng nhập HAKQN';
     submit.textContent = setup ? (single ? 'Thiết lập một người dùng và mở HAKQN' : 'Tạo tài khoản và mở HAKQN') : 'Đăng nhập';
     document.getElementById('accountModeHint').textContent = single ? 'Không cần đăng nhập mỗi phiên. Giữ mật khẩu quản trị để xác thực thao tác quan trọng.' : 'Tạo tài khoản quản trị công ty và quản lý quyền người dùng.';
   };
+  for (const card of modeCards) card.addEventListener('click', () => {
+    mode.value = card.dataset.modeChoice;
+    mode.dispatchEvent(new Event('change', {bubbles: true}));
+  });
   mode.addEventListener('change', updateMode);
   updateMode();
   document.getElementById('accountConfirmRow').hidden = !setup;

@@ -5,16 +5,25 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tài khoản HAKQN</title>
+  <link rel="stylesheet" href="./hak-luxe.css">
   <link rel="stylesheet" href="./account.css">
   <script defer src="./account.js"></script>
 </head>
 <body>
   <main>
-    <p class="brand">HAKQN</p>
+    <p class="brand">HAK GROUP · TÀI KHOẢN</p>
     <h1 id="accountTitle">Tài khoản HAKQN</h1>
     <form id="accountForm" hidden>
       <div id="accountModeRow" hidden>
         <label for="accountMode">Chế độ sử dụng</label>
+        <div id="accountModeCards" class="mode-cards" role="group" aria-label="Chọn chế độ sử dụng">
+          <button type="button" class="mode-card" data-mode-choice="account" aria-pressed="true">
+            <span class="mode-icon" aria-hidden="true">▤</span><strong>Nhiều người dùng — phân quyền</strong><small>Đăng nhập theo tài khoản, quản lý quyền từng người.</small>
+          </button>
+          <button type="button" class="mode-card" data-mode-choice="single" aria-pressed="false">
+            <span class="mode-icon" aria-hidden="true">♙</span><strong>Một người dùng — xác thực khi quản trị</strong><small>Mở trực tiếp; xác thực mật khẩu cho thao tác quản trị.</small>
+          </button>
+        </div>
         <select id="accountMode" name="mode">
           <option value="account">Nhiều người dùng — đăng nhập mỗi phiên</option>
           <option value="single">Một người dùng — xác thực khi quản trị</option>

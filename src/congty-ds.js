@@ -1,7 +1,7 @@
 'use strict';
 /* Danh sách công ty trên máy (companies.json trong userData): mỗi công ty có thư mục dữ liệu và file giấy phép riêng.
  * Không phụ thuộc Electron để kiểm thử bằng Node. Các hàm sửa danh sách luôn trả bản mới, không đổi bản đầu vào. */
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), crypto = require('node:crypto');
 const {chuanMst} = require('./congtygp');
 const {canhBao} = require('./canh-bao');
 const FILE = 'companies.json', DB_NAME = 'hakqn.sqlite';
@@ -83,9 +83,15 @@ function ghiDs(dir, ds) {
   const existing = docDs(dir);
   if (existing.loi) throw loi('DS_LOI', moTaLoiDoc(dir, existing));
   fs.mkdirSync(dir, {recursive: true});
-  const f = path.join(dir, FILE), tmp = f + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({v: 1, active: ds.active || '', items: ds.items}, null, 2));
-  fs.renameSync(tmp, f);   // ghi trọn vẹn rồi mới thay, tránh file danh sách dở dang
+  const f = path.join(dir, FILE), tmp = f + '.tmp-' + crypto.randomBytes(12).toString('hex');
+  const fd = fs.openSync(tmp, 'wx');
+  try {
+    try { fs.writeFileSync(fd, JSON.stringify({v: 1, active: ds.active || '', items: ds.items}, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, f);
+  } finally {
+    try { fs.rmSync(tmp, {force: true}); }
+    catch (e) { canhBao('congty-ds', 'dọn tệp tạm companies.json', e); }
+  }
 }
 
 /* Thư mục dữ liệu trống = mặc định (userData): hai mục cùng mặc định là trùng. Windows không phân biệt hoa/thường. */

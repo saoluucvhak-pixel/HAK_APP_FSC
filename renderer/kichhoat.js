@@ -4,12 +4,17 @@ const feedback = $('feedback'), requestCode = $('requestCode'), activateBtn = $(
 const say = (text, ok) => { feedback.textContent = text || ''; feedback.className = ok ? 'ok' : ''; };
 let tuDanhSach = false;
 
+let requestBusy = false;
 async function newRequest() {
-  const r = await window.hak.license.request();
-  if (!r?.ok) { requestCode.value = ''; say(r?.error || 'Không tạo được mã yêu cầu trên máy này.'); activateBtn.disabled = true; return; }
-  requestCode.value = r.wire;
-  activateBtn.disabled = false;
-  say('');
+  if (requestBusy) return;
+  requestBusy = true;
+  for (const id of ['newBtn','copyBtn','chonThuMucBtn']) { const button = $(id); if (button) button.disabled = true; }
+  try {
+    const r = await window.hak.license.request();
+    if (!r?.ok) { requestCode.value = ''; say(r?.error || 'Không tạo được mã yêu cầu trên máy này.'); activateBtn.disabled = true; return; }
+    requestCode.value = r.wire; activateBtn.disabled = false; say('');
+  } catch (_) { requestCode.value = ''; activateBtn.disabled = true; say('Không kết nối được với ứng dụng. Hãy thử lại.'); }
+  finally { requestBusy = false; for (const id of ['newBtn','copyBtn','chonThuMucBtn']) { const button = $(id); if (button) button.disabled = false; } }
 }
 
 async function init() {
@@ -32,9 +37,9 @@ $('newBtn').addEventListener('click', async () => {
   await newRequest();
   if (requestCode.value) say('Đã tạo mã yêu cầu mới. Phản hồi của mã cũ không còn dùng được.', true);
 });
-$('quitBtn').addEventListener('click', () => { window.hak.license.quit(); });
+$('quitBtn').addEventListener('click', async () => { try { const r = await window.hak.license.quit(); if (!r?.ok) { const target = !$('taoPanel').hidden ? sayTao : say; target(r?.error || 'Không thoát được.'); } } catch (_) { const target = !$('taoPanel').hidden ? sayTao : say; target('Không kết nối được với ứng dụng.'); } });
 async function veDanhSach() {
-  try { const r = await window.hak.congTy.veDs(); if (!r?.ok) say(r?.error || 'Chưa quay lại được danh sách công ty.'); }
+  try { const r = await window.hak.congTy.veDs(); if (!r?.ok) { const target = !$('taoPanel').hidden ? sayTao : say; target(r?.error || 'Chưa quay lại được danh sách công ty.'); } }
   catch (_) { say('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
 }
 $('veDsBtn').addEventListener('click', veDanhSach);
@@ -82,12 +87,15 @@ async function dongKhungTao() {
   if (requestCode.value) say('Đã hủy, chưa lưu giấy phép nào. Mã yêu cầu cũ đã dùng; gửi mã yêu cầu mới này cho HAK nếu cần kích hoạt lại.', true);
 }
 $('chonThuMucBtn').addEventListener('click', async () => {
+  if (requestBusy) return;
+  $('chonThuMucBtn').disabled = true;
   try {
     const r = await window.hak.congTy.thuMucMoi();
     if (r?.canceled) return;
     if (!r?.ok) { sayTao(r?.error || 'Không chọn được thư mục.'); return; }
     thuMucChon = r.dir; $('taoThuMuc').textContent = r.dich; sayTao('');
   } catch (_) { sayTao('Chưa kết nối được với ứng dụng. Hãy thử lại.'); }
+  finally { $('chonThuMucBtn').disabled = false; }
 });
 taoBtn.addEventListener('click', async () => {
   if (taoBtn.disabled) return;

@@ -311,12 +311,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           . ./scripts/ci-install.ps1
+          . ./scripts/ci-build-legacy-installer.ps1
           $old = Join-Path $env:RUNNER_TEMP 'old-release-1433'; New-Item -ItemType Directory $old | Out-Null
           gh release download v1.4.33 --repo $env:GITHUB_REPOSITORY -p 'HAKQN-HoSoKhaiThac-Setup-1.4.33.exe' -D $old
+          $downloadExit = $LASTEXITCODE
           $oldSetup = Join-Path $old 'HAKQN-HoSoKhaiThac-Setup-1.4.33.exe'
-          if (-not (Test-Path $oldSetup)) { throw 'Thiếu bộ cài v1.4.33 để kiểm tra nâng cấp trên Windows' }
-          $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
-          if ($h -ne '15DC58545276FED4C0CE8565B36D9D6856010E4E066E8AAEE91078DA2F68E6AD') { throw "Bộ cài v1.4.33 tải về không khớp mã băm công bố: $h" }
+          $legacyCommit = '91534882c1fe28ec4e12e8cb64714afae3279ae2'
+          $legacyOrigin = 'release-asset'
+          if ($downloadExit -eq 0 -and (Test-Path $oldSetup)) {
+            $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
+            if ($h -ne '15DC58545276FED4C0CE8565B36D9D6856010E4E066E8AAEE91078DA2F68E6AD') { throw "Bộ cài v1.4.33 tải về không khớp mã băm công bố: $h" }
+            Write-Host "Nguồn bộ cài cũ: GitHub Release v1.4.33; SHA-256=$h"
+          } else {
+            # Release asset lịch sử có thể đã được dọn. Dựng đúng tag đã ghim để vẫn kiểm tra cài đặt thật và nâng cấp trên Windows.
+            Write-Host '::warning::Không còn asset installer v1.4.33; dựng bộ cài thử từ tag và commit lịch sử đã ghim.'
+            Build-PinnedLegacyInstaller -Version 1.4.33 -Commit $legacyCommit -Destination $oldSetup
+            $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
+            $legacyOrigin = 'pinned-source-build'
+            Write-Host "Nguồn bộ cài cũ: build từ tag v1.4.33, commit $legacyCommit; SHA-256=$h"
+          }
           $dir = Join-Path $env:RUNNER_TEMP 'HAKQN-upgrade1433'; $ud = Join-Path $env:RUNNER_TEMP 'hakqn-upgrade1433-userdata'
           $ec = Install-Setup -Setup $oldSetup -Dir $dir -Tag 'upgrade-v1433-old'
           if ($ec -ne 0) { throw "Cài v1.4.33 lỗi, mã thoát $ec" }
@@ -351,6 +364,9 @@ jobs:
           if (-not $auto) { throw "Sau nâng cấp không có bản tự sao lưu hằng ngày trong $bk" }
           Write-Host "Bản tự sao lưu: $($auto.Name -join ', ')"
           Copy-Item $out dist/smoke-upgrade1433.json
+          [ordered]@{version=$oldRes.version; origin=$legacyOrigin; commit=$legacyCommit;
+            sha256=$h.ToLowerInvariant(); size=(Get-Item $oldSetup).Length} |
+            ConvertTo-Json | Set-Content dist/smoke-upgrade1433-source.json
       - name: Nâng cấp từ bản dựng 1.4.38 (dựng từ commit cố định 6c37b82, dữ liệu do chính bản đó tạo) lên bản mới, kiểm tra dữ liệu (SQLite v5 sang v6, trường cũ)
         shell: pwsh
         env:
@@ -446,11 +462,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.2.0 -Sha256 6073B85F6D59A738E9A85473633196B12B06EF9D439D0497CAA5857630DC99F1 -AllowMissingRelease
-      - name: Nâng cấp từ bộ cài phát hành v2.3.0
+      - name: Nâng cấp từ bộ cài v2.3.0 (asset phát hành hoặc dựng đúng nguồn ghim)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.3.0 -Sha256 B8BCBDAE1B3655E885741C07A72E161C4C19B393216ABF32FA00026D292E63A5
+        run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.3.0 -Sha256 B8BCBDAE1B3655E885741C07A72E161C4C19B393216ABF32FA00026D292E63A5 -PinnedSourceCommit b375aa5ea820f81acfa4786f8d7f80079429d9bd
       - name: Kiểm tra bộ cài chính thức v3.8.0 và nâng cấp dữ liệu từ bản QA cùng commit (bắt buộc)
         shell: pwsh
         env:

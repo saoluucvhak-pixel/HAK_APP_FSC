@@ -1,4 +1,12 @@
-# Nhật ký thay đổi
+# Changelog
+
+## 3.9.2 — Khởi động, cấp phép và dữ liệu bền vững
+- Tránh treo khi lấy mã máy bằng cache tiến trình, single-flight và timeout có dọn tiến trình con.
+- Sửa quyền và hoàn tác luồng thêm công ty, quay lại danh sách, thoát màn kích hoạt; chặn mở chồng hộp thoại chọn thư mục.
+- Ghi settings.json và companies.json bằng tệp tạm riêng, fsync trước khi đổi tên.
+- Xóa biến kiểm thử trên bản đóng gói, giới hạn smoke test cho bản nguồn và QA.
+- Ghim action của workflow kho giấy phép QA.
+
 
 ## 3.9.1 — Bảo vệ sao lưu, phục hồi và bản nháp
 

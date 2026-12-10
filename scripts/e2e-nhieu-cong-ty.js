@@ -30,12 +30,39 @@ const guiGiayPhep = async (w, cfg) => {
 const docDs = ud => { try { return JSON.parse(fs.readFileSync(path.join(ud, 'companies.json'), 'utf8')); } catch (e) { return null; } };
 const khung = async w => { await w.waitForSelector('#taoPanel:not([hidden])', {timeout: 20000}); return w.innerText('#taoPanel'); };
 const phanHoiTao = async w => { await w.waitForFunction(() => (document.getElementById('taoFeedback').textContent || '').trim() && !document.getElementById('taoBtn').disabled, null, {timeout: 20000}); return w.innerText('#taoFeedback'); };
+const clickQuit = async (app, w, selector) => {
+  const p = app.process();
+  await w.locator(selector).waitFor({state: 'visible'});
+  let timer, onExit;
+  const exited = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(Error('Quit button did not exit Electron')), 15000);
+    onExit = resolve;
+    p.once('exit', onExit);
+  });
+  try {
+    // Electron may close the page before Playwright acknowledges the click.
+    const clicked = w.click(selector, {timeout: 12000}).catch(error => {
+      if (!w.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+    });
+    return await Promise.all([clicked, exited]).then(([, code]) => code);
+  } finally {
+    clearTimeout(timer);
+    p.off('exit', onExit);
+  }
+};
 
 const admin = {user:'company-test-admin',password:'Company-Test-2026!',confirm:'Company-Test-2026!'};
 const install = {user:'install-test-admin',password:'Install-Test-2026!',confirm:'Install-Test-2026!'};
 const loginCompany = async (w, setup) => {
   await w.waitForSelector('#accountForm:visible',{timeout:30000});
   ok('Chưa xác thực tài khoản: không đọc được hồ sơ',!(await w.evaluate(()=>window.hak.owners.list())).ok);
+  if (setup) {
+    await w.click('[data-mode-choice="single"]');
+    const cardMode = await w.inputValue('#accountMode'), cardPressed = await w.getAttribute('[data-mode-choice="single"]', 'aria-pressed');
+    await w.selectOption('#accountMode', 'account');
+    const selectPressed = await w.getAttribute('[data-mode-choice="account"]', 'aria-pressed');
+    ok('Chọn chế độ qua thẻ và select #accountMode đồng bộ hai chiều', cardMode === 'single' && cardPressed === 'true' && selectPressed === 'true');
+  }
   await w.fill('#accountUser',admin.user);
   await w.fill('#accountPassword',admin.password);
   if(setup) await w.fill('#accountConfirm',admin.confirm);
@@ -57,10 +84,23 @@ const loginInstall = async w => {
 };
 (async () => {
   const errs = [];
+  // Nút thoát được dùng ở màn kích hoạt và khung giấy phép chờ; khung phải xóa GP_TAM.
+  {
+    const quitActivationDir = path.join(base, 'quit-activation');
+    let quitApp = await launch(quitActivationDir), quitWindow = await quitApp.firstWindow();
+    await quitWindow.waitForSelector('#requestCode');
+    ok('Thoát ở màn kích hoạt kết thúc tiến trình an toàn', await clickQuit(quitApp, quitWindow, '#quitBtn') === 0);
+    const quitPendingDir = path.join(base, 'quit-pending');
+    quitApp = await launch(quitPendingDir); quitWindow = await quitApp.firstWindow();
+    await quitWindow.waitForSelector('#requestCode'); await guiGiayPhep(quitWindow, CT1); await khung(quitWindow);
+    const gpTam = path.join(quitPendingDir, 'license-moi.haklic');
+    ok('giấy phép đang chờ đã có file tạm trước khi thoát', fs.existsSync(gpTam));
+    ok('Thoát ở khung Tạo dữ liệu kết thúc tiến trình và xóa GP_TAM', await clickQuit(quitApp, quitWindow, '#quitBtn') === 0 && !fs.existsSync(gpTam));
+  }
   // ---- 1. máy trống: giấy phép công ty 4001234567 → khung "Tạo dữ liệu", chọn D1 → D1/4001234567/hakqn.sqlite ----
   const ud = path.join(base, 'ud'), D1 = path.join(base, 'D1');
   fs.mkdirSync(D1, {recursive: true});
-  let app = await launch(ud, [], {HAKQN_PICK_DIR: D1}), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  let app = await launch(ud, [], {HAKQN_PICK_DIR: D1, HAKQN_PICK_DELAY_MS: '150'}), w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
   await w.waitForSelector('#requestCode');
   await guiGiayPhep(w, CT1);
   const k1 = await khung(w);
@@ -68,6 +108,8 @@ const loginInstall = async w => {
   ok('khung tạo dữ liệu: có nút Chọn thư mục, Tạo dữ liệu, Hủy; form kích hoạt ẩn', !!(await w.$('#chonThuMucBtn:visible')) && !!(await w.$('#taoBtn:visible')) && !!(await w.$('#huyTaoBtn:visible')) && !(await w.$('#activateForm:visible')));
   ok('chưa bấm Tạo dữ liệu: chưa vào app, chưa có companies.json, chưa có file giấy phép theo MST', (await w.$('#side')) === null && !fs.existsSync(path.join(ud, 'companies.json')) && !fs.existsSync(path.join(ud, 'license-4001234567.haklic')));
   ok('kênh làm việc vẫn bị chặn khi đang ở khung tạo dữ liệu', (await w.evaluate(() => window.hak.owners.list())).code === 'LICENSE_REQUIRED');
+  const pickRace = await w.evaluate(() => Promise.all([window.hak.congTy.thuMucMoi(), window.hak.congTy.thuMucMoi()]));
+  ok('gửi đồng thời hai yêu cầu chọn thư mục chỉ mở một hộp thoại; lần hai báo đang bận', pickRace.filter(x => x?.ok).length === 1 && pickRace.filter(x => x?.code === 'DANG_BAN').length === 1, JSON.stringify(pickRace));
   await w.click('#chonThuMucBtn');
   await w.waitForFunction(d => document.getElementById('taoThuMuc').textContent.includes(d), path.join(D1, '4001234567'), {timeout: 10000});
   ok('chọn thư mục D1: hiện đường dẫn dữ liệu D1/4001234567', (await w.innerText('#taoThuMuc')).includes(path.join(D1, '4001234567')));
@@ -82,6 +124,9 @@ const loginInstall = async w => {
   ok('companies.json có 1 mục đúng MST, tên, thư mục, đang dùng', !!ds && ds.items.length === 1 && ds.active === '4001234567' && ds.items[0].ten === CT1.TenCty && ds.items[0].dataDir === path.join(D1, '4001234567') && ds.items[0].licenseFile === 'license-4001234567.haklic', JSON.stringify(ds));
   ok('giấy phép lưu ở license-4001234567.haklic, không còn file tạm, không tạo license.haklic', fs.existsSync(path.join(ud, 'license-4001234567.haklic')) && !fs.existsSync(path.join(ud, 'license.haklic')) && !fs.readdirSync(ud).some(n => /moi\.haklic|\.tmp$/.test(n)), fs.readdirSync(ud).join(','));
   ok('settings.json trỏ thư mục dữ liệu của công ty mới; không tạo dữ liệu ở thư mục mặc định', JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8')).dataDir === path.join(D1, '4001234567') && !fs.existsSync(path.join(ud, 'hakqn.sqlite')));
+  app = await launch(ud); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message));
+  await w.waitForSelector('#dsCongTy .muc[data-mst="4001234567"]',{timeout:30000});
+  ok('Thoát ở màn chọn công ty kết thúc tiến trình an toàn', await clickQuit(app, w, '#thoatBtn') === 0);
   app = await launch(ud); w = await app.firstWindow(); w.on('pageerror', e => errs.push(e.message)); await chooseCompany(w,'4001234567');
   ok('mở lại: chọn công ty vừa tạo và đăng nhập', (await w.$('#requestCode')) === null);
   await app.close();

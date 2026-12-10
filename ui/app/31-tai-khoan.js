@@ -11,12 +11,12 @@ function panelSetAccount() {
     (create ? 'Một người sử dụng' : 'Sử dụng tài khoản đăng nhập') + '</b></p>' +
     (create ? '<p class="mut">Ứng dụng mở trực tiếp. Tạo tài khoản nếu muốn yêu cầu đăng nhập khi mở lại.</p>' :
       '<p>Tên đăng nhập: <b>' + esc(status.user) + '</b></p><p class="mut">Nhập tên đăng nhập và mật khẩu hiện tại để chuyển về chế độ một người sử dụng.</p>') +
-    '<form id="setAccountForm" class="grid2" data-account-action="' + (create ? 'create' : 'disable') + '">' +
+    '<form id="setAccountForm" class="account-grid2" data-account-action="' + (create ? 'create' : 'disable') + '">' +
     '<label><span>Tên đăng nhập</span><input name="user" autocomplete="username" maxlength="64" required></label>' +
     '<label><span>Mật khẩu</span><input name="password" type="password" autocomplete="' +
     (create ? 'new-password" minlength="8' : 'current-password') + '" maxlength="256" required></label>' +
     (create ? '<label><span>Nhập lại mật khẩu</span><input name="confirm" type="password" autocomplete="new-password" maxlength="256" required></label>' : '') +
-    '<div style="grid-column:1/-1"><button class="btn" type="submit"' + (setAccount.pending ? ' disabled' : '') + '>' +
+    '<div class="account-submit"><button class="btn" type="submit"' + (setAccount.pending ? ' disabled' : '') + '>' +
     (create ? 'Tạo tài khoản và bật đăng nhập' : 'Xác nhận chuyển về một người sử dụng') + '</button></div></form>' +
     '<p id="setAccountFeedback" role="status"' + (setAccount.message ? ' class="msg ' + (setAccount.failed ? 'err' : 'ok') + '"' : ' hidden') + '>' +
     esc(setAccount.message) + '</p></div>' + panelCompanyUsers() + panelInstallAdmin();
@@ -65,19 +65,19 @@ function panelCompanyUsers() {
   if(!d?.ok) return '';
   const rows=d.users.map(u=>'<tr><td>'+esc(u.user)+'</td><td>'+esc(roleLabel(u.role))+'</td><td>'+(u.disabled?'Đã khóa':'Hoạt động')+'</td></tr>').join('');
   return '<div class="card"><h3>Quản lý người dùng công ty</h3><p class="mut">Tài khoản quản trị gốc được bảo vệ riêng, không nằm trong danh sách nhân viên.</p>'+
-    '<table class="tbl"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th></tr></thead><tbody>'+rows+'</tbody></table>'+
-    '<form id="companyUserForm" class="grid2"><label><span>Tên đăng nhập</span><input name="user" maxlength="64" autocomplete="off" required></label>'+
+    '<table class="tbl"><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th></tr></thead><tbody>'+(rows||'<tr><td colspan="3" class="mut">Chưa có nhân viên nào trong bảng.</td></tr>')+'</tbody></table>'+
+    '<form id="companyUserForm" class="account-grid2"><label><span>Tên đăng nhập</span><input name="user" maxlength="64" autocomplete="off" required></label>'+
     '<label><span>Vai trò</span><select name="role">'+userRoleOptions('entry')+'</select></label>'+
     '<label><span>Mật khẩu</span><input name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
     '<label><span>Nhập lại mật khẩu</span><input name="confirm" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
-    '<div><button class="btn" type="submit">Thêm người dùng</button></div></form>'+
-    (d.users.length?'<form id="companyUserEdit" class="grid2"><label><span>Người dùng</span><select name="user">'+d.users.map(u=>'<option value="'+esc(u.user)+'">'+esc(u.user)+'</option>').join('')+'</select></label>'+
+    '<div class="account-submit"><button class="btn" type="submit">Thêm người dùng</button></div></form>'+
+    (d.users.length?'<form id="companyUserEdit" class="account-grid2"><label><span>Người dùng</span><select name="user">'+d.users.map(u=>'<option value="'+esc(u.user)+'">'+esc(u.user)+'</option>').join('')+'</select></label>'+
     '<label><span>Thao tác</span><select name="operation"><option value="role">Đổi vai trò</option><option value="lock">Khóa tài khoản</option><option value="unlock">Mở khóa tài khoản</option><option value="password">Đặt lại mật khẩu</option></select></label>'+
     '<label><span>Vai trò mới (khi đổi vai trò)</span><select name="role">'+userRoleOptions('entry')+'</select></label>'+
     '<label><span>Mật khẩu mới (khi đặt lại)</span><input name="password" type="password" maxlength="256" autocomplete="new-password"></label>'+
     '<label><span>Nhập lại mật khẩu mới</span><input name="confirm" type="password" maxlength="256" autocomplete="new-password"></label>'+
-    '<div><button class="btn" type="submit">Áp dụng</button></div></form>':'')+
-    '<p role="status" class="msg '+(companyUserUi.failed?'err':'ok')+'">'+esc(companyUserUi.message)+'</p></div>';
+    '<div class="account-submit"><button class="btn" type="submit">Áp dụng</button></div></form>':'')+
+    '<p role="status" class="msg '+(companyUserUi.failed?'err':'ok')+'"'+(companyUserUi.message?'':' hidden')+'>'+esc(companyUserUi.message)+'</p></div>';
 }
 document.addEventListener('submit',async event=>{
   const form=event.target;
@@ -113,11 +113,11 @@ function panelInstallAdmin() {
   if(s.mode!=='setup') return '<div class="card msg err">Không đọc được tài khoản quản trị bản cài.</div>';
   if(setAccount.status?.mode!=='account') return '<div class="card"><h3>Quản trị bản cài</h3><p>Hãy bật tài khoản quản trị công ty trước khi thiết lập quản trị bản cài.</p></div>';
   return '<div class="card"><h3>Thiết lập quản trị bản cài</h3><p class="mut">Tài khoản này quản lý danh sách công ty, không cấp quyền vào dữ liệu nghiệp vụ.</p>'+
-    '<form id="installAdminCreate" class="grid2"><label><span>Tên đăng nhập</span><input name="user" maxlength="64" autocomplete="off" required></label>'+
+    '<form id="installAdminCreate" class="account-grid2"><label><span>Tên đăng nhập</span><input name="user" maxlength="64" autocomplete="off" required></label>'+
     '<label><span>Mật khẩu</span><input name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
     '<label><span>Nhập lại mật khẩu</span><input name="confirm" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></label>'+
-    '<div><button class="btn" type="submit">Tạo quản trị bản cài</button></div></form>'+
-    '<p role="status" class="msg '+(installAdminUi.failed?'err':'ok')+'">'+esc(installAdminUi.message)+'</p></div>';
+    '<div class="account-submit"><button class="btn" type="submit">Tạo quản trị bản cài</button></div></form>'+
+    '<p role="status" class="msg '+(installAdminUi.failed?'err':'ok')+'"'+(installAdminUi.message?'':' hidden')+'>'+esc(installAdminUi.message)+'</p></div>';
 }
 document.addEventListener('submit',async event=>{
   const form=event.target;

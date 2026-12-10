@@ -41,7 +41,7 @@ module.exports = function dangKySettingsIpc(chinh, ipcChung) {
       { const lt = chinh.loiThuMucSaoLuu(dir); if (lt) return {ok: false, code: 'TRUNG_THU_MUC_SAO_LUU', error: lt}; }
       const ud = app.getPath('userData');
       Settings.save(ud, {...Settings.load(ud), backupDir2: dir});
-      chinh.log('INFO', 'Thư mục sao lưu thứ hai: ' + dir);
+      chinh.log('INFO', 'Thư mục sao lưu thứ hai: đã chọn');
       chinh.runAutoBackup();
       return {ok: true, settings: ipcChung.setView()};
     } catch (err) { chinh.log('ERROR', err.message); return {ok: false, error: err.message}; }

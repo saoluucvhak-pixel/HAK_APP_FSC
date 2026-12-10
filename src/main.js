@@ -80,8 +80,9 @@ const {HOI_DONG, chonCongTy, doiCongTy, dsChoManChon, moManChon, xuLyLoChuaLuu} 
 /* Biến môi trường CHỈ dành cho kiểm thử tự động (giả lập lỗi, thay hộp thoại, đổi nguồn tải bảng tính...): bị xóa trong bản đã đóng gói (bộ cài),
  * để không tiến trình nào trên máy đặt được chúng nhằm bỏ qua hộp thoại xác nhận hay đổi nguồn dữ liệu. HAKQN_USERDATA/HAKQN_DB/HAKQN_SMOKE* vẫn dùng cho kiểm tra khói bản cài. */
 const TEST_ONLY_ENV = ['HAKQN_TEST_GOOGLE_BASE', 'HAKQN_CHECK_MODEL', 'HAKQN_FAIL_SAVE', 'HAKQN_SHEET_URL', 'HAKQN_TEST_BACKUP_FAIL', 'HAKQN_LOT_DIR', 'HAKQN_LOT_FILE', 'HAKQN_PICK_DIR', 'HAKQN_PICK_CHOICE',
-  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_DOI_CHO_MS', 'HAKQN_TEST_AUTOBK_HANG_MS', 'HAKQN_TEST_TREO_DANG_KY', 'HAKQN_TEST_CLOCK_OFFSET_FILE', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
+  'HAKQN_RELOC_DELAY_MS', 'HAKQN_TEST_FAIL_STEP', 'HAKQN_PICK_DELAY_MS', 'HAKQN_CONFIRM_DEFAULT', 'HAKQN_DOWNLOAD_DIR', 'HAKQN_CLOSE', 'HAKQN_PRINT_DIR', 'HAKQN_TEST_LEGACY_IMPORT', 'HAKQN_RESTORE_FILE', 'HAKQN_SAVEAS_FILE', 'HAKQN_LICENSE_ISSUER', 'HAKQN_LICENSE_ENFORCE', 'HAKQN_LICENSE_PLAIN', 'HAKQN_LICENSE_MACHINE', 'HAKQN_RECOVERY_HAKR1_KEY', 'HAKQN_PHYSICAL_RESTORE_QA', 'HAKQN_TEST_DOI_CHO_MS', 'HAKQN_TEST_AUTOBK_HANG_MS', 'HAKQN_TEST_TREO_DANG_KY', 'HAKQN_TEST_CLOCK_OFFSET_FILE', 'HAKQN_DS_LOI', 'HAKQN_TEST_NO_EXTERNAL_OWNER'];
 if (app.isPackaged) TEST_ONLY_ENV.forEach(k => { delete process.env[k]; });
+if (app.isPackaged && LICENSE_POLICY.qa !== true) for (const k of ['HAKQN_SMOKE', 'HAKQN_SMOKE_PHASE', 'HAKQN_SMOKE_DIR']) delete process.env[k];
 /* TC-58 (chỉ chạy từ mã nguồn): treo tiến trình chính tại một pha đăng ký công ty để kiểm thử bắn SIGKILL tiến trình thật.
  * Bản đóng gói đã xóa biến ở dòng trên và app.isPackaged chặn thêm một lần. */
 /* TC-04/05/47 (chỉ chạy từ mã nguồn): đồng hồ giả cho giấy phép = giờ máy + độ lệch (ms) đọc từ tệp. Bản đóng gói dùng Date.now. */
@@ -564,7 +565,7 @@ function openWorkspace() {
     return;
   }
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  if (process.env.HAKQN_SMOKE) setTimeout(() => smoke().catch(() => app.exit(4)), 1500);
+  if ((!app.isPackaged || LICENSE_POLICY.qa === true) && process.env.HAKQN_SMOKE) setTimeout(() => smoke().catch(() => app.exit(4)), 1500);
 }
 
 /* Tạo (hoặc dùng dữ liệu có sẵn cùng công ty) thư mục dữ liệu cho công ty của gpCho, thêm vào danh sách, lưu giấy phép license-<MST>.haklic, kích hoạt và mở.

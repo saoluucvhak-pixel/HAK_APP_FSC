@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory)][string]$OldVersion,
   [Parameter(Mandatory)][string]$Sha256,
+  [ValidatePattern('^[0-9a-f]{40}$')][string]$PinnedSourceCommit,
   [switch]$AllowMissingRelease
 )
 
@@ -13,12 +14,24 @@ if ($ver -eq $OldVersion) { return }
 $old = Join-Path $env:RUNNER_TEMP "old-release-${short}"; New-Item -ItemType Directory $old | Out-Null
 gh release download "v$OldVersion" --repo $env:GITHUB_REPOSITORY -p $asset -D $old
 $oldSetup = Join-Path $old $asset
-if (-not (Test-Path $oldSetup)) {
-  if ($AllowMissingRelease) { Write-Host "::warning::Không tìm thấy bộ cài v$OldVersion."; return }
+$origin = 'release-asset'
+if (Test-Path -LiteralPath $oldSetup -PathType Leaf) {
+  $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
+  if ($h -ne $Sha256) { throw "Bộ cài v$OldVersion tải về không khớp mã băm công bố: $h" }
+} elseif ($PinnedSourceCommit) {
+  . (Join-Path $PSScriptRoot 'ci-build-legacy-installer.ps1')
+  Write-Host "::warning::Không còn bộ cài phát hành v$OldVersion, dựng bản thử từ đúng commit ghim."
+  Build-PinnedLegacyInstaller -Version $OldVersion -Commit $PinnedSourceCommit -Destination $oldSetup
+  $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
+  $origin = 'pinned-source-build'
+} else {
+  if ($AllowMissingRelease) {
+    Write-Host "::warning::Không tìm thấy bộ cài v$OldVersion."
+    # The Actions PowerShell wrapper exits with the last native command's code.
+    exit 0
+  }
   throw "Không tìm thấy bộ cài v$OldVersion."
 }
-$h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
-if ($h -ne $Sha256) { throw "Bộ cài v$OldVersion tải về không khớp mã băm công bố: $h" }
 # Licensed historical releases need a separate QA build for unattended data creation.
 # Verify and install the authentic release first; never modify its licensing policy.
 $licensedBaselines = @{
@@ -112,6 +125,11 @@ if ($r.version -ne $ver) { throw "Sau khi cài đè vẫn chạy phiên bản $(
 if ($r.chotTaoLuc) { throw "Sau khi cài đè không còn lô đã chốt của bản $OldVersion (bản mới phải tạo lại)" }
 if (-not ($r.checks.chotReadOnly -and $r.checks.chotVersion -and $r.checks.chotIntegrity -and $r.checks.chotUi)) { throw "Sau khi cài đè lên ${OldVersion}: lô đã chốt không còn chỉ đọc / sai phiên bản / không nguyên vẹn" }
 Copy-Item $out "dist/smoke-upgrade${short}.json"
+if ($PinnedSourceCommit) {
+  [ordered]@{version=$OldVersion; origin=$origin; commit=$PinnedSourceCommit;
+    sha256=$h.ToLowerInvariant(); size=(Get-Item -LiteralPath $oldSetup).Length} |
+    ConvertTo-Json | Set-Content "dist/smoke-upgrade${short}-source.json"
+}
 if ($OldVersion -eq '3.9.0') {
   $db = Join-Path $ud 'hakqn.sqlite'
   $expected = (Get-FileHash $db -Algorithm SHA256).Hash

@@ -22,11 +22,14 @@ function load(userDir) {
 }
 function save(userDir, s) {
   fs.mkdirSync(userDir, {recursive: true});
-  const tmp = file(userDir) + '.tmp', sql = s.backupDirSql != null ? s.backupDirSql : (s.backupDir || '');
+  const target = file(userDir), tmp = target + '.tmp-' + require('node:crypto').randomBytes(12).toString('hex'), sql = s.backupDirSql != null ? s.backupDirSql : (s.backupDir || '');
   const chuKy = s.autoKeep === 0 ? 'tat' : CHU_KY.includes(s.autoChuKy) ? s.autoChuKy : 'ngay', keep = s.autoKeep == null ? 7 : s.autoKeep;   // giữ 0 bản = Tắt (cài đặt cũ "Giữ: Tắt")
-  fs.writeFileSync(tmp, JSON.stringify({dataDir: s.dataDir || '', backupDir: sql || '', backupDirSql: sql || '', backupDirJson: s.backupDirJson != null ? s.backupDirJson : sql || '', backupDir2: s.backupDir2 || '',
-    lastBackup: s.lastBackup || '', remindDays: s.remindDays == null ? 7 : s.remindDays, autoKeep: chuKy === 'tat' ? 0 : (keep || 7), autoChuKy: chuKy}, null, 2));
-  fs.renameSync(tmp, file(userDir));   // ghi trọn vẹn rồi mới thay, tránh file cài đặt dở dang
+  const fd = fs.openSync(tmp, 'wx');
+  try {
+    try { fs.writeFileSync(fd, JSON.stringify({dataDir: s.dataDir || '', backupDir: sql || '', backupDirSql: sql || '', backupDirJson: s.backupDirJson != null ? s.backupDirJson : sql || '', backupDir2: s.backupDir2 || '',
+      lastBackup: s.lastBackup || '', remindDays: s.remindDays == null ? 7 : s.remindDays, autoKeep: chuKy === 'tat' ? 0 : (keep || 7), autoChuKy: chuKy}, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, target);
+  } finally { try { fs.rmSync(tmp, {force: true}); } catch (_) {} }
 }
 /* Đã đến lúc nhắc sao lưu toàn bộ chưa. remindDays 0 = tắt. Chưa từng sao lưu: tính từ lần đầu cài (firstSeen) để không nhắc ngay ngày đầu. Trả {due, days} (days = số ngày từ lần sao lưu cuối, null nếu chưa từng). */
 function backupDue(s, nowMs, firstSeenMs) {

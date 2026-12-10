@@ -1,30 +1,25 @@
-/* Màn kích hoạt: gọn để vừa một màn hình (cửa sổ 1366×768 trở lên) — thông báo lỗi nằm ngay trên nút Kích hoạt nên không bị che */
-body{padding:12px}
-main{width:min(100%,560px);padding:18px 26px 14px;border-radius:14px}
-.brand{font-size:12px}
-h1{margin:4px 0 8px;font-size:18px;line-height:1.25}
-label{margin:8px 0 3px;font-size:14px}
-textarea{width:100%;border:1px solid #889fb2;border-radius:8px;background:white;padding:7px 10px;font:12px/1.35 Consolas,"Cascadia Mono",monospace;color:inherit;resize:vertical;word-break:break-all}
-#requestCode{background:#eef5fb}
-.steps{margin:0 0 6px;padding-left:20px;color:#2c4a60;font-size:13px;line-height:1.4}
-.hint{margin:4px 0 0;font-size:12px}
-.row{display:flex;gap:10px}
-.row button{margin-top:8px;padding:8px}
-button{margin-top:10px;padding:9px;font-size:14px}
-button.second{background:#fff;color:#175c9c;border:1px solid #175c9c}
-button.link{background:none;color:#445c70;border:0;margin-top:6px;font-weight:500;text-decoration:underline;width:auto;padding:2px 0;font-size:13px}
-input[type=file]{padding:6px 8px;font-size:13px}
-.warn{margin:0 0 8px;padding:7px 10px;border-radius:8px;background:#fff3e0;color:#7a4a00;font-size:13px}
-#feedback{margin:8px 0 0;font-size:13.5px;color:#9f271c}
-#feedback.ok{color:#17623a;font-weight:600}
-#feedback:empty{display:none}
-code{background:#eef5fb;padding:1px 5px;border-radius:4px}
-/* Khung "Tạo dữ liệu cho công ty này" (giấy phép của công ty chưa có dữ liệu trên máy) */
-h2{margin:4px 0 6px;font-size:16px}
-.tao .ct{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0;font-size:14px}
-.tao dt{color:#445c70;font-weight:600}
-.tao dd{margin:0;font-weight:600;word-break:break-word}
-.tao dd.path{font:12.5px/1.35 Consolas,"Cascadia Mono",monospace;font-weight:400;background:#eef5fb;padding:3px 6px;border-radius:4px}
-#taoFeedback{margin:8px 0 0;font-size:13.5px;color:#9f271c}
-#taoFeedback.ok{color:#17623a;font-weight:600}
-#taoFeedback:empty{display:none}
+body { padding: 12px; }
+main { width: min(100%, 560px); padding: 18px 24px 14px; }
+main > .brand { font-size: 12px; }
+main > h1 { margin: 4px 0 8px; font-size: 19px; }
+label { margin: 8px 0 3px; font-size: 14px; }
+textarea { min-height: 48px; font: 12px/1.4 Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
+#requestCode { background: var(--soft-blue); }
+.steps { margin-bottom: 6px; font-size: 13px; }
+.hint { margin: 4px 0 0; font-size: 12px; }
+.row { gap: 10px; }
+.row button { margin-top: 8px; padding: 8px; font-size: 13px; }
+button { margin-top: 10px; padding: 9px; font-size: 14px; }
+input[type=file] { padding: 6px 8px; font-size: 13px; }
+#feedback, #taoFeedback { margin: 8px 0 0; color: #9b2c20; font-size: 13.5px; }
+#feedback.ok, #taoFeedback.ok { color: #17623a; font-weight: 600; }
+#feedback:empty, #taoFeedback:empty { display: none; }
+#taoTitle { margin: 4px 0 6px; font-size: 16px; }
+.tao .ct { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; font-size: 14px; }
+.tao dt { color: var(--mut); font-weight: 600; }
+.tao dd { min-width: 0; margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.tao dd.path { padding: 4px 6px; border-radius: 5px; background: var(--soft); font: 12px/1.35 Consolas, "Cascadia Mono", monospace; }
+#taoFeedback { margin: 8px 0 0; }
+#bottomLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 8px; }
+#bottomLinks button.link { margin: 0; }
+@media (max-width: 460px) { main { padding: 16px; } .row { flex-wrap: wrap; } .tao .ct { grid-template-columns: 1fr; gap: 2px; } .tao dd { margin-bottom: 6px; } }

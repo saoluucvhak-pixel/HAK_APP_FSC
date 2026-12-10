@@ -26,7 +26,7 @@ function requestAdmin(parent,verify,operation) {
       catch(_){finish({ok:false,error:'Không xác thực được quản trị.'});}
     };
     try {
-      child=new BrowserWindow({parent,modal:true,width:440,height:380,resizable:false,
+      child=new BrowserWindow({parent,modal:true,width:460,height:430,resizable:false,
         minimizable:false,maximizable:false,show:false,autoHideMenuBar:true,
         title:'Xác thực quản trị',webPreferences:{preload:path.join(__dirname,'admin-prompt-preload.js'),
         contextIsolation:true,nodeIntegration:false,sandbox:true}});
