@@ -1,3 +1,56 @@
+# HAK_APP_FSC 3.9.2 — Nghiệm thu theo HAK MASTER V4.0
+
+Ngày đối chiếu 10/12/2026, giờ Việt Nam. Phạm vi PR #134 và `.hakquality.json`.
+
+- Mã kiểm thử `1adf968aa987c18ec41d26fc105e1a00d4db0b61`. Windows 1.548/1.552 kiểm thử đơn vị, Electron 185/185 bộ, 3.867 kiểm tra đạt, 0 lỗi. Sáu mục bỏ qua do thiếu LibreOffice hoặc mã nguồn cũ được chạy ở job Ubuntu. Ubuntu 1.552/1.552 kiểm thử đơn vị, Word/PDF 6/6 bộ, 159 kiểm tra, 0 lỗi hoặc bỏ qua. Windows hoàn thành 33 bước, bỏ qua 2 bước chẩn đoán chỉ chạy khi lỗi. Kiểm cài đè thật với 1.4.33, 1.4.38, 2.0.0, 2.3.0, 3.8.0 và 3.9.0. [Build Windows và Word/PDF](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48467566404)
+- Windows Standard User đạt. Windows unit có bốn ca bỏ qua theo hệ điều hành. OAuth theo phiên đạt trên Windows và Ubuntu. Vault QA đạt trên Chrome và Edge. [ACL](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48467566422) · [OAuth](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48467566318) · [Vault QA](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48467566355)
+- Bộ cài v1.4.33 dựng từ mã nguồn đã ghim tại commit `91534882c1fe28ec4e12e8cb64714afae3279ae2`. SHA-256 `9121631cb37abd48390cb98ee6f3b2387f6d22f5774a946786a45b45a284aeb3`. Chính bản cũ đã cài tạo SQLite thử. Setup 3.9.2 cài đè cùng thư mục, kiểm tra lại SQLite, dữ liệu, giao diện và sao lưu tự động. [Artifact kiểm định](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48467566404/artifacts/16368117661)
+- `PASS` có bằng chứng đạt. `FAIL` là lỗi hoặc thiếu bằng chứng bắt buộc. `N/A` có lý do. `NOT_RUN` thuộc kiểm thử tùy chọn.
+
+| TC | Tiêu chí | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| TC01 | Đủ nghiệp vụ đã thống nhất | PASS | Electron theo lô, hợp đồng, nhân công, đội xe, phiếu cân và nghiệm thu |
+| TC02 | Công thức tính chính xác | PASS | khoan, luongpc, dongia-vitri, report-standard, BM-08 và BM-14 |
+| TC03 | Nhập, sửa, xóa đúng nghiệp vụ | PASS | nhaplieu, gopdulieu, danhmuc30 và luuvaolo |
+| TC04 | Kiểm dữ liệu sai và trùng | PASS | idtrung, cheo-lo, phieu30 và khoi-phuc-json-xau |
+| TC05 | Tổng hợp, báo cáo, đối chiếu | PASS | reports, doichieu, doisoat, baocao-doi và tongquan |
+| TC06 | Nhập xuất đúng định dạng | PASS | excel-abc, excel-bangcon, export, phieucan và Sheets giả lập |
+| TC07 | Hồ sơ in đủ và chính xác | PASS | fsc-ban-in-chuan đối chiếu bộ 206 tài liệu và mã biểu mẫu |
+| TC08 | Bố cục, phân trang, chữ ký | PASS | Word/PDF qua LibreOffice, gồm sohd, inde, bm08, chuky, nghiemthu-dot2 và cai-de |
+| TC09 | Lưu trữ ổn định | PASS | chot-sqlite, toanven, dongapp và journal khi tiến trình bị dừng |
+| TC10 | Cách ly giữa công ty | PASS | nhieu-cong-ty, ux01-isolation, OAuth session và NTFS ACL |
+| TC11 | Phân quyền và tài khoản | PASS | tai-khoan, admin-cuoi-lop, điều kiện step-up và Windows Standard User |
+| TC12 | Sao lưu | PASS | tusaoluu, kho-sao-luu, luudelta và sao lưu trước migration |
+| TC13 | Khôi phục | PASS | khoi-phuc-ngoai, tc35, tc36, dữ liệu HTML cũ và journal |
+| TC14 | Bảo toàn dữ liệu khi nâng cấp | PASS | SQLite từ v1.4.33 do app cũ tạo, dữ liệu v3.9.0 và các bản kiểm được ghi theo run |
+| TC15 | Phục hồi nâng cấp lỗi | PASS | journal, sao lưu trước nâng cấp, rollback khi app.asar bị khóa và repair |
+| TC16 | Rủi ro bảo mật nghiêm trọng | PASS | Audit runtime, trusted IPC, ACL, policy asar, fuses và OAuth theo phạm vi đã kiểm |
+| TC17 | Giấy phép offline thống nhất | PASS | HAK4/HAKA4, capphep và congty-giayphep |
+| TC18 | Kích hoạt giấy phép hợp lệ | PASS | Cấp phép E2E bằng khóa QA và tạo dữ liệu công ty thật trên SQLite |
+| TC19 | Từ chối giấy phép không hợp lệ | PASS | Sai máy, chữ ký, sản phẩm, hạn, đồng hồ lùi và production từ chối hồ sơ thiếu giấy phép |
+| TC20 | Bảo toàn giấy phép hợp lệ | PASS | Nâng cấp giấy phép QA có chữ ký qua DPAPI Windows, đối chiếu bytes. Nâng cấp installer production đã kiểm trên hồ sơ chưa kích hoạt |
+| TC21 | Bảo vệ khóa ký production | PASS | Chỉ public key chính thức trong gói, policy production và kiểm tách QA |
+| TC22 | Kiểm thử tự động tách production | PASS | Bản QA dùng cấu hình riêng, đối chiếu ASAR QA/production và kiểm fuses |
+| TC23 | Tạo bộ cài Windows | PASS | Artifact x64, BUILD_INFO và SHA256SUMS |
+| TC24 | Cài, mở và gỡ ứng dụng | PASS | Smoke cài mới, mở, ghi, mở lại, gỡ và cài lại giữ SQLite |
+| TC25 | Kiểm thử nâng cấp | PASS | Windows cài đè trên profile do các bản gốc tạo và kiểm tra baseline production |
+| TC26 | Lỗi nghiêm trọng ảnh hưởng vận hành | PASS | Kết quả bắt buộc trên SHA này và hồi quy các luồng sửa tại PR #134 |
+| TC27 | Giao diện thuận tiện | PASS | Kịch bản kích hoạt, chọn công ty, chọn chế độ tài khoản, thoát app và lọc. Đánh giá chủ quan NOT_RUN |
+| TC28 | Kiểm thử bắt buộc đạt | PASS | Bốn workflow theo đúng commit đã kiểm |
+| TC29 | Phiên bản, SHA-256 và commit nguồn | PASS | Đối chiếu EXE với BUILD_INFO.txt, BUILD_INFO.json và SHA256SUMS.txt |
+| TC30 | Kiểm tra độc lập và bàn giao | PASS | Runner CI dựng và kiểm độc lập. Bàn giao chính thức ghi sau khi xác minh Release |
+
+v2.3.0 được dựng từ nguồn ghim `b375aa5ea820f81acfa4786f8d7f80079429d9bd`, SHA-256 `34e83a566012f03db57aa65f5071673b08f4eb44bcfb56dee157a2bf8beac836`. Windows xác nhận lô đã chốt còn nguyên, đúng phiên bản và chỉ đọc sau nâng cấp. Các ca cài đè từ asset v1.0.0, v1.4.0 và v2.2.0 ghi NOT_RUN vì asset lịch sử đã bị dọn. Ca hồi quy từ dữ liệu mẫu tiếp tục được kiểm tra. Kiểm tra độc lập bằng runner và đối chiếu artifact đã chạy. KCS thủ công cho lần này ghi NOT_RUN theo V4.0.
+
+Ràng buộc được giữ theo V4.0. HAKR1 production tắt. Gói Windows chưa ký Authenticode. OAuth chạy qua fixture, chưa thử bằng tài khoản Google thật. Ca production 3.9.0 dùng hồ sơ chưa kích hoạt. Hồi quy giấy phép hợp lệ dùng khóa QA trên Windows. Bộ mẫu Word hiện hành dùng làm chuẩn so.
+
+## Bàn giao V3.9.2
+
+Artifact kiểm định 16368117661 chứa EXE x64 132.984.584 byte. SHA-256 `12797ff777d5578821ee03ba746fb88ef3f856940dfdf69ba1e178a3bcfed1dd` khớp BUILD_INFO.txt, BUILD_INFO.json và SHA256SUMS.txt. Gói dùng khóa công khai HAK V4 chính thức, `qa=false`. Kết quả bàn giao bản phát hành sẽ ghi sau khi xác minh tag và Release. [Artifact kiểm định](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48467566404/artifacts/16368117661)
+
+<details>
+<summary>Lịch sử nghiệm thu V3.9.1</summary>
+
 # HAK_APP_FSC 3.9.1 — Nghiệm thu theo HAK MASTER V4.0
 
 Căn cứ: HAK_MASTER_V4.0.md (đóng băng 08/12/2026) và .hakquality.json. Ngày đánh giá: 08/12/2026, cập nhật 09/12/2026 sau rà soát Bước 1–4.
@@ -75,3 +128,5 @@ Trạng thái: PASS = có bằng chứng đạt · FAIL = lỗi hoặc thiếu b
 | Cấp phép | HAK V4, khóa công khai chính thức d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a, qa=false; fuses RunAsNode/NODE_OPTIONS/--inspect TẮT (ci-kiem-fuse); app.asar phát hành khớp bản đã cài thử 229 file (ci-compare-asar) |
 
 Ma trận 210 tiêu chí cũ (HAK_ACCEPTANCE_MATRIX.md) và docs/PHAN_LOAI_DOT11/12.md giữ để tham chiếu lịch sử theo V4.0.
+
+</details>
