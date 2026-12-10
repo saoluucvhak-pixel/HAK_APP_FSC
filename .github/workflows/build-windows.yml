@@ -311,6 +311,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           . ./scripts/ci-install.ps1
+          . ./scripts/ci-build-legacy-installer.ps1
           $old = Join-Path $env:RUNNER_TEMP 'old-release-1433'; New-Item -ItemType Directory $old | Out-Null
           gh release download v1.4.33 --repo $env:GITHUB_REPOSITORY -p 'HAKQN-HoSoKhaiThac-Setup-1.4.33.exe' -D $old
           $downloadExit = $LASTEXITCODE
@@ -324,25 +325,7 @@ jobs:
           } else {
             # Release asset lịch sử có thể đã được dọn. Dựng đúng tag đã ghim để vẫn kiểm tra cài đặt thật và nâng cấp trên Windows.
             Write-Host '::warning::Không còn asset installer v1.4.33; dựng bộ cài thử từ tag và commit lịch sử đã ghim.'
-            $legacySource = Join-Path $env:RUNNER_TEMP 'HAKQN-v1.4.33-source'
-            git fetch --depth=1 origin refs/tags/v1.4.33
-            if ($LASTEXITCODE -ne 0) { throw 'Không tải được tag nguồn v1.4.33' }
-            $fetchedCommit = (git rev-parse 'FETCH_HEAD^{commit}').Trim()
-            if ($fetchedCommit -ne $legacyCommit) { throw "Tag v1.4.33 trỏ tới commit khác: $fetchedCommit" }
-            git worktree add --detach $legacySource $legacyCommit
-            if ($LASTEXITCODE -ne 0) { throw 'Không tạo được worktree nguồn v1.4.33' }
-            npm ci --prefix $legacySource
-            if ($LASTEXITCODE -ne 0) { throw 'Không cài được dependency của nguồn v1.4.33' }
-            npm run build:html --prefix $legacySource
-            if ($LASTEXITCODE -ne 0) { throw 'Không dựng được HTML của nguồn v1.4.33' }
-            # Builder 25 đọc .git/config trực tiếp, còn worktree dùng tệp .git trỏ sang repo chính.
-            # Cấp metadata GitHub cho lần build thử; script lịch sử vẫn dùng --publish never.
-            $owner, $repo = $env:GITHUB_REPOSITORY.Split('/')
-            npm run dist --prefix $legacySource -- '-c.publish.provider=github' "-c.publish.owner=$owner" "-c.publish.repo=$repo"
-            if ($LASTEXITCODE -ne 0) { throw 'Không dựng được bộ cài Windows từ nguồn v1.4.33' }
-            $builtOldSetup = Join-Path $legacySource 'dist/HAKQN-HoSoKhaiThac-Setup-1.4.33.exe'
-            if (-not (Test-Path $builtOldSetup)) { throw 'Build từ tag không tạo installer v1.4.33 như mong đợi' }
-            Copy-Item $builtOldSetup $oldSetup -Force
+            Build-PinnedLegacyInstaller -Version 1.4.33 -Commit $legacyCommit -Destination $oldSetup
             $h = (Get-FileHash $oldSetup -Algorithm SHA256).Hash
             $legacyOrigin = 'pinned-source-build'
             Write-Host "Nguồn bộ cài cũ: build từ tag v1.4.33, commit $legacyCommit; SHA-256=$h"
@@ -479,11 +462,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.2.0 -Sha256 6073B85F6D59A738E9A85473633196B12B06EF9D439D0497CAA5857630DC99F1 -AllowMissingRelease
-      - name: Nâng cấp từ bộ cài phát hành v2.3.0
+      - name: Nâng cấp từ bộ cài v2.3.0 (asset phát hành hoặc dựng đúng nguồn ghim)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.3.0 -Sha256 B8BCBDAE1B3655E885741C07A72E161C4C19B393216ABF32FA00026D292E63A5
+        run: ./scripts/ci-upgrade-release.ps1 -OldVersion 2.3.0 -Sha256 B8BCBDAE1B3655E885741C07A72E161C4C19B393216ABF32FA00026D292E63A5 -PinnedSourceCommit b375aa5ea820f81acfa4786f8d7f80079429d9bd
       - name: Kiểm tra bộ cài chính thức v3.8.0 và nâng cấp dữ liệu từ bản QA cùng commit (bắt buộc)
         shell: pwsh
         env:
