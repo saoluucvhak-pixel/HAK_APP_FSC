@@ -1,3 +1,16 @@
+# HAK_APP_FSC — Hồ sơ nghiệm thu theo HAK MASTER V4.0
+
+## Bàn giao V3.9.3
+
+Release `v3.9.3` được phát hành ngày 10/12/2026 từ commit `a3d0613fb1d4e423649e701f8421b5569a1ef7ec` (PR [#135](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/135)). Workflow gắn thẻ **CI run 48553311519** hoàn tất `success` ở các job build, quality, Word/PDF và release. [Release v3.9.3](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.3) · [CI run v3.9.3](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48553311519)
+
+- Bộ cài x64 `HAKQN-HoSoKhaiThac-Setup-3.9.3.exe`: **132.984.718 byte**. SHA-256 **`b440a60f89c35fcbd712b2065d5e43042c6569a095909eb64ea08451e73ad3ed`**. Giá trị khớp `SHA256SUMS.txt`, `BUILD_INFO.json`, metadata Release và phép tính lại trên EXE tải trực tiếp từ Release. `BUILD_INFO.json` xác nhận `version=3.9.3`, đúng commit trên, `ciRun=48553311519`, khóa công khai HAK V4 chính thức và `qa=false`.
+- Kiểm thử trên run tag: unit **1.551 đạt / 0 lỗi / 4 bỏ qua**; Electron E2E **185/185 bộ, 3.867 đạt / 0 lỗi / 6 bỏ qua do thiếu công cụ**; Word/PDF **6/6 bộ, 159 kiểm tra, 0 lỗi hoặc bỏ qua**. [Báo cáo E2E của run tag](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48553311519/artifacts/16414270354)
+- Bốn workflow PR trên head `789df311a6c6e4304d4a2cd01f3d9370699b543f` đều `success` trước khi merge: Build Windows **48540041850**, Windows NTFS ACL **48540041843**, FSC OAuth session regression **48540041672**, QA License Center **48540041661**. Build Windows bao gồm E2E Electron, đóng gói và kiểm thử cài/nâng cấp.
+- Bằng chứng phát hành: [SHA256SUMS.txt](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/download/v3.9.3/SHA256SUMS.txt) · [BUILD_INFO.json](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/download/v3.9.3/BUILD_INFO.json) · [EXE](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/download/v3.9.3/HAKQN-HoSoKhaiThac-Setup-3.9.3.exe).
+
+---
+
 # HAK_APP_FSC 3.9.2 — Nghiệm thu theo HAK MASTER V4.0
 
 Ngày đối chiếu 10/12/2026, giờ Việt Nam. Phạm vi PR #134 và `.hakquality.json`.
