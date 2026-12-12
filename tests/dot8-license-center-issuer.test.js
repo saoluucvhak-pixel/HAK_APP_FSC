@@ -167,6 +167,7 @@ test('LC-08: đổi tên công ty cùng MST — danh bạ không nhân bản (c�
   assert.equal(CT.docCauHinh(cfg1).mst, CT.docCauHinh(cfg2).mst);
   assert.notEqual(CT.docCauHinh(cfg1).congTy.ten, CT.docCauHinh(cfg2).congTy.ten);
   // đổi MST của hồ sơ có sẵn: bị chặn (không thành công ty khác ngầm)
+  await vaoCapPhep(p);
   await p.locator('#savedCompany').selectOption('4001234567');
   await p.evaluate(() => { document.getElementById('issueStatus').textContent = ''; });
   await dienCongTy(p, {...CTY, MST: '0309999999', TenCty: 'CÔNG TY THỬ A (TÊN MỚI)'}); await p.locator('#saveCompany').click();
