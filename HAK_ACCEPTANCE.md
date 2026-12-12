@@ -1,5 +1,16 @@
 # HAK_APP_FSC — Hồ sơ nghiệm thu theo HAK MASTER V4.0
 
+## Bàn giao V3.9.4
+
+Release `v3.9.4` phát hành ngày 12/12/2026 lúc 17:31 (giờ Việt Nam) từ commit `5a04d7cfd3ba1f571a5d07fbd14a42110878c552`, đã squash PR #138. Cây nguồn của tag trùng head PR `243a4345d3750a3177e6a8dfa2ac3c2888d74fda` đã chạy CI. [Release v3.9.4](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.4) · [PR #138](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/138)
+
+- Bộ cài Windows x64 `HAKQN-HoSoKhaiThac-Setup-3.9.4.exe` có kích thước **133.097.311 byte** và SHA-256 **`03a26959e324b6b635fe069f277a63f1ec117fc7850f8dad2013d0192ba5fff4`**. Đã tính lại trên EXE tải trực tiếp từ Release và đối chiếu với `SHA256SUMS.txt`, `BUILD_INFO.json`, `BUILD_INFO.txt` và metadata asset. Build Info xác nhận version 3.9.4, SHA nguồn, CI run 48956928656, khóa công khai HAK V4 chính thức và `qa=false`. [Tải EXE](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/download/v3.9.4/HAKQN-HoSoKhaiThac-Setup-3.9.4.exe) · [SHA256SUMS.txt](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/download/v3.9.4/SHA256SUMS.txt) · [BUILD_INFO.json](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/download/v3.9.4/BUILD_INFO.json)
+- Run tag đạt kiểm tra chất lượng, Word/PDF, Windows và job phát hành. Windows unit **1.561 đạt, 0 lỗi, 4 bỏ qua**. Electron **185/185 bộ, 3.867 kiểm tra đạt, 0 lỗi, 6 phần bỏ qua do thiếu công cụ**. Word/PDF **6/6 bộ, 159 kiểm tra đạt, 0 lỗi hoặc bỏ qua**. Các bước cài, mở, ghi, mở lại và nâng cấp từ các bản cũ, gồm cài đè production 3.9.0, đều đạt. [CI tag](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48956928656) · [NTFS ACL tag](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48956928688)
+- Bốn workflow của PR #138 đã xanh trước khi merge, gồm [Build Windows](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48950402102), [NTFS ACL](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48950402223), [FSC OAuth Ubuntu/Windows](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48950402192) và [License Center Chrome/Edge](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48950402121).
+- Bản 3.9.4 dùng ghi nguyên tử có fsync cho sáu tệp trạng thái và hoàn tác ngữ cảnh khi cửa sổ Recovery tải lỗi. Kiểm tra cấu trúc đạt 0 lỗi và 0 vòng phụ thuộc, HAKR1 production ở trạng thái tắt. Ma trận giữ 104 PASS, 96 PARTIAL và 10 BLOCKED theo phạm vi từng tiêu chí.
+
+---
+
 ## Bàn giao V3.9.3
 
 Release `v3.9.3` được phát hành ngày 10/12/2026 từ commit `a3d0613fb1d4e423649e701f8421b5569a1ef7ec` (PR [#135](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/135)). Workflow gắn thẻ **CI run 48553311519** hoàn tất `success` ở các job build, quality, Word/PDF và release. [Release v3.9.3](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.3) · [CI run v3.9.3](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/actions/runs/48553311519)
