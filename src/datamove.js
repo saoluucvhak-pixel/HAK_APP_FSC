@@ -204,9 +204,18 @@ function recoverReplaceJournal(destDir, log, userDir) {
   } else {
     const oldLive = j.oldSha256 !== null && liveHash === j.oldSha256;
     const newLive = liveHash === j.stageSha256;
+    // Sau pha mở/hậu kiểm, Store đã mở bản mới và có thể đổi byte (WAL, nâng cấp cấu trúc) nên băm không còn bằng stageSha256.
+    // Vẫn hoàn tác an toàn khi bản cũ đã được cất (.thay-) đúng SHA-256 và bản đang chạy mang đúng MST/Product/databaseId của giao dịch.
+    let newOpened = false;
+    if (liveHash !== null && !oldLive && !newLive && (j.oldSha256 === null || oldHash === j.oldSha256)) {
+      try {
+        const lb = CT.docDuLieu(dest);
+        newOpened = lb.databaseId === j.newDatabaseId && lb.marker === j.mst && lb.productId === 'com.hakgroup.hakqn';
+      } catch (_) { /* không đọc được: giữ journal, yêu cầu xác minh */ }
+    }
     if ((oldHash !== null && oldHash !== j.oldSha256) ||
         (j.oldSha256 !== null && !oldLive && oldHash === null) ||
-        (liveHash !== null && !oldLive && !newLive)) {
+        (liveHash !== null && !oldLive && !newLive && !newOpened)) {
       throw new RelocError('REPLACE_RECOVERY_REQUIRED', 'Không xác minh được các bản database để hoàn tác.');
     }
     if (!oldLive && liveHash !== null) {
@@ -242,7 +251,8 @@ function recoverInterruptedLocked(destDir, log, userDir) {
     if (m && !fs.existsSync(dest + (m[1] || ''))) { try { fs.renameSync(path.join(destDir, n), dest + (m[1] || '')); done.push('khôi phục ' + n); log('WARN', 'Khôi phục file đích bị đổi tên dở: ' + n); } catch (e) { /* để lần sau */ } }
   }
   for (const n of names) {
-    if (/^hakqn\.sqlite\.(?:tmp-\d+-\d+|replace-stage-[a-f0-9]+)$/.test(n)) { try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tạm ' + n); } catch (e) { /* bỏ qua */ } }
+    // gồm cả -wal/-shm/-journal của file staging và journal tạm (.start-) chưa kịp công bố; chỉ tới đây khi không còn journal thật (đã xử lý ở trên)
+    if (/^hakqn\.sqlite\.(?:tmp-\d+-\d+|replace-stage-[a-f0-9]+(?:-wal|-shm|-journal)?|hakreplace-journal\.start-[a-f0-9]{16})$/.test(n)) { try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tạm ' + n); } catch (e) { /* bỏ qua */ } }
   }
   return done;
 }
