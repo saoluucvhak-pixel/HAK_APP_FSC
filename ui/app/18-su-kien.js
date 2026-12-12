@@ -113,7 +113,7 @@ document.addEventListener('click', async e => {
   if (act === 'bhldThemHuy') { normBhldThemMo = false; return render(); }
   if (/^(normMoThem|normMoSua|normMoHuy|normXoa|dbLuuMd)$/.test(act)) return normMoAction(act, el);
   if (/^norm(AddVer|DelVer|AddPos|DelPos)$/.test(act)) return normAction(act, el);
-  if (/^(fillTu|fillDen|boKlCu|dmDefault|tgDefault|fillDenDk)$/.test(act)) return forestFill(act, el);
+  if (/^(fillTu|fillDen|boKlCu|dmDefault|tgDefault|fillDenDk|soDoiAuto)$/.test(act)) return forestFill(act, el);
   if (/^cc(Fill|Clear|Print)$/.test(act)) { if (act === 'ccPrint' && stBlockNote()) return; return ccAct(act); }
   if (act === 'issWarn') { issWarnMo = !issWarnMo; return render(); }
   if (act === 'ncThemViTriNhanh') {
@@ -184,7 +184,12 @@ document.addEventListener('click', async e => {
   if (act === 'dbVerDel') { if (!confirm('Xóa phiên bản này? Các lô bắt đầu từ ngày này sẽ dùng phiên bản trước đó.')) return; HAKDinhBien.delVersion(db, dbVer); dbVer = ''; persist(); return note('Đã xóa phiên bản.', 'ok'); }
   if (act === 'dbReset' && HAKDinhBien.versions(db).length > 1) return note('Đã có nhiều phiên bản theo ngày: xóa các phiên bản có ngày trước khi dùng định mức mặc định.', 'warn');
   if (act === 'dbReset') { delete db.dinhBien; persist(); note('Đã quay về định mức nhân công mặc định (chưa lưu thành định mức riêng; bấm Lưu để dùng).', 'warn'); return render(); }
-  if (act === 'delGiay') return el.closest('.giayRow').remove();
+  if (act === 'delGiay') {
+    const form = el.closest('#giayForm'), row = el.closest('.giayRow');
+    if (!form || !row) return;
+    row.remove();
+    return saveGiay(form, true);
+  }
   if (act === 'pcFixDate') {   // sửa ngày phiếu cũ bị sai: chỉ nhận ngày có thật; giữ nguyên mọi dữ liệu khác của phiếu
     const f = curForest(), row = el.dataset.row, r = f && (f.pc || []).find(x => String(x._row) === String(row)), inp = document.querySelector('[data-pcfix="' + row + '"]');
     if (!r || !inp) return;
@@ -343,11 +348,28 @@ document.addEventListener('click', async e => {
   if (act === 'impGo') return importGo();
   if (act === 'tpl') return downloadTemplate(el.dataset.kind);
   if (act === 'clear') {
-    const f = curForest(); if (!f) return;
-    if (el.dataset.kind === 'nc') { f.nc = []; f.ncFile = ''; f.ncAt = ''; }
-    else if (el.dataset.kind === 'pc') { f.pc = []; f.pcFile = ''; f.pcAt = ''; }
-    else { f.dx = []; f.dxFile = ''; f.dxAt = ''; }
-    persistLo(); note('Đã xóa dữ liệu (chưa lưu: bấm “Lưu dữ liệu vào lô” để ghi, “Bỏ thay đổi” để hoàn lại).'); return;
+    const kind = el.dataset.kind, f = curForest();
+    if (!f || !HAKStage.KINDS.includes(kind)) return;
+    if (loKhoa(f)) return loKhoaNote(f);
+    if (stSaving || deletingRecord) return note('Đợi thao tác lưu hoặc xóa hoàn tất rồi thử lại.', 'warn');
+    const st = stGet(true);
+    if (!st) return;
+    if (kind === 'dx') {
+      const plates = new Set(st.cur.dx.map(row => HAKStage.bienKey(row.bienSo)).filter(Boolean));
+      const ids = new Set(st.cur.dx.map(row => row.id).filter(Boolean));
+      if (st.cur.pc.some(row => ids.has(row.xeRowId) || plates.has(HAKStage.bienKey(row.bienSo)))) {
+        return note('Không xóa được xe: còn phiếu cân liên kết. Xử lý các phiếu cân trước rồi thử lại.', 'warn');
+      }
+    }
+    if (!confirm('Xóa toàn bộ ' + ST_LABEL[kind] + ' của lô? Thay đổi chỉ ghi vào SQLite khi bấm “Lưu dữ liệu vào lô”.')) return;
+    st.cur[kind] = [];
+    st.pending = HAKStage.pendingOf(st).filter(row => row.kind !== kind);
+    delete st.src[kind];
+    stErrList = null; loSaveIssue = null;
+    doiDuLieu();
+    nhapTamGhi();
+    pushNote('Đã xóa dữ liệu trong bản nháp. Bạn có thể hoàn tác hoặc bỏ thay đổi trước khi lưu.');
+    return render();
   }
   if (/^chot(Lo|MoKhoa|LuuTru|BoLuuTru|Dung|MoLai)$/.test(act)) return chotAct(act);
   if (act === 'qtKy' || act === 'qtHuyKy') { qtKyAct((el.dataset.codes || '').split(',').filter(Boolean), act === 'qtKy'); return render(); }

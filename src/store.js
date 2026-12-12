@@ -193,6 +193,7 @@ class Store {
       this.db = new Database(file);
       const closeDb = this.db.close.bind(this.db);
       this.db.close = () => { const result = closeDb(); this.writerLease.release(); return result; };
+      this.db.pragma('busy_timeout = 10000');
       this.db.pragma('journal_mode = WAL');
       this.db.pragma('foreign_keys = ON');
       this.migrate(existed);

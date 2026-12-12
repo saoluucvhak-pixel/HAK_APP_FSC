@@ -149,6 +149,8 @@ function lkPreviewHtml() {
 
 function lkRender() {
   const body = lk.view === 'search' ? lkStatusHtml() + lkSearchHtml() : lk.view === 'cand' ? lkStatusHtml() + lkCandHtml() : lkPreviewHtml();
-  $('#lkBody').innerHTML = '<div class="gh"><div><div class="mut gsCrumb">Trang chủ › Dữ liệu Google Sheets' + (lk.view === 'search' ? '' : ' › ' + (lk.view === 'cand' ? 'Chọn rừng' : 'Xem trước')) + '</div><h2>Dữ liệu Google Sheets</h2></div><button class="btn ghost sm" data-act="lkClose">✕ Đóng</button></div>' + (lk.view === 'preview' && lk.msg ? '<div class="msg ' + lk.msg.kind + '">' + esc(lk.msg.text) + '</div>' : '') + body;
+  const backupButton = lk.msg?.code === 'BACKUP_SHEETS'
+    ? ' <button type="button" class="btn sm" data-act="lkBackupDir">Chọn thư mục sao lưu SQLite…</button>' : '';
+  $('#lkBody').innerHTML = '<div class="gh"><div><div class="mut gsCrumb">Trang chủ › Dữ liệu Google Sheets' + (lk.view === 'search' ? '' : ' › ' + (lk.view === 'cand' ? 'Chọn rừng' : 'Xem trước')) + '</div><h2>Dữ liệu Google Sheets</h2></div><button class="btn ghost sm" data-act="lkClose">✕ Đóng</button></div>' + (lk.view === 'preview' && lk.msg ? '<div class="msg ' + lk.msg.kind + '">' + esc(lk.msg.text) + backupButton + '</div>' : '') + body;
 }
 

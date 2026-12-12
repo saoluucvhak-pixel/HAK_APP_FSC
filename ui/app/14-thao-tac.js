@@ -80,7 +80,12 @@ const clearFormMsg = form => { const m = form.querySelector('.formMsg'); if (m) 
 /* Nút điền nhanh ở form Thông tin rừng: chỉ điền vào ô (chưa lưu); người dùng vẫn tự sửa được rồi bấm Lưu */
 function forestFill(act, el) {
   const f = curForest(), form = document.getElementById('forestForm'); if (!f || !form) return;
-  const setv = (name, v) => { const inp = form.elements[name]; inp.value = ['tuNgay', 'denNgay'].includes(name) ? displayInputDate(v) : v; inp.dispatchEvent(new Event('input', {bubbles: true})); };
+  const setv = (name, v) => {
+    const inp = form.elements[name]; if (!inp) return;
+    inp.value = ['tuNgay', 'denNgay'].includes(name) ? displayInputDate(v) : v;
+    inp.dispatchEvent(new Event('input', {bubbles: true}));
+    inp.dispatchEvent(new Event('change', {bubbles: true}));
+  };
   const hint = t => { let h = document.getElementById('forestHint'); if (!h) { h = document.createElement('div'); h.id = 'forestHint'; h.className = 'msg warn'; h.style.gridColumn = '1/-1'; form.prepend(h); } h.textContent = t; };
   const pcs = (f.pc || []);
   if (act === 'soDoiAuto') { setv('soDoi', ''); const sn = document.getElementById('soDoiNote'); if (sn) sn.innerHTML = soDoiNote(readForest(form), (curForest() || {}).nc); const nt = document.getElementById('tgNote');
