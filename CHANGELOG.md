@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.5 — Đồng bộ bản nháp lô và lưu dữ liệu khi đang tự sao lưu
+- Điền nhanh thông tin rừng và xóa dòng giấy tờ cập nhật bản nháp ngay.
+- Xóa dữ liệu bảng cần xác nhận, giữ khả năng hoàn tác và bảo vệ xe còn phiếu cân liên kết.
+- Lưu hoặc xóa chờ tự sao lưu trong thời hạn hữu hạn. Hiển thị nút đổi thư mục sao lưu khi cần để người dùng thử lại.
+
 ## 3.9.4 — Ghi tệp bền vững và hoàn tác khi mở Recovery
 - Đồng bộ tệp tạm xuống đĩa trước khi thay tệp tài khoản, thành viên, mốc đồng hồ cấp phép, token Google và bản nháp.
 - Khi mở giao diện Recovery thất bại, trả về lỗi và phục hồi trạng thái bộ chọn công ty, giấy phép và tài khoản trước đó.

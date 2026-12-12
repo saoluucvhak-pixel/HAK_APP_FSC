@@ -36,7 +36,7 @@ async function lkApplySelection() {
   if (lk.mode === 'fill' && T.gone) { lk.msg = {kind: 'err', text: 'Chưa ghi: lô đích không còn tồn tại (đã xóa hoặc dữ liệu vừa được khôi phục). Hồ sơ giữ nguyên.'}; return lkRender(); }
   if (T.f && loCanSaoLuuSheets.has(T.f.id)) {
     const issue = await saoLuuTruocKhiLuuLo(T.f.id);
-    if (issue) { lk.msg = {kind: 'err', text: issue.error}; return lkRender(); }
+    if (issue) { lk.msg = {kind: 'err', text: issue.error, code: issue.code}; return lkRender(); }
     if (lkTarget().f !== T.f) { lk.msg = {kind: 'warn', text: 'Lô đích đã đổi. Hãy kiểm tra lại trước khi ghi.'}; return lkRender(); }
   }
   const mark = (obj, key, src) => { obj.src = obj.src || {}; obj.src[key] = {...src, at, set}; };
@@ -220,6 +220,19 @@ document.addEventListener('click', async e => {
   }
   if (a === 'lkBulkUndo') { const T = lkBulkTargets(); lk.plateOv = lk.plateOv || {}; T.forEach(p => { delete lk.plateOv[p._lkKey]; delete lk.plateOv[p.soPhieu.toUpperCase()]; }); lkPhieuDefaultsKeep(); lk.msg = {kind: 'ok', text: 'Đã trả lại biển gốc cho ' + T.length + ' phiếu.'}; return lkRender(); }
   if (a === 'lkPcNone') { Object.keys(lk.sel.phieu).forEach(k => { lk.sel.phieu[k] = false; }); return lkRender(); }
+  if (a === 'lkBackupDir') {
+    const issue = lk.msg;
+    el.disabled = true;
+    let r;
+    try { r = await HB.settings.setBackup(false); }
+    catch (e) { r = {ok: false, error: e.message}; }
+    finally { el.disabled = false; }
+    if (r.canceled || lk.msg !== issue) return;
+    lk.msg = r.ok
+      ? {kind: 'ok', text: 'Đã đổi thư mục sao lưu SQLite. Bấm “Ghi vào lô” để thử lại.'}
+      : {kind: 'err', code: 'BACKUP_SHEETS', text: 'Không đổi được thư mục sao lưu SQLite. ' + (r.error || '')};
+    return lkRender();
+  }
   if (a === 'lkApply') return lkApply();
 });
 document.addEventListener('change', e => {

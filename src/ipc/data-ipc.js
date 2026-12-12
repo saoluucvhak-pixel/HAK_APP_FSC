@@ -13,7 +13,9 @@ const Backup = require('../backup');
 const path = require('path');
 const DM = require('../datamove');
 const {ganTruyCap} = require('../ngu-canh');
+const {afterAutoBackup} = require('./after-auto-backup');
 module.exports = function dangKyDataIpc(chinh, ipcChung) {
+  const afterBackup = fn => chinh.afterReloc(afterAutoBackup(chinh, fn));
   for (const action of ['login', 'create', 'disable']) {
     ipcChung.handle('account:' + action, async (e, credentials) => {
       const account = chinh.localAccount, scope = chinh.accountScope, wasUnlocked = account.unlocked;
@@ -58,7 +60,10 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     });
   }
   /* HAKQN_FAIL_SAVE=<đường dẫn file>: khi file đó tồn tại thì lần lưu giả lập thất bại (chỉ dùng để kiểm thử “lưu lỗi”) */
-  ipcChung.handle('db:save', chinh.afterReloc((e, db, opts) => (process.env.HAKQN_FAIL_SAVE && fs.existsSync(process.env.HAKQN_FAIL_SAVE)) ? {ok: false, error: 'giả lập lỗi ghi (kiểm thử)'} : (() => {
+  const fakeSaveFailure = () => process.env.HAKQN_FAIL_SAVE && fs.existsSync(process.env.HAKQN_FAIL_SAVE);
+  const saveFailure = () => ({ok: false, error: 'giả lập lỗi ghi (kiểm thử)'});
+  ipcChung.handle('db:save', afterBackup((e, db, opts) => {
+    if (fakeSaveFailure()) return saveFailure();
     const r = chinh.wrap(() => chinh.store.save(db, {
       allowBulkDelete: !!(opts && opts.allowBulkDelete),
       preserveMissingOwners: opts && opts.preserveMissingOwners != null ? !!opts.preserveMissingOwners : true,
@@ -66,15 +71,25 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     }))();
     if (r.ok) chinh.checkModel('save');
     return chinh.auditKhoa(r, 'db:save');
-  })()));
+  }));
   /* Quản lý và dọn dẹp hồ sơ chủ rừng trên SQLite */
   ipcChung.handle('owners:list', () => chinh.wrap(() => ({ok: true, owners: chinh.store.danhSachChuRong()}))());
   ipcChung.handle('owners:get', (e, id) => chinh.wrap(() => ({ok: true, owner: chinh.store.docChuRong(id)}))());
-  ipcChung.handle('owners:remove', chinh.afterReloc((e, id) => chinh.wrap(() => chinh.store.xoaChuRong(id))()));
-  ipcChung.handle('lot:remove', chinh.afterReloc((e, oid, fid) => chinh.wrap(() => chinh.store.xoaLoRung(String(oid), String(fid)))()));
+  ipcChung.handle('owners:remove', afterBackup((e, id) => chinh.wrap(() => chinh.store.xoaChuRong(id))()));
+  ipcChung.handle('lot:remove', afterBackup((e, oid, fid) => chinh.wrap(() => chinh.store.xoaLoRung(String(oid), String(fid)))()));
   ipcChung.handle('owners:purgeUnlisted', (e, ids) => chinh.wrap(() => ({ok: true, ...chinh.store.donDepChuRong(ids)}))());
   /* Lưu theo phần thay đổi (src/delta.js, Store.saveDelta): chỉ các chủ rừng / lô đã đổi; lệch phiên bản thì giao diện tự lưu toàn bộ */
-  ipcChung.handle('db:saveDelta', chinh.afterReloc((e, d) => (process.env.HAKQN_FAIL_SAVE && fs.existsSync(process.env.HAKQN_FAIL_SAVE)) ? {ok: false, error: 'giả lập lỗi ghi (kiểm thử)'} : (() => { const r = chinh.wrap(() => chinh.store.saveDelta(d))(); if (r.ok) chinh.checkModel('delta'); return chinh.auditKhoa(r, 'db:saveDelta'); })()));
+  const saveDelta = (e, d) => {
+    if (fakeSaveFailure()) return saveFailure();
+    const r = chinh.wrap(() => chinh.store.saveDelta(d))();
+    if (r.ok) chinh.checkModel('delta');
+    return chinh.auditKhoa(r, 'db:saveDelta');
+  };
+  const saveDeltaAfterBackup = afterAutoBackup(chinh, saveDelta);
+  ipcChung.handle('db:saveDelta', chinh.afterReloc((e, d) => {
+    if ([d?.delO, d?.delF].some(ids => Array.isArray(ids) && ids.length)) return saveDeltaAfterBackup(e, d);
+    return saveDelta(e, d);
+  }));
   /* B5: đọc gói đóng băng của lô đã chốt (bảng chot_goi); phienBan bỏ trống = bản mới nhất. Gói không nạp sẵn khi mở app. */
   ipcChung.handle('db:goiChot', (e, forestId, phienBan) => chinh.wrap(() => ({goi: chinh.store.docGoi(forestId, phienBan), ds: chinh.store.dsGoi(forestId)}))());
   /* kiểm gói đã chốt của một lô (cấu trúc, JSON, dấu vân tay) trên SQLite; giao diện so tiếp dữ liệu hiện tại (src/vongdoi.js kiemToanVen). Đồng bộ, không kèm dữ liệu gói. */

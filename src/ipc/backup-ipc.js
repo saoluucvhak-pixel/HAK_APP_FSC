@@ -12,6 +12,7 @@ const DsCongTy = require('../congty-ds');
 const LoRung = require('../lorung');
 const DM = require('../datamove');
 const {Lookup} = require('../lookup');
+const {afterAutoBackup} = require('./after-auto-backup');
 module.exports = function dangKyBackupIpc(chinh, ipcChung) {
   /* ===== KHO SAO LƯU (src/khosaoluu.js): liệt kê, kiểm tra, khôi phục từ bản .sqlite, xóa bản cũ, tự sao lưu ngay. Đường dẫn do giao diện gửi lên chỉ được dùng khi
    * file đó ĐANG CÓ trong danh sách của thư mục sao lưu (timTrongKho); không thao tác trên đường dẫn tùy ý. ===== */
@@ -177,6 +178,6 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
     return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
   })()));
   /* Bản dự phòng trước khi ghi lô nhận thay đổi từ Google Sheets. */
-  ipcChung.handle('bk:truocSheets', chinh.afterReloc(() => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); return {file: f ? path.basename(f) : ''}; })()));
+  ipcChung.handle('bk:truocSheets', chinh.afterReloc(afterAutoBackup(chinh, () => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); return {file: f ? path.basename(f) : ''}; })())));
   ipcChung.handle('bk:autoNow', chinh.afterReloc(async () => { if (!chinh.store) return {ok: false, error: chinh.NO_STORE(), unavailable: true}; await chinh.runAutoBackup(true, true); return {ok: !!(chinh.autoBk && chinh.autoBk.ok), auto: chinh.autoBk, error: chinh.autoBk && !chinh.autoBk.ok ? chinh.autoBk.error : undefined}; }));
 };

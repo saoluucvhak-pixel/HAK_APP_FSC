@@ -15,7 +15,7 @@ async function stSave(opt) {
   const text = result?.ok ? '' : 'Chưa lưu được. ' + (result?.code === 'BULK_DELETE'
     ? 'Lần ghi bị chặn để bảo vệ hồ sơ chủ rừng. Bản nháp vẫn còn.'
     : (details || 'Ứng dụng chưa trả về lý do.') + (result?.errs?.length ? ' Sửa các dòng được báo rồi bấm Lưu lại.' : ''));
-  loSaveIssue = text ? {key, epoch, text, field: result?.field, backup: result?.code === 'BACKUP_SHEETS', bulk: result?.code === 'BULK_DELETE'} : null;
+  loSaveIssue = text ? {key, epoch, text, field: result?.field, backup: ['BACKUP_SHEETS', 'BACKUP_DELETE'].includes(result?.code), bulk: result?.code === 'BULK_DELETE'} : null;
   if (key === stKey()) {
     const el = document.getElementById('loSaveIssue');
     if (el) {
@@ -101,6 +101,9 @@ async function stSaveDraft(opt) {
     if (dk.includes('nc')) { f.ncAt = at; if (st.src.nc && /^Excel: /.test(st.src.nc)) f.ncFile = st.src.nc.slice(7); }
     if (dk.includes('dx')) { f.dxAt = at; if (st.src.dx && /^Excel: /.test(st.src.dx)) f.dxFile = st.src.dx.slice(7); }
     if (dk.includes('pc')) { f.pcAt = at; if (st.src.pc && /^Excel: /.test(st.src.pc)) f.pcFile = st.src.pc.slice(7); else if (st.src.pc && /Google/.test(st.src.pc) && !f.pcFile) f.pcFile = 'Tra cứu Google Sheets'; }
+    for (const kind of dk) {
+      if (!f[kind].length) { f[kind + 'File'] = ''; f[kind + 'At'] = ''; }
+    }
     f.nhatKyNap = (f.nhatKyNap || []).concat((st.nhatKy || []).map(x => ({at: x.at, kind: x.kind, nguon: x.nguon, them: x.them, capNhat: x.capNhat, giu: x.giu, loi: x.loi}))).concat((st.sk || []).map(x => ({at: new Date().toISOString(), kind: x.kind, nguon: x.nguon, them: x.them, capNhat: 0, giu: 0, loi: 0}))).slice(-200);
     var hadLo = loDirty.delete(f.id);   // lưu cả lô: thông tin lô cùng các bảng nháp
     const r = await persistNow(); if (!r || !r.ok) throw Object.assign(new Error(r?.error || 'không rõ'), {code: r?.code});
