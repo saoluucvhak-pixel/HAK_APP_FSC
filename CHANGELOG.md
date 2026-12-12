@@ -1,5 +1,10 @@
 # Changelog
 
+## Chưa phát hành — Sửa phục hồi sao lưu/journal sau SIGKILL
+- Journal sao lưu được ghi nguyên tử (tên tạm rồi đổi tên): ngắt giữa lúc ghi không còn để lại journal rỗng chặn các lần sao lưu sau.
+- `replaceDatabase` phục hồi được khi bị ngắt sau lúc Store đã mở bản mới (băm đã đổi) nhưng bản cũ đã cất đúng SHA-256 và bản đang chạy khớp MST/Product/databaseId của giao dịch.
+- Bổ sung kiểm thử SIGKILL theo từng thao tác ghi và từng pha cho `Manifest.publish`, `replaceDatabase`, `relocate`; bản sao lưu tốt giữ nguyên khi lỗi; nguồn không tin cậy bị từ chối. Bằng chứng: `docs/EVIDENCE_BACKUP_JOURNAL_P0.md`.
+
 ## 3.9.5 — Đồng bộ bản nháp lô và lưu dữ liệu khi đang tự sao lưu
 - Điền nhanh thông tin rừng và xóa dòng giấy tờ cập nhật bản nháp ngay.
 - Xóa dữ liệu bảng cần xác nhận, giữ khả năng hoàn tác và bảo vệ xe còn phiếu cân liên kết.
