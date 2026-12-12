@@ -56,6 +56,8 @@ function kiem(f, choice, nhan) {
     assert.ok(live, nhan + ': cấu hình trỏ đích thì đích phải tồn tại');
     assert.equal(live.load, f.nguonCuoi.load, nhan + ': đích mang đúng dữ liệu nguồn');
     assert.equal(live.id, f.nguonCuoi.id);
+  } else if (!live && choice === 'overwrite') {
+    assert.fail(nhan + ': ghi đè mà cấu hình chưa sang đích thì tệp đích cũ phải được khôi phục lại tại chỗ sau replay');
   } else if (live) {
     assert.ok(live.load === f.nguonCuoi.load || (f.cuDich && live.load === f.cuDich.load), nhan + ': đích hoặc là bản cũ nguyên vẹn hoặc là bản sao đã kiểm tra');
   }
