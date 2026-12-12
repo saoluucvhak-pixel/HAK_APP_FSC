@@ -1,3 +1,12 @@
+## Bảo trì 12/12/2026 — kiểm chứng tiếp PR #137
+
+- Đã đo lại npm audit trên main `666f195` (13: 1 critical, 1 high, 10 moderate, 1 low) và nhánh bảo trì (0). Electron 45.7.0 là bản mới nhất dòng 45.x tại lần kiểm. SheetJS tiếp tục lấy tarball 0.20.3 từ CDN chính thức.
+- Unit trên Linux không root đạt 1.555/1.555 ở main và 1.557/1.557 sau thay đổi, không lỗi hay bỏ qua. Chromium giữ nguồn danh bạ v1 nguyên byte, xuất riêng hồ sơ đủ điều kiện và toàn bộ dòng trùng/kém hợp lệ kèm lý do. Kiểm thử xác nhận hướng dẫn thu hồi giấy phép FSC offline hiển thị đúng.
+- CI Windows `48926089958` trên `0f31dd995319a90afd39cece3691d77863183f1b` đạt 1.551/1.555 unit (4 phần bỏ qua theo hệ điều hành), 185/185 bộ Electron, 3.867 kiểm tra đạt và 6 phần bỏ qua. Chrome và Edge QA đạt ở run `48926089985`.
+- Ma trận thực tế ở main `666f195` và snapshot PR trước rà tiếp là 84 PASS / 116 PARTIAL / 10 BLOCKED. Mốc 86/114 ở đợt 8 là thống kê lịch sử. Đã đóng **13 PARTIAL** bằng bằng chứng đúng commit: TC-23/42/43/45/61, LC-02/08, RC-19/25/51/52/53/54. Ma trận hiện là **97 PASS / 103 PARTIAL / 10 BLOCKED**.
+- Trong tám mục thiếu mã lịch sử, LC-02/08 đã có bằng chứng Windows. LC-06/07 đã có công cụ đối chiếu và tải bản sao thủ công, LC-37 đã hiển thị giới hạn nghiệp vụ. Ba mục sau giữ PARTIAL theo phạm vi đã kiểm. LC-17/26 đã có luồng cấp lại từng hồ sơ và xác thực lại các thao tác đơn lẻ. Cấp hàng loạt thuộc P2. LC-38 cần đặc tả rotation được phê duyệt để đổi chính sách verifier.
+- Quyết định xin duyệt gồm dung sai 120 giây đối với `issuedAt`; cách nghiệm thu TC-10 theo các thao tác tài khoản quản trị hiện có; phạm vi mapping Excel theo công ty của TC-26. Với phần License Center, cần xác nhận quy trình dùng bản lọc từ danh bạ cũ, phạm vi batch và phân loại LC-37/38. Danh mục 16 nhánh và đề xuất bảo trì nằm ở mục ngay dưới.
+
 ## Đợt bảo trì 12/12/2026 — PR draft #137 trên `chore/bao-tri-2026-12-12`
 
 - Baseline là `origin/main` SHA `666f1952edf3f9a81c404e0271b2bcf17ef022f3`. Lần `npm audit` trước sửa: **13 lỗ hổng** (1 critical, 1 high, 10 moderate, 1 low); audit hiện tại `npm audit --json`: **0**. Overrides hiện khóa `glob`, `cross-spawn`, `tar`, `node-gyp`, `minimatch`; Electron `45.7.0`; SheetJS giữ nguyên URL CDN `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`.

@@ -81,6 +81,63 @@ const capPhep = async (p, product, ct, o) => { const machine = b64(crypto.random
 const biTuChoi = (r, ten) => { assert.equal(r.reply, '', ten + ': không có mã phản hồi'); assert.equal(r.file, null, ten + ': không tải file .haksetup'); assert.ok(/./.test(r.status), ten + ': có thông báo lý do'); };
 const motDoc = (p, r) => CP.moFile(r.file, {issuer: p.publicKey, session: r.session, machine: r.machine, product: r.product});
 
+test('LC-06/LC-07: đối chiếu danh bạ v1, giữ nguồn và tách toàn bộ hồ sơ trùng hoặc sai MST', async t => {
+  const env = await khoiDong(t); if (!env) return;
+  const {p, ctx} = await trang(env); t.after(() => ctx.close());
+  await vaoCapPhep(p);
+  await p.locator('summary', {hasText: 'Sao lưu danh sách công ty'}).click();
+  const profiles = {
+    format: PROFILES,
+    companies: [
+      {TenCty: 'Chi nhánh A', MST: '0123456789-001', DiaChi: 'Bản A'},
+      {TenCty: 'Chi nhánh B', MST: '0123456789001', DiaChi: 'Bản B'},
+      {TenCty: 'Công ty thiếu MST', MST: ''},
+      {TenCty: 'Công ty sai MST', MST: '12345'},
+      {TenCty: 'Công ty hợp lệ', MST: '0234567890'}
+    ]
+  };
+  const original = JSON.stringify(profiles), beforeLedger = await raw(p, LEDGER);
+  await p.evaluate(([key, value]) => localStorage.setItem(key, value), [PROFILES, original]);
+  await p.locator('#reviewStoredCompanies').click();
+  assert.match(await p.locator('#companyReviewStatus').textContent(), /1 hồ sơ đủ điều kiện, 4 hồ sơ cần đối chiếu/);
+  async function downloaded(selector) {
+    const pending = p.waitForEvent('download');
+    await p.locator(selector).click();
+    return JSON.parse(fs.readFileSync(await (await pending).path(), 'utf8'));
+  }
+  const blocked = await downloaded('#exportCompanyConflicts');
+  assert.deepEqual(blocked.conflicts.map(row => row.company), profiles.companies.slice(0, 4));
+  assert.deepEqual(blocked.conflicts.map(row => row.row), [1, 2, 3, 4]);
+  assert.match(blocked.conflicts[0].reason, /MST trùng/);
+  assert.match(blocked.conflicts[2].reason, /Thiếu MST hợp lệ/);
+  const clean = await downloaded('#exportReviewedCompanies');
+  assert.deepEqual(clean.companies.map(row => row.MST), ['0234567890']);
+  assert.equal(await raw(p, PROFILES), original);
+  assert.equal(await raw(p, LEDGER), beforeLedger);
+
+  await p.locator('#reviewCompanyFile').setInputFiles({
+    name: 'cu.json', mimeType: 'application/json', buffer: Buffer.from(original)
+  });
+  await p.locator('#exportCompanyConflicts:not([hidden])').waitFor();
+  assert.deepEqual(await downloaded('#exportCompanyConflicts'), blocked);
+  await p.locator('#reviewCompanyFile').setInputFiles({
+    name: 'hong.json', mimeType: 'application/json', buffer: Buffer.from('{')
+  });
+  await p.locator('#companyReviewStatus.error').waitFor();
+  assert.equal(await p.locator('#exportCompanyConflicts').isVisible(), false);
+  assert.equal(await raw(p, PROFILES), original);
+  assert.deepEqual(p.loi, []);
+});
+
+test('LC-37: hướng dẫn RC2 hiển thị phạm vi thu hồi giấy phép FSC offline', async t => {
+  const env = await khoiDong(t); if (!env) return;
+  const p = await env.browser.newPage(); t.after(() => p.close());
+  await p.goto(env.url);
+  await p.locator('aside a[href="#issuerGuide"]').click();
+  assert.equal(await p.locator('#offlineRevocationScope').isVisible(), true);
+  assert.match(await p.locator('#offlineRevocationScope').textContent(), /không thể thu hồi từ xa/);
+});
+
 test('LC-04: product ngoài danh mục (sai định dạng hoặc đúng định dạng HAK nhưng chưa đăng ký) bị issuer từ chối: không HAKA4, không .haksetup, sổ phát hành không thêm bản ghi; product trong danh mục vẫn cấp được', async t => {
   const env = await khoiDong(t); if (!env) return;
   const {p, ctx} = await trang(env); t.after(() => ctx.close());

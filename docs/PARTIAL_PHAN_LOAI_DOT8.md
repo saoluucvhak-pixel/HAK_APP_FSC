@@ -1,5 +1,7 @@
 # Phân loại lại PARTIAL — đợt 8 (mỗi hàng đúng một nguyên nhân)
 
+> Đối chiếu 12/12/2026 tại [HAK_PROGRESS](../HAK_PROGRESS.md) và [ma trận hiện hành](../HAK_ACCEPTANCE_MATRIX.md). Các bảng trong tệp này giữ số liệu và phạm vi phân loại lập vào đợt 8.
+
 Cơ sở: 132 hàng PARTIAL trong HAK_ACCEPTANCE_MATRIX.md; phân loại cũ ở docs/PARTIAL_PHAN_LOAI_3.9.1.md. Bốn nguyên nhân: **thiếu mã** (sản phẩm hoặc công cụ ngoài chưa có chức năng), **thiếu test** (mã có, chưa có assertion trực tiếp trên tiêu chí), **thiếu bằng chứng** (mã và test đã đủ, chỉ còn chạy/lưu kết quả hoặc chờ CI trên SHA gộp), **thiếu điều kiện ngoài** (Windows thật, Google thật, ổ vật lý, artifact bản cũ, app ngoài, quyết định chủ sở hữu).
 
 Không hàng nào được phân loại "lỗi sản phẩm": đợt này không phát hiện lỗi sản phẩm (xem EVIDENCE_PARTIAL_DOT8.md, mục quan sát).
