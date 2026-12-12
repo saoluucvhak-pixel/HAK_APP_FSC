@@ -1,3 +1,10 @@
+## 13/12/2026 — Chuyển bằng chứng backup/journal lên main 3.9.5 (nhánh `claude/dreamy-maxwell-6rid7o`)
+
+- Cơ sở: `origin/main` `3140f31` (FSC 3.9.5). Chỉ đạo P0 viết cho 3.9.1 đã lỗi thời ở các hạng mục TC-10/26/42, LC-02/08 và `issuedAt` 120 s (đã PASS và được duyệt ở #137); bản kiểm toán Gemini đã có ở `docs/GEMINI_PR129_KIEM_TOAN.md`. Phần còn thiếu là bằng chứng SIGKILL theo từng thao tác ghi và từng pha cho backup/restore/relocate.
+- Sửa mã sản phẩm: `Manifest.publish` ghi journal nguyên tử (tên tạm rồi đổi tên; trước đó SIGKILL giữa mở và ghi để lại journal rỗng chặn mọi lần sao lưu sau); `recoverReplaceJournal` chấp nhận bản live đã được Store mở khi bản cũ đã cất đúng SHA-256 và bản live mang đúng MST/Product/databaseId của giao dịch. Dọn `-wal/-shm` mồ côi đã có sẵn ở main.
+- Test mới (Linux: bộ đầy đủ 1640/1643, 0 lỗi): `backup-publish-sigkill-quet`, `replace-database-sigkill-moi-pha`, `relocate-sigkill-moi-pha`, `backup-ban-tot-giu-nguyen`, `replace-database-nguon-khong-tin-cay`. Chi tiết và 7 đột biến: `docs/EVIDENCE_BACKUP_JOURNAL_P0.md`. Chưa đổi trạng thái hàng ma trận nào; chờ CI Windows trên đúng SHA.
+- Windows: `process.kill` lên chính mình không có tín hiệu (mã thoát khác 0, signal=null); helper `tests/helpers/sigkill-quet.js` chuẩn hóa thành SIGKILL khi tiến trình con không in `HAK_FS_OPS`.
+
 ## Bảo trì 12/12/2026 — kiểm chứng tiếp PR #137
 
 - Đã đo lại npm audit trên main `666f195` (13: 1 critical, 1 high, 10 moderate, 1 low) và nhánh bảo trì (0). Electron 45.7.0 là bản mới nhất dòng 45.x tại lần kiểm. SheetJS tiếp tục lấy tarball 0.20.3 từ CDN chính thức.

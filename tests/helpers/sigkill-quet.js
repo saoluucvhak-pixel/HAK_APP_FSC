@@ -35,6 +35,10 @@ function chay(body, args, killAt = 0, timeout = 60000) {
   });
   if (r.error) throw r.error;
   const m = /HAK_FS_OPS=(\d+)/.exec(r.stdout || '');
-  return {signal: r.signal, status: r.status, ops: m ? Number(m[1]) : null, stdout: r.stdout, stderr: r.stderr};
+  const ops = m ? Number(m[1]) : null;
+  /* Windows không có tín hiệu: process.kill(pid,'SIGKILL') lên chính mình gọi TerminateProcess (mã thoát khác 0, signal=null) và hook 'exit' không chạy,
+   * nên không có dòng HAK_FS_OPS. Một tiến trình con thoát bình thường hoặc lỗi JS luôn in HAK_FS_OPS (hook 'exit' chạy). Vì vậy: không có HAK_FS_OPS và mã khác 0 ⇒ bị giết. */
+  const biGiet = r.signal === 'SIGKILL' || (process.platform === 'win32' && ops === null && r.status !== null && r.status !== 0);
+  return {signal: biGiet ? 'SIGKILL' : r.signal, status: r.status, ops, stdout: r.stdout, stderr: r.stderr};
 }
 module.exports = {chay};
