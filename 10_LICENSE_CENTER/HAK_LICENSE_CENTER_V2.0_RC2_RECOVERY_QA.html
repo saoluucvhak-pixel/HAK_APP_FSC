@@ -222,7 +222,7 @@ function auditTextForLedger(text) {
   return containsAuditSecret(text) ? '[Đã ẩn dữ liệu nhạy cảm]' : text;
 }
 function readHistory(){ return decodeHistory(localStorage.getItem(HISTORY)); }
-function decodeHistory(raw){if(raw===null)return [];const a=JSON.parse(raw);if(!Array.isArray(a)||a.some(r=>!r||typeof r.id!=='string'||!Object.hasOwn(PRODUCTS,r.product)||!normalizeMst(r.mst)||!Number.isSafeInteger(r.issuedAt)||!Number.isSafeInteger(r.expiresAt)||!['generated','prepared'].includes(r.state)))throw Error('Sổ phát hành hỏng; không cấp phép.');return a;}
+function decodeHistory(raw){if(raw===null)return [];const a=JSON.parse(raw);if(!Array.isArray(a)||a.some(r=>!r||typeof r.id!=='string'||!Object.hasOwn(PRODUCTS,r.product)||!normalizeMst(r.mst)||(r.companyName!==undefined&&(typeof r.companyName!=='string'||r.companyName.length>200))||!Number.isSafeInteger(r.issuedAt)||!Number.isSafeInteger(r.expiresAt)||!['generated','prepared'].includes(r.state)))throw Error('Sổ phát hành hỏng; không cấp phép.');return a;}
 function decodeRecoveryHistory(raw){
   if(raw===null)return [];
   const entries=JSON.parse(raw);
@@ -237,7 +237,7 @@ function decodeRecoveryHistory(raw){
   return entries;
 }
 function saveHistory(a){localStorage.setItem(HISTORY,JSON.stringify(a));}
-function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst,auditTextForLedger(r.kind),dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
+function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst+(r.companyName?' · '+r.companyName:''),auditTextForLedger(r.kind),dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
 async function exclusiveIssue(fn){
   if(!navigator.locks)throw Error('Trình duyệt không hỗ trợ khóa nhiều tab; tạm dừng thao tác.');
   return navigator.locks.request('hak-license-center-issue', () => {
@@ -265,8 +265,10 @@ function fromBase64Url(text, expectedLength) {
 function parseRequest(wire) {
   if (!wire.startsWith('HAK4.') || wire.length > 1024) throw new Error('Dán mã yêu cầu HAK4 trên máy cần cài.');
   const request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(wire.slice(5))));
-  if (!Object.hasOwn(PRODUCTS, request?.product))
-    throw new Error('Product ID không nằm trong danh mục 7 ứng dụng HAK.');
+  if (!request || typeof request !== 'object' || Array.isArray(request) ||
+      Object.keys(request).sort().join(',') !== 'key,machine,nonce,product' ||
+      typeof request.product !== 'string' || !Object.hasOwn(PRODUCTS, request.product))
+    throw new Error('Mã yêu cầu HAK4 không đúng cấu trúc hoặc Product ID không nằm trong danh mục 7 ứng dụng HAK.');
   fromBase64Url(request.machine, 16);
   fromBase64Url(request.nonce, 16);
   fromBase64Url(request.key, 32);
@@ -684,7 +686,7 @@ try {
 function toolsForLedger(rows, recovery = false) {
   const keep = recovery
     ? ['product','id','responseId','hash','keyRef','scope','mst','accountRef','issuedAt','expiresAt','channel','operator','reason','state']
-    : ['id','product','mst','kind','note','issuedAt','expiresAt','requestHash','keyFingerprint','state'];
+    : ['id','product','mst','companyName','kind','note','issuedAt','expiresAt','requestHash','keyFingerprint','state'];
   const sensitive = new Set(['note', 'operator', 'reason']);
   return rows.map(row => Object.fromEntries(keep.filter(field => Object.hasOwn(row, field)).map(field => {
     const value = row[field];
@@ -847,7 +849,7 @@ $('issueForm').addEventListener('submit', async (event) => {
     requireSafeAuditText(note);
     const history=readHistory();
     const key = await unlockIssuer();
-    const rec={id:crypto.randomUUID(),product:request.product,mst:company.MST,kind:$('issueKind').value,note,issuedAt,expiresAt,requestHash:await fingerprint(wire),keyFingerprint:await fingerprint(readVault().publicKey.x),state:'prepared'};
+    const rec={id:crypto.randomUUID(),product:request.product,mst:company.MST,companyName:company.TenCty,kind:$('issueKind').value,note,issuedAt,expiresAt,requestHash:await fingerprint(wire),keyFingerprint:await fingerprint(readVault().publicKey.x),state:'prepared'};
     requireCurrentOperation(epoch);
     history.push(rec); saveHistory(history);
     const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
@@ -889,7 +891,7 @@ $('exportHistory').addEventListener('click', companyAction(() => {
 }, 'historyStatus'));
 $('exportCsv').addEventListener('click', companyAction(() => {
   const records = toolsForLedger(readHistory());
-  const columns = ['id','product','mst','kind','issuedAt','expiresAt','state','keyFingerprint'];
+  const columns = ['id','product','mst','companyName','kind','issuedAt','expiresAt','state','keyFingerprint'];
   const escapeCell = value => '"' + String(value ?? '').replace(/^(?:\s*[=+@\-＝＋＠－]|[\t\r\n])/, "'$&").replace(/"/g, '""') + '"';
   const text = '\ufeff' + [columns.join(','), ...records.map(row => columns.map(field => escapeCell(row[field])).join(','))].join('\r\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));

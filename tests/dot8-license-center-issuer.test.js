@@ -148,9 +148,20 @@ test('LC-08: đổi tên công ty cùng MST — danh bạ không nhân bản (c�
   const so = await ledger(p);
   assert.equal(so.length, 2, 'sổ giữ cả hai lần cấp (lịch sử không bị ghi đè)');
   assert.ok(so.every(r => r.mst === '4001234567'));
-  // GIỚI HẠN ĐÃ GHI NHẬN: sổ phát hành lưu theo MST + product + hạn + băm yêu cầu, KHÔNG lưu tên công ty; tên cũ chỉ còn trong file đã ký của lần cấp trước (LC-08 giữ PARTIAL)
-  assert.ok(so.every(r => !Object.keys(r).some(k => /ten|name/i.test(k))), 'sổ không có trường tên công ty');
+  assert.deepEqual(so.map(r => r.companyName), ['CÔNG TY THỬ A', 'CÔNG TY THỬ A (TÊN MỚI)'], 'sổ phát hành giữ tên đúng tại từng lần cấp');
+  assert.ok(so.every(r => Object.keys(r).filter(k => /ten|name/i.test(k)).join(',') === 'companyName'), 'chỉ lưu tên công ty, không lưu tên người hay dữ liệu ngoài ý muốn');
   assert.notEqual(so[0].id, so[1].id, 'hai bản ghi riêng biệt');
+  const hangLichSu = await p.locator('#historyRows tr').allTextContents();
+  assert.equal(hangLichSu.length, 2);
+  assert.ok(hangLichSu[0].includes('CÔNG TY THỬ A (TÊN MỚI)') && hangLichSu[1].includes('CÔNG TY THỬ A'), 'giao diện hiện tên tại từng lần cấp');
+  const taiJson = p.waitForEvent('download'); await p.locator('#exportHistory').click();
+  const jsonPath = await (await taiJson).path();
+  const jsonExport = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+  assert.deepEqual(jsonExport.records.map(r => r.companyName), ['CÔNG TY THỬ A', 'CÔNG TY THỬ A (TÊN MỚI)'], 'JSON export giữ tên lịch sử');
+  const taiCsv = p.waitForEvent('download'); await p.locator('#exportCsv').click();
+  const csvPath = await (await taiCsv).path();
+  const csvExport = fs.readFileSync(csvPath, 'utf8');
+  assert.ok(csvExport.includes('companyName') && csvExport.includes('CÔNG TY THỬ A (TÊN MỚI)'), 'CSV export giữ tên lịch sử');
   // phía app: giấy phép tên mới cùng MST được nhận dạng cùng công ty (cùng MST chuẩn)
   assert.equal(CT.docCauHinh(cfg1).mst, CT.docCauHinh(cfg2).mst);
   assert.notEqual(CT.docCauHinh(cfg1).congTy.ten, CT.docCauHinh(cfg2).congTy.ten);
@@ -192,14 +203,9 @@ test('LC-02 (phía issuer): mã yêu cầu HAK4 sai từng trường (thiếu/th
   const chapNhan = [];
   for (const [ten, w] of Object.entries(bien)) {
     const r = await capPhepWire(p, w, CTY);
-    if (r.reply) { chapNhan.push(ten); continue; }
-    biTuChoi(r, ten); assert.equal(r.soBanGhi, chapNhan.length, ten + ': sổ không thêm');
+    biTuChoi(r, ten); assert.equal(r.soBanGhi, 0, ten + ': sổ không thêm');
   }
-  /* GIỚI HẠN ĐÃ BIẾT (không phải lỗ hổng khai thác được: chữ ký ràng buộc đúng chuỗi mã yêu cầu và phiên bí mật nằm ở app; verifier của app cũng bỏ qua trường lạ
-   * và so sánh product bằng === nên giá trị mảng bị OTHER_PRODUCT): issuer RC2 và CP.docMaYeuCau CHẤP NHẬN product dạng mảng một phần tử và trường thừa.
-   * Khi issuer siết kiểu dữ liệu, bỏ phần ngoại lệ này; LC-02 vì vậy vẫn PARTIAL. */
-  assert.deepEqual(chapNhan.sort(), ['product là mảng', 'thêm trường lạ'], 'tập mã sai vẫn được ký chỉ gồm hai ngoại lệ đã ghi nhận');
   const ok = await capPhepWire(p, dung.wire, CTY);
-  assert.match(ok.status, /Đã cấp cho/); assert.equal(ok.soBanGhi, chapNhan.length + 1);
+  assert.match(ok.status, /Đã cấp cho/); assert.equal(ok.soBanGhi, 1);
   assert.deepEqual(p.loi, []);
 });
