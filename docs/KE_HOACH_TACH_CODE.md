@@ -2,7 +2,20 @@
 
 Ngày lập: 17/11/2026, sau khi gộp PR #27 vào main (9667ec7). Cập nhật 18/11/2026 sau khi gộp PR #38.
 
-**Tình trạng:** Bước 1 (PR #29, #30, #31), Bước 2 (PR #32, #33), Bước 3 (PR #34, #35, #36, #37) và Bước 4 (PR #38) đã gộp vào main. Các mục dưới đây giữ nguyên nội dung kế hoạch; tên file đã đổi được ghi theo tên hiện tại. Số liệu ở mục 2 là lúc lập kế hoạch (trước khi tách).
+**Tình trạng:** Bước 1 (PR #29, #30, #31), Bước 2 (PR #32, #33), Bước 3 (PR #34, #35, #36, #37) và Bước 4 (PR #38) đã gộp vào main. Các mục dưới đây giữ nguyên nội dung kế hoạch; tên file đã đổi được ghi theo tên hiện tại. Số liệu ở mục 2 là lúc lập kế hoạch (trước khi tách), không phải số đo hiện hành.
+
+## Cập nhật kiểm kê và lộ trình tiếp theo — 12/12/2026
+
+- Đo trên working tree `chore/bao-tri-2026-12-12`: `renderer/index.html` có **18.997 dòng / 3.028.279 byte**; `ui/app/` có **62 file JavaScript / 10.752 dòng / 1.121.106 byte**. Đây là bundle HTML tĩnh được dựng từ module nguồn; không tách thẳng file sinh ra và không đổi cách phát hành/runtime trong đợt này.
+- `legacy-html/HAK_HoSoKhaiThac_3.html` **vẫn được dùng**: `scripts/e2e-fsc29-html-cu.js` mở chính file này để tạo dữ liệu sao lưu legacy; `HAK_ACCEPTANCE_MATRIX.md` cũng dẫn nó làm fixture/bằng chứng FSC-29. Không xóa hoặc chuyển chỗ trước khi kiểm tra lại đường dẫn test và lịch sử migration.
+- Lộ trình đề xuất cho lần tách kế tiếp (mỗi bước là PR riêng, không nằm trong PR bảo trì này):
+  1. **Lập bản đồ phụ thuộc**: với mỗi file `ui/app/*.js`, thống kê DOM/API, biến toàn cục đọc/ghi, thứ tự ghép, hook `window.__hak` và test đang đọc nguồn; lưu danh sách phụ thuộc trước khi di chuyển.
+  2. **Tách logic thuần trước**: chọn module lớn có ít/không phụ thuộc DOM; chuyển vào `src/` bằng factory/context rõ ràng, giữ adaptor giao diện mỏng; mỗi module có test đơn vị hành vi viết trước và kiểm soát dữ liệu đầu vào/đầu ra.
+  3. **Tách handler giao diện theo ranh giới nghiệp vụ**: mỗi PR di chuyển một cụm, giữ thứ tự build và API DOM hiện tại; không đổi selector, nội dung biểu mẫu hay quy tắc nghiệp vụ đồng thời.
+  4. **Giảm biến dùng chung**: chuyển theo nhóm sang context có chủ sở hữu; cấm tạo thêm `window.__*` ngoài cổng kiểm thử đã có; thêm test cho ranh giới và thao tác đổi hồ sơ.
+  5. **Xác minh bundle sinh**: chạy `npm run build:html`, unit + E2E Windows CI, kiểm CSP/hash, so sánh hành vi và bản in chuẩn; chỉ commit `renderer/index.html` khi được build script tạo ra và CI exact-SHA xanh.
+- Điểm bắt đầu ưu tiên: kiểm lại các module hiện lớn nhất theo số đo mới (30-cai-dat-danh-muc ~72 KB; 20-nhap-tu-danh-muc ~47 KB; 14-thao-tac ~47 KB; 18-su-kien ~43 KB) nhưng chỉ chọn sau bước 1, vì kích thước không tự chứng minh module là logic thuần.
+- Kế hoạch này chỉ ghi hướng kỹ thuật; **không tách module hoặc chỉnh renderer trong PR bảo trì 12/12**.
 
 ## 1. Kết luận ngắn
 

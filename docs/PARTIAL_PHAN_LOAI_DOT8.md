@@ -1,5 +1,7 @@
 # Phân loại lại PARTIAL — đợt 8 (mỗi hàng đúng một nguyên nhân)
 
+> Đối chiếu 12/12/2026 tại [HAK_PROGRESS](../HAK_PROGRESS.md) và [ma trận hiện hành](../HAK_ACCEPTANCE_MATRIX.md). Các bảng trong tệp này giữ số liệu và phạm vi phân loại lập vào đợt 8.
+
 Cơ sở: 132 hàng PARTIAL trong HAK_ACCEPTANCE_MATRIX.md; phân loại cũ ở docs/PARTIAL_PHAN_LOAI_3.9.1.md. Bốn nguyên nhân: **thiếu mã** (sản phẩm hoặc công cụ ngoài chưa có chức năng), **thiếu test** (mã có, chưa có assertion trực tiếp trên tiêu chí), **thiếu bằng chứng** (mã và test đã đủ, chỉ còn chạy/lưu kết quả hoặc chờ CI trên SHA gộp), **thiếu điều kiện ngoài** (Windows thật, Google thật, ổ vật lý, artifact bản cũ, app ngoài, quyết định chủ sở hữu).
 
 Không hàng nào được phân loại "lỗi sản phẩm": đợt này không phát hiện lỗi sản phẩm (xem EVIDENCE_PARTIAL_DOT8.md, mục quan sát).
@@ -152,3 +154,7 @@ Ghi chú cách đếm: 18 hàng đề xuất PASS được xếp vào "thiếu b
 | RC-57 | E2E License Center ↔ app | thiếu điều kiện ngoài | Windows thật / Google thật / ổ vật lý / checkout app ngoài / chủ nghiệp vụ xác nhận (xem PARTIAL_PHAN_LOAI_3.9.1.md) |
 | RC-59 | Nâng cấp từ bản production trước | thiếu điều kiện ngoài | Windows thật (mã máy thật / ci-license-upgrade.js với bản cài thật) |
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | thiếu điều kiện ngoài | Cần bằng chứng đúng SHA từng app (FSC + Lương), Windows và KCS độc lập |
+
+## Ghi chú bảo trì 12/12/2026 (working tree, chưa có CI)
+
+Bản phân loại phía trên là lịch sử đợt 8. Với 114 PARTIAL hiện có trong ma trận, các thay đổi LC-02 (parser issuer RC2 chặn request HAK4 sai cấu trúc) và LC-08 (sổ issuer lưu tên theo từng lần cấp) đã được viết kèm test nhưng chưa chạy trên working tree/CI. Tạm chuyển hai dòng này từ **thiếu mã** sang **thiếu bằng chứng**, không coi là đã đóng. Còn 6/8 mục thiếu mã ban đầu chưa giải quyết: LC-06/07 chờ quyết định quy trình thao tác thủ công an toàn; LC-17/26 cần chủ sở hữu duyệt phạm vi batch/re-auth; LC-37/38 không tự triển khai thu hồi offline hay key rotation khi chưa có phê duyệt và ràng buộc không đổi protocol/khóa. Phân loại tạm thời trên ma trận hiện hành: **6 thiếu mã, 47 thiếu test, 6 thiếu bằng chứng, 55 thiếu điều kiện ngoài = 114**. Không thay đổi trạng thái PASS/PARTIAL; số PARTIAL đóng trong đợt này: 0.

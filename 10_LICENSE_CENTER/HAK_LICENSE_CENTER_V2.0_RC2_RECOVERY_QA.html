@@ -37,6 +37,7 @@ label{display:block;font-weight:600;margin:0 0 14px;color:#34485d}input,select{d
     </ol>
     <h3>3. Chuyển máy quản trị hoặc khôi phục sau sự cố</h3>
     <p>Mở HTML trên máy mới, nạp <code>HAK-KhoaChung.hakkey</code> và nhập mật khẩu cũ, rồi bấm <strong>Khôi phục khóa</strong>. Dùng <strong>Sao lưu danh sách công ty</strong> nếu cần chuyển cả hồ sơ công ty.</p>
+    <p id="offlineRevocationScope">Giấy phép FSC hoạt động offline và không thể thu hồi từ xa bằng License Center. Thay đổi sổ phát hành tại đây không làm mất hiệu lực giấy phép đã cài. Ứng dụng kiểm tra hạn và các điều kiện đã ký trên máy.</p>
   </details>
   <section aria-labelledby="issuerTitle">
     <h2 id="issuerTitle">Khóa cấp phép chung HAK</h2>
@@ -104,6 +105,12 @@ label{display:block;font-weight:600;margin:0 0 14px;color:#34485d}input,select{d
       <label>Nạp danh sách vào HTML mới
         <input id="importCompanies" type="file" accept=".json,application/json">
       </label>
+      <p>Đối chiếu hồ sơ trùng hoặc sai MST trước khi nạp. Tải riêng hồ sơ cần sửa để giữ lại từng bản gốc.</p>
+      <button class="secondary" id="reviewStoredCompanies" type="button">Đối chiếu danh sách đang lưu</button>
+      <label>Đối chiếu tệp danh sách <input id="reviewCompanyFile" type="file" accept=".json,application/json"></label>
+      <p id="companyReviewStatus" role="status"></p>
+      <button class="secondary" id="exportReviewedCompanies" type="button" hidden>Tải danh sách đã lọc</button>
+      <button class="secondary" id="exportCompanyConflicts" type="button" hidden>Tải hồ sơ cần đối chiếu</button>
     </details>
     <details class="profiles">
       <summary>Sao lưu quản trị có mã hóa</summary>
@@ -222,7 +229,7 @@ function auditTextForLedger(text) {
   return containsAuditSecret(text) ? '[Đã ẩn dữ liệu nhạy cảm]' : text;
 }
 function readHistory(){ return decodeHistory(localStorage.getItem(HISTORY)); }
-function decodeHistory(raw){if(raw===null)return [];const a=JSON.parse(raw);if(!Array.isArray(a)||a.some(r=>!r||typeof r.id!=='string'||!Object.hasOwn(PRODUCTS,r.product)||!normalizeMst(r.mst)||!Number.isSafeInteger(r.issuedAt)||!Number.isSafeInteger(r.expiresAt)||!['generated','prepared'].includes(r.state)))throw Error('Sổ phát hành hỏng; không cấp phép.');return a;}
+function decodeHistory(raw){if(raw===null)return [];const a=JSON.parse(raw);if(!Array.isArray(a)||a.some(r=>!r||typeof r.id!=='string'||!Object.hasOwn(PRODUCTS,r.product)||!normalizeMst(r.mst)||(r.companyName!==undefined&&(typeof r.companyName!=='string'||r.companyName.length>200))||!Number.isSafeInteger(r.issuedAt)||!Number.isSafeInteger(r.expiresAt)||!['generated','prepared'].includes(r.state)))throw Error('Sổ phát hành hỏng; không cấp phép.');return a;}
 function decodeRecoveryHistory(raw){
   if(raw===null)return [];
   const entries=JSON.parse(raw);
@@ -237,7 +244,7 @@ function decodeRecoveryHistory(raw){
   return entries;
 }
 function saveHistory(a){localStorage.setItem(HISTORY,JSON.stringify(a));}
-function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst,auditTextForLedger(r.kind),dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
+function refreshHistory(){try{const a=readHistory(),now=Date.now()/1000,g=a.filter(r=>r.state==='generated');$('countIssued').textContent=g.length;$('countExpired').textContent=g.filter(r=>r.expiresAt<=now).length;$('countSoon').textContent=g.filter(r=>r.expiresAt>now&&r.expiresAt<=now+30*86400).length;const rows=a.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const x of [dateText(r.issuedAt),PRODUCTS[r.product],r.mst+(r.companyName?' · '+r.companyName:''),auditTextForLedger(r.kind),dateText(r.expiresAt),r.state==='prepared'?'Chưa hoàn tất':r.expiresAt<=now?'Hết hạn':'Đã lập phản hồi']){const td=document.createElement('td');td.textContent=x;tr.append(td);}return tr;});$('historyRows').replaceChildren(...rows);$('historyStatus').textContent='';}catch(e){$('historyStatus').textContent=e.message;}}
 async function exclusiveIssue(fn){
   if(!navigator.locks)throw Error('Trình duyệt không hỗ trợ khóa nhiều tab; tạm dừng thao tác.');
   return navigator.locks.request('hak-license-center-issue', () => {
@@ -265,8 +272,10 @@ function fromBase64Url(text, expectedLength) {
 function parseRequest(wire) {
   if (!wire.startsWith('HAK4.') || wire.length > 1024) throw new Error('Dán mã yêu cầu HAK4 trên máy cần cài.');
   const request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(wire.slice(5))));
-  if (!Object.hasOwn(PRODUCTS, request?.product))
-    throw new Error('Product ID không nằm trong danh mục 7 ứng dụng HAK.');
+  if (!request || typeof request !== 'object' || Array.isArray(request) ||
+      Object.keys(request).sort().join(',') !== 'key,machine,nonce,product' ||
+      typeof request.product !== 'string' || !Object.hasOwn(PRODUCTS, request.product))
+    throw new Error('Mã yêu cầu HAK4 không đúng cấu trúc hoặc Product ID không nằm trong danh mục 7 ứng dụng HAK.');
   fromBase64Url(request.machine, 16);
   fromBase64Url(request.nonce, 16);
   fromBase64Url(request.key, 32);
@@ -568,17 +577,26 @@ function companyKey(company) {
   const mst=normalizeMst(company.MST); if(!mst)throw Error('Hồ sơ cũ thiếu MST hợp lệ; giữ nguyên nguồn và sửa bản sao JSON trước khi nạp.'); return mst;
 }
 
-function decodeCompanies(data) {
+function companyRows(data) {
   if (data?.format !== profilesFormat || !Array.isArray(data.companies))
     throw new Error('Chọn file danh sách công ty HAK (.json) hợp lệ.');
+  return data.companies;
+}
+
+function decodeCompany(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+    throw new Error('Thông tin công ty trong danh sách không hợp lệ.');
+  const company = Object.fromEntries(companyFields.map((field) => [
+    field, typeof entry[field] === 'string' ? entry[field].trim() : entry[field] ?? ''
+  ]));
+  validateCompanyProfile(company);
+  return company;
+}
+
+function decodeCompanies(data) {
   const companies = new Map();
-  for (const entry of data.companies) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
-      throw new Error('Thông tin công ty trong danh sách không hợp lệ.');
-    const company = Object.fromEntries(companyFields.map((field) => [
-      field, typeof entry[field] === 'string' ? entry[field].trim() : entry[field] ?? ''
-    ]));
-    validateCompanyProfile(company);
+  for (const entry of companyRows(data)) {
+    const company = decodeCompany(entry);
     const key = companyKey(company);
     if (companies.has(key)) throw new Error('Danh sách có MST trùng; cần đối chiếu thủ công, không ghi đè.');
     companies.set(key, company);
@@ -616,6 +634,60 @@ function companyAction(action, statusId = 'issueStatus') {
     }
   };
 }
+
+let companyReview, companyReviewEpoch = 0;
+function reviewCompanyList(data) {
+  const rows = companyRows(data);
+  const counts = new Map();
+  const keys = rows.map(row => typeof row?.MST === 'string' ? normalizeMst(row.MST.trim()) : '');
+  for (const key of keys) if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  const companies = new Map(), conflicts = [];
+  rows.forEach((original, index) => {
+    const key = keys[index];
+    try {
+      if (!key) throw new Error('Thiếu MST hợp lệ');
+      if (counts.get(key) > 1) throw new Error('MST trùng trong danh sách');
+      companies.set(key, decodeCompany(original));
+    } catch (error) {
+      conflicts.push({row: index + 1, reason: error.message, company: original});
+    }
+  });
+  companyReview = {companies, conflicts};
+  $('exportReviewedCompanies').hidden = !companies.size;
+  $('exportCompanyConflicts').hidden = !conflicts.length;
+  return companies.size + ' hồ sơ đủ điều kiện, ' + conflicts.length +
+    ' hồ sơ cần đối chiếu. Danh sách đang lưu giữ nguyên. Sửa bản sao rồi nạp lại.';
+}
+
+function clearCompanyReview() {
+  companyReview = undefined;
+  $('exportReviewedCompanies').hidden = $('exportCompanyConflicts').hidden = true;
+  return ++companyReviewEpoch;
+}
+
+$('reviewStoredCompanies').addEventListener('click', companyAction(() => {
+  clearCompanyReview();
+  const raw = localStorage.getItem(profilesFormat);
+  if (raw === null) throw new Error('Chưa có danh sách công ty đang lưu.');
+  return reviewCompanyList(JSON.parse(raw));
+}, 'companyReviewStatus'));
+$('reviewCompanyFile').addEventListener('change', companyAction(async event => {
+  const epoch = clearCompanyReview();
+  const file = event.currentTarget.files[0];
+  event.currentTarget.value = '';
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) throw new Error('File danh sách công ty vượt quá 5 MB.');
+  const raw = await file.text();
+  if (epoch === companyReviewEpoch) return reviewCompanyList(JSON.parse(raw));
+}, 'companyReviewStatus'));
+$('exportReviewedCompanies').addEventListener('click', () => {
+  if (companyReview?.companies.size)
+    download('HAK-DanhSachCongTy-DaLoc.json', companyBackup(companyReview.companies));
+});
+$('exportCompanyConflicts').addEventListener('click', () => {
+  if (companyReview?.conflicts.length)
+    download('HAK-CongTy-CanDoiChieu.json', {format: 'hak-company-profile-review-v1', conflicts: companyReview.conflicts});
+});
 
 $('newCompany').addEventListener('click', companyAction(() => {
   $('savedCompany').value = '';
@@ -684,7 +756,7 @@ try {
 function toolsForLedger(rows, recovery = false) {
   const keep = recovery
     ? ['product','id','responseId','hash','keyRef','scope','mst','accountRef','issuedAt','expiresAt','channel','operator','reason','state']
-    : ['id','product','mst','kind','note','issuedAt','expiresAt','requestHash','keyFingerprint','state'];
+    : ['id','product','mst','companyName','kind','note','issuedAt','expiresAt','requestHash','keyFingerprint','state'];
   const sensitive = new Set(['note', 'operator', 'reason']);
   return rows.map(row => Object.fromEntries(keep.filter(field => Object.hasOwn(row, field)).map(field => {
     const value = row[field];
@@ -847,7 +919,7 @@ $('issueForm').addEventListener('submit', async (event) => {
     requireSafeAuditText(note);
     const history=readHistory();
     const key = await unlockIssuer();
-    const rec={id:crypto.randomUUID(),product:request.product,mst:company.MST,kind:$('issueKind').value,note,issuedAt,expiresAt,requestHash:await fingerprint(wire),keyFingerprint:await fingerprint(readVault().publicKey.x),state:'prepared'};
+    const rec={id:crypto.randomUUID(),product:request.product,mst:company.MST,companyName:company.TenCty,kind:$('issueKind').value,note,issuedAt,expiresAt,requestHash:await fingerprint(wire),keyFingerprint:await fingerprint(readVault().publicKey.x),state:'prepared'};
     requireCurrentOperation(epoch);
     history.push(rec); saveHistory(history);
     const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
@@ -889,7 +961,7 @@ $('exportHistory').addEventListener('click', companyAction(() => {
 }, 'historyStatus'));
 $('exportCsv').addEventListener('click', companyAction(() => {
   const records = toolsForLedger(readHistory());
-  const columns = ['id','product','mst','kind','issuedAt','expiresAt','state','keyFingerprint'];
+  const columns = ['id','product','mst','companyName','kind','issuedAt','expiresAt','state','keyFingerprint'];
   const escapeCell = value => '"' + String(value ?? '').replace(/^(?:\s*[=+@\-＝＋＠－]|[\t\r\n])/, "'$&").replace(/"/g, '""') + '"';
   const text = '\ufeff' + [columns.join(','), ...records.map(row => columns.map(field => escapeCell(row[field])).join(','))].join('\r\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));

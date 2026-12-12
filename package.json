@@ -19,7 +19,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "electron": "^45.3.2",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "jszip": "^3.10.2",
     "playwright-core": "^1.65.0"
@@ -72,11 +72,16 @@
     }
   },
   "overrides": {
+    "glob": "^14.0.8",
+    "cross-spawn": "^7.1.2",
+    "tar": "^8.1.5",
+    "node-gyp": "^13.2.0",
+    "minimatch": "^11.0.11",
     "app-builder-lib": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.11"
     },
     "@electron/universal": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.11"
     }
   }
 }

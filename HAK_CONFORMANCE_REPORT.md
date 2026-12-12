@@ -1,4 +1,8 @@
-## Cập nhật 07/12/2026 (đợt 8) — SHA mã `f852e255c31567d88a6497d8a1f9f63363e85153`
+## Bảo trì 12/12/2026 — PR #137
+
+Ma trận 210 tiêu chí hiện gồm **104 PASS, 96 PARTIAL, 10 BLOCKED**. Đóng 20 PARTIAL theo kiểm thử trực tiếp. Chủ sở hữu duyệt ngưỡng `issuedAt` 120 giây, nghiệm thu TC-10 trong phạm vi thao tác tài khoản hiện có và dùng mẫu Excel chung ở TC-26. Cấu hình tra cứu vẫn nằm riêng trong cơ sở dữ liệu từng công ty. Chủ sở hữu cũng duyệt quy trình đối chiếu danh bạ trên bản sao, phạm vi cấp lại/xác thực từng thao tác và giới hạn thu hồi giấy phép FSC offline. Giới hạn Recovery QA và các điều kiện ngoài được theo dõi theo từng hàng. Đây là báo cáo của PR nháp bảo trì.
+
+## Lịch sử 07/12/2026 (đợt 8) — SHA mã `f852e255c31567d88a6497d8a1f9f63363e85153`
 
 Mục này thay thế số đếm cũ ở các đoạn bên dưới (đã lỗi thời). Ma trận 210 tiêu chí: **86 PASS, 114 PARTIAL, 0 NO_EVIDENCE, 10 BLOCKED**. CI Windows xanh (run 47787175635, 47787170684: 1351 unit test, e2e 168/168 bộ, 3482 kiểm tra). EXE 3.9.1 SHA-256 `8e5ae6337d28049afd9eddd850d3a4ac966a6a7365469fe13431c21b7217db1f`, qa=false, chưa ký. KCS độc lập đã kiểm mã sản phẩm đổi, 18 hàng PASS mới (hàng RC chỉ phạm vi QA), TC-10 và TC-26.
 Điều kiện nghiệm thu còn mở: nâng cấp 3.9.0 đã kích hoạt trên Windows QA, Google thật, phần cứng, bộ cài đã ký, issuer production, duyệt dung sai issuedAt 120 s, và quyết định của chủ sở hữu cho TC-10/TC-26 (chi tiết docs/GOI_NGHIEM_THU_THAT.md). HAKR1/HAKRA1 production TẮT; chưa merge, tag, ký hay phát hành.

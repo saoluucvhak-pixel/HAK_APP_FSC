@@ -389,7 +389,7 @@ async function main() {
         assert.equal(JSON.stringify(generatedRows).includes(s), false);
         assert.equal(csv.includes(s), false);
       }
-      assert.equal(csv.includes('SYNTHETIC_QA_MARKER'), false);
+      assert.ok(csv.includes(`"'=SYNTHETIC_QA_MARKER"`), 'companyName bắt đầu bằng dấu = phải được escape trong CSV');
       assert.ok(csv.includes(`"'=QA_SPREADSHEET_MARKER"`));
       assert.ok(csv.includes(`"'＝QA_WIDE_SPREADSHEET_MARKER"`));
       const expected = /^"(?:'|[^=+@-])/;
