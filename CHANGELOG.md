@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.4 — Ghi tệp bền vững và hoàn tác khi mở Recovery
+- Đồng bộ tệp tạm xuống đĩa trước khi thay tệp tài khoản, thành viên, mốc đồng hồ cấp phép, token Google và bản nháp.
+- Khi mở giao diện Recovery thất bại, trả về lỗi và phục hồi trạng thái bộ chọn công ty, giấy phép và tài khoản trước đó.
+- Ghi nhật ký lỗi khi mở cửa sổ ứng dụng và bổ sung kiểm thử hồi quy cho ghi tệp và Recovery.
+
 ## 3.9.3 — Sửa cổng quyền kích hoạt và race condition
 - Cho phép bootstrap kích hoạt trong setup chỉ khi danh sách công ty hợp lệ, chưa hỏng và đang rỗng; danh sách có dữ liệu hoặc lỗi vẫn yêu cầu quyền quản trị.
 - Tách trạng thái bận của `license:request` và `license:submit`; chặn quay lại danh sách khi đang xác minh giấy phép hoặc tạo dữ liệu, nhưng cho phép hủy request đang chạy.

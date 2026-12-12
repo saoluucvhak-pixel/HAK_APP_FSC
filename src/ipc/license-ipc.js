@@ -197,6 +197,10 @@ module.exports = function dangKyLicenseIpc(chinh, ipcChung) {
   ipcChung.handle('congty:recovery', async(e,mst)=>{
     if(!chinh.manChon || chinh.dangDoi || chinh.dangTao || chinh.gpCho || chinh.themCongTy || chinh.store || chinh.installAdmin?.busy) return ipcChung.forbidden();
     if(typeof mst!=='string'||!CongTyGp.chuanMst(mst)) return ipcChung.forbidden();
+    const win = chinh.win;
+    const windowOpen = () => win && chinh.win === win && !win.isDestroyed();
+    const windowError = 'Cửa sổ khôi phục đã đóng.';
+    if (!windowOpen()) return {ok: false, error: windowError};
     chinh.dangDoi=true;
     try {
       const ud=app.getPath('userData'),ds=DsCongTy.docDs(ud);
@@ -205,24 +209,42 @@ module.exports = function dangKyLicenseIpc(chinh, ipcChung) {
       if(!item||item.removed||item.chuaRoThuMuc||item.licenseFile!==DsCongTy.tenFileGiayPhep(item.mst))return ipcChung.forbidden();
       const gp=chinh.makeLicense(item.licenseFile);
       await gp.kiemTra();
+      if (!windowOpen()) return {ok: false, error: windowError};
       if(gp.status().code!=='EXPIRED')return {ok:false,error:'Chỉ dùng chế độ này khi giấy phép đã hết hạn.'};
       const db=path.join(item.dataDir||ud,Settings.DB_NAME);
       if(CongTyGp.docDuLieu(db).marker!==item.mst)return {ok:false,error:'Không xác minh được MST gốc trong SQLite.'};
       const account=CompanyAccount.openCompanyAccount(ud,item.mst);
       if(account.mode!=='account'||account.unlocked)return {ok:false,error:'Không có tài khoản quản trị đã thiết lập.'};
-      const previous={license: chinh.license,mst:chinh.congTyDangDung};
-      chinh.clearAccountSession(); chinh.renewal=null;
-      if(chinh.installAdmin)chinh.installAdmin.unlocked=false;
-      chinh.license=gp;chinh.congTyDangDung=item.mst;chinh.localAccount=account;chinh.accountScope=item.mst;
-      chinh.recoveryOnly={account,gp,mst:item.mst,db,previous};
-      chinh.manChon=false;
-      chinh.win.loadFile(path.join(SRC_DIR,'..','renderer','account.html'));
+      const before = {
+        manChon: chinh.manChon, license: chinh.license, congTyDangDung: chinh.congTyDangDung,
+        localAccount: chinh.localAccount, accountScope: chinh.accountScope,
+        recoveryOnly: chinh.recoveryOnly, renewal: chinh.renewal
+      };
+      const admin = chinh.installAdmin, adminUnlocked = admin?.unlocked;
+      try {
+        chinh.clearAccountSession();
+        chinh.renewal = null;
+        if (admin) admin.unlocked = false;
+        chinh.license = gp;
+        chinh.congTyDangDung = item.mst;
+        chinh.localAccount = account;
+        chinh.accountScope = item.mst;
+        chinh.recoveryOnly = {account, gp, mst: item.mst, db,
+          previous: {license: before.license, mst: before.congTyDangDung}};
+        chinh.manChon = false;
+        await win.loadFile(path.join(SRC_DIR, '..', 'renderer', 'account.html'));
+        if (!windowOpen()) throw Error(windowError);
+      } catch (err) {
+        Object.assign(chinh, before);
+        if (admin && chinh.installAdmin === admin) admin.unlocked = adminUnlocked;
+        throw err;
+      }
       return {ok:true};
     }catch(err){return {ok:false,error:err.message};}
     finally{chinh.dangDoi=false;}
   });
   ipcChung.handle('account:resetBack',()=>{
-    if(!chinh.recoveryOnly||chinh.localAccount?.busy)return ipcChung.forbidden();
+    if(!chinh.recoveryOnly||chinh.dangDoi||chinh.localAccount?.busy)return ipcChung.forbidden();
     const prev=chinh.recoveryOnly.previous;
     chinh.clearAccountSession();chinh.recoveryOnly=null;chinh.license=prev.license;chinh.congTyDangDung=prev.mst;
     chinh.moManChon();return {ok:true};

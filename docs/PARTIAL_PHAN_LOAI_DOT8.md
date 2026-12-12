@@ -155,6 +155,8 @@ Ghi chú cách đếm: 18 hàng đề xuất PASS được xếp vào "thiếu b
 | RC-59 | Nâng cấp từ bản production trước | thiếu điều kiện ngoài | Windows thật (mã máy thật / ci-license-upgrade.js với bản cài thật) |
 | RC-60 | Kiểm thử hoàn chỉnh trên từng app | thiếu điều kiện ngoài | Cần bằng chứng đúng SHA từng app (FSC + Lương), Windows và KCS độc lập |
 
-## Ghi chú bảo trì 12/12/2026 (working tree, chưa có CI)
+## Ghi chú bảo trì 12/12/2026
 
-Bản phân loại phía trên là lịch sử đợt 8. Với 114 PARTIAL hiện có trong ma trận, các thay đổi LC-02 (parser issuer RC2 chặn request HAK4 sai cấu trúc) và LC-08 (sổ issuer lưu tên theo từng lần cấp) đã được viết kèm test nhưng chưa chạy trên working tree/CI. Tạm chuyển hai dòng này từ **thiếu mã** sang **thiếu bằng chứng**, không coi là đã đóng. Còn 6/8 mục thiếu mã ban đầu chưa giải quyết: LC-06/07 chờ quyết định quy trình thao tác thủ công an toàn; LC-17/26 cần chủ sở hữu duyệt phạm vi batch/re-auth; LC-37/38 không tự triển khai thu hồi offline hay key rotation khi chưa có phê duyệt và ràng buộc không đổi protocol/khóa. Phân loại tạm thời trên ma trận hiện hành: **6 thiếu mã, 47 thiếu test, 6 thiếu bằng chứng, 55 thiếu điều kiện ngoài = 114**. Không thay đổi trạng thái PASS/PARTIAL; số PARTIAL đóng trong đợt này: 0.
+Các bảng phía trên ghi lại phân loại lịch sử đợt 8. Theo [ma trận hiện hành](../HAK_ACCEPTANCE_MATRIX.md), 210 tiêu chí gồm **104 PASS / 96 PARTIAL / 10 BLOCKED**. PR #137 đã đóng 20 mục PARTIAL theo bằng chứng từng hàng. LC-02/08 có bằng chứng Windows. TC-10/26 và LC-06/07/17/26/37 được nghiệm thu theo phạm vi chủ sở hữu duyệt. Cấp hàng loạt thuộc P2 và LC-38 vẫn PARTIAL theo chính sách khóa hiện hành.
+
+Xem [HAK_PROGRESS](../HAK_PROGRESS.md) để đối chiếu các quyết định và CI.

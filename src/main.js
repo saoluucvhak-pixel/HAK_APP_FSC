@@ -564,7 +564,7 @@ function openWorkspace() {
     app.quit();
     return;
   }
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html')).catch(err => log('ERROR', 'Không mở được index.html: ' + err.message));
   if ((!app.isPackaged || LICENSE_POLICY.qa === true) && process.env.HAKQN_SMOKE) setTimeout(() => smoke().catch(() => app.exit(4)), 1500);
 }
 
@@ -607,7 +607,7 @@ function createWindow() {
   // danh sách dựng lại có công ty chưa rõ thư mục dữ liệu: cũng mở màn chọn để người dùng bấm "Đổi thư mục…"
   let soCongTy = 0, chuaRo = false; try { const d = DsCongTy.docDs(app.getPath('userData')); soCongTy = d.items.length; chuaRo = d.items.some(x => x.chuaRoThuMuc); } catch (e) { soCongTy = 0; }
   if (!ARG_ACTIVATE_INSTALL && (soCongTy >= 1 || chuaRo)) moManChon();
-  else if (!licenseOk()) win.loadFile(path.join(__dirname, '..', 'renderer', 'kichhoat.html'));
+  else if (!licenseOk()) win.loadFile(path.join(__dirname, '..', 'renderer', 'kichhoat.html')).catch(err => log('ERROR', 'Không mở được kichhoat.html: ' + err.message));
   else afterLicense();
 }
 /* Sau khi giấy phép hợp lệ: tiếp tục luồng cũ (mở hồ sơ, hoặc màn đăng nhập tài khoản nếu có). */
@@ -617,7 +617,7 @@ function afterLicense() {
   if (installAdmin) installAdmin.unlocked = false;
   try { selectAccountScope(); } catch (e) { log('ERROR', e.message); dialog.showErrorBox(TITLE, e.message); app.quit(); return; }
   if (localAccount.unlocked) openWorkspace();
-  else win.loadFile(path.join(__dirname, '..', 'renderer', 'account.html'));
+  else win.loadFile(path.join(__dirname, '..', 'renderer', 'account.html')).catch(err => log('ERROR', 'Không mở được account.html: ' + err.message));
 }
 
 let setupLock = null;

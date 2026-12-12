@@ -14,7 +14,7 @@ module.exports = function taoCongTy(chinh) {
 /* ===== Màn chọn công ty và Đổi công ty ===== */
 function moManChon() {
   chinh.manChon = true;
-  if (chinh.win && !chinh.win.isDestroyed()) chinh.win.loadFile(path.join(__dirname, '..', 'renderer', 'congty.html'));
+  if (chinh.win && !chinh.win.isDestroyed()) chinh.win.loadFile(path.join(__dirname, '..', 'renderer', 'congty.html')).catch(err => chinh.log('ERROR', 'Không mở được congty.html: ' + err.message));
 }
 /* Danh sách cho màn chọn: mỗi công ty kèm tình trạng thư mục dữ liệu (congty-ds trangThai) và giấy phép (kiểm tra thật: chữ ký, máy, hạn dùng). Không có dữ liệu hồ sơ. */
 async function dsChoManChon() {

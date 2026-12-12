@@ -134,8 +134,10 @@ test('LC-37: hướng dẫn RC2 hiển thị phạm vi thu hồi giấy phép FS
   const p = await env.browser.newPage(); t.after(() => p.close());
   await p.goto(env.url);
   await p.locator('aside a[href="#issuerGuide"]').click();
-  assert.equal(await p.locator('#offlineRevocationScope').isVisible(), true);
-  assert.match(await p.locator('#offlineRevocationScope').textContent(), /không thể thu hồi từ xa/);
+  const scope = p.locator('#offlineRevocationScope');
+  // The guide becomes visible after the asynchronous hashchange handler runs.
+  await scope.waitFor({state: 'visible'});
+  assert.match(await scope.textContent(), /không thể thu hồi từ xa/);
 });
 
 test('LC-04: product ngoài danh mục (sai định dạng hoặc đúng định dạng HAK nhưng chưa đăng ký) bị issuer từ chối: không HAKA4, không .haksetup, sổ phát hành không thêm bản ghi; product trong danh mục vẫn cấp được', async t => {

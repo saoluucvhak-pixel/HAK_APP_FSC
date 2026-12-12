@@ -1,7 +1,8 @@
 'use strict';
+const {durableWrite} = require('./durable-write');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash, randomBytes} = require('node:crypto');
+const {createHash} = require('node:crypto');
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -20,11 +21,7 @@ function access(dir, binding, principal, operation, payload) {
   if (operation === 'remove') { fs.rmSync(file, {force: true}); return null; }
   if (typeof payload !== 'string' || Buffer.byteLength(payload) > MAX_BYTES) throw Error('Bản nháp không hợp lệ hoặc quá lớn.');
   fs.mkdirSync(path.dirname(file), {recursive: true, mode: 0o700});
-  const tmp = file + '.' + randomBytes(8).toString('hex') + '.tmp';
-  try {
-    fs.writeFileSync(tmp, payload, {flag: 'wx', mode: 0o600});
-    fs.renameSync(tmp, file);
-  } finally { fs.rmSync(tmp, {force: true}); }
+  durableWrite(file, payload);
   return null;
 }
 
