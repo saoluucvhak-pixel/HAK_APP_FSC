@@ -9,6 +9,7 @@
  *      nhưng KHÓA cả người dùng hợp lệ khi file mất do lỗi ổ đĩa/diệt virus.
  *
  * Giới hạn chung (offline, không có nguồn thời gian độc lập): khôi phục snapshot TOÀN BỘ máy/VM (cả dữ liệu lẫn giấy phép) không phát hiện được. */
+const {durableWrite} = require('./durable-write');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -34,10 +35,8 @@ function mocCsdl(file, Database = require('better-sqlite3')) {
 
 /* File mốc phụ: {v:1, high} được bảo vệ cùng cơ chế với file đồng hồ. */
 function ghiMirror(dir, high, protect) {
-  const f = path.join(dir, MIRROR), tmp = f + '.' + process.pid + '.tmp';
   fs.mkdirSync(dir, {recursive: true});
-  fs.writeFileSync(tmp, protect(JSON.stringify({v: 1, high})), {mode: 0o600});
-  fs.renameSync(tmp, f);
+  durableWrite(path.join(dir, MIRROR), protect(JSON.stringify({v: 1, high})));
 }
 function docMirror(dir, unprotect) {
   try { const d = JSON.parse(unprotect(fs.readFileSync(path.join(dir, MIRROR)))); return d && d.v === 1 && Number.isSafeInteger(d.high) && d.high > 0 ? d.high : 0; }

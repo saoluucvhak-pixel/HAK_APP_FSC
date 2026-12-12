@@ -1,7 +1,7 @@
 'use strict';
+const {durableWrite} = require('./durable-write');
 const fs=require('node:fs');
 const path=require('node:path');
-const {randomBytes}=require('node:crypto');
 // Local offline rollback detection, not a trusted external time source.
 class LicenseClock {
   /* onMissing (TC-71, MẶC ĐỊNH KHÔNG CÓ → hành vi cũ): hàm gọi khi file đồng hồ không tồn tại; trả {floor} (ms) để dựng lại mốc,
@@ -31,13 +31,9 @@ class LicenseClock {
     if(this.floorOf){const f=this.floorOf();if(Number.isSafeInteger(f)&&f>this.high)this.high=f;}
   }
   persist() {
-    const tmp=this.file+'.'+randomBytes(8).toString('hex')+'.tmp';
     fs.mkdirSync(path.dirname(this.file),{recursive:true});
-    try{
-      fs.writeFileSync(tmp,this.protect(JSON.stringify({v:1,high:this.high})),{flag:'wx',mode:0o600});
-      fs.renameSync(tmp,this.file);
-      this.saved=this.high;
-    }finally{fs.rmSync(tmp,{force:true});}
+    durableWrite(this.file, this.protect(JSON.stringify({v:1,high:this.high})));
+    this.saved=this.high;
   }
   check({force=false, requireExisting=false}={}) {
     try{

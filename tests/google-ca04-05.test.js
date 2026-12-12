@@ -23,10 +23,10 @@ test('Ca 04: kho phiên bị hỏng (nội dung rác): mở lại không đọc 
 test('Ca 04: không đủ quyền ghi kho phiên: báo lỗi (không báo đã lưu), không để lại token', t => {
   const make = fixture(t);
   const a = make();
-  const real = fs.writeFileSync;
-  const m = t.mock.method(fs, 'writeFileSync', (file, ...args) => {
-    if (String(file).includes('google-token')) throw Object.assign(Error('EACCES fixture'), {code: 'EACCES'});
-    return real(file, ...args);
+  const real = fs.openSync;
+  const m = t.mock.method(fs, 'openSync', (file, flag, mode) => {
+    if (flag === 'wx' && String(file).startsWith(a.tokenFile + '.')) throw Object.assign(Error('EACCES fixture'), {code: 'EACCES'});
+    return real(file, flag, mode);
   });
   assert.throws(() => a.saveRefresh('fixture-a'), {code: 'EACCES'}, 'lỗi ghi phải được báo, không im lặng');
   m.mock.restore();

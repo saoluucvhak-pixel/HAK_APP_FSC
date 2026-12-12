@@ -6,6 +6,7 @@
  * - Cấu hình OAuth (client id/secret kiểu "Desktop app") đọc từ biến môi trường HAKQN_GOOGLE_CLIENT_ID / HAKQN_GOOGLE_CLIENT_SECRET
  *   hoặc file google-oauth.json trong thư mục dữ liệu người dùng. Không đưa vào mã nguồn.
  * Mọi địa chỉ máy chủ có thể thay (cfg.authUrl, cfg.tokenUrl, cfg.driveBase) để kiểm thử bằng máy chủ giả trên localhost. */
+const {durableWrite} = require('./durable-write');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -65,13 +66,7 @@ function contextKey(ctx) {
 
 function atomicWrite(file, buf) {
   fs.mkdirSync(path.dirname(file), {recursive: true, mode: 0o700});
-  const tmp = file + '.' + crypto.randomBytes(8).toString('hex') + '.tmp';
-  try {
-    fs.writeFileSync(tmp, buf, {flag: 'wx', mode: 0o600});
-    fs.renameSync(tmp, file);
-  } finally {
-    try { fs.rmSync(tmp, {force: true}); } catch (_) {}
-  }
+  durableWrite(file, buf);
 }
 
 class GoogleAuth {

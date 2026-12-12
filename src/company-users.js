@@ -1,4 +1,5 @@
 'use strict';
+const {durableWrite} = require('./durable-write');
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomBytes, scrypt, timingSafeEqual} = require('node:crypto');
@@ -40,12 +41,8 @@ class CompanyUsers {
   }
   list() { return this.available ? {ok:true,users:this.users.map(publicUser)} : bad('Không đọc được danh sách người dùng.'); }
   persist(users, lockout = {failures:this.failures,retryAt:this.retryAt}) {
-    const tmp = this.file+'.'+randomBytes(8).toString('hex')+'.tmp';
     fs.mkdirSync(path.dirname(this.file),{recursive:true});
-    try {
-      fs.writeFileSync(tmp,JSON.stringify({version:1,users,lockout})+'\n',{flag:'wx',mode:0o600});
-      fs.renameSync(tmp,this.file);
-    } finally { fs.rmSync(tmp,{force:true}); }
+    durableWrite(this.file, JSON.stringify({version:1,users,lockout})+'\n');
     this.users = users;
     this.failures = lockout.failures;
     this.retryAt = lockout.retryAt;

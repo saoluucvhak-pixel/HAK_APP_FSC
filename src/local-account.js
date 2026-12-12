@@ -1,4 +1,5 @@
 'use strict';
+const {durableWrite} = require('./durable-write');
 const fs = require('node:fs');
 const path = require('node:path');
 const {randomBytes, scrypt, timingSafeEqual} = require('node:crypto');
@@ -50,14 +51,8 @@ class LocalAccount {
 
   persist(record, {unlock = true, lockout = {failures: this.failures, retryAt: this.retryAt}} = {}) {
     record = {...record, lockout};
-    const temp = this.file + '.' + randomBytes(8).toString('hex') + '.tmp';
-    try {
-      fs.mkdirSync(path.dirname(this.file), {recursive: true});
-      fs.writeFileSync(temp, JSON.stringify(record) + '\n', {mode: 0o600, flag: 'wx'});
-      fs.renameSync(temp, this.file);
-    } finally {
-      try { fs.rmSync(temp, {force: true}); } catch (_) { /* không ghi đè cấu hình đang dùng */ }
-    }
+    fs.mkdirSync(path.dirname(this.file), {recursive: true});
+    durableWrite(this.file, JSON.stringify(record) + '\n');
     this.record = record;
     this.failures = lockout.failures;
     this.retryAt = lockout.retryAt;
