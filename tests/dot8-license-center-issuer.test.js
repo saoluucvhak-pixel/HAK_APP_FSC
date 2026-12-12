@@ -154,6 +154,7 @@ test('LC-08: đổi tên công ty cùng MST — danh bạ không nhân bản (c�
   const hangLichSu = await p.locator('#historyRows tr').allTextContents();
   assert.equal(hangLichSu.length, 2);
   assert.ok(hangLichSu[0].includes('CÔNG TY THỬ A (TÊN MỚI)') && hangLichSu[1].includes('CÔNG TY THỬ A'), 'giao diện hiện tên tại từng lần cấp');
+  await p.locator('aside a[href="#history"]').click();
   const taiJson = p.waitForEvent('download'); await p.locator('#exportHistory').click();
   const jsonPath = await (await taiJson).path();
   const jsonExport = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
