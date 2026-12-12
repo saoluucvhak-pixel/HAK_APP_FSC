@@ -252,7 +252,7 @@ function recoverInterruptedLocked(destDir, log, userDir) {
   }
   for (const n of names) {
     // gồm cả -wal/-shm/-journal của file staging và journal tạm (.start-) chưa kịp công bố; chỉ tới đây khi không còn journal thật (đã xử lý ở trên)
-    if (/^hakqn\.sqlite\.(?:tmp-\d+-\d+|replace-stage-[a-f0-9]+(?:-wal|-shm|-journal)?|hakreplace-journal\.start-[a-f0-9]{16})$/.test(n)) { try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tạm ' + n); } catch (e) { /* bỏ qua */ } }
+    if (/^hakqn\.sqlite\.(?:tmp-\d+-\d+(?:-wal|-shm|-journal)?|replace-stage-[a-f0-9]+(?:-wal|-shm|-journal)?|hakreplace-journal\.start-[a-f0-9]{16})$/.test(n)) { try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tạm ' + n); } catch (e) { /* bỏ qua */ } }
   }
   return done;
 }
