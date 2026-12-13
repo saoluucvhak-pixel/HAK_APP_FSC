@@ -38,6 +38,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   const dis = async kind => (await w.$$eval('button[data-act=dl][data-kind=' + kind + ']', bs => bs.map(b => b.disabled)));
   ok('BM-01 (hợp đồng giao khoán) còn xuất được vì Đội 1 không bị chặn', (await dis('gk')).length > 0 && (await dis('gk')).some(x => !x));
   ok('nút tải đợt 2 (BM-08, 14, …) còn dùng được vì Đội 1 không bị chặn', (await dis('cuoi')).some(x => !x));
+  await w.click('[data-xtab=ld]'); await w.waitForTimeout(300);   // nút BM-02 (bhld) nằm ở nhóm “Bảo hộ, đào tạo…” (xtab=ld), nhóm mặc định là hd
   ok('3.9.9: nút BM-02 (bhld, cấp phát BHLĐ lập theo từng đội) còn xuất được vì Đội 1 không bị chặn', (await dis('bhld')).length > 0 && (await dis('bhld')).some(x => !x), JSON.stringify(await dis('bhld')));
   // 3. file thực tế: gói đợt 1 và nút BM-08 chỉ có Đội 1
   let names = await zipNames('all');
