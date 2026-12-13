@@ -28,6 +28,7 @@ function dbCapNhatKhoiPhucRieng({dich, dbMoi, dbCu, rev}) {
     loMoi.delete(fid);
     loCanSaoLuuSheets.delete(fid);
     owner.forests[fid] = ownerMoi.forests[fid];
+    if (typeof daLuuLan === 'number') daLuuLan++;   // 3.9.9: bản đã lưu của lô vừa khôi phục đổi → pcInBanDaLuu() (13) đọc lại, không dùng bản nhớ cũ
   }
 
   const chu = chuNhap.get(ownerId);

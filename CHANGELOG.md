@@ -3,8 +3,8 @@
 ## 3.9.9 — Sửa nút BM-02 theo đội, sao lưu phiếu cân Sheets vào bản nháp, tổng hợp lô một đội và kiểm thử cấp phép trên Windows
 - Kiểm tra xuất: BM-02 xuất theo từng đội (`BM_THEO.doi` có `02`), một đội lỗi không còn khóa nút BM-02 của cả lô; đội chỉ có Tổ trưởng vẫn có BM-02 như `src/bieumau.js`.
 - Bản nháp: nạp phiếu cân từ Google Sheets vào bản nháp luôn đặt cờ sao lưu, cờ giữ tới khi lưu bản nháp (sao lưu trước khi lưu lô).
-- In phiếu cân: bộ lọc gắn với lô đang mở, đổi lô thì bỏ; bản đã lưu chỉ đọc lại khi dữ liệu đã lưu đổi, không gọi `HB.loadSync()` mỗi lần vẽ.
-- Tổng hợp: chủ rừng lấy khối lượng nhập tay của hồ sơ cũ (`klHoSoCu`) và ghi chú khi khác phiếu cân; người ở lô một đội hoặc phiếu chưa gán đội được tính đúng số chuyến và tấn.
+- In phiếu cân: bộ lọc gắn với lô đang mở, đổi lô thì bỏ; bản đã lưu chỉ đọc lại khi dữ liệu đã lưu đổi, không gọi `HB.loadSync()` mỗi lần vẽ; khôi phục riêng từng lô làm mới bản đã lưu này.
+- Tổng hợp: chủ rừng lấy khối lượng nhập tay của hồ sơ cũ (`klHoSoCu`) và ghi chú khi khác phiếu cân, ghi chú hiện dưới bảng trên trang tổng hợp; người ở lô một đội hoặc phiếu chưa gán đội được tính đúng số chuyến và tấn.
 - In trọn bộ PDF: nơi lập mặc định theo công ty đang mở (`noiLapHienTai()`), thôi cố định "Quảng Nam".
 - Kiểm thử: sửa nguyên nhân `e2e-capphep-html` lúc đạt lúc không trên Windows CI (mã máy tham chiếu tính lúc máy bận, PowerShell quá 6 giây); chờ màn kích hoạt trả lời thay cho chờ cố định. Thêm `tests/v399-sua-loi.test.js` và kiểm tra nút BM-02 trong `e2e-chan-bieu-mau`. Không đổi giấy phép, khóa, `src/mamay.js`, `renderer/PhieuCan.html`, HAKR1 hay nội dung pháp lý BM-01..BM-20.
 

@@ -117,3 +117,44 @@ test('bản chuẩn in ấn: mục lục khớp số tệp; lô nhiều đội t
     }
   }
 });
+
+/* ---------- bổ sung trước khi phát hành 3.9.9 ---------- */
+test('trang tổng hợp hiện ghi chú (ví dụ klHoSoCu khác phiếu cân) dưới các bảng; không có ghi chú thì không thêm khối', () => {
+  const src = rd('ui/app/25-tong-hop.js');
+  const thVe = src.slice(src.indexOf('function thVe()'), src.indexOf('\n}\n', src.indexOf('function thVe()')) + 3);
+  const ve = thOn => {
+    const box = {innerHTML: '', querySelector: () => ({addEventListener() {}})};
+    const ctx = {thOn, thDong() {}, document: {getElementById: () => box},
+      esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')};
+    vm.runInNewContext(thVe + 'thVe();', ctx);
+    return box.innerHTML;
+  };
+  const c = T.chuRung(dbLo({f1: lo('f1', [], '', [{soPhieu: '1', kl: 10}], {klHoSoCu: 30.25})}), 'o1');
+  const html = ve(c);
+  assert.match(html, /data-thghichu="1"/);
+  assert.match(html, /<li>Lô F1: thực tế lấy khối lượng nhập tay của hồ sơ cũ 30\.25 tấn \(phiếu cân 10 tấn\)\.<\/li>/);
+  assert.ok(html.indexOf('data-thghichu') > html.lastIndexOf('</table>'), 'ghi chú nằm dưới bảng');
+  assert.doesNotMatch(ve(Object.assign({}, c, {ghiChu: []})), /data-thghichu/);
+  assert.doesNotMatch(ve(Object.assign({}, c, {ghiChu: undefined})), /data-thghichu/);
+  assert.match(ve(Object.assign({}, c, {ghiChu: ['<img src=x onerror=1>']})), /<li>&lt;img src=x onerror=1&gt;<\/li>/, 'ghi chú được thoát HTML');
+});
+
+test('khôi phục riêng từng lô tăng daLuuLan để in phiếu cân đọc lại bản vừa khôi phục; thiếu biến thì không lỗi', () => {
+  const ui = rd('ui/app/29-kho-sao-luu.js'), HAKDelta = require('../src/delta');
+  const doan = ui.slice(ui.indexOf('function dbCapNhatKhoiPhucRieng'), ui.indexOf('/* 3.0 + phiếu'));
+  const lo2 = (id, tenRung) => ({id, info: {tenRung}}), chu = forests => ({v: 2, rs: {o: {id: 'o', forests}}, congTy: {}});
+  const chay = extra => {
+    const db = chu({a: lo2('a', 'Nháp A'), b: lo2('b', 'Nháp B')}), dbCu = chu({a: lo2('a', 'A cũ'), b: lo2('b', 'B cũ')}), dbMoi = chu({a: lo2('a', 'A khôi phục'), b: lo2('b', 'B khôi phục')});
+    const ctx = Object.assign({db, dbMoi, dbCu, HAKDelta, stages: {}, loDirty: new Set(), loMoi: new Set(), chuNhap: new Map(), loCanSaoLuuSheets: new Set(),
+      loSaveIssue: null, aliasHoan() {}, doiDuLieu() {}, nhapTamGhi() {}, stKeyOf: (o, f) => o + '|' + f}, extra);
+    vm.runInNewContext(doan + 'dbCapNhatKhoiPhucRieng({dich: {ownerId: "o", forestIds: ["a", "b"]}, dbMoi, dbCu, rev: "moi"});', ctx);
+    return ctx;
+  };
+  const ctx = chay({daLuuLan: 5});
+  assert.ok(ctx.daLuuLan > 5, 'daLuuLan tăng sau khôi phục');
+  assert.equal(ctx.db.rs.o.forests.a.info.tenRung, 'A khôi phục');
+  assert.doesNotThrow(() => chay({}), 'không có daLuuLan (kiểm thử khác) vẫn chạy');
+  assert.match(doan, /if \(typeof daLuuLan === 'number'\) daLuuLan\+\+;/);
+  // khóa nhớ đệm của bản đã lưu trong 13 có daLuuLan nên đổi khóa → đọc lại
+  assert.match(rd('ui/app/13-quy-trinh-ho-so.js'), /\[NAV\.cur, NAV\.curF, daLuuLan, dbEpoch\]/);
+});
