@@ -1,0 +1,7 @@
+Không có script e2e mới cần đăng ký vào scripts/e2e-all.js.
+Các test mới là unit test (*.test.js) và được scripts/test.js tự nhận:
+tests/backup-publish-sigkill-quet.test.js
+tests/replace-database-sigkill-moi-pha.test.js   (~50 giây)
+tests/relocate-sigkill-moi-pha.test.js
+tests/backup-ban-tot-giu-nguyen.test.js
+tests/replace-database-nguon-khong-tin-cay.test.js

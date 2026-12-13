@@ -104,7 +104,7 @@ function publish(staged,dest,doc,opts={}){
   recover(dest);
   const token=crypto.randomBytes(8).toString('hex'),p=paths(dest,token);
   const step=name=>{if(opts.step)opts.step(name);};
-  let recorded=false,building=false;
+  let recorded=false;const pendingRecord=p.record+'.start-'+token;
   try{
     const old=exists(dest)?digest(dest):null,oldMeta=exists(p.meta)?digest(p.meta):null;
     if(oldMeta&&!old)throw Error('Manifest cũ không có dữ liệu.');
@@ -121,8 +121,11 @@ function publish(staged,dest,doc,opts={}){
       fs.writeFileSync(p.pending,JSON.stringify(updated,null,2)+'\n',{flag:'wx',mode:0o600});syncFile(p.pending);
     }
     const nextMeta=doc?digest(p.pending):null;
-    const fd=fs.openSync(p.record,'wx',0o600);building=true;
+    // Journal xuất hiện NGUYÊN VẸN hoặc không xuất hiện: ghi vào tên tạm rồi đổi tên (SIGKILL giữa openSync và write từng để lại journal rỗng, chặn mọi lần sao lưu sau).
+    const fd=fs.openSync(pendingRecord,'wx',0o600);
     try{fs.writeFileSync(fd,JSON.stringify({v:1,token,name:path.basename(dest),old,oldMeta,next,nextMeta}));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+    if(exists(p.record))throw Error('Đã có journal backup dang dở.');
+    fs.renameSync(pendingRecord,p.record);
     recorded=true;syncDir(path.dirname(dest));step('journal');
     if(doc)fs.renameSync(p.pending,p.meta);
     syncDir(path.dirname(dest));step('manifest');
@@ -132,8 +135,8 @@ function publish(staged,dest,doc,opts={}){
   }catch(e){
     if(e.simulateCrash)throw e;
     if(recorded){try{recover(dest);}catch(er){throw Error(e.message+'; rollback cần xác minh: '+er.message);}}
-    else if(!building){for(const file of [p.old,p.oldMeta,p.pending]){try{fs.rmSync(file,{force:true});}catch(er){canhBao('backup-manifest','dọn tệp tạm '+path.basename(file)+' sau lỗi ghi',er);}}}
-    // If journal writing failed, retain all evidence; a corrupt journal blocks recovery.
+    else{for(const file of [p.old,p.oldMeta,p.pending,pendingRecord]){try{fs.rmSync(file,{force:true});}catch(er){canhBao('backup-manifest','dọn tệp tạm '+path.basename(file)+' sau lỗi ghi',er);}}}
+    // Journal chưa được công bố: chưa có thay đổi nào ở đích, dọn bản dự phòng và journal tạm.
     throw e;
   }
 }

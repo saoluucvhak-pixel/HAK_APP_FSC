@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.6 — Sửa phục hồi sao lưu và thay cơ sở dữ liệu sau khi bị tắt đột ngột
+- Ghi nhật ký sao lưu nguyên tử (tên tạm rồi đổi tên): tắt đột ngột giữa lúc ghi không còn để lại nhật ký rỗng chặn các lần sao lưu sau.
+- Khôi phục cơ sở dữ liệu bị ngắt sau khi Store đã mở bản mới (băm đã đổi) nhưng bản cũ đã cất đúng SHA-256 và bản đang chạy khớp MST, Product, databaseId: hoàn tác an toàn thay vì dừng ở REPLACE_RECOVERY_REQUIRED.
+- Bổ sung kiểm thử SIGKILL theo từng thao tác ghi và từng pha cho `Manifest.publish`, `replaceDatabase`, `relocate`; bản sao lưu tốt giữ nguyên khi lỗi; nguồn khôi phục không tin cậy bị từ chối. Bằng chứng: `docs/EVIDENCE_BACKUP_JOURNAL_P0.md`.
+
 ## 3.9.5 — Đồng bộ bản nháp lô và lưu dữ liệu khi đang tự sao lưu
 - Điền nhanh thông tin rừng và xóa dòng giấy tờ cập nhật bản nháp ngay.
 - Xóa dữ liệu bảng cần xác nhận, giữ khả năng hoàn tác và bảo vệ xe còn phiếu cân liên kết.
