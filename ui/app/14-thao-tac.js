@@ -298,7 +298,7 @@ async function delForest() {
   try {
     const r = HB ? await storeSave(async () => {
       const result = await HB.lotRemove(o.id, fid);
-      if (result?.ok) { removeDraft(); saveCache = null; }
+      if (result?.ok) { removeDraft(); saveCache = null; daLuuLan++; }
       return result;
     }) : (removeDraft(), await persistNow());
     note(r?.ok ? 'Đã xóa rừng thành công và lưu vào máy.' : 'Không thể xóa rừng. ' + (r?.error || 'Thử lại sau.'), r?.ok ? 'ok' : 'err');
@@ -341,7 +341,7 @@ async function delRs() {
   try {
     const r = HB ? await storeSave(async () => {
       const result = await HB.owners.remove(id);
-      if (result?.ok) { removeDraft(); saveCache = null; }
+      if (result?.ok) { removeDraft(); saveCache = null; daLuuLan++; }
       return result;
     }) : (removeDraft(), await persistNow());
     note(r?.ok ? 'Đã xóa hồ sơ chủ rừng “' + ten + '”.' : 'Không thể xóa chủ rừng. ' + (r?.error || 'Thử lại sau.'), r?.ok ? 'ok' : 'err');

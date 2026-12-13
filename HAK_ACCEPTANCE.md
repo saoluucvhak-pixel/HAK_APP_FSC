@@ -1,5 +1,17 @@
 # HAK_APP_FSC — Hồ sơ nghiệm thu theo HAK MASTER V4.0
 
+## Bàn giao V3.9.9
+
+Trạng thái: **chờ phát hành**. Nhánh `claude/v3-9-9-sua-loi` tạo từ main `ac5cde4` (v3.9.8). Release `v3.9.9` chỉ chạy sau khi PR được gộp và chủ sở hữu đồng ý phát hành; số liệu bộ cài (kích thước, SHA-256, run phát hành) điền vào mục này sau khi phát hành.
+
+- Sửa lỗi đã xác minh: `BM_THEO.doi` có `02` nên `bmConDuoc()` không khóa nút BM-02 khi chỉ một đội lỗi; BM-02 không còn bỏ qua đội chỉ có Tổ trưởng; nạp phiếu cân Sheets vào bản nháp luôn đặt `loCanSaoLuuSheets` và giữ tới `saoLuuTruocKhiLuuLo()`; bộ lọc in phiếu cân gắn `fid`, bản đã lưu nhớ theo lô, lần lưu và `dbEpoch` thay cho `HB.loadSync()` mỗi lần vẽ; `chuRung()` tính `klHoSoCu`, `nguoi()` tính đúng chuyến/tấn ở lô một đội và phiếu chưa gán `doiId`; in trọn bộ PDF dùng `noiLapHienTai()`.
+- `e2e-capphep-html` trên Windows CI: nguyên nhân gốc của lần đỏ ở run 49093202906 là mã máy tham chiếu của kịch bản được tính bằng `maMay()` lúc app Electron và Chromium đang chạy; lệnh PowerShell của tiến trình kiểm thử quá 6 giây nên mất phần sê-ri và ra mã khác app (app vẫn đúng, các bước mở lại sau đó đạt). Kịch bản nay tính mã tham chiếu trước khi mở trình duyệt, mỗi lệnh hệ thống 30 giây và thử lại tối đa 3 lần; các bước kích hoạt chờ màn kích hoạt trả lời thay cho chờ cố định 500–800 ms. `src/mamay.js` giữ nguyên.
+- Bản in chuẩn `tests/fixtures/ban-in-chuan.json`: rà lại 15 dòng đổi ở v3.9.8 (mục lục 30→31 dòng của ba lô nhiều đội, BM-02 tách `Doi_1`/`Doi_2`, BM-12 4→5 dòng, BM-19 7→8 dòng thêm tổ trưởng thứ hai): khớp số tệp và quy tắc xuất theo đội; nay có test bất biến trong `tests/v399-sua-loi.test.js`. Các lô chuẩn đều có thành viên ở mọi đội nên sửa BM-02 không đổi bản chuẩn.
+- Kiểm thử thêm: `tests/v399-sua-loi.test.js` (8 test), hai kiểm tra nút BM-02 trong `scripts/e2e-chan-bieu-mau.js`. Kết quả unit, Electron, NTFS ACL và License Center ghi ở PR và run CI của nhánh.
+- Giữ bất biến: `src/mamay.js` (`bangBam`), `renderer/PhieuCan.html`, HAKR1 và nội dung pháp lý BM-01..BM-20.
+
+---
+
 ## Bàn giao V3.9.8
 
 Release `v3.9.8` phát hành ngày 13/12/2026 lúc 20:04 (giờ Việt Nam) từ commit `f6a6ecdffe938f5663a8e1b0f8c9cfee4b04f04f` trên main, sau khi gộp PR #145 (đầu nhánh `2979c7c9b676b5afd57d9f3cd2629b2bf49776c4`). Tag `v3.9.8` trỏ đúng commit này. Tag được tạo bởi run phát hành chạy tay (`workflow_dispatch`, `release_tag=v3.9.8`) theo phê duyệt của chủ sở hữu, vì môi trường phiên làm việc không cho đẩy tag trực tiếp. [Release v3.9.8](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.8) · [PR #145](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/145)
