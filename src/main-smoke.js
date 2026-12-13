@@ -173,7 +173,8 @@ async function smoke() {
         .some(name => name.startsWith('truoc-nang-cap-v14-len-v' + SCHEMA_VERSION + '-'));
     }
   } catch (e) { r.error = e.message; }
-  if (chinh.autoBkP) { try { await chinh.autoBkP; } catch (e) { /* đã ghi vào autoBk */ } }   // không thoát giữa lúc đang tự sao lưu
+  if (chinh.autoBkP) { try { await chinh.autoBkP; } catch (e) { /* đã ghi vào autoBk */ } }
+  if (chinh.autoBkCopyP) { try { await chinh.autoBkCopyP; } catch (e) { /* đã ghi vào autoBk */ } }   // chép sang thư mục thứ hai chạy riêng: vẫn chờ xong trước khi thoát   // không thoát giữa lúc đang tự sao lưu
   r.autoBackup = chinh.autoBk;
   r.ok = !r.error && Object.values(r.checks).every(Boolean);
   fs.writeFileSync(out, JSON.stringify(r, null, 2));

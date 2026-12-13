@@ -31,6 +31,7 @@ const KT_NOIDUNGHOPDONG = HAKNoiDungHopDong.create({
   get khoanSuyRa() { return khoanSuyRa; },
   get moneyWords() { return moneyWords; },
   get ngayV() { return ngayV; },
+  get noiLapHienTai() { return noiLapHienTai; },
   get normOf() { return normOf; },
   get normRefCapPhat() { return normRefCapPhat; },
   get normRefHDLD() { return normRefHDLD; },

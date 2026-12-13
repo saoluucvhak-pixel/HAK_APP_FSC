@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.8 — Sửa in ấn nhiều đội và doanh nghiệp vận chuyển, nguồn danh mục mới, khóa lô chỉ đọc
+- In ấn: không còn lỗi khi lô chưa có Tổ trưởng; BM-12, BM-19 liệt kê đủ tổ trưởng mọi đội; BM-02 lập theo từng đội; bên vận chuyển là doanh nghiệp (BM-04, 09, 10, 19) in MST, trụ sở, người đại diện, chức vụ và ô ký đóng dấu; nơi lập lấy từ công ty đang mở thay vì cố định "Đà Nẵng"; báo cáo dùng tên công ty đang mở; mã BM nhận ra cả tệp trong thư mục con; bản in trọn bộ PDF dùng danh xưng và khối lượng hồ sơ cũ; sửa chỉ dẫn khối lượng thực tế.
+- Dữ liệu: việc cần làm, tổng hợp, tìm kiếm và nhập từ danh mục đọc bảng mới (`dmDoiTuong`, `dmXe`) trước, dòng cũ chỉ bù; màn Danh mục mở đúng tab xe; `tripsOf` loại phiếu khớp nhiều đội xe; ghi vào hồ sơ có diện tích đo theo tọa độ (`dienTichGps`).
+- Khóa lô: các thao tác thêm/đổi xe, hợp đồng, nạp dữ liệu bị chặn khi lô đã khóa; bỏ id `hdMoiTen` trùng.
+- Sao lưu: chép sang thư mục thứ hai chạy riêng, không giữ cổng `afterAutoBackup`.
+- Thêm kiểm thử hồi quy `tests/goi-sua-398.test.js`. Không đổi giấy phép, khóa, `src/mamay.js`, `renderer/PhieuCan.html`, HAKR1 hay cấu trúc pháp lý BM-01..BM-20.
+
 ## 3.9.7 — Sửa hồ sơ in Word/PDF, chồng chéo giao diện và cổng sao lưu khi nhập/khôi phục
 - Sửa XML `<w:tblBorders>` dính dấu phẩy gây lỗi trên Microsoft Word; dòng ngày ký nhận mọi nơi lập.
 - In trọn hồ sơ PDF dùng đúng mã BM-01..BM-20 theo `DOC_CODES`, lọc theo hình thức lô, ngày chuẩn, khung chữ ký không tách trang; sửa chỉ dẫn khối lượng và địa chỉ giao.

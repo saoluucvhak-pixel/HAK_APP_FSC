@@ -52,7 +52,7 @@ async function exportDot2(mode, keys) {
   docMode = docM;
   try {
     /* mẫu nền không mang số liệu phiếu cân: nhóm chặn về phiếu cân (pc) không chặn in nền — đúng như bảng “Còn thiếu để in” ở trên (chanMiss) */
-    const ktNen = mode === 'nen' ? exportCheck(rec) : null, biChanNen = f => { const m = /^(\d\d)_/.exec(f.path || ''); return m ? HAKKiemTra.chanCho(ktNen.chan, m[1], f.pham || null).some(x => !((HAKKiemTra.NHOM[x.ma] || {}).pc)) : false; };
+    const ktNen = mode === 'nen' ? exportCheck(rec) : null, biChanNen = f => { const m = /(?:^|\/)(\d\d)_/.exec(f.path || ''); return m ? HAKKiemTra.chanCho(ktNen.chan, m[1], f.pham || null).some(x => !((HAKKiemTra.NHOM[x.ma] || {}).pc)) : false; };
     const files = dot2Files(rec, docM, keys).filter(f => mode === 'nen' ? !biChanNen(f) : !f.biChan);
     if (!files.length) { note('Không có mẫu nào để tải.', 'warn'); return; }
     const nm = f => f.path.split('/').pop().replace(/\.docx$/, P_[1] + '.docx');
@@ -74,9 +74,9 @@ const DOC_CODES = {'17': 'BM-17 · Phiếu thẩm định chủ rừng và rừn
   '04': 'BM-04 · Hợp đồng vận chuyển', '05': 'BM-05 · Bảng chấm công', '06': 'BM-06 · Danh sách đội khai thác',
   '07': 'BM-07 · Biên bản đào tạo ATLĐ', '08': 'BM-08 · Bảng thanh toán tiền công', '20': 'BM-20 · Giấy ủy quyền của người lao động cho tổ trưởng'};
 const docOpts = (f, rec) => ({landscape: f.land, tight: !!(f.blocks && f.blocks.tight), draft: f.draft || null,
-  footer: (DOC_CODES[(f.path.match(/^(\d\d)_/) || [])[1]] || '') + ' · Rừng ' + (rec.info.maRung || '') + ' · Phiên bản 1.0' + (f.draft ? ' · BẢN NHÁP' : '')});
+  footer: (DOC_CODES[(f.path.match(/(?:^|\/)(\d\d)_/) || [])[1]] || '') + ' · Rừng ' + (rec.info.maRung || '') + ' · Phiên bản 1.0' + (f.draft ? ' · BẢN NHÁP' : '')});
 function docTienCong(rec, ex) {
-  const rs = rec.info, tt = rec.nc.find(isTT);
+  const rs = rec.info, tt = ttIn(rec);
   const pr = payRows(rec, ex), plan = pr.plan, ngc = plan.ngc, ha = plan.basis === 'ha', N = pr.N, each = pr.each, sum = pr.sum, bs = basisOf(rs);
   const rows = pr.rows.map((x, i) => [String(i + 1), upper(x.r.ten), x.r.chucDanh, V((!ngc && each != null) ? fmtTan(each) : ''), x.rate ? fmt(x.rate) : '',
     V(ngc && x.cong != null ? fmtCong(x.cong) : ''), V(x.tien != null ? fmt(x.tien) : ''), V(x.tien != null ? fmt(x.tien) : ''), '']);
@@ -112,7 +112,7 @@ function docTienCong(rec, ex) {
    Căn cứ: Bộ luật Dân sự 2015 (đại diện theo ủy quyền, hợp đồng ủy quyền) và Điều 18 Bộ luật Lao động 2019 (nhóm người lao động ủy quyền cho một người trong nhóm;
    kèm danh sách họ tên, ngày sinh, giới tính, nơi cư trú, chữ ký từng người; người được ủy quyền không được ủy quyền lại). Mẫu do phần mềm soạn, cần đối chiếu pháp lý. */
 function docUyQuyen(rec, ex) {
-  const rs = rec.info, tt = rec.nc.find(isTT), ttName = personName(tt.danhXung, tt.ten), rsName = personName(rs.danhXung, rs.ten), cn = ucList(rec);
+  const rs = rec.info, tt = ttIn(rec), ttName = personName(tt.danhXung, tt.ten), rsName = personName(rs.danhXung, rs.ten), cn = ucList(rec);
   const gt = r => r.danhXung === 'Bà' ? 'Nữ' : r.danhXung === 'Ông' ? 'Nam' : '…';
   const rows = cn.map((r, i) => [String(i + 1), upper(personName(r.danhXung, r.ten)), r.ngaySinh || '…', gt(r), r.cccd || '…', r.diaChi || '…', r.chucDanh || '', '']);
   return [
@@ -216,9 +216,9 @@ async function exportKind(kind, idx, opt) {
   try {
     const files = buildFiles(rec, kind), kt = exportCheck(rec);
     const pick0 = idx != null ? files.filter((f, i) => i === idx) : files, pick = pick0.filter(f => !f.biChan), chan = pick0.filter(f => f.biChan);
-    if (!pick.length) { note('Chưa xuất được' + (chan.length ? ': ' + [...new Set(chan.map(f => { const m = /^(\d\d)_/.exec(f.path); return 'BM-' + (m ? m[1] : '') + ' — ' + HAKKiemTra.lyDoChan(kt.chan, m ? m[1] : '', 1); }))].join('; ') : ' (không có biểu mẫu nào)') + '. Xem tab Kiểm tra.', 'err');
+    if (!pick.length) { note('Chưa xuất được' + (chan.length ? ': ' + [...new Set(chan.map(f => { const m = /(?:^|\/)(\d\d)_/.exec(f.path); return 'BM-' + (m ? m[1] : '') + ' — ' + HAKKiemTra.lyDoChan(kt.chan, m ? m[1] : '', 1); }))].join('; ') : ' (không có biểu mẫu nào)') + '. Xem tab Kiểm tra.', 'err');
     return; }
-    if (chan.length) pushNote('Không có trong file: ' + [...new Set(chan.map(f => { const m = /^(\d\d)_/.exec(f.path); return (m ? 'BM-' + m[1] : f.path) + (f.pham && f.pham.ten ? ' (' + f.pham.ten + ')' : ''); }))].join(', ') + ' — đang bị chặn xuất (tab Kiểm tra).', 'warn');
+    if (chan.length) pushNote('Không có trong file: ' + [...new Set(chan.map(f => { const m = /(?:^|\/)(\d\d)_/.exec(f.path); return (m ? 'BM-' + m[1] : f.path) + (f.pham && f.pham.ten ? ' (' + f.pham.ten + ')' : ''); }))].join(', ') + ' — đang bị chặn xuất (tab Kiểm tra).', 'warn');
     if (pick.length === 1) {
       const f = pick[0];
       download(await makeDocx(f.blocks, docOpts(f, rec)), f.path.split('/').pop());

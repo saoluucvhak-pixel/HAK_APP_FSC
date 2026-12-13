@@ -7,6 +7,7 @@
   const fold = v => s(v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
   const plate = v => fold(v).replace(/[\s.\-]/g, '');   // RIÊNG tìm kiếm: chữ thường, bỏ dấu (so khớp gõ gần đúng); so khớp dữ liệu dùng HAKBks.khoa (src/bks.js)
   const digits = v => s(v).replace(/\D/g, '');
+  const DT = () => (typeof require === 'function' ? require('./dttracuu.js') : root.HAKDTTraCuu);   // người / xe của danh mục: bảng mới (dmDoiTuong, dmXe) trước, dòng cũ bù
   const NHOM = ['Lô', 'Chủ rừng', 'Người', 'Xe', 'Đối tác', 'Phiếu cân', 'Văn bản'];
   /* điểm khớp của một trường: 3 = bằng, 2 = đầu / đuôi (số), 1 = chứa, 0 = không */
   function diem(q, val, kind) {
@@ -38,8 +39,8 @@
         vb.forEach(([k, v, ten]) => add('Văn bản', best(q, [[v, 't']]), {nhan: 'Số ' + v, ngu: ({soKT: 'hợp đồng khai thác', uqSo: 'giấy ủy quyền', ntSo: 'nghiệm thu', soVC: 'hợp đồng vận chuyển', pcSo: 'phiếu cân'}[k] || k) + (ten ? ' (' + ten + ')' : '') + ' · ' + ctx, dich: {to: 'lo', oid, fid, ftab: 'xuat'}}));
       });
     });
-    (db.dmLaoDong || []).forEach(r => add('Người', best(q, [[r.ten, 't'], [r.cccd, 'so']]), {nhan: s(r.ten), ngu: 'Danh mục lao động · CCCD ' + s(r.cccd) + ' · ' + s(r.viTri), dich: {to: 'dm', tab: 'laodong', q: s(r.cccd) || s(r.ten)}, th: digits(r.cccd).length === 12 ? {loai: 'nguoi', key: digits(r.cccd)} : null}));
-    (db.dmXeVC || []).forEach(r => add('Xe', best(q, [[r.bienSo, 'bien'], [r.chuXe, 't'], [r.taiXe, 't'], [r.cccdTx, 'so']]), {nhan: s(r.bienSo), ngu: 'Danh mục xe · chủ xe ' + s(r.chuXe) + ' · tài xế ' + s(r.taiXe), dich: {to: 'dm', tab: 'xe', q: s(r.bienSo)}, th: {loai: 'xe', key: s(r.bienSo)}}));
+    DT().dongLaoDong(db).forEach(r => add('Người', best(q, [[r.ten, 't'], [r.cccd, 'so']]), {nhan: s(r.ten), ngu: 'Danh mục lao động · CCCD ' + s(r.cccd) + ' · ' + s(r.viTri), dich: {to: 'dm', tab: 'laodong', q: s(r.cccd) || s(r.ten)}, th: digits(r.cccd).length === 12 ? {loai: 'nguoi', key: digits(r.cccd)} : null}));
+    DT().dongXe(db).forEach(r => add('Xe', best(q, [[r.bienSo, 'bien'], [r.chuXe, 't'], [r.taiXe, 't'], [r.cccdTx, 'so']]), {nhan: s(r.bienSo), ngu: 'Danh mục xe · chủ xe ' + s(r.chuXe) + ' · tài xế ' + s(r.taiXe), dich: {to: 'dm', tab: 'xe', q: s(r.bienSo)}, th: {loai: 'xe', key: s(r.bienSo)}}));
     (db.dmDoiTac || []).forEach(r => add('Đối tác', best(q, [[r.ten, 't'], [r.cccd, 'so'], [r.mst, 'so'], [r.daiDien, 't']]), {nhan: s(r.ten), ngu: 'Danh mục đối tác · ' + (r.mst ? 'MST ' + r.mst : 'CCCD ' + s(r.cccd)), dich: {to: 'dm', tab: 'doitac', q: s(r.ten)}, th: {loai: 'doitac', key: r.id}}));
     // gộp trùng (cùng nhãn + nguồn), xếp theo điểm rồi theo nhãn, cắt mỗi nhóm
     return NHOM.map(n => { const seen = new Set(); const ds = out[n].filter(x => { const k = x.nhan + '|' + x.ngu; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => b.d - a.d || a.nhan.localeCompare(b.nhan, 'vi')); return {nhom: n, tong: ds.length, ds: ds.slice(0, lim)}; });

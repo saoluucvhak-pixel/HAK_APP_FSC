@@ -234,7 +234,7 @@ function renderMsgs() {
 }
 
 function renderMain() {
-  if (NAV.view === 'dm') NAV.view = 'setdt';
+  if (NAV.view === 'dm') NAV.view = (NAV.dmTab || NAV.tab) === 'xe' ? 'setxe' : 'setdt';   // lối cũ view 'dm': tab xe mở Danh mục xe, còn lại Danh mục đối tượng
   const DM30 = {setdt: panelSetDt, setxe: panelSetXe, setvt: panelSetVt, setnv: panelSetNv, cty: panelCty};
   if (DM30[NAV.view]) { $('#main').innerHTML = renderMsgs() + danhMucFrame(NAV.view, DM30[NAV.view]()); return; }
   const P30 = {setgd: panelSetGd, setaccount: panelSetAccount, sethd: panelSetHd, setcan: panelSetCan};

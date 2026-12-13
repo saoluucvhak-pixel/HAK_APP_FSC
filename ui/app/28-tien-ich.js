@@ -22,6 +22,7 @@ function danXemTruoc() {
 }
 document.addEventListener('input', e => { if (e.target && e.target.id === 'danText') danXemTruoc(); });
 async function danNap() {
+  if (kiemKhoa()) return;
   const r = danXemTruoc(); if (!r) return note('Chưa nạp: ' + ((document.getElementById('danMsg') || {}).textContent || 'vùng dán chưa đúng') , 'err');
   const sp = DAN_SPEC[r.kind], wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(r.aoa), sp[0]);
   const file = new File([XLSX.write(wb, {type: 'array', bookType: 'xlsx'})], 'Dán từ Excel (' + r.k.dong + ' dòng).xlsx');

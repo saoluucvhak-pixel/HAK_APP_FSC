@@ -38,7 +38,7 @@ test('tạo lô kế thừa từ chối mã đã tồn tại ở lô khác trư�
 
 test('biên bản nội bộ không chấm điểm hay kết luận đạt khi kiểm tra thất bại', () => {
   const audit = load('33-in-tron-bo-pdf.js', 'inBienBanKiemToanFscHtml', 'async function inBienBanKiemToanFscMo', {
-    curOwner: () => ({info: {ten: 'Chủ rừng'}}), forestYield: () => 0, esc: String, formatNumber: String,
+    curOwner: () => ({info: {ten: 'Chủ rừng'}}), forestYield: () => 0, esc: String, formatNumber: String, personName: (danh, ten) => (danh ? danh + ' ' : '') + ten,
     exportCheck() { throw new Error('Không kiểm tra được'); }
   });
   const html = audit({info: {maRung: 'R-A'}}, {info: {maRung: 'R-A'}});

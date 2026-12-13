@@ -7,18 +7,24 @@
   const digits = v => s(v).replace(/\D/g, '');
   const plate = v => BKS().khoa(v);
   const tan = v => Math.round(v * 1000) / 1000;
+  const DT = () => (typeof require === 'function' ? require('./dttracuu.js') : root.HAKDTTraCuu);   // dòng người / xe hợp nhất: bảng mới (dmDoiTuong, dmXe) trước, dòng cũ bù
   const DM = (typeof require !== 'undefined') ? require('./danhmuc') : root.HAKDanhMuc;
   const lots = db => { const out = []; Object.values((db && db.rs) || {}).forEach(o => Object.values((o && o.forests) || {}).forEach(f => out.push({o, f, oid: o.id, ma: s((f.info || {}).maRung) || f.id}))); return out; };
   const doiTen = (f, id) => { const d = (f.doi || []).find(x => x.id === id); return d ? (s(d.ten) || 'Đội') : ''; };
   const hdTen = (f, id) => { const h = (f.hdvc || []).find(x => x.id === id); return h ? (s(h.ten) || 'Đội xe') : ''; };
   const sumKl = pcs => DMU().tongPhieuTan(pcs);   // làm tròn từng phiếu đến kg rồi cộng (một định nghĩa: src/dinhmuc.js)
 
+  /* người có ở Danh mục đối tượng (dmDoiTuong) nhưng chưa có dòng nào ở danh mục cũ: dựng cùng dạng với DM.timNguoi */
+  function nguoiMoi(db, k) {
+    const m = DT().timCccd(db.dmDoiTuong || [], k); if (!m) return null; const g = m.ng, v = g.vaiTro || {};
+    return {cccd: digits(g.cccd), ten: s(g.hoTen), gioiTinh: s(g.gioiTinh), ngaySinh: s(g.ngaySinh), diaChi: s(g.diaChi), ngayCap: s(g.ngayCap), noiCap: s(g.noiCap), sdt: s(g.sdt), vaiTro: [v.nhanCong && 'Lao động', v.taiXe && 'Tài xế', v.chuXe && 'Chủ xe'].filter(Boolean)};
+  }
   function nguoi(db, cccd) {
-    const k = digits(cccd), p = DM.timNguoi(db, k); if (!p) return null;
-    const ls = (db.dmLaoDong || []).filter(r => digits(r.cccd) === k).sort((a, b) => String(b.ngayCapNhat).localeCompare(String(a.ngayCapNhat)));
+    const k = digits(cccd), p = DM.timNguoi(db, k) || nguoiMoi(db, k); if (!p) return null;
+    const ls = DT().dongLaoDong(db).filter(r => digits(r.cccd) === k).sort((a, b) => String(b.ngayCapNhat).localeCompare(String(a.ngayCapNhat)));
     const lo = [];
     lots(db).forEach(l => (l.f.nc || []).forEach(r => { if (digits(r.cccd) !== k) return; const mine = (l.f.pc || []).filter(x => r.doiId && x.doiId === r.doiId); lo.push([l.ma, s(l.o.info && l.o.info.ten), doiTen(l.f, r.doiId), s(r.vaiTro), s(r.chucDanh), s((l.f.info || {}).tuNgay), s((l.f.info || {}).denNgay), mine.length, sumKl(mine)]); }));
-    const xe = (db.dmXeVC || []).filter(r => digits(r.cccdTx) === k).map(r => [s(r.bienSo), s(r.ngayCapNhat), s(r.hanGplx), s(r.hanDangKiem)]);
+    const xe = DT().dongXe(db).filter(r => digits(r.cccdTx) === k).map(r => [s(r.bienSo), s(r.ngayCapNhat), s(r.hanGplx), s(r.hanDangKiem)]);
     return {tieuDe: p.ten + ' · CCCD ' + p.cccd, loai: 'nguoi', muc: [
       {ten: 'Thông tin hiện hành', cot: ['Họ và tên', 'Ngày sinh', 'Thường trú', 'Ngày cấp', 'Nơi cấp', 'SĐT', 'Chức vụ'], dong: [[p.ten, p.ngaySinh, p.diaChi, p.ngayCap, p.noiCap, p.sdt, p.vaiTro.join(', ')]]},
       {ten: 'Lịch sử dòng danh mục lao động (mới nhất trước)', cot: ['Ngày cập nhật', 'Thường trú', 'SĐT', 'Chức vụ', 'Vị trí'], dong: ls.map(r => [s(r.ngayCapNhat), s(r.diaChi), s(r.sdt), s(r.chucVu), s(r.viTri)])},
@@ -26,10 +32,10 @@
       {ten: 'Xe đứng tên tài xế', cot: ['Biển số', 'Cập nhật', 'Hạn GPLX', 'Hạn đăng kiểm'], dong: xe}], ghiChu: []};
   }
   function xe(db, bien) {
-    const k = plate(bien), m = DM.layXe(db.dmXeVC || [], bien), r = m && m.row; if (!r && !lots(db).some(l => (l.f.dx || []).some(x => plate(x.bienSo) === k))) return null;
-    const ls = (db.dmXeVC || []).filter(x => plate(x.bienSo) === k).sort((a, b) => String(b.ngayCapNhat).localeCompare(String(a.ngayCapNhat)));
+    const k = plate(bien), dongXe = DT().dongXe(db), m = DM.layXe(dongXe, bien), r = m && m.row; if (!r && !lots(db).some(l => (l.f.dx || []).some(x => plate(x.bienSo) === k))) return null;
+    const ls = dongXe.filter(x => plate(x.bienSo) === k).sort((a, b) => String(b.ngayCapNhat).localeCompare(String(a.ngayCapNhat)));
     const lo = []; lots(db).forEach(l => (l.f.dx || []).forEach(x => { if (plate(x.bienSo) !== k) return; const pcs = (l.f.pc || []).filter(p => plate(p.bienSo) === k); lo.push([l.ma, s(l.o.info && l.o.info.ten), hdTen(l.f, x.hdvcId), pcs.length, sumKl(pcs)]); }));
-    const het = (db.dmXeVC && r) ? [['Giấy phép lái xe', r.hanGplx], ['Đăng kiểm', r.hanDangKiem], ['Bảo hiểm', r.hanBaoHiem]].filter(x => s(x[1])) : [];
+    const het = r ? [['Giấy phép lái xe', r.hanGplx], ['Đăng kiểm', r.hanDangKiem], ['Bảo hiểm', r.hanBaoHiem]].filter(x => s(x[1])) : [];
     return {tieuDe: 'Xe ' + (r ? r.bienSo : bien), loai: 'xe', muc: [
       {ten: 'Thông tin hiện hành', cot: ['Biển số', 'Chủ xe', 'Tài xế', 'CCCD tài xế', 'Số GPLX'], dong: r ? [[s(r.bienSo), s(r.chuXe), s(r.taiXe), s(r.cccdTx), s(r.gplx)]] : []},
       {ten: 'Giấy tờ và hạn', cot: ['Giấy tờ', 'Hạn'], dong: het},

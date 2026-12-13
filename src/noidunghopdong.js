@@ -65,8 +65,19 @@
     /* ô ký của Bên B: người đại diện (pháp nhân) hoặc cá nhân nhận khoán; hồ sơ cũ: Tổ trưởng */
     const kyBenB = (rec, tt, ttName) => { const b = benKhoanIn(rec, tt); return b ? ['ĐẠI DIỆN BÊN B', b.chucVuKy ? b.chucVuKy + ' (Ký, ghi rõ họ tên' + (b.phapNhan ? ', đóng dấu)' : ')') : '(Ký, ghi rõ họ tên)', b.ky] : ['ĐẠI DIỆN BÊN B', '(Ký, ghi rõ họ tên)', ttName]; };
 
+    /* Tổ trưởng: không có người nào đánh dấu Tổ trưởng thì dùng người trống (không ném lỗi khi in); lô nhiều đội liệt kê ĐỦ tổ trưởng của mọi đội */
+    const ttOf = rec => ((rec && rec.nc) || []).filter(Boolean).find(ctx.isTT) || {ten: '', chucDanh: 'Tổ trưởng'};
+    const ttFirst = rec => { const nc = ((rec && rec.nc) || []).filter(Boolean); return [...nc.filter(ctx.isTT), ...nc.filter(r => !ctx.isTT(r))]; };
+    const ttNamesOf = rec => { const t = ((rec && rec.nc) || []).filter(Boolean).filter(ctx.isTT).map(r => ctx.personName(r.danhXung, r.ten)).filter(Boolean); return t.length ? t.join('; ') : ctx.personName(ttOf(rec).danhXung, ttOf(rec).ten); };
+    const noiLap = () => { const v = typeof ctx.noiLapHienTai === 'function' ? String(ctx.noiLapHienTai() || '').trim() : ''; return v || 'Đà Nẵng'; };
+    /* Bên vận chuyển là doanh nghiệp (BM-04, 09, 10, 19): mã số thuế, trụ sở, người đại diện, chức vụ và ô ký đóng dấu thay cho CCCD */
+    const laDN = g => !!g && g.loai === 'doanhnghiep';
+    const benVCDong = g => laDN(g) ? 'Mã số thuế ' + (g.mst || '…………') + ', trụ sở: ' + (g.diaChi || '…………') + ', người đại diện: ' + (g.daiDien || '…………') + (g.chucVu ? ' – chức vụ: ' + g.chucVu : '')
+      : 'CCCD số ' + (g.cccd || '…………') + ', địa chỉ thường trú: ' + (g.diaChi || '…………');
+    const kyBenVC = g => laDN(g) ? ['ĐẠI DIỆN BÊN B', (g.chucVu ? g.chucVu + ' ' : '') + '(Ký, ghi rõ họ tên, đóng dấu)', g.daiDien || g.ten] : ['ĐẠI DIỆN BÊN B', '(Ký, ghi rõ họ tên)', g.ten];
+
     function docGiaoKhoan(rec, ex) {
-      const rs = rec.info, tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten), pr = ctx.payRows(rec, Object.assign({}, ex, {_forecast: true})), bs = ctx.basisOf(rs);   // hợp đồng ký trước khai thác: tổng khoán theo sản lượng DỰ KIẾN, không đổi khi nhập khối lượng thực tế
+      const rs = rec.info, tt = ttOf(rec), ttName = ctx.personName(tt.danhXung, tt.ten), pr = ctx.payRows(rec, Object.assign({}, ex, {_forecast: true})), bs = ctx.basisOf(rs);   // hợp đồng ký trước khai thác: tổng khoán theo sản lượng DỰ KIẾN, không đổi khi nhập khối lượng thực tế
       const rsName = ctx.personName(rs.danhXung, rs.ten);
       return [
         ...TITLE_HEAD(),
@@ -125,14 +136,14 @@
     }
 
     function docBHLD(rec, ex) {
-      const rs = rec.info, tt = rec.nc.find(ctx.isTT);
-      const list = [tt, ...rec.nc.filter(r => !ctx.isTT(r))];
+      const rs = rec.info, tt = ttOf(rec);
+      const list = ttFirst(rec);
       const rows = list.map((r, i) => {
         const n = ctx.normOf(r.chucDanh, ctx.normRefCapPhat(rec, ex));
         return [String(i + 1), ctx.upper(r.ten), r.chucDanh, n.qa || '', n.giay || '', n.mu || '', n.gang || '', n.nut || '', n.kinh || '', ''];
       });
       return [
-        ctx.P('**DANH SÁCH CẤP PHÁT BHLĐ CHO ĐỘI KHAI THÁC RỪNG ' + ctx.upper(ctx.personName(rs.danhXung, rs.ten)) + '**', {al: 'center', sz: 26, before: 120, after: 60}),
+        ctx.P('**DANH SÁCH CẤP PHÁT BHLĐ CHO ĐỘI KHAI THÁC RỪNG ' + ctx.upper(ctx.personName(rs.danhXung, rs.ten)) + (rec._doiTen && rec._nDoi > 1 ? ' — ĐỘI ' + ctx.upper(rec._doiTen) : '') + '**', {al: 'center', sz: 26, before: 120, after: 60}),
         ctx.P('(Địa chỉ: ' + rs.diaDiem + ')', {al: 'center', after: 60}),
         ...(rungRef(rs) ? [ctx.P(rungRef(rs), {al: 'center', i: true, sz: 22, after: 160})] : []),
         ctx.P('- Căn cứ Luật An toàn, vệ sinh lao động số 84/2015/QH13 ngày 25/06/2015 và Bộ luật Lao động số 45/2019/QH14 ngày 20/11/2019;'),
@@ -141,13 +152,13 @@
           [['STT', 'HỌ TÊN', 'CHỨC DANH CÔNG VIỆC', 'Quần áo', 'Giày/ủng', 'Mũ', 'Găng tay', 'Nút chống ồn', 'Kính bảo hộ', 'Ký nhận'], ...rows],
           {head: true, borders: true, alignCols: ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center']}),
         ctx.P('Người lao động đã nhận đủ phương tiện bảo vệ cá nhân theo danh sách trên, cam kết sử dụng đúng mục đích, giữ gìn và báo ngay khi hư hỏng để được thay thế.', {before: 160, after: 120}),
-        ctx.P('Đà Nẵng, ' + (ex.capNgay ? 'ngày ' + ex.capNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', after: 120}),
+        ctx.P(noiLap() + ', ' + (ex.capNgay ? 'ngày ' + ex.capNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', after: 120}),
         signTable(['NGƯỜI CẤP PHÁT', '(Ký, ghi rõ họ tên)', ex.capNguoi || ctx.personName(rs.danhXung, rs.ten)], ['ĐẠI DIỆN TỔ KHAI THÁC', '(Ký, ghi rõ họ tên)', ctx.personName(tt.danhXung, tt.ten)])
       ];
     }
 
     function docHDLD(rec, ex, cn) {
-      const rs = rec.info, tt = rec.nc.find(ctx.isTT);
+      const rs = rec.info, tt = ttOf(rec);
       const ttName = ctx.personName(tt.danhXung, tt.ten), cnName = ctx.personName(cn.danhXung, cn.ten);
       const ngc = rs.hinhThucLuong === 'ngaycong', direct = ctx.isDirect(rs), A = direct ? rs : tt;
       const items = ctx.BHLD_ITEMS.filter(([k]) => ctx.normOf(cn.chucDanh, ctx.normRefHDLD(rec, ex))[k]).map(x => x[2]).join(', ');
@@ -156,7 +167,7 @@
         ctx.P('**HỢP ĐỒNG LAO ĐỘNG**', {al: 'center', sz: 28, before: 120, after: 60}),
         ctx.P('Số: ……/HĐLĐ/' + ctx.HAKHopDong.NAM_TRONG, {al: 'center', after: 200}),
         ...LAW_LD.map(t => ctx.P('- ' + t, {after: 60})),
-        ctx.P('Đà Nẵng, ' + ngayLine(ex).replace('ngày ', 'ngày ') , {al: 'right', after: 200}),
+        ctx.P(noiLap() + ', ' + ngayLine(ex).replace('ngày ', 'ngày ') , {al: 'right', after: 200}),
         ctx.P('Chúng tôi, một bên là ' + (A.danhXung === 'Bà' ? 'Bà' : 'Ông') + ': **' + ctx.upper(A.ten) + '**. Quốc tịch: Việt Nam. Dân tộc: Kinh.', {after: 60}),
         ctx.P(direct ? 'Là chủ rừng, người sử dụng lao động khai thác gỗ keo tại ' + rs.diaDiem + '.'
           : 'Là tổ trưởng, người nhận khoán khai thác gỗ keo của ' + ctx.upper(ctx.personName(rs.danhXung, rs.ten)) + ' (địa chỉ: ' + rs.diaChi + ').', {after: 60}),
@@ -256,13 +267,13 @@
           {head: true, borders: true, sz: 17, rowH: 300, pad: 10, alignCols: ['center', 'left', 'center', 'left']}),
         ctx.P('**D. Kết luận:**  ☐ Đạt   ☐ Đạt có điều kiện   ☐ Không đạt (kiến nghị tạm dừng thu mua, khai thác)', {al: 'left', before: 60, after: 30, keep: true}),
         ctx.P('Điều kiện, yêu cầu khắc phục, thời hạn: …………………………………………………………………………………………', {al: 'left', after: 40, keep: true}),
-        ctx.P('Đà Nẵng, ' + (ex.tdNgay ? 'ngày ' + ex.tdNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', after: 60, keep: true}),
+        ctx.P(noiLap() + ', ' + (ex.tdNgay ? 'ngày ' + ex.tdNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', after: 60, keep: true}),
         signTable(['NGƯỜI THẨM ĐỊNH', '(Ký, ghi rõ họ tên)', ex.tdNguoi || ''], ['CHỦ RỪNG', '(Ký, ghi rõ họ tên)', rsName])
       ];
     }
 
     function docNhatKy(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten);
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec), ttName = ctx.personName(tt.danhXung, tt.ten);
       const days = listDays(rs.tuNgay, rs.denNgay, 62);
       const n = days.length || 31, vol = ctx.volumeOf(rs), dot1 = ex._kind !== 'all';   // dòng đối chiếu cuối đợt do người dùng ghi tay khi kết thúc: để TRỐNG ở gói đợt 1 và khi xuất lẻ (bản in không đổi khi có số liệu đợt 2); chỉ điền khi in một lần trọn bộ (“Tải toàn bộ hồ sơ”)
       const rows = Array.from({length: n}, (_, i) => [String(i + 1), days[i] || '', '', '', '', '', '', '']);
@@ -286,8 +297,8 @@
     }
 
     function docPhoBienFSC(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT);
-      const people = [[rsName, 'Chủ rừng'], ...[tt, ...rec.nc.filter(r => !ctx.isTT(r))].map(r => [ctx.personName(r.danhXung, r.ten), r.chucDanh]), ...ctx.groupsDX(rec).map(g => [g.ten, 'Đại diện bên vận chuyển (' + g.vaiTro.toLowerCase() + ')'])];
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec);
+      const people = [[rsName, 'Chủ rừng'], ...ttFirst(rec).map(r => [ctx.personName(r.danhXung, r.ten), r.chucDanh]), ...ctx.groupsDX(rec).map(g => laDN(g) ? [g.ten + ' (MST ' + (g.mst || '…………') + ', trụ sở: ' + (g.diaChi || '…………') + ')', 'Đại diện: ' + (g.daiDien || '…………') + (g.chucVu ? ' – ' + g.chucVu : '') + ' (ký, đóng dấu)'] : [g.ten, 'Đại diện bên vận chuyển (' + String(g.vaiTro || '').toLowerCase() + ')'])];
       const nd = [
         'Chỉ khai thác, vận chuyển gỗ rừng trồng hợp pháp; không có gỗ từ rừng tự nhiên, rừng phòng hộ, rừng đặc dụng, khu vực có giá trị bảo tồn cao.',
         'Chỉ khai thác đúng ranh giới, tọa độ và thời gian đã đăng ký; không lấn sang diện tích rừng, đất của người khác.',
@@ -310,7 +321,7 @@
         ctx.T([650, 3000, 3200, 2505],
           [['STT', 'HỌ TÊN', 'VAI TRÒ', 'KÝ XÁC NHẬN'], ...people.map((x, i) => [String(i + 1), ctx.upper(x[0]), x[1], ''])],
           {head: true, borders: true, sz: 17, rowH: 300, pad: 10, alignCols: ['center', 'left', 'left', 'left']}),
-        ctx.P('Đà Nẵng, ' + (ex.fscNgay ? 'ngày ' + ex.fscNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', before: 140, after: 80, keep: true}),
+        ctx.P(noiLap() + ', ' + (ex.fscNgay ? 'ngày ' + ex.fscNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', before: 140, after: 80, keep: true}),
         signTable(['NGƯỜI PHỔ BIẾN', '(Ký, ghi rõ họ tên)', ex.fscNguoi || ''], ['CHỦ RỪNG', '(Ký, ghi rõ họ tên)', rsName])
       ];
     }
@@ -325,7 +336,7 @@
     }
 
     function docSoTaiNan(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten);
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec), ttName = ctx.personName(tt.danhXung, tt.ten);
       const blank = Array.from({length: 8}, (_, i) => [String(i + 1), '', '', '', '', '', '', '']);
       return [
         ctx.P('**SỔ THEO DÕI TAI NẠN LAO ĐỘNG VÀ SỰ CỐ**', {al: 'center', sz: 28, before: 60, after: 40}),
@@ -337,7 +348,7 @@
           {head: true, borders: true, sz: 18, rowH: 500, pad: 20, alignCols: ['center', 'center', 'left', 'center', 'left', 'left', 'left', 'center']}),
         ctx.P('Cột LOẠI ghi: TNLĐ nhẹ / TNLĐ nặng / Sự cố môi trường / Sự cố thiết bị / Sự cố cháy.', {al: 'left', i: true, sz: 20, before: 60, after: 100}),
         ctx.P('**Xác nhận kết thúc đợt khai thác:** ☐ Không phát sinh tai nạn lao động, sự cố   ☐ Có ……… vụ (đã ghi ở bảng trên)', {al: 'left', after: 80, keep: true}),
-        ctx.P('Đà Nẵng, ' + ctx.HAKHopDong.ngayTrong(), {al: 'right', after: 60, keep: true}),
+        ctx.P(noiLap() + ', ' + ctx.HAKHopDong.ngayTrong(), {al: 'right', after: 60, keep: true}),
         ctx.T([7568, 7569], [
           ['**ĐẠI DIỆN TỔ KHAI THÁC**', '**CHỦ RỪNG**'],
           [{v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, ghi rõ họ tên)', i: true}],
@@ -348,7 +359,7 @@
     }
 
     function docKiemTraThietBi(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten);
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec), ttName = ctx.personName(tt.danhXung, tt.ten);
       const box = '☐ Tốt  ☐ Cần sửa';
       const nCua = Math.max(rec.nc.filter(r => /cưa/i.test(r.chucDanh || '')).length, 1);
       const nBinh = Math.max(parseInt(ex.tbSoBinh, 10) || 2, 1);
@@ -372,13 +383,13 @@
           [['STT', 'THIẾT BỊ / BIỂN KIỂM SOÁT', 'SỐ HIỆU / MÃ', 'HẠN KIỂM ĐỊNH, BẢO HIỂM, SỬ DỤNG', 'TÌNH TRẠNG', 'NỘI DUNG KIỂM TRA, BẢO DƯỠNG', 'GHI CHÚ'], ...rows],
           {head: true, borders: true, sz: 17, rowH: 320, pad: 10, alignCols: ['center', 'left', 'center', 'left', 'center', 'left', 'left']}),
         ctx.P('**Kết luận, kiến nghị xử lý thiết bị chưa đạt:** …………………………………………………………………………………………………………', {al: 'left', before: 60, after: 20}),
-        ctx.P('Đà Nẵng, ' + ctx.HAKHopDong.ngayTrong(), {al: 'right', before: 0, after: 40}),
+        ctx.P(noiLap() + ', ' + ctx.HAKHopDong.ngayTrong(), {al: 'right', before: 0, after: 40}),
         sign3(rsName, ttName, ex.tbNguoi)
       ];
     }
 
     function docNghiemThu(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten);
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec), ttName = ctx.personName(tt.danhXung, tt.ten);
       const direct = ctx.isDirect(rs), vol = ctx.volumeOf(rs), kg = vol ? Math.round(vol.v * 1000) : 0;
       const pr = ctx.payRows(rec, ex), bs = ctx.basisOf(rs), tien = direct ? 0 : (pr.sum || 0);
       const daTT = ctx.toNum(ex.ntDaTT) || 0;
@@ -445,21 +456,22 @@
         ctx.P('6. Cung cấp đầy đủ, trung thực hồ sơ, tài liệu và đồng ý để bên nhận cam kết kiểm tra, truy xuất nguồn gốc gỗ tại hiện trường.'),
         ctx.P('7. Chịu hoàn toàn trách nhiệm trước pháp luật về nội dung cam kết. Nếu sai sự thật, tôi chấp nhận bị chấm dứt thu mua và bồi thường thiệt hại phát sinh (nếu có).'),
         ctx.P('Bản cam kết được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị như nhau.', {before: 60}),
-        ctx.P('Đà Nẵng, ' + (ex.ckNgay ? 'ngày ' + ex.ckNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', before: 120, after: 100}),
+        ctx.P(noiLap() + ', ' + (ex.ckNgay ? 'ngày ' + ex.ckNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', before: 120, after: 100}),
         signTable(['NGƯỜI CAM KẾT', '(Ký, ghi rõ họ tên)', rsName], ['XÁC NHẬN CỦA THÔN / UBND XÃ (nếu có)', '(Ký, ghi rõ họ tên, đóng dấu)', ''])
       ];
     }
 
     function docCamKetLaoDong(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten);
-      const list = [tt, ...rec.nc.filter(r => !ctx.isTT(r))];
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec), ttName = ttNamesOf(rec);
+      const nTT = ((rec && rec.nc) || []).filter(Boolean).filter(ctx.isTT).length;
+      const list = ttFirst(rec);
       return [
         ...TITLE_HEAD(),
         ctx.P('**BẢN CAM KẾT SỬ DỤNG LAO ĐỘNG**', {al: 'center', sz: 28, before: 120, after: 40}),
         ctx.P('Khai thác rừng', {al: 'center', after: 40}),
         ctx.P('(' + rs.diaDiem + ')', {al: 'center', i: true, after: 200}),
         ...LAW_LD.slice(0, 2).map(t => ctx.P('- ' + t, {after: 60})),
-        ctx.P('Chúng tôi gồm: **' + ctx.upper(rsName) + '** (chủ rừng) và **' + ctx.upper(ttName) + '** (tổ trưởng, đại diện tổ khai thác), cùng cam kết đối với toàn bộ người lao động tham gia khai thác rừng nêu trên như sau:', {before: 80}),
+        ctx.P('Chúng tôi gồm: **' + ctx.upper(rsName) + '** (chủ rừng) và **' + ctx.upper(ttName) + '** (' + (nTT > 1 ? 'các tổ trưởng' : 'tổ trưởng') + ', đại diện tổ khai thác), cùng cam kết đối với toàn bộ người lao động tham gia khai thác rừng nêu trên như sau:', {before: 80}),
         ctx.P('1. Chỉ sử dụng người lao động từ đủ 18 tuổi trở lên; không sử dụng lao động trẻ em.'),
         ctx.P('2. Không cưỡng bức lao động; không giữ giấy tờ tùy thân, tiền công của người lao động trái quy định; người lao động được tự nguyện làm việc và tự do chấm dứt hợp đồng theo quy định pháp luật.'),
         ctx.P('3. Không phân biệt đối xử về giới tính, dân tộc, tôn giáo, nguồn gốc xuất thân trong tuyển dụng, trả công và điều kiện làm việc.'),
@@ -471,13 +483,13 @@
           [['STT', 'HỌ TÊN', 'CHỨC DANH', 'NGÀY SINH', 'KÝ XÁC NHẬN'],
             ...list.map((r, i) => [String(i + 1), ctx.upper(r.ten), r.chucDanh, r.ngaySinh || '', ''])],
           {head: true, borders: true, sz: 20, rowH: 420, alignCols: ['center', 'left', 'left', 'center', 'left']}),
-        ctx.P('Đà Nẵng, ' + (ex.ckNgay ? 'ngày ' + ex.ckNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', before: 160, after: 100}),
+        ctx.P(noiLap() + ', ' + (ex.ckNgay ? 'ngày ' + ex.ckNgay : ctx.HAKHopDong.ngayTrong()), {al: 'right', before: 160, after: 100}),
         signTable(['CHỦ RỪNG', '(Ký, ghi rõ họ tên)', rsName], ['ĐẠI DIỆN TỔ KHAI THÁC', '(Ký, ghi rõ họ tên)', ttName])
       ];
     }
 
     function docKiemTraHienTruong(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = rec.nc.find(ctx.isTT), ttName = ctx.personName(tt.danhXung, tt.ten);
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), tt = ttOf(rec), ttName = ctx.personName(tt.danhXung, tt.ten);
       const box = '☐ Đạt   ☐ Không đạt';
       const items = [
         'Ranh giới, tọa độ lô khai thác đã xác định, trùng với giấy tờ đất/rừng',
@@ -504,7 +516,7 @@
             ...items.map((x, i) => [String(i + 1), x, box, box, ''])],
           {head: true, borders: true, sz: 18, rowH: 330, pad: 20, alignCols: ['center', 'left', 'center', 'center', 'left']}),
         ctx.P('**Kết luận:** ………………………………………………………………………………………………………………………………………', {al: 'left', before: 80, after: 40}),
-        ctx.P('Đà Nẵng, ' + ctx.HAKHopDong.ngayTrong(), {al: 'right', before: 60, after: 60}),
+        ctx.P(noiLap() + ', ' + ctx.HAKHopDong.ngayTrong(), {al: 'right', before: 60, after: 60}),
         ctx.T([5045, 5046, 5046], [
           ['**NGƯỜI KIỂM TRA**', '**ĐẠI DIỆN TỔ KHAI THÁC**', '**CHỦ RỪNG**'],
           [{v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, ghi rõ họ tên)', i: true}],
@@ -530,13 +542,13 @@
         ctx.P('- Căn cứ các phiếu cân do nhà máy tiếp nhận cấp cho từng chuyến hàng.'),
         ctx.P('Hôm nay, ' + ctx.VP(ctx.ngayV(ex.pcNgay, ex), ctx.S_NGAY) + ', chúng tôi gồm có:', {after: 160}),
         ctx.P('**BÊN CHỦ RỪNG (BÊN A): ' + ctx.upper(rsName) + '** — CCCD số ' + (rs.cccd || '…………') + ', địa chỉ thường trú: ' + (rs.diaChi || '…………') + '.', {after: 80}),
-        ctx.P('**BÊN VẬN CHUYỂN (BÊN B): ' + ctx.upper(g.ten) + '** — CCCD số ' + (g.cccd || '…………') + ', địa chỉ thường trú: ' + (g.diaChi || '…………') + '.', {after: 120}),
+        ctx.P('**BÊN VẬN CHUYỂN (BÊN B): ' + ctx.upper(g.ten) + '** — ' + benVCDong(g) + '.', {after: 120}),
         ctx.P('Hai bên cùng xác nhận khối lượng gỗ keo rừng trồng đã vận chuyển từ rừng tại ' + rs.diaDiem + (rungRef(rs) ? ' (' + rungRef(rs) + ')' : '') + ' về ' + noiGiao +
           ', ' + ctx.VP(ctx.tuDen(tr.length ? tr[0].ngay : '', tr.length ? tr[tr.length - 1].ngay : '', ex), ctx.S_TUDEN) + ', căn cứ phiếu cân nhà máy (khối lượng giao tại nhà máy), cụ thể trong **Bảng kê khối lượng đính kèm**:', {after: 120}),
         ctx.P('Tổng khối lượng xác nhận: **' + ctx.V(tr.length ? ctx.fmtT(kg) : '………', 14) + ' tấn** (' + ctx.V(tr.length ? String(tr.length) : '…', 4) + ' chuyến). Khối lượng này là căn cứ để thanh toán tiền vận chuyển theo Hợp đồng nêu trên.', {before: 80}),
         ctx.P('Biên bản được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị như nhau. Hai bên không có ý kiến khác về khối lượng đã xác nhận.'),
         ctx.P('', {after: 120}),
-        signTable(['ĐẠI DIỆN BÊN A', '(Ký, ghi rõ họ tên)', rsName], ['ĐẠI DIỆN BÊN B', '(Ký, ghi rõ họ tên)', g.ten]),
+        signTable(['ĐẠI DIỆN BÊN A', '(Ký, ghi rõ họ tên)', rsName], kyBenVC(g)),
         ...(ex._mode === 'trong' || !tr.length ? [] : [   // Bảng kê khối lượng đính kèm: trang riêng, in đầy đủ khi đã có phiếu cân (không cần in khung rồi in đè)
           {t: 'br'},
           ctx.P('**BẢNG KÊ KHỐI LƯỢNG ĐÍNH KÈM**', {al: 'center', sz: 28, before: 0, after: 60, full: true}),
@@ -568,7 +580,7 @@
         ctx.P('**Bên trả tiền (Bên A): ' + ctx.upper(rsName) + '**', {after: 40}),
         ctx.P('Địa chỉ: ' + (rs.diaChi || '…………') + ' · CCCD số: ' + (rs.cccd || '…………'), {ind: 360, after: 100}),
         ctx.P('**Bên nhận tiền (Bên B): ' + ctx.upper(g.ten) + '**', {after: 40}),
-        ctx.P('Địa chỉ: ' + (g.diaChi || '…………') + ' · CCCD số: ' + (g.cccd || '…………'), {ind: 360, after: 100}),
+        ctx.P(laDN(g) ? 'Mã số thuế: ' + (g.mst || '…………') + ' · Trụ sở: ' + (g.diaChi || '…………') + ' · Người đại diện: ' + (g.daiDien || '…………') + (g.chucVu ? ' – ' + g.chucVu : '') : 'Địa chỉ: ' + (g.diaChi || '…………') + ' · CCCD số: ' + (g.cccd || '…………'), {ind: 360, after: 100}),
         ctx.P('Địa điểm giao hàng (theo hồ sơ rừng): ' + dot(ex.vcDiemDen, 10) + '.', {after: 100}),
         ctx.P('Kỳ thanh toán: ' + ctx.VP(ctx.tuDen(tr.length ? tr[0].ngay : '', tr.length ? tr[tr.length - 1].ngay : '', ex), ctx.S_TUDEN) + '.', {after: 40}),
         ctx.P('Đơn giá: **' + ctx.fmt(g.donGia) + ' đồng/tấn** (' + tp.text + '), tính theo khối lượng giao tại nhà máy theo phiếu cân.', {after: 140}),
@@ -577,12 +589,12 @@
         ctx.P('Tổng số tiền thanh toán: **' + ctx.V(py.n ? ctx.fmt(py.tien) : '………', 16) + ' đồng**.', {before: 40, after: 40}),
         ctx.P('Bằng chữ: ' + ctx.V(ctx.moneyWords(py.tien), 0, '…'.repeat(64)), {i: true}),
         ctx.P('Các khoản thuế, phí (nếu có) được thực hiện theo quy định của pháp luật hiện hành.'),
-        ctx.P('Đà Nẵng, ' + ctx.VP(ctx.ngayV(ex.pcNgay, ex), ctx.S_NGAY), {al: 'right', before: 160, after: 120}),
+        ctx.P(noiLap() + ', ' + ctx.VP(ctx.ngayV(ex.pcNgay, ex), ctx.S_NGAY), {al: 'right', before: 160, after: 120}),
         ctx.T([3118, 3118, 3119], [
           ['**NGƯỜI LẬP BẢNG**', '**ĐẠI DIỆN BÊN A**', '**ĐẠI DIỆN BÊN B**'],
-          [{v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, ghi rõ họ tên)', i: true}],
+          [{v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, ghi rõ họ tên)', i: true}, {v: kyBenVC(g)[1], i: true}],
           ['', '', ''], ['', '', ''], ['', '', ''],
-          ['**' + (ex.pcNguoiLap || '') + '**', '**' + rsName + '**', '**' + g.ten + '**']
+          ['**' + (ex.pcNguoiLap || '') + '**', '**' + rsName + '**', '**' + kyBenVC(g)[2] + '**']
         ], {borders: false, al: 'center', keep: true}),
         ...(ex._mode === 'trong' || !py.n ? [] : [   // Bảng kê chi tiết thanh toán đính kèm: trang riêng, in đầy đủ khi đã có phiếu cân
           {t: 'br'},
@@ -647,7 +659,7 @@
         ctx.bl('Trường hợp tranh chấp phát sinh trong quá trình thực hiện hợp đồng, trước hết hai bên phải thỏa thuận để dàn xếp. Quyết định của Tòa án là quyết định cuối cùng và ràng buộc 2 bên. Chi phí Tòa án và các khoản chi phí khác liên quan do bên thua kiện chịu.'),
         ctx.bl('Hợp đồng được lập thành 02 bản, mỗi bên giữ 01 bản có giá trị pháp lý như nhau và có hiệu lực kể từ ngày ký.'),
         ctx.P('', {after: 120}),
-        signTable(['ĐẠI DIỆN BÊN A', '(Ký, ghi rõ họ tên)', rsName], ['ĐẠI DIỆN BÊN B', '(Ký, ghi rõ họ tên)', g.ten]),
+        signTable(['ĐẠI DIỆN BÊN A', '(Ký, ghi rõ họ tên)', rsName], kyBenVC(g)),
         {t: 'br'},
         ctx.P('**PHỤ LỤC**', {al: 'center', after: 0}),
         ctx.P('**DANH SÁCH XE VẬN CHUYỂN GỖ KEO**', {al: 'center', after: 60}),
@@ -667,8 +679,8 @@
           {head: true, borders: true, sz: 18, alignCols: ['center', 'center', 'left', 'center', 'center', 'left', 'center', 'center']})
       ];
     }
-    return {DT_NOIDUNG, LAW_BLDS, LAW_LD, TITLE_HEAD, ageAt, benBGiaoKhoan, benKhoanIn, buyerName, docBHLD, docCamKetLaoDong, docCamKetNguonGoc, docGiaoKhoan, docHDLD, docHDVC, docKiemTraHienTruong, docKiemTraThietBi, docNghiemThu, docNhatKy, docPhoBienFSC, docSoTaiNan, docTTVC, docThamDinh, docXNKLVC, dot, hdRef, kyBenB, listDays, minorsOf, ngayLine, partyBlock, rungRef, sign3, signTable, todayStr};
+    return {ttOf, ttFirst, ttNamesOf, noiLap, benVCDong, kyBenVC, DT_NOIDUNG, LAW_BLDS, LAW_LD, TITLE_HEAD, ageAt, benBGiaoKhoan, benKhoanIn, buyerName, docBHLD, docCamKetLaoDong, docCamKetNguonGoc, docGiaoKhoan, docHDLD, docHDVC, docKiemTraHienTruong, docKiemTraThietBi, docNghiemThu, docNhatKy, docPhoBienFSC, docSoTaiNan, docTTVC, docThamDinh, docXNKLVC, dot, hdRef, kyBenB, listDays, minorsOf, ngayLine, partyBlock, rungRef, sign3, signTable, todayStr};
   }
-  const api = {create, TEN_NGOAI: ["BHLD_ITEMS","HAKCuLy","HAKDinhMuc","HAKHopDong","HAKModel","P","SO_TRANG","S_NGAY","S_TUDEN","T","V","VP","basisOf","bl","dateKey","db","fmt","fmtCong","fmtT","fmtTan","forecastVol","forestYield","groupsDX","isDirect","isTT","keyName","khoanSuyRa","moneyWords","ngayV","normOf","normRefCapPhat","normRefHDLD","pad2","payRows","payVC","personName","rateOf","roleRates","rungText","theCompany","toNum","totalKg","transportPrice","trim","tripsOf","tuDen","upper","vcCtx","volumeOf"]};
+  const api = {create, TEN_NGOAI: ["BHLD_ITEMS","HAKCuLy","HAKDinhMuc","HAKHopDong","HAKModel","P","SO_TRANG","S_NGAY","S_TUDEN","T","V","VP","basisOf","bl","dateKey","db","fmt","fmtCong","fmtT","fmtTan","forecastVol","forestYield","groupsDX","isDirect","isTT","keyName","khoanSuyRa","moneyWords","ngayV","normOf","normRefCapPhat","normRefHDLD","pad2","payRows","payVC","personName","rateOf","roleRates","rungText","theCompany","toNum","totalKg","transportPrice","trim","tripsOf","tuDen","upper","vcCtx","volumeOf","noiLapHienTai"]};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKNoiDungHopDong = api;
 })(typeof self !== 'undefined' ? self : this);

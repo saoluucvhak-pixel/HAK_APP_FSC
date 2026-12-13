@@ -74,14 +74,14 @@ function pgChonXe(id, xeId) { const st = stCur(), p = st && st.cur.pc.find(x => 
 render(); }
 /* “Thêm xe vào hợp đồng này”: mở form thêm xe (chọn từ Danh mục xe hoặc nhập) vào hợp đồng đích; xe thêm xong gán ngay cho phiếu (BKS nguồn của phiếu giữ nguyên).
  * Một BKS chỉ có một dòng xe trong lô: xe đang thuộc hợp đồng khác thì dùng “Đổi đích” hoặc chọn xe khác. */
-function pgThemXe(id) { const st = stCur(), p = st && st.cur.pc.find(x => x._id === id); if (!p) return; pgChoXe = id; const gan = pcGanBao; stOpen('dx', null); pcGanBao = gan; }
+function pgThemXe(id) { if (kiemKhoa()) return; const st = stCur(), p = st && st.cur.pc.find(x => x._id === id); if (!p) return; pgChoXe = id; const gan = pcGanBao; stOpen('dx', null); pcGanBao = gan; }
 /* sau khi thêm xe trong bản nháp (stFinishRow): xe vào hợp đồng đang mở, có ID dòng; phiếu đang chờ nhận xe */
 function pgSauThemXe(st, row) {
   const f = curForest(); if (!row.id) row.id = idXeMoi(st, f); if (hdMo('dx') && !row.hdvcId) row.hdvcId = hdMo('dx');
   const p = pgChoXe && st.cur.pc.find(x => x._id === pgChoXe); pgChoXe = null;
   if (p && row.hdvcId === p.hdvcId) { p.xeRowId = row.id; p.xeTay = true; }
 }
-function pgDoiHd(id, hId) { const st = stCur(), f = curForest(), p = st && st.cur.pc.find(x => x._id === id); if (!p || !f) return; const c = chonXePhieu(f, st.cur.dx, hId, p.bienSo); p.hdvcId = hId; delete p.xeTay; if (c.xe && c.xe.id) p.xeRowId = c.xe.id; else delete p.xeRowId; doiDuLieu();
+function pgDoiHd(id, hId) { if (kiemKhoa()) return; const st = stCur(), f = curForest(), p = st && st.cur.pc.find(x => x._id === id); if (!p || !f) return; const c = chonXePhieu(f, st.cur.dx, hId, p.bienSo); p.hdvcId = hId; delete p.xeTay; if (c.xe && c.xe.id) p.xeRowId = c.xe.id; else delete p.xeRowId; doiDuLieu();
 note('Đã đổi hợp đồng đích của phiếu ' + (p.soPhieu || '') + ' sang ' + nhanHdId(f, hId) + (c.xe ? ' (xe ' + c.xe.bienSo + ')' : '') + '.', 'ok'); render(); }
 /* đầu phần Phiếu cân của trang chi tiết hợp đồng */
 function pcDauHd(rec, hMo) {   // phiếu #06: một dòng tiêu đề (số phiếu, phạm vi đang xem); nút Tra cứu / In nằm trong thanh công cụ (pcCongCuHd)
@@ -112,6 +112,7 @@ function pcCotHd(rec, r, hMo) {
   return '<td class="pcXeHd"><span class="pcXe">' + xeHtml + '</span> <span class="pcHdCua" title="Hợp đồng vận chuyển của phiếu"><small class="mut">HĐ</small> ' + hdHtml + '</span></td>';
 }
 function pcDoiXe(ix, id) {
+  if (kiemKhoa()) return;
   const f = curForest(), p = f && (f.pc || [])[ix]; if (!p) return;
   if (id) { const x = (f.dx || []).find(r => r.id === id); if (!x) return; p.xeRowId = id; p.hdvcId = x.hdvcId; p.xeTay = true; } else { delete p.xeRowId; delete p.xeTay; }   // BKS gốc của phiếu (p.bienSo) giữ nguyên; xe chọn tay không tự đổi theo BKS
   persistLo(); render();
@@ -120,6 +121,7 @@ function pcDoiXe(ix, id) {
 var pcChuyen = null;   // {fid, ix, id (định danh phiếu), hId}
 const cuocHd = (f, hId) => { const rec = curRec(), h = (f.hdvc || []).find(x => x.id === hId); try { const t = transportPrice(vcInfo(rec, h)); return t.loi ? t.loi : fmt(t.gia) + ' đ/tấn' + (h && h.cuoc ? ' (cước riêng)' : ' (cước chung)'); } catch (e) { return '—'; } };
 function pcChuyenHd(ix, hId) {
+  if (kiemKhoa()) return;
   const f = curForest(), p = f && (f.pc || [])[ix]; if (!p || !(f.hdvc || []).some(h => h.id === hId) || p.hdvcId === hId) return render();
   if (loDirty.has(f.id) || stCur()) { note('Lưu hoặc bỏ các thay đổi đang có của lô trước khi chuyển phiếu sang hợp đồng khác.', 'warn'); return render(); }
   const xe = (f.dx || []).filter(r => r.hdvcId === hId && r.id), c = chonXePhieu(f, f.dx, hId, p.bienSo), xeCu = p.xeRowId ? (f.dx || []).find(r => r.id === p.xeRowId) : null;

@@ -31,12 +31,13 @@ function inTronBoHtml(rec, f) {
   const oInfo = (o && o.info) || {};
   const maLo = i.maRung || '(chưa có mã)';
   const tenLo = i.tenRung || maLo;
-  const chuRung = oInfo.ten || '(chưa đặt tên)';
+  const chuRung = oInfo.ten ? personName(oInfo.danhXung, oInfo.ten) : '(chưa đặt tên)';
   const cccd = oInfo.cccd || oInfo.ma || '—';
   const diaChi = oInfo.diaChi || i.diaDiem || '—';
   const dienTich = i.dienTich ? formatNumber(i.dienTich, 2) + ' ha' : '—';
   const slDuKien = forestYield(i) ? fmtTan(forestYield(i)) + ' tấn' : '—';
-  const thucTe = f && f.pc && f.pc.length ? fmtTan(klPhieu(f.pc)) + ' tấn' : '—';
+  const klCu = typeof i.klHoSoCu === 'number' && i.klHoSoCu > 0 ? fmtTan(i.klHoSoCu) + ' tấn' : '';   // hồ sơ cũ: khối lượng thực tế nhập tay của bản cũ
+  const thucTe = f && f.pc && f.pc.length ? fmtTan(klPhieu(f.pc)) + ' tấn' : (klCu || '—');
   const pcCount = (f && f.pc) ? f.pc.length : 0;
   const ncCount = (f && f.nc) ? f.nc.length : 0;
   const dxCount = (f && f.dx) ? f.dx.length : 0;
@@ -164,12 +165,13 @@ function inBienBanKiemToanFscHtml(rec, f) {
   const oInfo = (o && o.info) || {};
   const maLo = i.maRung || '(chưa có mã)';
   const tenLo = i.tenRung || maLo;
-  const chuRung = oInfo.ten || '(chưa đặt tên)';
+  const chuRung = oInfo.ten ? personName(oInfo.danhXung, oInfo.ten) : '(chưa đặt tên)';
   const cccd = oInfo.cccd || oInfo.ma || '—';
   const diaChi = oInfo.diaChi || i.diaDiem || '—';
   const dienTich = i.dienTich ? formatNumber(i.dienTich, 2) + ' ha' : '—';
   const slDuKien = forestYield(i) ? fmtTan(forestYield(i)) + ' tấn' : '—';
-  const thucTe = f && f.pc && f.pc.length ? fmtTan(klPhieu(f.pc)) + ' tấn' : '—';
+  const klCu = typeof i.klHoSoCu === 'number' && i.klHoSoCu > 0 ? fmtTan(i.klHoSoCu) + ' tấn' : '';   // hồ sơ cũ: khối lượng thực tế nhập tay của bản cũ
+  const thucTe = f && f.pc && f.pc.length ? fmtTan(klPhieu(f.pc)) + ' tấn' : (klCu || '—');
   const pcCount = (f && f.pc) ? f.pc.length : 0;
   const ncCount = (f && f.nc) ? f.nc.length : 0;
   const dxCount = (f && f.dx) ? f.dx.length : 0;

@@ -67,6 +67,9 @@ async function lkApplySelection() {
     if (typeof s.area === 'number' && area && !same(f.info.dienTich, area.value)) {
       f.info.dienTich = area.value; mark(f, 'dienTich', area.src); loDoi = true;
     }
+    /* Diện tích đo theo tọa độ (ToaDoRung_QC, DienTich_m2) luôn ghi vào dienTichGps để đối soát với diện tích hợp đồng / sổ đỏ, kể cả khi người dùng chọn diện tích hợp đồng cho dienTich */
+    const dtGps = (F.area || []).find(a => a && a.src && a.src.tab === 'ToaDoRung_QC');
+    if (dtGps && typeof dtGps.value === 'number' && !same(f.info.dienTichGps, dtGps.value)) { f.info.dienTichGps = dtGps.value; mark(f, 'dienTichGps', dtGps.src); loDoi = true; }
     const gps = F.gps[s.gps];
     if (typeof s.gps === 'number' && gps?.ok && (f.info.lat !== gps.lat || f.info.lng !== gps.lng)) {
       f.info.lat = gps.lat; f.info.lng = gps.lng;

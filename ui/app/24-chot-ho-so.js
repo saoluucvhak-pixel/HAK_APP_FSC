@@ -90,8 +90,8 @@ function chotAct(act) {
  * persistLo trả lô về bản đã lưu, saveOnce (giao diện) và Store.save / saveDelta (tiến trình chính, mã LOCKED) từ chối thay đổi dữ liệu của lô khóa.
  * Ngoại lệ duy nhất: thao tác vòng đời (chốt, mở khóa, lưu trữ, bỏ lưu trữ, dừng, mở lại: chotAct) và các khóa chot / luuTru / dung / nhatKy. */
 function kiemKhoa(f) { f = f || curForest(); if (!loKhoa(f)) return false; loKhoaNote(f); return true; }
-const ACT_GHI_LO = /^(themDoi|xoaDoi|themHd|xoaHd|hdCapNhatDv|pcGanLoat|addGiay|delGiay|luongLay|fillTu|fillDen|boKlCu|dmDefault|tgDefault|fillDenDk|ccFill|ccClear|stAdd|stAddXe|stEdit|stDel|stRestore|stPend|stSave|d2confirm|d2legacy|d2undo|clear|pcFixDate|mhConfirm|dmCapNhatLo|svbDien|svbGiuSo|napHoanTac|qtKy|qtHuyKy|qtMark|qtUnmark|delForest)$/;
-const NHAP_GHI_LO = '[data-exp],[data-pcdoi],[data-xehd],[data-ncdoi],[data-pcfix],.ccIn';
+const ACT_GHI_LO = /^(themDoi|xoaDoi|themHd|xoaHd|hdCapNhatDv|pcGanLoat|addGiay|delGiay|luongLay|fillTu|fillDen|boKlCu|dmDefault|tgDefault|fillDenDk|ccFill|ccClear|stAdd|stAddXe|stEdit|stDel|stRestore|stPend|stSave|d2confirm|d2legacy|d2undo|clear|pcFixDate|mhConfirm|dmCapNhatLo|svbDien|svbGiuSo|napHoanTac|qtKy|qtHuyKy|qtMark|qtUnmark|delForest|dmChonNhieu|dmThemTatCaXe|stThemXeTuPhieu|pgDoiHd|pgThemXe|pcDoiXe|pcChuyenHd|pbLuu|danNap|benNKCapNhat)$/;
+const NHAP_GHI_LO = '[data-exp],[data-pcdoi],[data-xehd],[data-ncdoi],[data-pcfix],.ccIn,[data-pcxe],[data-pchd],[data-pgxe],input[name=pbCheDo]';
 document.addEventListener('click', e => {
   const el = e.target && e.target.closest && e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, f = curForest();
