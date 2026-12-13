@@ -47,7 +47,9 @@ const tomTat = db => { const f = db.rs.own1.forests.fa, i = f.info; return {chuc
   ok('gói xuất của bản mới có đủ các file như bản cũ (không mất biểu mẫu)', ten.every(n => tenM.includes(n)), JSON.stringify(ten.filter(n => !tenM.includes(n))));
   // BM-14 đổi đúng một đoạn: sau tiêu đề Điều 1 bỏ mã lô, giữ phần còn lại của XML.
   const bm14 = ten.find(n => n.startsWith('14_BB_nghiem_thu_thanh_ly_'));
-  const boMaRung = xml => xml.replace(
+  // v1.4.33 có lỗi `.join('')` bị nuốt vào comment nên XML cũ có dấu phẩy giữa các cạnh <w:tblBorders>; bản mới đã sửa (OOXML hợp lệ trên Word). Chuẩn hóa riêng điểm này ở bản cũ, mọi khác biệt khác vẫn phải bằng 0.
+  const boPhayLoi = xml => xml.replace(/\/>,(?=<w:)/g, '/>');
+  const boMaRung = xml => boPhayLoi(xml).replace(
     /(Thông tin rừng đã khai thác(?:(?!<\/w:p>).)*<\/w:p>\s*<w:p(?:\s[^>]*)?>(?:(?!<\/w:p>).)*?)Mã rừng: R-A\. (?=Địa điểm:)/s,
     '$1'
   );
