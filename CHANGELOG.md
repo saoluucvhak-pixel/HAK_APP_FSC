@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.7 — Sửa hồ sơ in Word/PDF, chồng chéo giao diện và cổng sao lưu khi nhập/khôi phục
+- Sửa XML `<w:tblBorders>` dính dấu phẩy gây lỗi trên Microsoft Word; dòng ngày ký nhận mọi nơi lập.
+- In trọn hồ sơ PDF dùng đúng mã BM-01..BM-20 theo `DOC_CODES`, lọc theo hình thức lô, ngày chuẩn, khung chữ ký không tách trang; sửa chỉ dẫn khối lượng và địa chỉ giao.
+- Giao diện: chiều cao tiêu đề và thanh ngữ cảnh đo thật qua biến CSS, khóa ô cước hợp đồng vận chuyển, xóa trường khi bỏ tick, dấu ✓ đúng trường, gộp kế thừa lô, mở chủ đầu tiên khi chưa có lô.
+- Bọc cổng `afterAutoBackup` cho `import:apply`, `lot:apply`, `bk:restore`, `bk:restoreOwner`, `bk:restoreForest`.
+- Thêm kiểm thử hồi quy cho từng mục trên.
+
 ## 3.9.6 — Sửa phục hồi sao lưu và thay cơ sở dữ liệu sau khi bị tắt đột ngột
 - Ghi nhật ký sao lưu nguyên tử (tên tạm rồi đổi tên): tắt đột ngột giữa lúc ghi không còn để lại nhật ký rỗng chặn các lần sao lưu sau.
 - Khôi phục cơ sở dữ liệu bị ngắt sau khi Store đã mở bản mới (băm đã đổi) nhưng bản cũ đã cất đúng SHA-256 và bản đang chạy khớp MST, Product, databaseId: hoàn tác an toàn thay vì dừng ở REPLACE_RECOVERY_REQUIRED.
