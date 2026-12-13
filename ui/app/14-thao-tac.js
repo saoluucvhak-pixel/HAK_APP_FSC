@@ -164,7 +164,7 @@ function saveDv(form) {
 }
 function themHd() {
   const f = curForest(); if (!f) return;
-  const inp = document.getElementById('hdMoiTen'), n = ((f.hdvc || []).length + 1), ten = trim(inp && inp.value) || 'Đội xe ' + n;
+  const ins = [...document.querySelectorAll('#hdMoiTen, #hdvcMoiTen')], inp = ins.find(x => trim(x.value)) || ins[0], n = ((f.hdvc || []).length + 1), ten = trim(inp && inp.value) || 'Đội xe ' + n;
   const loi = HAKModel.tenDoiLoi(f, ten, null, 'hdvc');
   if (loi) return note('Chưa thêm: ' + loi + '.', 'warn');
   const r = HAKModel.addHd(f, ten); Object.assign(f, {hdvc: r.f.hdvc, dx: r.f.dx}); hdMoDat('dx', r.id); persistLo();

@@ -17,7 +17,7 @@ function panelHdvc(rec) {
   ' <span class="mut">(số chung)</span>') + '</td></tr>';
   const dv = dmVC();
   let html = '<div class="card" id="hdvcKT"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Đội xe và hợp đồng vận chuyển: ' + list.length + ' đội xe (' + list.length + ' hợp đồng)</h3>' +
-    '<span class="row"><input id="hdMoiTen" placeholder="Tên đội xe mới" style="width:180px"><button class="btn ghost sm" data-act="themHd">+ Thêm đội xe</button></span></div>' +
+    '<span class="row"><input id="hdvcMoiTen" placeholder="Tên đội xe mới" style="width:180px"><button class="btn ghost sm" data-act="themHd">+ Thêm đội xe</button></span></div>' +
     '<p class="mut" style="margin:6px 0">Mỗi <b>đội xe</b> ký một hợp đồng vận chuyển (như đội khai thác). Người ký của đội: một chủ xe / tài xế trong đội, hoặc một <b>doanh nghiệp</b> trong danh mục. Xe mới chưa chọn đội: vào đội xe đang chọn; chưa chọn đội thì mỗi người ký một đội như trước. Chọn đội xe của từng xe ở cột “Đội xe”.</p>' +
     (list.length ? '<div class="wrap"><table class="normTbl" style="min-width:0;table-layout:auto"><thead><tr><th>Đội xe</th><th>Người ký</th><th>Số xe</th><th>Cước</th><th>Số HĐ</th></tr></thead><tbody>' + list.map(row).join('') + '</tbody></table></div>' : '<p class="mut">Chưa có đội xe: thêm xe (tay, Excel hoặc chọn từ danh mục xe) hoặc thêm đội xe.</p>') +
     '<p class="mut" style="margin:6px 0 0">Người ký là đối tượng có quyền ký Vận chuyển trong Danh mục đối tượng' + (dv.length ? ' (' + dv.length + ' pháp nhân)' : '') + '.</p>';

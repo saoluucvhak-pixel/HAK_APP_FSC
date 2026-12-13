@@ -9,10 +9,11 @@
   const dmy = v => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s(v)); if (!m) return null; const d = new Date(+m[3], +m[2] - 1, +m[1]); return d.getFullYear() === +m[3] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1] ? d : null; };
   const ngay = (a, b) => Math.round((a - b) / 86400000);
   const plate = v => BKS().khoa(v);
+  const DT = () => (typeof require === 'function' ? require('./dttracuu.js') : root.HAKDTTraCuu);   // dòng xe hợp nhất: dmXe + dmDoiTuong (mới), dmXeVC chỉ bù dòng cũ
   const NGUONG = {hanGiayTo: 30, khongPhieuMoi: 5, chuaChot: 30};
   const THU_TU = {chan: 0, canh: 1, nhac: 2};
   function viecCanLam(db, o) {
-    o = o || {}; const hom = o.homNay || new Date(), ng = Object.assign({}, NGUONG, o.nguong || {}), out = [], dm = (db && db.dmXeVC) || [];
+    o = o || {}; const hom = o.homNay || new Date(), ng = Object.assign({}, NGUONG, o.nguong || {}), out = [], dm = DT().dongXe(db);
     const day = new Date(hom.getFullYear(), hom.getMonth(), hom.getDate());
     Object.values((db && db.rs) || {}).forEach(ow => Object.values((ow && ow.forests) || {}).forEach(f => {
       if (f.dung || f.chot) return;

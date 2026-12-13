@@ -1,13 +1,15 @@
 /* ========== Mẫu in bổ sung ========== */
 const SIGN_DATE = '<br>';
+/* Tổ trưởng của lô/đội để in; chưa có người đánh dấu Tổ trưởng thì dùng dòng trống (không ném lỗi khi in) */
+const ttIn = rec => ((rec && rec.nc) || []).filter(Boolean).find(isTT) || {ten: '', chucDanh: 'Tổ trưởng'};
 function footerSign(title, name, blanks = 3) {   // khối ký một người ở nửa phải trang: ngày, chức danh, ghi chú, họ tên cùng canh giữa trên một trục
   return [
     P('', {after: 60}),
-    T([7568, 7569], [['', {v: 'Đà Nẵng, ' + HAKHopDong.ngayTrong(), i: true}], ['', '**' + title + '**'], ['', {v: '(Ký, họ tên)', i: true}], ...Array.from({length: blanks}, () => ['', '']), ['', '**' + upper(name) + '**']], {borders: false, al: 'center', keep: true})
+    T([7568, 7569], [['', {v: (noiLapHienTai() || 'Đà Nẵng') + ', ' + HAKHopDong.ngayTrong(), i: true}], ['', '**' + title + '**'], ['', {v: '(Ký, họ tên)', i: true}], ...Array.from({length: blanks}, () => ['', '']), ['', '**' + upper(name) + '**']], {borders: false, al: 'center', keep: true})
   ];
 }
 function docChamCong(rec, ex) {
-  const rs = rec.info, tt = rec.nc.find(isTT);
+  const rs = rec.info, tt = ttIn(rec);
   const list = [tt, ...rec.nc.filter(r => !isTT(r))];
   const dayHead = Array.from({length: 31}, (_, i) => String(i + 1));
   const widths = [450, 2400, ...Array(31).fill(360), 1000];
@@ -26,7 +28,7 @@ function docChamCong(rec, ex) {
   ];
 }
 function docDSDoi(rec, ex) {
-  const rs = rec.info, tt = rec.nc.find(isTT);
+  const rs = rec.info, tt = ttIn(rec);
   const list = [tt, ...rec.nc.filter(r => !isTT(r))];
   const rows = list.map((r, i) => [String(i + 1), upper(r.ten), r.chucDanh, r.diaChi, r.ngaySinh, r.cccd, r.ngayCap, r.noiCap, '']);
   return [
@@ -49,7 +51,7 @@ function nhiemVuBlocks(rec) {
       {head: true, borders: true, sz: 18, rowH: 380, alignCols: ['left', 'center', 'center', 'left']})];
 }
 function docXNDaoTao(rec, ex) {
-  const rs = rec.info, tt = rec.nc.find(isTT);
+  const rs = rec.info, tt = ttIn(rec);
   const list = [tt, ...rec.nc.filter(r => !isTT(r))];
   const rows = list.map((r, i) => [String(i + 1), upper(r.ten), r.chucDanh, r.ngaySinh, r.cccd, r.diaChi, '']);
   return [
@@ -68,7 +70,7 @@ function docXNDaoTao(rec, ex) {
       {head: true, borders: true, sz: 18, rowH: 480,
        alignCols: ['center', 'left', 'left', 'center', 'center', 'left', 'left']}),
     P('', {after: 120}),
-    P('Đà Nẵng, ' + (ex.dtNgay ? 'ngày ' + ex.dtNgay : HAKHopDong.ngayTrong()), {al: 'right', after: 160}),
+    P((noiLapHienTai() || 'Đà Nẵng') + ', ' + (ex.dtNgay ? 'ngày ' + ex.dtNgay : HAKHopDong.ngayTrong()), {al: 'right', after: 160}),
     T([7500, 7500], [
       ['**NGƯỜI ĐÀO TẠO**', '**ĐẠI DIỆN TỔ KHAI THÁC**'],
       ['(Ký, họ tên)', '(Ký, họ tên)'],
@@ -139,7 +141,7 @@ const draftList = rec => { const c = draftCtx(rec); return Object.keys(HAKBanNha
 function buildFiles(rec, kind) {
   const files = buildFilesRaw(rec, kind);
   const c = draftCtx(rec);
-  files.forEach(f => { const code = (f.path.match(/^(\d\d)_/) || [])[1], list = HAKBanNhap.issues(code, c); if (list.length) { f.draft = list; f.path = HAKBanNhap.draftPath(f.path); } });
+  files.forEach(f => { const code = (f.path.match(/(?:^|\/)(\d\d)_/) || [])[1], list = HAKBanNhap.issues(code, c); if (list.length) { f.draft = list; f.path = HAKBanNhap.draftPath(f.path); } });
   return files;
 }
 /* Thông số xuất của lô + chế độ in: dùng chung cho xuất hồ sơ và cho luồng in đợt 2 */
@@ -178,7 +180,7 @@ function buildFilesRaw0(rec, kind) {
   const dTT = d => isDirect(infoTeam(rec, d.team));   // đội ký trực tiếp: không có hợp đồng giao khoán, giấy ủy quyền (lô có thể có cả hai loại đội)
   if ((kind === 'gk' || dau) && anyGK(rec)) perDoi('01_HD_Giao_khoan', '01_HD_Giao_khoan', docGiaoKhoan, {skip: dTT});
   if ((kind === 'uq' || (dau && gate(rec).cauTruc.uq)) && anyGK(rec)) perDoi('20_Giay_uy_quyen', '20_Giay_uy_quyen', docUyQuyen, {skip: d => dTT(d) || (B.multi && !d.members.length)});
-  if (kind === 'bhld' || dau) files.push({path: '02_BHLD_' + s + '.docx', blocks: docBHLD(rec, ex)});
+  if (kind === 'bhld' || dau) perDoi('02_BHLD', '02_BHLD', docBHLD, {skip: d => B.multi && !d.members.length});   // BM-02 lập theo từng đội khai thác (bieumau.js cap 'doi'): mỗi đội một bản, đúng tổ trưởng và người của đội
   if (kind === 'hdld' || dau) {
     hdldList(rec).forEach((cn, i) => {
       const di = B.multi ? B.doi.findIndex(d => d.id === cn.doiId) : -1, sr = di >= 0 ? subRec(rec, B, B.doi[di]) : rec;   // người của đội ký trực tiếp: đơn giá, ngày bắt đầu theo đội của người đó

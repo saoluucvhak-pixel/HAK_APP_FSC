@@ -6,7 +6,7 @@
   const NEED = {
     ngayKy: {text: 'chưa có ngày ký hợp đồng (số hợp đồng thiếu năm)', where: 'Thông tin chủ rừng → Ngày ký hợp đồng (hoặc tab Xuất hồ sơ → Ngày ký hợp đồng)'},
     diaChiGiao: {text: 'chưa chọn địa chỉ giao hàng đã chốt (điểm đến để chấm)', where: 'tab Vận chuyển → Chọn địa chỉ giao hàng'},
-    klThucTe: {text: 'chưa nhập khối lượng khai thác thực tế (đang tính theo sản lượng dự kiến)', where: 'Thông tin rừng → Khối lượng thực tế (tấn)'},
+    klThucTe: {text: 'chưa nhập khối lượng khai thác thực tế (đang tính theo sản lượng dự kiến)', where: 'tab Phiếu cân: nạp phiếu cân (khối lượng thực tế là tổng phiếu cân; hồ sơ cũ dùng số nhập tay đã lưu)'},
     ntNgay: {text: 'chưa nhập ngày lập biên bản nghiệm thu', where: 'tab Xuất hồ sơ → Nghiệm thu, thanh lý: ngày lập'},
     pcNgay: {text: 'chưa nhập ngày lập biên bản xác nhận khối lượng', where: 'tab Xuất hồ sơ → Xác nhận khối lượng, thanh toán: ngày lập'},
     chamCong: {text: 'trả theo ngày công nhưng chưa có chấm công thực tế (đang tính mỗi người đủ mọi ngày làm việc)', where: 'tab Nhân công → Chấm công thực tế'},

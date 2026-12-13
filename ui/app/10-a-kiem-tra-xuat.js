@@ -33,7 +33,7 @@ const bmConDuoc = (rec, kt, code) => bmPham(rec, code).some(p => !HAKKiemTra.cha
 /* nút của MỘT đội xe (gr) cho biểu mẫu `code`: không bị chặn đối với đúng đội xe đó */
 const bmXeOk = (rec, code, gr) => !HAKKiemTra.chanCho(exportCheck(rec).chan, code, groupsDX(rec).length > 1 ? {loai: 'doiXe', ten: trim(gr.ten)} : null).length;
 /* file của một lần xuất bị chặn không? f.path bắt đầu bằng mã biểu mẫu (NN_); f.pham = {loai, ten} của đội / đội xe nếu có */
-function bmFileBiChan(kt, f) { const m = /^(\d\d)_/.exec(f && f.path || ''); return m ? HAKKiemTra.chanCho(kt.chan, m[1], f.pham || null).length > 0 : false; }
+function bmFileBiChan(kt, f) { const m = /(?:^|\/)(\d\d)_/.exec(f && f.path || ''); return m ? HAKKiemTra.chanCho(kt.chan, m[1], f.pham || null).length > 0 : false; }
 /* đánh dấu file bị chặn (f.biChan): xuất lẻ và gói ZIP bỏ file này, đợt 2 không tải; vị trí file trong danh sách không đổi (nút của từng đội xe dùng chỉ số) */
 function bmDanhDau(rec, files) { const kt = exportCheck(rec); files.forEach(f => { if (bmFileBiChan(kt, f)) f.biChan = true; }); return files; }
 function exportCheckTinh(job) {

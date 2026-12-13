@@ -239,8 +239,11 @@
     function tripsOf(rec, g) {
       const ks = new Set(g.xe.map(x => bienKey(x.bienSo)));
       const ngoai = pcNgoaiPhamViVC(rec);
+      /* phiếu khớp nhiều hơn một đội xe (cùng BKS ở hai hợp đồng, chưa gắn hdvcId): không thuộc riêng đội nào, không tính vào BM-09/10 của đội nào (khớp với đối chiếu “Phiếu khớp nhiều hợp đồng”) */
+      let nhom = null;
+      const soNhom = r => { if (!nhom) nhom = (typeof ctx.groupsDX === 'function' ? ctx.groupsDX(rec) : []).map(x => ({g: x, ks: new Set(x.xe.map(v => bienKey(v.bienSo)))})); return nhom.filter(n => pcThuocNhom(r, n.g, n.ks, rec)).length; };
       return pcSapTheoNgay(rec.pc || []).filter(({r}) => !ngoai.has(r) && pcThuocNhom(r, g, ks, rec) &&
-        g.xe.filter(x => pcKhopXeVC(r, x)).length === 1).map(x => x.r);
+        g.xe.filter(x => pcKhopXeVC(r, x)).length === 1 && soNhom(r) <= 1).map(x => x.r);
     }
     function payVC(rec, g) {
       const cua = tripsOf(rec, g);

@@ -74,7 +74,7 @@ function chayKeThua(tick) {
   for (const k of ['Nc', 'Dx', 'Luong', 'MuaHang']) fields['ktOpt' + k] = {checked: !!tick[k]};
   const fn = load('20-nhap-tu-danh-muc.js', 'thucHienKeThuaRung', '/* ========== Nhật ký nạp', {
     curOwner: () => owner, document: {getElementById: id => fields[id]}, db: {rs: {o: owner}}, trim: s => String(s).trim(), HAKLoRung: {maTrung: () => ''},
-    forestList: o => Object.values(o.forests), newId: () => 'new', HAKDanhMuc: {loTuLoCu: s => ({f: JSON.parse(JSON.stringify(s))})}, NAV: {}, render() {}, persist() {}, note() {}, Date
+    forestList: o => Object.values(o.forests), newId: () => 'new', HAKDanhMuc: {loTuLoCu: s => ({f: JSON.parse(JSON.stringify(s))})}, dmNguonLd: () => [], dmNguonXe: () => [], NAV: {}, render() {}, persist() {}, note() {}, Date
   });
   fn(); return owner.forests.new;
 }

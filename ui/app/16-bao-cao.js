@@ -95,6 +95,8 @@ function kyBaoCao(rec, r) {
   const g = groupsDX(rec).find(x => x.xe.includes(r)); if (!g) return null;
   return {vai: g.vaiTro === 'Chủ xe' || g.vaiTro === 'Tài xế' ? g.vaiTro : g.vaiTro + ': ' + (g.ten || ''), so: g.loai === 'doanhnghiep' ? (g.mst || '') : (g.cccd || '')};
 }
+/* Tên đơn vị lập báo cáo: công ty đang mở (theCompany().ten); chưa có thì giữ tên nhóm */
+const rpTenCongTy = () => { try { return String((theCompany() || {}).ten || '').trim() || 'HAK GROUP'; } catch (e) { return 'HAK GROUP'; } };
 function rpData() {
   const words = foldVi(rp.q).split(/\s+/).filter(Boolean), hit = (...p) => { const t = foldVi(p.join(' ')); return words.every(w => t.includes(w)); };
   const o = rp.one, fl = rp.flag, id = rp.id, active = !!(words.length || o.chucDanh || o.vaiTro || o.nguoiKy || fl.onlyMinors || fl.onlyMissing || fl.onlyNoPhone || fl.onlyTrips || fl.onlyNoTrips);
@@ -149,7 +151,7 @@ function rpFilterHtml() {
 function rpDocx(m) {
   const land = m.orient === 'landscape', W = land ? 15137 : 9355, F = rpCell;
   const widths = cols => { const t = cols.reduce((a, c) => a + c.w, 0); const w = cols.map(c => Math.floor(c.w / t * W)); w[w.length - 1] += W - w.reduce((a, b) => a + b, 0); return w; };
-  const B = [P('**HAK GROUP**', {al: 'left', sz: 24, after: 0}), P('Hồ sơ khai thác và vận chuyển gỗ keo · Chuẩn truy xuất nguồn gốc FSC', {al: 'left', i: true, sz: 20, after: 60, bdb: true}),
+  const tenCt = rpTenCongTy(), B = [P('**' + upper(tenCt) + '**', {al: 'left', sz: 24, after: 0}), P('Hồ sơ khai thác và vận chuyển gỗ keo · Chuẩn truy xuất nguồn gốc FSC', {al: 'left', i: true, sz: 20, after: 60, bdb: true}),
     P('**' + m.title + '**', {al: 'center', sz: 30, before: 160, after: 40}), P(rpDateText(m.period + ' · ' + rpScope()), {al: 'center', i: true, sz: 22, after: 40}), P((m.unit || '') + ' · Lập lúc ' + rpDateText(stampStr()), {al: 'center', i: true, sz: 20, after: 160})];
   if (m.kpis.length) {
     const per = land ? 5 : 3, cells = m.kpis.map(k => ['**' + F(k.value, k.f) + '**', k.label]);
@@ -169,12 +171,12 @@ function rpDocx(m) {
   if (m.notes.length) { B.push(P('**Ghi chú**', {al: 'left', before: 140, after: 60, keep: true})); m.notes.forEach(n => B.push(bl(n))); }
   B.push(P('Lập ngày ' + rpDate(todayStr()), {al: 'right', i: true, before: 160, after: 80}),
     T([Math.floor(W / 2), W - Math.floor(W / 2)], [['**NGƯỜI LẬP BIỂU**', '**GIÁM ĐỐC**'], [{v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, đóng dấu)', i: true}], ['', ''], ['', '']], {borders: false, al: 'center', keep: true}));
-  return makeDocx(B, {landscape: land, footer: m.title.slice(0, 1) + m.title.slice(1).toLowerCase() + ' · HAK Group · Phiên bản 1.0'});
+  return makeDocx(B, {landscape: land, footer: m.title.slice(0, 1) + m.title.slice(1).toLowerCase() + ' · ' + tenCt + ' · Phiên bản 1.0'});
 }
 async function rpExport(kind) {
   const m = rpModel(), name = 'BaoCao_' + m.id + '_' + todayStr().replace(/\//g, '-');
   if (kind === 'docx') { download(await rpDocx(m), name + '.docx'); return; }
-  const ws = HAKReports.toSheet({...m, period: rpDateText(m.period)}, {...rpFormat(), org: 'HAK GROUP', today: rpDate(todayStr()), stamp: rpDateText(stampStr()), scope: rpDateText(rpScope())}, XLSX), wb = XLSX.utils.book_new();
+  const ws = HAKReports.toSheet({...m, period: rpDateText(m.period)}, {...rpFormat(), org: upper(rpTenCongTy()), today: rpDate(todayStr()), stamp: rpDateText(stampStr()), scope: rpDateText(rpScope())}, XLSX), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Bao cao'); XLSX.writeFile(wb, name + '.xlsx', {cellDates: true});
 }
 function rpHidden(sec, ri) {   // dòng con ẩn khi cha (cấp thấp hơn, gần nhất phía trên) đang thu gọn

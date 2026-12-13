@@ -33,7 +33,7 @@ const chinh = require('./ngu-canh').taoNguCanh({
   GP_TAM: () => GP_TAM, LICENSE_PRODUCT: () => LICENSE_PRODUCT, NO_STORE: () => NO_STORE, PC_FRAME_URL: () => PC_FRAME_URL,
   TEST_ONLY_ENV: () => TEST_ONLY_ENV, THIEU_CONG_TY_MSG: () => THIEU_CONG_TY_MSG, TITLE: () => TITLE, accountScope: () => accountScope,
   adminPromptBusy: () => adminPromptBusy, afterLicense: () => afterLicense, afterReloc: () => afterReloc, auditKhoa: () => auditKhoa,
-  autoBackupStale: () => autoBackupStale, autoBk: () => autoBk, autoBkP: () => autoBkP, autoBkRev: () => autoBkRev,
+  autoBackupStale: () => autoBackupStale, autoBk: () => autoBk, autoBkP: () => autoBkP, autoBkCopyP: () => autoBkCopyP, autoBkRev: () => autoBkRev,
   backingUp: () => backingUp, businessInFlight: () => businessInFlight, chanDatLaiQuanTri: () => chanDatLaiQuanTri, chayThuThuMucDuLieu: () => chayThuThuMucDuLieu,
   checkModel: () => checkModel, chonCongTy: () => chonCongTy, clearAccountSession: () => clearAccountSession, companyUsers: () => companyUsers,
   congTyDangDung: () => congTyDangDung, dangDoi: () => dangDoi, dangTao: () => dangTao, dataIssue: () => dataIssue,
@@ -476,6 +476,7 @@ function openStore() {
 
 /* Tự sao lưu xoay vòng hằng ngày khi mở cơ sở dữ liệu (src/autobackup.js): chạy nền, không chặn khởi động; lỗi chỉ ghi nhật ký và hiện ở Cài đặt hệ thống */
 let autoBk = null;   // kết quả lần chạy gần nhất trong phiên
+let autoBkCopyP = null;  // Promise chép bản tự sao lưu sang thư mục thứ hai (tách khỏi autoBkP)
 let autoBkP = null;  // Promise của lần chạy đang dở (kiểm tra khói chờ xong rồi mới thoát)
 let autoBkRev = null;   // phiên bản dữ liệu (store.rev) mà bản tự sao lưu của hôm nay đã chứa; khác store.rev = có thay đổi chưa vào bản tự sao lưu
 /* lamMoi (đóng ứng dụng, hẹn giờ, bấm "Tự sao lưu ngay"): nếu dữ liệu đã đổi sau bản của hôm nay thì LÀM MỚI bản đó, để bản tự sao lưu chứa cả việc làm trong ngày
@@ -491,7 +492,15 @@ function runAutoBackup(lamMoi, chepLai = false) {
     return AutoBackup.tuDong(s, {keep: st.autoKeep, dir, refresh, chuKy: st.autoChuKy}).then(r => {   // phiếu #13a: chu kỳ ngày / tuần / 2 giờ
       autoBk = {...r, at: new Date().toISOString()};
       if (r.ok && (!r.skipped || autoBkRev === null)) autoBkRev = rev;   // lần đầu trong phiên: bản của hôm nay (nếu có) do lần đóng trước làm mới, coi như đã chứa dữ liệu lúc mở
-      if (r.ok && r.file && st.backupDir2) { const c = AutoBackup.copyTo(r.file, st.backupDir2, st.autoKeep, {overwrite: !!r.refreshed || thuChepLai, chuKy: st.autoChuKy}); autoBk.copy2 = c; if (!c.ok) log('ERROR', 'Chép bản tự sao lưu sang thư mục thứ hai không được: ' + c.error); }   // ổ ngoài rút ra: bản chính vẫn còn
+      /* Chép sang thư mục thứ hai (USB / ổ ngoài) CHẠY RIÊNG, không nằm trong autoBkP: ổ chậm hoặc đang rút ra không được giữ cổng afterAutoBackup (lưu, nhập, khôi phục, sao lưu trước Google Sheets).
+       * Bản chính đã xong và ghi nhận ở autoBk; kết quả chép ghi vào autoBk.copy2 khi xong (lỗi: lần sau chép lại đè). */
+      if (r.ok && r.file && st.backupDir2) {
+        const file = r.file, dir2 = st.backupDir2, keep = st.autoKeep, overwrite = !!r.refreshed || thuChepLai, chuKy = st.autoChuKy, ban = autoBk;
+        autoBkCopyP = new Promise(xong => setImmediate(xong)).then(() => {
+          const c = AutoBackup.copyTo(file, dir2, keep, {overwrite, chuKy}); ban.copy2 = c;
+          if (!c.ok) log('ERROR', 'Chép bản tự sao lưu sang thư mục thứ hai không được: ' + c.error);   // ổ ngoài rút ra: bản chính vẫn còn
+        }).catch(e => { ban.copy2 = {ok: false, error: e.message}; log('ERROR', 'Chép bản tự sao lưu sang thư mục thứ hai không được: ' + e.message); });
+      }
       if (!r.ok) log('ERROR', 'Tự sao lưu hằng ngày không được: ' + r.error);
       else if (!r.skipped) log('INFO', 'Tự sao lưu hằng ngày: ' + path.basename(r.file) + (r.refreshed ? ' (làm mới)' : '') + (r.removed.length ? ' (xóa ' + r.removed.length + ' bản cũ)' : ''));
     });

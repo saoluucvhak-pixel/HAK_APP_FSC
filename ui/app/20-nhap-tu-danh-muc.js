@@ -96,8 +96,8 @@ function dmGhiTuLo(st) {
 function dmLechLo(kind, rows) {
   const out = [];
   (rows || []).forEach(r => {
-    if (kind === 'nc') { const m = HAKDanhMuc.layLaoDong(db.dmLaoDong || [], r.cccd); if (!m) return; const k = HAKDanhMuc.lechLaoDong(r, m.row); if (k.length) out.push({row: r, d: m.row, khac: k}); }
-    else { const m = HAKDanhMuc.layXe(db.dmXeVC || [], r.bienSo); if (!m) return; const k = HAKDanhMuc.lechXe(r, m.row); if (k.length) out.push({row: r, d: m.row, khac: k}); }
+    if (kind === 'nc') { const m = HAKDanhMuc.layLaoDong(dmNguonLd(), r.cccd); if (!m) return; const k = HAKDanhMuc.lechLaoDong(r, m.row); if (k.length) out.push({row: r, d: m.row, khac: k}); }
+    else { const m = HAKDanhMuc.layXe(dmNguonXe(), r.bienSo); if (!m) return; const k = HAKDanhMuc.lechXe(r, m.row); if (k.length) out.push({row: r, d: m.row, khac: k}); }
   });
   return out;
 }
@@ -290,7 +290,7 @@ function thucHienKeThuaRung() {
   const optMuaHang = document.getElementById('ktOptMuaHang').checked;
 
   const id = newId('f');
-  const r = HAKDanhMuc.loTuLoCu(src, {id, maRung: ma, tenRung: ten, dmLaoDong: db.dmLaoDong, dmXe: db.dmXeVC});
+  const r = HAKDanhMuc.loTuLoCu(src, {id, maRung: ma, tenRung: ten, dmLaoDong: dmNguonLd(), dmXe: dmNguonXe()});
   const newF = r.f;
 
   if (!optNc) { newF.nc = []; newF.doi = []; }
@@ -357,6 +357,7 @@ document.addEventListener('change', e => {
 /* ========== Chọn nhiều người / nhiều xe từ Danh mục đưa thẳng vào hợp đồng của lô ========== */
 const dmPickState = {kind: '', list: [], sel: new Set(), q: '', loaiXe: '', taiXe: '', viTri: '', cccd: '', gioiTinh: ''};
 function dmChonNhieuMo(kind) {
+  if (kiemKhoa()) return;
   const st = stGet(true), rec = curRec(); if (!st || !rec) return;
   dmPickState.kind = kind; dmPickState.sel = new Set(); dmPickState.q = '';
   dmPickState.loaiXe = ''; dmPickState.taiXe = ''; dmPickState.viTri = ''; dmPickState.cccd = ''; dmPickState.gioiTinh = '';
@@ -482,6 +483,7 @@ document.addEventListener('input', e => {
 });
 /* 3.5.1: một chạm — thêm mọi xe của Danh mục xe chưa có trong đội xe đang mở (xe đang ở đội khác của lô được bỏ qua), rồi lưu vào lô như “Chọn từ Danh mục” */
 async function dmThemTatCaXe() {
+  if (kiemKhoa()) return;
   const st = stGet(true), rec = curRec(); if (!st || !rec) return;
   dmChonNhieuMo('dx');
   const L = dmPickState.list.map((r, i) => [r, i]).filter(([r]) => r && !r._oKhac);
@@ -493,6 +495,7 @@ async function dmThemTatCaXe() {
 document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('[data-act=dmThemTatCaXe]'); if (!b) return; e.preventDefault(); dmThemTatCaXe(); });
 /* 3.5.1: một chạm — quét biển số trong phiếu cân chưa có trong đội xe: xe đã có trong Danh mục xe thì gán đủ thông tin; xe chưa có thì tạo nhanh trong Danh mục xe (chỉ biển số) và thêm vào bản nháp để hoàn thiện sau */
 function stThemXeTuPhieu() {
+  if (kiemKhoa()) return;
   const st = stGet(true), rec = curRec(); if (!st || !rec) return;
   const miss = [...new Set(st.cur.pc.map(p => p.bienSo).filter(b => b && !st.cur.dx.some(x => HAKStage.bienKey(x.bienSo) === HAKStage.bienKey(b))))];
   if (!miss.length) return note('Mọi biển số trong phiếu cân đã có trong đội xe.', 'ok');
