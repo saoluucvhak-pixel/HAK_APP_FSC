@@ -119,7 +119,7 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
       throw error;
     } finally { chinh.drainingCompany=false; }
   }
-  ipcChung.handle('bk:restore', chinh.afterReloc(async (e, f, physical) => {
+  ipcChung.handle('bk:restore', chinh.afterReloc(afterAutoBackup(chinh, async (e, f, physical) => {
     try {
       const it=bkFile(f), current=chinh.store, target=CongTyGp.docTuDb(current.db);
       if (physical===true) return await restoreSqliteQa(e,it,current,target);
@@ -157,26 +157,26 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
     }
     const r = KhoSaoLuu.khoiPhuc(chinh.store, it.file, SCHEMA_VERSION); chinh.log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); chinh.checkModel('khoiphuc');
     return {...r, name: it.name, db: chinh.store.load()};
-  })(); }));
+  })(); })));
   ipcChung.handle('bk:readJson', (e, f) => chinh.wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, ...ipcChung.readVerifiedJson(it.file)}; }, true)());
   ipcChung.handle('bk:delete', (e, f) => chinh.wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, chinh.loc.dbFile, CongTyGp.docTuDb(chinh.store.db)); chinh.log('INFO', 'Xóa bản sao lưu ' + r.name); return r; })());
   ipcChung.handle('bk:inspectDetail', (e, f) => chinh.wrap(() => ({detail: KhoSaoLuu.docChiTiet(bkFile(f).file, SCHEMA_VERSION)}), true)());
-  ipcChung.handle('bk:restoreOwner', chinh.afterReloc((e, f, ownerId, strategy) => chinh.wrap(() => {
+  ipcChung.handle('bk:restoreOwner', chinh.afterReloc(afterAutoBackup(chinh, (e, f, ownerId, strategy) => chinh.wrap(() => {
     const it = bkFile(f);
     { const l = chinh.lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
     const r = KhoSaoLuu.khoiPhucChuRong(chinh.store, it.file, ownerId, strategy || 'overwrite', SCHEMA_VERSION);
     chinh.log('INFO', 'Khôi phục chủ rừng ' + r.ten + ' từ bản sao lưu ' + it.name);
     chinh.checkModel('khoiphuc-chu');
     return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
-  })()));
-  ipcChung.handle('bk:restoreForest', chinh.afterReloc((e, f, ownerId, forestId, strategy) => chinh.wrap(() => {
+  })())));
+  ipcChung.handle('bk:restoreForest', chinh.afterReloc(afterAutoBackup(chinh, (e, f, ownerId, forestId, strategy) => chinh.wrap(() => {
     const it = bkFile(f);
     { const l = chinh.lechFileNgoaiCongTy(it.file); if (l) throw new Error(l); }
     const r = KhoSaoLuu.khoiPhucLoRungTuBanSao(chinh.store, it.file, ownerId, forestId, strategy || 'overwrite', SCHEMA_VERSION);
     chinh.log('INFO', 'Khôi phục lô rừng ' + r.maRung + ' từ bản sao lưu ' + it.name);
     chinh.checkModel('khoiphuc-lo');
     return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
-  })()));
+  })())));
   /* Bản dự phòng trước khi ghi lô nhận thay đổi từ Google Sheets. */
   ipcChung.handle('bk:truocSheets', chinh.afterReloc(afterAutoBackup(chinh, () => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); return {file: f ? path.basename(f) : ''}; })())));
   ipcChung.handle('bk:autoNow', chinh.afterReloc(async () => { if (!chinh.store) return {ok: false, error: chinh.NO_STORE(), unavailable: true}; await chinh.runAutoBackup(true, true); return {ok: !!(chinh.autoBk && chinh.autoBk.ok), auto: chinh.autoBk, error: chinh.autoBk && !chinh.autoBk.ok ? chinh.autoBk.error : undefined}; }));
