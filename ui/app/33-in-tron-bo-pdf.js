@@ -42,8 +42,7 @@ function inTronBoHtml(rec, f) {
   const ncCount = (f && f.nc) ? f.nc.length : 0;
   const dxCount = (f && f.dx) ? f.dx.length : 0;
   const today = ngayChuanVN(todayStr()).replace(/^ngày /, '');
-  const cty = (typeof theCompany === 'function' && theCompany()) || {};
-  const noiLap = cty.noiLap || 'Quảng Nam';
+  const noiLap = (typeof noiLapHienTai === 'function' && noiLapHienTai()) || 'Đà Nẵng';   // 3.9.9: một mặc định nơi lập với mọi biểu mẫu Word (ui/app/05 noiLapHienTai: noiLap của công ty, trống → Đà Nẵng)
 
   // Danh mục biểu mẫu: mã và tên lấy từ DOC_CODES (08-in-ho-so-dot-2.js), lọc theo hình thức lô (giao khoán / trực tiếp / có xe, phiếu cân)
   let cau = null; try { cau = gate(rec).cauTruc; } catch (e) { cau = null; }
@@ -176,7 +175,7 @@ function inBienBanKiemToanFscHtml(rec, f) {
   const ncCount = (f && f.nc) ? f.nc.length : 0;
   const dxCount = (f && f.dx) ? f.dx.length : 0;
   const cty = (typeof theCompany === 'function' && theCompany()) || {};
-  const noiLap = cty.noiLap || 'Quảng Nam';
+  const noiLap = (typeof noiLapHienTai === 'function' && noiLapHienTai()) || 'Đà Nẵng';   // 3.9.9: một mặc định nơi lập với mọi biểu mẫu Word (ui/app/05 noiLapHienTai: noiLap của công ty, trống → Đà Nẵng)
   let kt;
   try { kt = exportCheck(rec); } catch (e) { kt = null; }
   const chan = kt?.chan || [], doi = kt?.doi || [];

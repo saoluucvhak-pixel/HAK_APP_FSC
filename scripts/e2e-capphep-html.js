@@ -8,11 +8,27 @@ const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os');
 const {HtmlQuanTri} = require('../tests/helpers/hak-html-issuer');
 const CP = require('../src/capphep');
-const {maMay} = require('../src/mamay');
+const {maMay, run} = require('../src/mamay');
 const root = path.join(__dirname, '..');
 const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-cph-'));
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 
+/* 3.9.9 (flake Windows CI, run 49093202906): mã máy tham chiếu từng được tính bằng maMay() NGAY lúc app + Chromium đang chạy; PowerShell của tiến trình
+ * kiểm thử quá giới hạn 6 s nên mất phần sê-ri, ra mã khác app dù app đúng. Nay tính TRƯỚC khi mở trình duyệt/app, mỗi lệnh hệ thống được 30 s và thử lại
+ * tối đa 3 lần khi lệnh không trả lời. Vẫn đúng thuật toán src/mamay.js (không đổi bangBam), chỉ nới thời gian cho phía kiểm thử. */
+const maMayThamChieu = () => maMay({exec: async (file, args, timeout) => {
+  for (let i = 0; i < 3; i++) { const out = await run(file, args, Math.max(timeout, 30000)); if (out !== null) return out; }
+  return null;
+}});
+/* 3.9.9: bấm "Kích hoạt" rồi CHỜ màn kích hoạt trả lời xong (hết "Đang kiểm tra…", nút bật lại) thay cho chờ cố định 500–800 ms (Windows CI chậm thì chưa kịp) */
+const kichHoat = async w => {
+  await w.evaluate(() => { document.getElementById('feedback').textContent = ''; });
+  await w.click('#activateBtn');
+  await w.waitForFunction(() => {
+    const f = document.getElementById('feedback'), b = document.getElementById('activateBtn');
+    return !!document.getElementById('side') || (!!f && !!f.textContent.trim() && !/Đang kiểm tra/.test(f.textContent) && !!b && !b.disabled);
+  }, null, {timeout: 30000}).catch(() => {});   // quá giờ: để ok() bên dưới báo đúng nội dung đang hiện
+};
 const layMa = async w => { await w.waitForFunction(() => /^HAK4\./.test(document.getElementById('requestCode').value), null, {timeout: 60000}); return w.inputValue('#requestCode'); };   // chờ mã xuất hiện (Windows: vài giây)
 const openAccount = async (w, setup) => {
   if (!setup) {
@@ -30,6 +46,7 @@ const openAccount = async (w, setup) => {
   await w.waitForSelector('#side', {timeout: 30000});
 };
 (async () => {
+  const maMayDung = await maMayThamChieu();   // trước khi mở trình duyệt và app (máy còn rảnh)
   let html;
   try { html = await HtmlQuanTri.khoiTao(); }
   catch (e) { console.log('BỎ QUA  không khởi động được trình duyệt có WebCrypto Ed25519/X25519 để chạy HTML quản trị HAK: ' + String(e.message).split('\n')[0]); process.exit(0); }
@@ -43,13 +60,13 @@ const openAccount = async (w, setup) => {
   if (!/^HAK4\./.test(wire)) { ok('app tạo được mã yêu cầu HAK4. bằng mã máy thật của hệ điều hành', false, 'màn kích hoạt báo: ' + (await w.innerText('#feedback')).trim()); await app.close(); await html.dong(); process.exit(1); }
   const req = CP.docMaYeuCau(wire);
   ok('HTML quản trị khởi tạo khóa thử trong trình duyệt (Ed25519 WebCrypto)', /^[A-Za-z0-9_-]{43}$/.test(html.publicKey) && html.loi.length === 0, html.loi.join('|'));
-  ok('app dùng mã máy thật của hệ điều hành (cùng giá trị src/mamay.js) và mã app com.hakgroup.hakqn', req.machine === await maMay() && req.product === 'com.hakgroup.hakqn', JSON.stringify(req));
+  ok('app dùng mã máy thật của hệ điều hành (cùng giá trị src/mamay.js) và mã app com.hakgroup.hakqn', req.machine === maMayDung && req.product === 'com.hakgroup.hakqn', JSON.stringify(req) + ' · mã máy tham chiếu ' + maMayDung);
 
   { // HTML chạy trên máy đồng hồ đi trước 300 s (ngoài dung sai ISSUED_AT_FUTURE_SKEW_SEC): app từ chối, không ghi gì, không dùng hết yêu cầu
     const xa = await html.capPhep(wire, {lechGio: 300});
     await w.fill('#replyCode', xa.reply);
     await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: xa.file});
-    await w.click('#activateBtn'); await w.waitForTimeout(800);
+    await kichHoat(w);
     ok('HTML cấp trên máy đồng hồ đi trước 300 s (ngoài dung sai): app từ chối "chưa có hiệu lực", chưa mở khóa', (await w.$('#side')) === null && /chưa có hiệu lực/.test(await w.innerText('#feedback')), await w.innerText('#feedback'));
     await w.fill('#replyCode', ''); await w.setInputFiles('#setupFile', []);
   }
@@ -59,11 +76,11 @@ const openAccount = async (w, setup) => {
 
   // chỉ có một trong hai thì chưa mở được
   await w.fill('#replyCode', cap.reply);
-  await w.click('#activateBtn'); await w.waitForTimeout(500);
+  await kichHoat(w);
   ok('chỉ có mã HAKA4. (thiếu file .haksetup): chưa mở khóa', (await w.$('#side')) === null && /Cần dán mã phản hồi/.test(await w.innerText('#feedback')));
   await w.fill('#replyCode', '');
   await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: cap.file});
-  await w.click('#activateBtn'); await w.waitForTimeout(500);
+  await kichHoat(w);
   ok('chỉ có file .haksetup (thiếu mã HAKA4.): chưa mở khóa', (await w.$('#side')) === null);
 
   await w.fill('#replyCode', cap.reply);
@@ -93,7 +110,7 @@ const openAccount = async (w, setup) => {
   ok('cài lại cần phê duyệt: yêu cầu mới có nonce và khóa mới', wire2 !== wire && CP.docMaYeuCau(wire2).nonce !== req.nonce);
   await w.fill('#replyCode', cap.reply);
   await w.setInputFiles('#setupFile', {name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: cap.file});
-  await w.click('#activateBtn'); await w.waitForTimeout(700);
+  await kichHoat(w);
   ok('phản hồi cũ do HTML cấp cho yêu cầu cũ bị từ chối ở phiên mới', (await w.$('#side')) === null && /chữ ký|mã yêu cầu khác/.test(await w.innerText('#feedback')));
   await app.close();
   await html.dong();

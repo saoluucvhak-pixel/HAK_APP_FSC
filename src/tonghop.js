@@ -13,6 +13,12 @@
   const doiTen = (f, id) => { const d = (f.doi || []).find(x => x.id === id); return d ? (s(d.ten) || 'Đội') : ''; };
   const hdTen = (f, id) => { const h = (f.hdvc || []).find(x => x.id === id); return h ? (s(h.ten) || 'Đội xe') : ''; };
   const sumKl = pcs => DMU().tongPhieuTan(pcs);   // làm tròn từng phiếu đến kg rồi cộng (một định nghĩa: src/dinhmuc.js)
+  /* 3.9.9: phiếu cân của MỘT đội trong lô, cùng quy tắc gán với khi lưu (src/model.js ensureForest): lô một đội (hoặc chưa tách đội) → mọi phiếu của lô, kể cả phiếu chưa gán doiId;
+   * lô nhiều đội → phiếu gán đúng doiId (phiếu chưa gán đội không tính cho đội nào). Người chưa gán đội ở lô nhiều đội: không có phiếu. */
+  const motDoi = f => (f.doi || []).length === 1 ? f.doi[0].id : '';
+  const phieuCuaDoi = (f, doiId) => { const pcs = f.pc || []; if ((f.doi || []).length <= 1) return doiId && motDoi(f) && doiId !== motDoi(f) ? [] : pcs; return doiId ? pcs.filter(x => x.doiId === doiId) : []; };
+  /* 3.9.9: khối lượng thực tế của lô: số nhập tay của hồ sơ cũ (info.klHoSoCu > 0) còn thì vẫn là khối lượng lô (như src/kiemtranhieudoi.js klLo, Tổng quan), không thì tổng phiếu cân */
+  const klLoThucTe = f => { const v = (f.info || {}).klHoSoCu; return typeof v === 'number' && isFinite(v) && v > 0 ? tan(v) : sumKl(f.pc || []); };
 
   /* người có ở Danh mục đối tượng (dmDoiTuong) nhưng chưa có dòng nào ở danh mục cũ: dựng cùng dạng với DM.timNguoi */
   function nguoiMoi(db, k) {
@@ -23,7 +29,7 @@
     const k = digits(cccd), p = DM.timNguoi(db, k) || nguoiMoi(db, k); if (!p) return null;
     const ls = DT().dongLaoDong(db).filter(r => digits(r.cccd) === k).sort((a, b) => String(b.ngayCapNhat).localeCompare(String(a.ngayCapNhat)));
     const lo = [];
-    lots(db).forEach(l => (l.f.nc || []).forEach(r => { if (digits(r.cccd) !== k) return; const mine = (l.f.pc || []).filter(x => r.doiId && x.doiId === r.doiId); lo.push([l.ma, s(l.o.info && l.o.info.ten), doiTen(l.f, r.doiId), s(r.vaiTro), s(r.chucDanh), s((l.f.info || {}).tuNgay), s((l.f.info || {}).denNgay), mine.length, sumKl(mine)]); }));
+    lots(db).forEach(l => (l.f.nc || []).forEach(r => { if (digits(r.cccd) !== k) return; const mine = phieuCuaDoi(l.f, r.doiId); lo.push([l.ma, s(l.o.info && l.o.info.ten), doiTen(l.f, r.doiId) || doiTen(l.f, motDoi(l.f)), s(r.vaiTro), s(r.chucDanh), s((l.f.info || {}).tuNgay), s((l.f.info || {}).denNgay), mine.length, sumKl(mine)]); }));
     const xe = DT().dongXe(db).filter(r => digits(r.cccdTx) === k).map(r => [s(r.bienSo), s(r.ngayCapNhat), s(r.hanGplx), s(r.hanDangKiem)]);
     return {tieuDe: p.ten + ' · CCCD ' + p.cccd, loai: 'nguoi', muc: [
       {ten: 'Thông tin hiện hành', cot: ['Họ và tên', 'Ngày sinh', 'Thường trú', 'Ngày cấp', 'Nơi cấp', 'SĐT', 'Chức vụ'], dong: [[p.ten, p.ngaySinh, p.diaChi, p.ngayCap, p.noiCap, p.sdt, p.vaiTro.join(', ')]]},
@@ -51,8 +57,11 @@
   }
   function chuRung(db, oid) {
     const o = ((db && db.rs) || {})[oid]; if (!o) return null; const i = o.info || {};
-    const dong = Object.values(o.forests || {}).map(f => { const fi = f.info || {}, sl = DMU().sanLuongDuKien(db, fi), dk = typeof sl === 'number' ? tan(sl) : ''; const tt = sumKl(f.pc || []); return [s(fi.maRung), s(fi.diaDiem), typeof fi.dienTich === 'number' ? fi.dienTich : '', dk, tt, (f.pc || []).length, f.dung ? 'Đã dừng' : f.chot ? (f.luuTru ? 'Lưu trữ' : 'Đã chốt') : '']; });
-    return {tieuDe: s(i.ten) + (i.cccd ? ' · CCCD ' + i.cccd : ''), loai: 'chu', muc: [{ten: 'Các lô của chủ rừng', cot: ['Lô', 'Địa điểm', 'Diện tích (ha)', 'Dự kiến (tấn)', 'Thực tế (tấn)', 'Số phiếu', 'Chốt'], dong}], ghiChu: []};
+    const ghiChu = [];
+    const dong = Object.values(o.forests || {}).map(f => { const fi = f.info || {}, sl = DMU().sanLuongDuKien(db, fi), dk = typeof sl === 'number' ? tan(sl) : ''; const tt = klLoThucTe(f);
+      if (tt !== sumKl(f.pc || [])) ghiChu.push('Lô ' + (s(fi.maRung) || f.id) + ': thực tế lấy khối lượng nhập tay của hồ sơ cũ ' + tt + ' tấn (phiếu cân ' + sumKl(f.pc || []) + ' tấn).');
+      return [s(fi.maRung), s(fi.diaDiem), typeof fi.dienTich === 'number' ? fi.dienTich : '', dk, tt, (f.pc || []).length, f.dung ? 'Đã dừng' : f.chot ? (f.luuTru ? 'Lưu trữ' : 'Đã chốt') : '']; });
+    return {tieuDe: s(i.ten) + (i.cccd ? ' · CCCD ' + i.cccd : ''), loai: 'chu', muc: [{ten: 'Các lô của chủ rừng', cot: ['Lô', 'Địa điểm', 'Diện tích (ha)', 'Dự kiến (tấn)', 'Thực tế (tấn)', 'Số phiếu', 'Chốt'], dong}], ghiChu};
   }
   const api = {nguoi, xe, doiTac, chuRung};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKTongHop = api;

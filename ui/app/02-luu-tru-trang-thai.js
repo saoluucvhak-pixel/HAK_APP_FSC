@@ -89,6 +89,7 @@ const hhmm = () => new Date().toLocaleTimeString('vi-VN');
  * (dữ liệu đã đổi từ nơi khác: khôi phục, đổi thư mục...) / MISMATCH (lệch số chủ / lô) thì lưu TOÀN BỘ như trước — không mất thay đổi nào.
  * Các lần lưu được xếp hàng (không chạy chồng); ảnh chụp lấy ngay trước khi gửi nên đúng với nội dung được ghi. */
 let saveCache = null, saveChain = Promise.resolve();
+let daLuuLan = 0;   // 3.9.9: số lần lưu thành công (khóa nhớ tạm cho phần đọc bản đã lưu từ đĩa, ví dụ In phiếu cân)
 /* MỘT CÁCH LƯU CHO LÔ (như chứng từ ERP): mọi thay đổi trong lô (thông tin, đội, đội xe, số văn bản, chấm công, gán phiếu cân…) vào BẢN NHÁP của lô;
  * nút “Lưu dữ liệu vào lô” (và nút Lưu của từng khung) lưu cả lô cùng các bảng nháp nhân công / xe / phiếu cân; “Bỏ thay đổi” về bản đã lưu.
  * Lưu danh mục, cài đặt, thông tin chủ rừng vẫn ghi ngay nhưng KHÔNG kéo theo thay đổi chưa lưu của lô (lô đó ghi theo bản đã lưu). */
@@ -209,6 +210,7 @@ async function saveOnce() {
   }
   CONG_KT.saveStats.last = r && r.ok ? r.mode || 'full' : 'error';
   saveCache = r && r.ok && r.rev && !snap.dup ? {rev: r.rev, snap} : null;
+  if (r && r.ok) daLuuLan++;
   if (r && r.ok && !snap.dup) { savedSnap = snap; nhapChotSo(); }
   return r;
 }

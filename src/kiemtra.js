@@ -70,7 +70,7 @@
    * chỉ chặn biểu mẫu của chính đội / đội xe đó (lỗi ở đội 2 không chặn biểu mẫu của đội 1). Mục thuộc loại đối tượng khác (đội khai thác so với đội xe) vẫn chặn, vì không phân biệt được. */
   const loaiHopCode = (x, code) => x.doiTuong.loai === 'doi' ? KHAI_THAC.includes(code) : x.doiTuong.loai === 'doiXe' ? VAN_CHUYEN.includes(code) : true;   // lỗi của một đội chỉ ảnh hưởng biểu mẫu khai thác, của một đội xe chỉ ảnh hưởng biểu mẫu vận chuyển
   const chanCho = (list, code, pham) => (list || []).filter(x => x.muc === MUC.CHAN && x.bieuMau.includes(code) && loaiHopCode(x, code) && (!pham || !pham.ten || x.doiTuong.loai !== pham.loai || !x.doiTuong.ten || x.doiTuong.ten === pham.ten));
-  const BM_THEO = {doi: ['01', '05', '06', '07', '08', '14', '20'], doiXe: VAN_CHUYEN};   // biểu mẫu xuất thành TỪNG FILE riêng cho mỗi đội khai thác / đội xe (các biểu mẫu khác: một file cho cả lô)
+  const BM_THEO = {doi: ['01', '02', '05', '06', '07', '08', '14', '20'], doiXe: VAN_CHUYEN};   // biểu mẫu xuất thành TỪNG FILE riêng cho mỗi đội khai thác / đội xe (các biểu mẫu khác: một file cho cả lô); 3.9.9: thêm BM-02 (bieumau.js cap 'doi'), lỗi của một đội không khóa BM-02 của đội khác
   /* các mục của MỘT đội / đội xe (theo tên) cộng với mục của cả lô: dùng khi chỉ biểu mẫu của đội đó bị ảnh hưởng */
   const theoDoiTuong = (list, loai, ten) => (list || []).filter(x => x.doiTuong.loai === 'lo' || (x.doiTuong.loai === loai && (!ten || x.doiTuong.ten === ten)));
   /* một dòng mô tả ngắn lý do biểu mẫu bị chặn, cho cổng xuất */

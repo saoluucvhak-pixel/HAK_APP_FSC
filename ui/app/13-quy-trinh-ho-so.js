@@ -80,11 +80,19 @@ function qtMarkAct(codes, on) {
   if (loDirty.has(f.id)) persistLo(f); else persist();   // ghi nhận đã làm: ghi ngay khi lô không có thay đổi chưa lưu
 }
 /* In phiếu cân theo rừng (giống xuất hồ sơ): dùng đúng phiếu cân của rừng đang mở, bất kể phiếu đến từ file nhập ở rừng, Dữ liệu Google Sheets hay cập nhật biển số */
-let pcInLoc = null, pcInDuLieu = null;
+/* 3.9.9: bộ lọc gắn với lô (fid): đổi lô thì bỏ bộ lọc của lô trước (không lọc nhầm hợp đồng / xe của lô khác).
+ * Bản đã lưu của lô đọc từ SQLite (HB.loadSync, đồng bộ, đọc cả cơ sở dữ liệu) MỘT lần cho mỗi (lô, lần lưu thành công, lần thay dữ liệu): vẽ lại khi đổi bộ lọc không đọc lại đĩa. */
+let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null;
+const pcInBoLoc = () => { if (pcInLoc && pcInLoc.fid !== NAV.curF) pcInLoc = null; return pcInLoc || {}; };
+function pcInBanDaLuu() {
+  const k = [NAV.cur, NAV.curF, daLuuLan, dbEpoch].join('|');
+  if (!pcInDaLuu || pcInDaLuu.k !== k) pcInDaLuu = {k, f: HB?.loadSync()?.db?.rs?.[NAV.cur]?.forests?.[NAV.curF] || null};
+  return pcInDaLuu.f;
+}
 function panelInPhieuCan() {
-  const saved = HB?.loadSync()?.db?.rs?.[NAV.cur]?.forests?.[NAV.curF];
+  const saved = pcInBanDaLuu();
   if (!saved) return '<div class="msg warn">Chưa có lô đã lưu để in phiếu cân.</div>';
-  const rec = jobView(curOwner(), saved), loc = pcInLoc || {};
+  const rec = jobView(curOwner(), saved), loc = pcInBoLoc();
   const from = loc.tu ? Number(loc.tu.replaceAll('-', '')) : 0;
   const to = loc.den ? Number(loc.den.replaceAll('-', '')) : Infinity;
   const pc = (rec.pc || []).filter(p => {

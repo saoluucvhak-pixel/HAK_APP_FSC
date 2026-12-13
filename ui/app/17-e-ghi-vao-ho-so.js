@@ -115,9 +115,9 @@ async function lkApplySelection() {
       const hadLo = loDirty.delete(f.id);
       const r = await persistNow();
       if (!r.ok) { if (hadLo) loDirty.add(f.id); throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error); }
-      loCanSaoLuuSheets.delete(f.id);
+      if (!napPhieu && !stages[stKeyOf(o.id, f.id)]) loCanSaoLuuSheets.delete(f.id);   // 3.9.9: còn bản nháp (phiếu cân từ Google Sheets) thì GIỮ cờ, sao lưu khi bấm “Lưu dữ liệu vào lô”
     }
-    if (napPhieu) stages[napPhieu.key] = napPhieu.stage;
+    if (napPhieu) { stages[napPhieu.key] = napPhieu.stage; loCanSaoLuuSheets.add(f.id); }   // 3.9.9: phiếu cân Google Sheets vào bản nháp (kể cả khi không có gì ghi ngay, canLuu = false): đánh dấu cần sao lưu trước khi lưu bản nháp
     nhapTamGhi();
     const veHd = NAV.curF === f.id && NAV.ftab === 'dx' && hdMo('dx');   // 3.0: tra cứu từ hợp đồng vận chuyển: lưu xong ở lại đúng hợp đồng
     NAV.cur = o.id; NAV.curF = f.id; NAV.tab = 'rung'; NAV.ftab = veHd ? 'dx' : 'finfo'; NAV.view = 'owner';

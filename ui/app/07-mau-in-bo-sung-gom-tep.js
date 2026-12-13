@@ -180,7 +180,7 @@ function buildFilesRaw0(rec, kind) {
   const dTT = d => isDirect(infoTeam(rec, d.team));   // đội ký trực tiếp: không có hợp đồng giao khoán, giấy ủy quyền (lô có thể có cả hai loại đội)
   if ((kind === 'gk' || dau) && anyGK(rec)) perDoi('01_HD_Giao_khoan', '01_HD_Giao_khoan', docGiaoKhoan, {skip: dTT});
   if ((kind === 'uq' || (dau && gate(rec).cauTruc.uq)) && anyGK(rec)) perDoi('20_Giay_uy_quyen', '20_Giay_uy_quyen', docUyQuyen, {skip: d => dTT(d) || (B.multi && !d.members.length)});
-  if (kind === 'bhld' || dau) perDoi('02_BHLD', '02_BHLD', docBHLD, {skip: d => B.multi && !d.members.length});   // BM-02 lập theo từng đội khai thác (bieumau.js cap 'doi'): mỗi đội một bản, đúng tổ trưởng và người của đội
+  if (kind === 'bhld' || dau) perDoi('02_BHLD', '02_BHLD', docBHLD);   // BM-02 lập theo từng đội khai thác (bieumau.js cap 'doi'): mỗi đội một bản, đúng tổ trưởng và người của đội; 3.9.9: đội chỉ có Tổ trưởng vẫn có BM-02 (Tổ trưởng cũng được cấp BHLĐ)
   if (kind === 'hdld' || dau) {
     hdldList(rec).forEach((cn, i) => {
       const di = B.multi ? B.doi.findIndex(d => d.id === cn.doiId) : -1, sr = di >= 0 ? subRec(rec, B, B.doi[di]) : rec;   // người của đội ký trực tiếp: đơn giá, ngày bắt đầu theo đội của người đó

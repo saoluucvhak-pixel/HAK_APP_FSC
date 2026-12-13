@@ -178,7 +178,7 @@ document.addEventListener('click', async e => {
   if (/^st(Add|AddXe|Edit|Del|Restore|Pend|Save|Discard|Close|Go)$/.test(act)) return stAct(act, el);
   if (act === 'pcPrint') {
     if (!curRec() || stBlockNote()) return;
-    pcInLoc = {hd: el.dataset.hd || ''};
+    pcInLoc = {fid: NAV.curF, hd: el.dataset.hd || ''};   // 3.9.9: bộ lọc gắn với lô đang mở
     NAV.ftab = 'inpc';
     return render();
   }
@@ -300,6 +300,7 @@ document.addEventListener('click', async e => {
       const W = dbGhi();
       const r = await HB.save(W, {allowBulkDelete: true, preserveMissingOwners: true, delO: delO.length ? delO : undefined});
       if (r && r.ok) {
+        daLuuLan++;
         if (window.__hakDelO) window.__hakDelO.clear();
         bulkSaveIssue = null;
         storeOk = true;
@@ -431,7 +432,7 @@ document.addEventListener('change', e => {
 document.addEventListener('change', e => {
   const input = e.target;
   if (input.form?.id !== 'pcInLoc') return;
-  pcInLoc = Object.fromEntries(new FormData(input.form));
+  pcInLoc = Object.assign(Object.fromEntries(new FormData(input.form)), {fid: NAV.curF});   // 3.9.9: bộ lọc gắn với lô đang mở
   if (input.name === 'hd') pcInLoc.xe = '';
   render();
 });
