@@ -162,13 +162,13 @@ function exportNotes(rec, g, kind) {
   const tail = kind === 'all' || kind === 'cuoi', head = kind === 'all' || kind === 'dau', vol = volumeOf(i);
   if (tail) {
     if (!g.canPC) n.push('BM-09 (xác nhận khối lượng) và BM-10 (thanh toán vận chuyển) KHÔNG có trong file vì chưa đủ phiếu cân hợp lệ (nạp phiếu cân ở tab Vận chuyển, xem mục “Phiếu cân” ở tab Kiểm tra trước khi xuất).');
-    if (!vol) n.push('BM-08 và BM-14 chưa có khối lượng khai thác: nhập diện tích, định mức hoặc khối lượng thực tế ở Thông tin rừng.');
-    else if (vol.src === 'dự kiến') n.push('BM-08 và BM-14 đang tính theo SẢN LƯỢNG DỰ KIẾN (' + fmtTan(vol.v) + ' tấn) vì chưa nhập khối lượng khai thác thực tế; nếu khai thác xong thì nhập khối lượng thực tế rồi tải lại.');
+    if (!vol) n.push('BM-08 và BM-14 chưa có khối lượng khai thác: nhập diện tích và định mức ở Thông tin rừng (để tính sản lượng dự kiến) hoặc nạp phiếu cân ở tab Vận chuyển (khối lượng thực tế lấy từ phiếu cân).');
+    else if (vol.src === 'dự kiến') n.push('BM-08 và BM-14 đang tính theo SẢN LƯỢNG DỰ KIẾN (' + fmtTan(vol.v) + ' tấn) vì chưa có phiếu cân; khối lượng thực tế lấy từ phiếu cân, nên nạp phiếu cân ở tab Vận chuyển rồi tải lại.');
     if (!ex.ntNgay) n.push('BM-14: chưa nhập ngày lập biên bản nghiệm thu (ô “Nghiệm thu, thanh lý: ngày lập”), ngày và năm trong số biên bản để trống.');
     if (g.canPC && !ex.pcNgay) n.push('BM-09, BM-10: chưa nhập ngày lập biên bản xác nhận khối lượng, ngày và năm trong số biên bản để trống.');
   }
   if (head && !ex.ckNhan && !buyerName(rec)) n.push('BM-11 (cam kết nguồn gốc): dòng “Kính gửi” để chấm vì chưa khai Công ty mua hàng (Cài đặt → Công ty) và chưa nhập “đơn vị nhận”.');
-  if (head && !destOf(rec).text) n.push('BM-04, BM-09, BM-10: chưa chọn địa chỉ giao hàng nên dòng điểm đến để chấm (tab Vận chuyển → Chọn địa chỉ giao hàng).');
+  if (head && !destOf(rec).text) n.push('BM-04, BM-09, BM-10: chưa chọn địa chỉ giao hàng nên dòng điểm đến để chấm (tab Thông tin rừng → mục “Công ty, địa chỉ giao và cước” → Chọn địa chỉ giao hàng).');
   if (head) { const cb = HAKHopDong.canBoSung(ex).filter(c => /BM-01|BM-04/.test(c.label)); if (cb.length) n.push('Số hợp đồng chưa có năm (' + cb.map(c => c.label.replace(/ \(.*\)/, '')).join('; ') + '): nhập “Ngày ký hợp đồng”.'); }
   return n;
 }

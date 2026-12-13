@@ -56,7 +56,7 @@ function paraXml(p) {
 function tblXml(t) {
   const total = t.widths.reduce((a, b) => a + b, 0);
   const sides = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'];
-  const bd = sides.map(k => t.borders ? '<w:' + k + ' w:val="single" w:sz="' + (/^inside/.test(k) ? 4 : 8) + '" w:space="0" w:color="' + (docMode === 'de' ? 'FFFFFF' : '000000') + '"/>' : '<w:' + k + ' w:val="nil"/>')   // in đè: đường kẻ vẫn chiếm chỗ như mẫu trống nhưng màu trắng, để hàng không lệch dần.join('');
+  const bd = sides.map(k => t.borders ? '<w:' + k + ' w:val="single" w:sz="' + (/^inside/.test(k) ? 4 : 8) + '" w:space="0" w:color="' + (docMode === 'de' ? 'FFFFFF' : '000000') + '"/>' : '<w:' + k + ' w:val="nil"/>').join('');   // in đè: đường kẻ vẫn chiếm chỗ như mẫu trống nhưng màu trắng, để hàng không lệch dần
   const grid = t.widths.map(w => '<w:gridCol w:w="' + w + '"/>').join('');
   const nHead = t.headRows || (t.head ? 1 : 0);
   const sz = t.sz || 22;
@@ -95,13 +95,22 @@ function footerXml(text, width) {
     (docMode === 'de' ? '' : '<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="7F7F7F"/></w:pBdr>') + '<w:tabs><w:tab w:val="right" w:pos="' + width + '"/></w:tabs>' +
     '<w:spacing w:before="0" w:after="0"/></w:pPr>' + run(text) + '<w:r><w:tab/></w:r>' + run('Trang ') + fld('PAGE') + run('/') + fld('NUMPAGES') + '</w:p></w:ftr>';
 }
-/* Khối ký tên cân đối: dòng “Đà Nẵng, ngày … tháng … năm …” canh phải đứng ngay trước bảng ký tên được chuyển vào ô CỘT CUỐI của bảng (canh giữa, chữ nghiêng),
+/* Khối ký tên cân đối: dòng “<nơi lập>, ngày … tháng … năm …” (Đà Nẵng hoặc noiLap của công ty) canh phải đứng ngay trước bảng ký tên được chuyển vào ô CỘT CUỐI của bảng (canh giữa, chữ nghiêng),
  * nên ngày, chức danh, “(Ký, họ tên)” và họ tên cùng một trục dọc, không còn lệch phải so với các dòng trên dưới. Áp dụng cho mọi biểu mẫu. */
-function tidySign(blocks) {
+/* Nơi lập hiện hành (Cài đặt → Công ty → “Nơi lập chứng từ”); rỗng nếu chưa khai hoặc chưa có hàm theCompany */
+const noiLapHienTai = () => { try { return String((typeof theCompany === 'function' && theCompany() || {}).noiLap || '').trim(); } catch (e) { return ''; } };
+/* Dòng nơi-lập/ngày: “<nơi lập>, ngày …” (nơi lập bất kỳ, gồm Đà Nẵng và noiLap của công ty) hoặc có dấu giá trị \uE000 */
+const laDongNgayKy = (text, noiLaps) => {
+  const t = String(text || '');
+  if (/\uE000/.test(t)) return true;
+  const ds = ['Đà Nẵng'].concat(noiLaps === undefined ? [noiLapHienTai()] : [].concat(noiLaps)).map(x => String(x || '').trim()).filter(Boolean);
+  return ds.some(n => t.includes(n + ',')) || /^\s*[^,\n]{2,40},\s*ngày\b/.test(t);
+};
+function tidySign(blocks, noiLaps) {
   const out = [];
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i], nx = blocks[i + 1];
-    if (b && b.t === 'p' && b.al === 'right' && /Đà Nẵng,|\uE000/.test(b.text) && nx && nx.t === 'tbl' && nx.borders === false && nx.widths.length >= 2) {
+    if (b && b.t === 'p' && b.al === 'right' && laDongNgayKy(b.text, noiLaps) && nx && nx.t === 'tbl' && nx.borders === false && nx.widths.length >= 2) {
       const n = nx.widths.length, row = n >= 3 ? [...Array(n - 2).fill(''), {v: b.text, i: true, span: 2}] : ['', {v: b.text, i: true}];   // 3 cột: ngày canh giữa trên hai cột bên phải để không xuống dòng
       out.push(Object.assign({}, nx, {rows: [row, ...nx.rows]})); i++;
       continue;

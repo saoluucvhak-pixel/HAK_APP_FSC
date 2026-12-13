@@ -3,6 +3,28 @@
  * Bố cục chuẩn in khổ A4 có ngắt trang page-break-after: always, tiêu đề, số trang.
  * Dùng lệnh in trực tiếp HB.inHtml(). */
 
+/* Ngày chuẩn “ngày D tháng M năm YYYY” từ chuỗi dd/mm/yyyy (todayStr); chuỗi không đúng dạng thì trả nguyên văn dạng “ngày …” */
+function ngayChuanVN(s) {
+  const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(String(s || ''));
+  return m ? 'ngày ' + Number(m[1]) + ' tháng ' + Number(m[2]) + ' năm ' + m[3] : 'ngày … tháng … năm …';
+}
+/* Mô tả cột “Số liệu thực tế của lô” theo mã mẫu */
+const TRON_BO_MOTA = {
+  '01': () => 'Ký với tổ trưởng / đại diện tổ', '02': c => c.nc ? c.nc + ' nhân công' : '—', '03': () => 'Ký trực tiếp từng người',
+  '04': c => c.dx ? c.dx + ' xe vận chuyển' : '—', '05': c => c.nc ? c.nc + ' nhân công' : '—', '06': c => c.nc ? c.nc + ' người' : '—',
+  '07': () => 'Chủ rừng đào tạo', '08': c => c.nc ? c.nc + ' người' : '—', '09': c => c.pc ? c.pc + ' phiếu · ' + c.thucTe : '—',
+  '10': c => c.pc ? c.thucTe : '—', '11': () => 'Chủ rừng cam kết', '12': () => 'Không lao động dưới 18 tuổi', '13': () => 'Giám sát hiện trường',
+  '14': () => 'Nghiệm thu thanh lý', '15': () => 'Ghi nhận sự cố ATLĐ', '16': () => 'Cưa xăng, xe cộ, PCCC', '17': () => 'Thẩm định chủ rừng và rừng',
+  '18': () => 'Nhật ký khai thác theo ngày', '19': () => 'Tuyên truyền FSC', '20': () => 'Công nhân ủy quyền tổ trưởng'};
+/* Danh mục mẫu cho mục lục: [mã, tên, mô tả] theo DOC_CODES; cau = gate(rec).cauTruc (null = không lọc). Mẫu không áp dụng cho hình thức lô bị bỏ. */
+function tronBoDanhMuc(cau, c) {
+  const dung = {'01': 'gk', '03': 'hdld', '20': 'uq', '04': 'vanChuyen', '09': 'phieuCan', '10': 'phieuCan'};
+  return Object.keys(DOC_CODES).sort().filter(k => !cau || !dung[k] || cau[dung[k]]).map(k => {
+    const m = /^(BM-\d\d) · (.*)$/.exec(DOC_CODES[k]);
+    return [m ? m[1] : 'BM-' + k, m ? m[2] : DOC_CODES[k], (TRON_BO_MOTA[k] || (() => ''))(c || {})];
+  });
+}
+
 function inTronBoHtml(rec, f) {
   const o = curOwner();
   const i = (f && f.info) || (rec && rec.info) || {};
@@ -18,33 +40,13 @@ function inTronBoHtml(rec, f) {
   const pcCount = (f && f.pc) ? f.pc.length : 0;
   const ncCount = (f && f.nc) ? f.nc.length : 0;
   const dxCount = (f && f.dx) ? f.dx.length : 0;
-  const today = todayStr();
+  const today = ngayChuanVN(todayStr()).replace(/^ngày /, '');
   const cty = (typeof theCompany === 'function' && theCompany()) || {};
   const noiLap = cty.noiLap || 'Quảng Nam';
 
-  // Danh mục 20 biểu mẫu chuẩn FSC
-  const bms = [
-    ['BM-01', 'Hợp đồng khai thác (giao khoán)', 'Ký với tổ trưởng / đại diện tổ'],
-    ['BM-02', 'Danh sách cấp phát BHLĐ', ncCount ? ncCount + ' nhân công' : '—'],
-    ['BM-03', 'Hợp đồng lao động (trực tiếp)', 'Ký trực tiếp từng người'],
-    ['BM-04', 'Hợp đồng vận chuyển gỗ keo', dxCount ? dxCount + ' xe vận chuyển' : '—'],
-    ['BM-05', 'Bảng chấm công lao động khai thác', ncCount ? ncCount + ' nhân công' : '—'],
-    ['BM-06', 'Danh sách tổ / đội khai thác', ncCount ? ncCount + ' người' : '—'],
-    ['BM-07', 'Biên bản đào tạo an toàn lao động (ATLĐ)', 'Chủ rừng đào tạo'],
-    ['BM-08', 'Bảng thanh toán tiền công khai thác', ncCount ? ncCount + ' người' : '—'],
-    ['BM-09', 'Biên bản xác nhận khối lượng vận chuyển', pcCount ? pcCount + ' phiếu · ' + thucTe : '—'],
-    ['BM-10', 'Biên bản thanh toán tiền vận chuyển', pcCount ? thucTe : '—'],
-    ['BM-11', 'Cam kết nguồn gốc gỗ hợp pháp', 'Chủ rừng cam kết'],
-    ['BM-12', 'Cam kết tuân thủ chính sách lao động', 'Không lao động dưới 18 tuổi'],
-    ['BM-13', 'Biên bản kiểm tra hiện trường khai thác', 'Giám sát hiện trường'],
-    ['BM-14', 'Biên bản nghiệm thu - thanh lý khai thác', 'Nghiệm thu thanh lý'],
-    ['BM-15', 'Sổ theo dõi tai nạn lao động', 'Ghi nhận sự cố ATLĐ'],
-    ['BM-16', 'Biên bản kiểm tra an toàn thiết bị', 'Cưa xăng, xe cộ, PCCC'],
-    ['BM-17', 'Biên bản thẩm định điều kiện khai thác', 'Hội đồng thẩm định'],
-    ['BM-18', 'Nhật ký truy xuất nguồn gốc của lô', 'Dòng thời gian đầy đủ của lô'],
-    ['BM-19', 'Phổ biến chính sách quản lý rừng bền vững', 'Tuyên truyền FSC'],
-    ['BM-20', 'Giấy ủy quyền đại diện tổ khai thác', 'Công nhân ủy quyền tổ trưởng']
-  ];
+  // Danh mục biểu mẫu: mã và tên lấy từ DOC_CODES (08-in-ho-so-dot-2.js), lọc theo hình thức lô (giao khoán / trực tiếp / có xe, phiếu cân)
+  let cau = null; try { cau = gate(rec).cauTruc; } catch (e) { cau = null; }
+  const bms = tronBoDanhMuc(cau, {nc: ncCount, dx: dxCount, pc: pcCount, thucTe});
 
   return `<!DOCTYPE html>
 <html lang="vi">
@@ -67,9 +69,11 @@ function inTronBoHtml(rec, f) {
   table.tblA4 { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11pt; }
   table.tblA4 th, table.tblA4 td { border: 1px solid #000; padding: 4px 6px; vertical-align: middle; }
   table.tblA4 th { background: #f2f2f2; font-weight: bold; text-align: center; }
-  .chuKyBox { display: flex; justify-content: space-between; margin-top: 30px; text-align: center; }
+  .chuKyBox { display: flex; justify-content: space-between; margin-top: 30px; text-align: center; page-break-inside: avoid; }
   .chuKyCol { width: 45%; }
-  .chuKyCol b { display: block; margin-bottom: 50px; }
+  .chuKyCol { page-break-inside: avoid; }
+  .chuKyCol b { display: block; margin-bottom: 2px; }
+  .chuKyCol .khoangKy { height: 60px; }
   @media print {
     body { padding: 0; }
   }
@@ -80,7 +84,6 @@ function inTronBoHtml(rec, f) {
 <div class="trangBia">
   <div style="font-size:13pt;font-weight:bold;text-transform:uppercase">HỆ THỐNG QUẢN LÝ RỪNG BỀN VỮNG FSC</div>
   <div style="font-size:11.5pt;margin-top:4px">HỒ SƠ KHAI THÁC VÀ VẬN CHUYỂN GỖ RỪNG TRỒNG</div>
-  <div style="font-size:24pt;margin:25px 0 10px">🌲 🪵 📦</div>
   <h1>TẬP HỒ SƠ LÔ RỪNG KHAI THÁC</h1>
   <h2>TIÊU CHUẨN CHỨNG CHỈ RỪNG QUỐC TẾ (FSC-FM/CoC)</h2>
 
@@ -103,7 +106,7 @@ function inTronBoHtml(rec, f) {
 <div class="trangNoiDung">
   <div class="tieuDeTrang">
     <h3>MỤC LỤC HỒ SƠ LÔ RỪNG FSC</h3>
-    <p>Danh mục 20 biểu mẫu quy định từ BM-01 đến BM-20</p>
+    <p>Danh mục ${bms.length} biểu mẫu áp dụng cho hình thức lô này (BM-01 đến BM-20)</p>
   </div>
   <table class="tblA4">
     <thead>
@@ -129,12 +132,13 @@ function inTronBoHtml(rec, f) {
       <p style="font-style:italic">Ngày … tháng … năm …</p>
       <b>ĐẠI DIỆN ĐƠN VỊ THU MUA / KHAI THÁC</b>
       <p>(Ký, ghi rõ họ tên)</p>
+      <div class="khoangKy"></div>
     </div>
     <div class="chuKyCol">
       <p style="font-style:italic">Ngày … tháng … năm …</p>
       <b>ĐẠI DIỆN CHỦ RỪNG</b>
       <p>(Ký, ghi rõ họ tên)</p>
-      <br><br>
+      <div class="khoangKy"></div>
       <b>${esc(chuRung)}</b>
     </div>
   </div>
