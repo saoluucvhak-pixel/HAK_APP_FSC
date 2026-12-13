@@ -96,16 +96,6 @@ function settingsPaint() {
     '<button class="btn" data-act="doiCongTy" id="doiCongTyBtn">Đổi công ty…</button></div>' : '') +
     '<p class="mut" style="margin:10px 0 0">Thư mục sao lưu SQLite, thư mục sao lưu JSON, tự sao lưu định kỳ, nhắc sao lưu và kho các bản sao lưu nằm ở tab <b>Sao lưu và khôi phục</b>. <button class="btn ghost sm" data-act="openSetBk" id="moKhoSaoLuu">Mở Sao lưu và khôi phục</button></p>';
 }
-/* Tự sao lưu hằng ngày (src/autobackup.js): mỗi ngày một bản trong thư mục sao lưu, xoay vòng giữ N bản gần nhất */
-function autoBackupCard(a) {
-  if (!a) return '';
-  const r = a.result, last = a.last, sz = b => b / 1048576 >= 1 ? (b / 1048576).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB';
-  const st = !a.keep ? 'Đang tắt.' : r && !r.ok ? '<span class="warnTxt">Lần chạy gần nhất không được: ' + esc(r.error || '') + '</span>' : r && r.skipped && r.reason === 'empty' ? 'Chưa có hồ sơ nên chưa sao lưu.' : '';
-  return '<div class="card" style="margin:10px 0" id="autoBk"><h3 style="margin:0 0 4px">Tự sao lưu hằng ngày</h3><p class="mut" style="margin:0 0 8px">Mỗi ngày, lần đầu mở phần mềm sẽ tự lưu một bản cơ sở dữ liệu (tu-dong-năm-tháng-ngày.sqlite) vào thư mục sao lưu ở trên và chỉ giữ số bản gần nhất chọn dưới đây. Khi đóng phần mềm (và mỗi 2 giờ nếu để máy mở), bản của hôm nay được làm mới nếu dữ liệu đã đổi, nên bản tự sao lưu chứa cả việc làm trong ngày. Bản này nằm cùng máy, không thay cho sao lưu toàn bộ ra ổ khác.</p>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label>Giữ <select id="setAutoKeep">' + [[0, 'Tắt'], [3, '3 bản'], [7, '7 bản'], [14, '14 bản'], [30, '30 bản']].map(o => '<option value="' + o[0] + '"' + (o[0] === a.keep ? ' selected' : '') + '>' + o[1] +
-    '</option>').join('') + '</select></label>' +
-    '<span class="mut" data-auto-last>' + (last ? 'Bản gần nhất: ' + esc(last.day.split('-').reverse().join('/')) + ' (' + sz(last.size) + ') · đang có ' + a.count + ' bản' : 'Chưa có bản tự sao lưu nào') + '</span>' + (st ? ' <span class="mut">' + st + '</span>' : '') + '</div></div>';
-}
 async function settingsLoad() {
   if (!HB) return;
   const r = await HB.settings.get();

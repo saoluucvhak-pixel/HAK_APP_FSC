@@ -9,7 +9,7 @@ function panelVanChuyen(rec) {
     ...(h ? [['chung', 'Hợp đồng & cước', () => panelHdvc(rec), null, !!(h.benKy || h.donViId || h.ben)]] : []),
     ['xe', 'Xe và tài xế', () => panelDX(rec, h), xe.length, xe.length > 0],
     ['phieu', 'Phiếu cân', () => panelPhieuCan(rec), pc.length + ' · ' + fmtT(totalKg(pc)) + ' t', pc.length > 0],
-    ['vanban', 'Số văn bản', () => panelHdvcVB(rec), null, !!(h && h.exp && (h.exp.soVC || h.exp.ngayVC))],
+    ['vanban', 'Số văn bản', () => panelHdvcVB(rec), null, !!(h && h.exp && (h.exp.soVC || h.exp.vcChiPhi || h.exp.pcSo || h.exp.pcNgay))],
     ...(chuaGanCount ? [['doichieu', 'Phiếu chưa gán', () => panelDoiChieuPhieuChuaGan(rec), chuaGanCount, false]] : [])
   ], h ? 'chung' : pc.length ? 'phieu' : 'xe', {inspector: true});
   return '<div class="hak-master-detail">' +

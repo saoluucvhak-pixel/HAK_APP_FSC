@@ -24,6 +24,7 @@ function panelHdvc(rec) {
   if (hdMo('dx') && sel) html = '<div class="card" id="hdvcKT">';   // 3.0 trang chi tiết: danh sách đội xe ở trang danh sách
   if (sel) {
     const k = list.indexOf(sel), c = sel.cuoc || {}, mode = c.mode || ((rec.info.vanChuyen || {}).mode) || 'tanKm', e = sel.exp || {}, xe = HAKModel.xeOf(F, sel).length;
+    const khoa = sel.cuoc ? '' : ' disabled';   // bỏ tick “Cước riêng” thì khóa các ô cước (dùng cước chung của lô)
     const dtNow = doiTacCua(sel), doi = !!(dtNow && ['ten', 'mst', 'daiDien', 'chucVu', 'diaChi', 'sdt', 'cccd', 'ngaySinh', 'ngayCap', 'noiCap'].some(k => trim(dtNow[k] || '') !== trim((sel.ben || {})[k] || '')));   // so các trường in trên hợp đồng
     const ppl = HAKModel.signersOf(F, sel), cur = sel.donViId ? 'd:' + HAKDanhMuc.chuanDoiTacId(sel.donViId) : 'p:' + sel.key;
     const opts = ppl.map(x => '<option value="p:' + esc(x.key) + '"' + ('p:' + x.key === cur ? ' selected' : '') + '>' + esc(x.ten + ' · ' + x.vaiTro + ' xe ' + x.bienSo) + '</option>').join('') + dv.map(d => '<option value="d:' + esc(d.id) + '"' + ('d:' + d.id === cur ? ' selected' : '') + '>' +
@@ -34,10 +35,10 @@ function panelHdvc(rec) {
       '<label><span>Tên đội xe</span><input name="ten" value="' + esc(sel.ten || '') + '"></label>' +
       '<label><span>Người ký hợp đồng của đội</span><input type="search" id="kyLoc" placeholder="Gõ tên, CCCD hoặc biển số để lọc…" autocomplete="off" aria-label="Lọc người ký"><span class="row" style="gap:6px;flex-wrap:nowrap"><select name="ky" style="flex:1">' + (opts || '<option value="">— đội chưa có xe, chưa có đơn vị trong danh mục —</option>') + '</select><button type="button" class="btn ghost sm" data-act="kyThemNhanh" id="kyThemNhanh">+ Thêm người ký</button></span><small class="mut" id="hdKyHuongDan">Thêm xe ở tab “Xe và tài xế”, hệ thống sẽ tự động đưa Chủ xe / Tài xế vào danh sách chọn người ký.</small></label>' +
       '<label style="grid-column:1/-1"><span><input type="checkbox" name="rieng"' + (sel.cuoc ? ' checked' : '') + '> Cước riêng cho đội xe này (bỏ chọn = dùng cước chung của lô)</span></label>' +
-      '<label><span>Cách tính</span><select name="vcMode">' + vcOptions(mode) + '</select></label>' +
-      '<label><span>Đơn giá cố định (đồng/tấn)</span><input name="vcCoDinh" value="' + esc(c.coDinh ?? '') + '"></label>' +
-      '<label><span>Đơn giá tấn/km (đồng/tấn/km)</span><input name="vcKm" value="' + esc(c.donGiaKm ?? '') + '"></label>' +
-      '<label><span>Vận chuyển từ ngày</span><input name="vcTu" value="' + esc(c.tuNgay ?? '') + '"></label>' +
+      '<label><span>Cách tính</span><select name="vcMode"' + khoa + '>' + vcOptions(mode) + '</select></label>' +
+      '<label data-vcgrp="coDinh" style="' + (mode === 'coDinh' ? '' : 'display:none') + '"><span>Đơn giá cố định (đồng/tấn)</span><input name="vcCoDinh" value="' + esc(c.coDinh ?? '') + '"' + khoa + '></label>' +
+      '<label data-vcgrp="tanKm" style="' + (mode === 'tanKm' ? '' : 'display:none') + '"><span>Đơn giá tấn/km (đồng/tấn/km)</span><input name="vcKm" value="' + esc(c.donGiaKm ?? '') + '"' + khoa + '></label>' +
+      '<label><span>Vận chuyển từ ngày</span><input name="vcTu" value="' + esc(c.tuNgay ?? '') + '"' + khoa + '></label>' +
       '<div class="row" style="grid-column:1/-1"><button class="btn sro" type="submit" tabindex="-1" aria-hidden="true">Lưu</button>' + (!xe ? '<button class="btn danger sm" type="button" data-act="xoaHd">Xóa đội xe</button>' : '') + '</div></form>';
   }
   return html + '</div>';
@@ -51,6 +52,13 @@ function panelHdvcVB(rec) {
   return '<div class="card" id="hdVB"><h4 style="margin:0 0 6px">Số và ngày văn bản của ' + esc(ten) + ' <span class="mut" style="font-weight:400">· để trống thì dùng số chung của lô</span></h4><form id="hdVbForm" class="grid">' +
     o('soVC', 'Số HĐ vận chuyển (trống = số chung của lô)') + o('vcChiPhi', 'Chi phí khác (trống = chung)') + o('pcSo', 'Số biên bản xác nhận KL (trống = chung)') + o('pcNgay', 'Ngày lập xác nhận KL (trống = chung)') +
     '<button class="sro" type="submit" tabindex="-1" aria-hidden="true">Lưu</button></form></div>';
+}
+/* Đồng bộ ô cước của form đội xe: khóa khi bỏ tick “Cước riêng”, ẩn/hiện ô đơn giá theo cách tính (giống vcForm) */
+function hdDongBoCuoc(fm) {
+  if (!fm || !fm.elements) return;
+  const rieng = !!(fm.elements.rieng && fm.elements.rieng.checked), mode = fm.elements.vcMode ? fm.elements.vcMode.value : '';
+  ['vcMode', 'vcCoDinh', 'vcKm', 'vcTu'].forEach(n => { const el = fm.elements[n]; if (el) el.disabled = !rieng; });
+  fm.querySelectorAll('[data-vcgrp]').forEach(g => { g.style.display = g.dataset.vcgrp === mode ? '' : 'none'; });
 }
 function dvForm(d) {
   d = d || {};

@@ -38,7 +38,13 @@ function panelBanLamViec() {
     '<p class="mut" style="margin:6px 0">Việc tồn đọng theo kiểm tra xuất hồ sơ của lô đang chọn: bấm “Xử lý ngay” để mở đúng nơi sửa.</p>' + hang + '</aside></div>';
 }
 function bldDi(buoc) {
-  const x = bldChon(); if (!x) { NAV.view = 'owner'; NAV.cur = null; NAV.curF = null; return render(); }
+  const x = bldChon();
+  if (!x) {
+    /* Đã có chủ rừng nhưng chưa có lô nào: bước “Lập lô” mở thẳng chủ đầu tiên ở tab Rừng (nơi thêm lô) thay vì rơi về danh sách chủ */
+    const oid0 = buoc === 'lo' ? Object.keys(db.rs || {})[0] : null;
+    if (oid0) { NAV.cur = oid0; NAV.curF = null; NAV.view = 'owner'; NAV.tab = 'rung'; NAV.ftab = 'finfo'; return render(); }
+    NAV.view = 'owner'; NAV.cur = null; NAV.curF = null; return render();
+  }
   NAV.cur = x.oid; NAV.curF = x.fid; NAV.view = 'owner'; NAV.tab = 'rung';
   NAV.ftab = {lo: 'finfo', nc: 'nc', dx: 'dx', pc: 'dx', xuat: 'kt'}[buoc] || 'finfo';
   if (buoc === 'chu') { NAV.tab = 'info'; }

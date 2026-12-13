@@ -25,7 +25,11 @@ document.addEventListener('click', async e => {
   if (act === 'keThuaRungDong') return keThuaRungDong();
   if (act === 'delForest') return (await delForest()), render();
   if (act === 'chonDoi') { hdMoDat('nc', el.dataset.doi); return render(); }   // 3.0: mở trang chi tiết hợp đồng nhân công của đội
-  if (act === 'hdQuayLai') { hdMoDat(el.dataset.kind, null); return render(); }
+  if (act === 'hdQuayLai') {   // giữ nguyên id #hdQuayLai / data-kind (scripts/_hd30.js, e2e dựa vào); trên màn hẹp danh sách nằm dưới nên cuộn tới danh sách sau khi đóng chi tiết
+    const k = el.dataset.kind; hdMoDat(k, null); render();
+    if (window.innerWidth <= 900) { const ds = document.getElementById(k === 'dx' ? 'dsHdVc' : 'dsHdNc'); if (ds && ds.scrollIntoView) ds.scrollIntoView({block: 'start'}); }
+    return;
+  }
   if (act === 'ncTatCa') { NAV.ncTatCa = true; return render(); }
   if (act === 'ncTheoDoi') { NAV.ncTatCa = false; return render(); }
   if (act === 'chonHd') { hdMoDat('dx', el.dataset.hd); return render(); }   // 3.0: mở trang chi tiết hợp đồng vận chuyển
@@ -75,7 +79,6 @@ document.addEventListener('click', async e => {
   if (act === 'svbGiuSo') return svbGiuSo(el.dataset.hd);
   if (act === 'vclMo') { const [oid, fid, ft] = (el.dataset.vcl || '').split('|'); if (db.rs[oid]) { NAV.cur = oid; NAV.curF = fid; NAV.tab = 'rung'; NAV.ftab = ft || 'xuat'; NAV.view = 'owner'; render(); } return; }
   if (act === 'luongLay') return luongLayDonGia();
-  if (act === 'loTuLoCu') return loTuLoCuTao();
   if (act === 'dmCapNhatLo') return dmCapNhatLo(el.dataset.kind);
   if (act === 'dmChonNhieu') return dmChonNhieuMo(el.dataset.kind);
   if (act === 'dmChonNhieuLuu') return dmChonNhieuLuu();
@@ -418,7 +421,8 @@ document.addEventListener('keydown', e => {
 });
 const KHUNG_LO = {forestForm: 'saveForest', luongForm: 'saveLuong', vcForm: 'saveVc', giayForm: 'saveGiay', doiForm: 'saveDoi', hdForm: 'saveHd', hdVbForm: 'saveHdVb'};
 document.addEventListener('change', e => {
-  const t = e.target, fm = t && t.form; if (!fm || !KHUNG_LO[fm.id] || t.id === 'xeDm' || t.id === 'ncDm' || t.id === 'xeChuDm' || t.id === 'xeTxDm') return;
+  if (e.target && e.target.form && e.target.form.id === 'hdForm' && (e.target.name === 'rieng' || e.target.name === 'vcMode')) hdDongBoCuoc(e.target.form);   // khóa/ẩn ô cước TRƯỚC khi lưu nháp
+  const t = e.target, fm = t && t.form; if (!fm || !KHUNG_LO[fm.id] || t.id === 'xeDm' || t.id === 'ncDm' || t.id === 'xeChuDm' || t.id === 'xeTxDm' || t.id === 'kyLoc') return;
   const fn = {saveForest, saveLuong, saveVc, saveGiay, saveDoi, saveHd, saveHdVb}[KHUNG_LO[fm.id]]; if (!fn) return;
   const f = curForest(), truoc = f ? JSON.stringify(f) : '';
   nhapKhung = {can: false};
@@ -547,7 +551,6 @@ if (savedTheme === 'dark' || savedTheme === 'light') setTheme(savedTheme);
 else if (!savedSkin || savedSkin === DEFAULT_SKIN) setTheme('light');
 else if (matchMedia('(prefers-color-scheme:dark)').matches) setTheme('dark');
 document.addEventListener('change', e => { if (e.target && e.target.id === 'skinQuick') setSkin(e.target.value, true); });
-document.addEventListener('change', e => { if (e.target && e.target.id === 'normVer') { normSel = e.target.value; render(); } });
 document.addEventListener('input', e => {
   if (e.target.id === 'homeTimLo') return homeLocBangLo(e.target.value);
   const t = e.target;

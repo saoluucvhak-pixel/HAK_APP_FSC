@@ -34,13 +34,13 @@ header.top h1 small{display:block;font-size:11.5px;font-weight:400;opacity:.72;m
 .nav .nb.on{background:rgba(255,255,255,.18);font-weight:600}
 .mi-sec{padding:4px 8px 6px;font-size:12px;color:var(--mut-aa)}.mi-sec b{display:block;margin:2px 4px 4px;color:var(--ink)}.skinbtn{display:flex;align-items:center;gap:8px;width:100%;border:1px solid transparent;background:none;color:var(--ink);padding:6px 8px;border-radius:var(--rs);font:inherit;cursor:pointer;text-align:left}.skinbtn:hover{background:var(--accSoft)}.skinbtn.on{border-color:var(--brand);background:var(--accSoft);font-weight:600}.sw{display:inline-flex;width:34px;height:16px;border-radius:5px;overflow:hidden;border:1px solid var(--ctl);flex:0 0 auto}.sw i{flex:1}
 /* Thanh ngữ cảnh */
-#ctxBar{position:sticky;top:50px;z-index:29;display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;padding:7px 18px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;color:var(--mut-aa)}
+#ctxBar{position:sticky;top:var(--hdrH,50px);z-index:29;display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;padding:7px 18px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;color:var(--mut-aa)}
 #ctxBar b{color:var(--ink);font-weight:600}#ctxBar .sp{flex:1}#kslBang .pill,#kslBang th{white-space:nowrap}#bkChip{border:0;font:inherit;font-size:12px;font-weight:550;cursor:pointer}#bkChip:hover{filter:brightness(.96)}#bkChip:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #saveSt.err{background:var(--errBg);color:var(--err)}
 /* Bố cục */
-.layout{display:grid;grid-template-columns:292px minmax(0,1fr);min-height:calc(100vh - 86px)}
+.layout{display:grid;grid-template-columns:292px minmax(0,1fr);min-height:calc(100vh - var(--hdrH,50px) - var(--ctxH,36px))}
 .layout.khongSide{grid-template-columns:minmax(0,1fr)}.layout.khongSide #side{display:none}
-aside{background:var(--card);border-right:1px solid var(--line);padding:14px;overflow:auto;max-height:calc(100vh - 86px);position:sticky;top:86px;align-self:start}
+aside{background:var(--card);border-right:1px solid var(--line);padding:14px;overflow:auto;max-height:calc(100vh - var(--hdrH,50px) - var(--ctxH,36px));position:sticky;top:calc(var(--hdrH,50px) + var(--ctxH,36px));align-self:start}
 main{padding:14px 20px;min-width:0;max-width:1400px}
 h2{font-size:20px;margin:0 0 2px;font-weight:650;letter-spacing:-.1px}
 h3{font-size:14.5px;margin:20px 0 10px;color:var(--ink);font-weight:650}
@@ -230,12 +230,12 @@ tr.lkg{cursor:pointer}tr.lkg.on td{background:var(--accSoft)}tr.lkg:focus-visibl
 .bldIc{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--card);border:2px solid var(--line);font-size:20px}
 .bldNode[data-tt="Đã xong"] .bldIc{border-color:var(--ok)}.bldNode[data-tt="Đang làm"] .bldIc{border-color:var(--acc)}.bldNode[data-tt="Bị khóa"] .bldIc{border-color:var(--err)}
 .bldNhan{display:flex;flex-direction:column;gap:2px;font-size:12.5px}.bldNhan small{color:var(--mut)}
-.bldCot{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:14px;align-items:start;margin-top:12px}.bldTrai{display:grid;gap:10px}.bldPhai{position:sticky;top:12px}
+.bldCot{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:14px;align-items:start;margin-top:12px}.bldTrai{display:grid;gap:10px}.bldPhai{position:sticky;top:calc(var(--hdrH,50px) + var(--ctxH,36px) + 12px);max-height:calc(100vh - var(--hdrH,50px) - var(--ctxH,36px) - 24px)}
 .bldTram.sel{outline:2px solid var(--acc);outline-offset:0}
 .bldHang{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}.bldHang li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .bldLo select{width:100%}.bldHang .btn{white-space:nowrap;flex:0 0 auto}
 header.top .nav .nb,header.top .hbtn{padding:6px 9px}header.top{flex-wrap:nowrap}header.top .nav{flex-wrap:nowrap;white-space:nowrap}select#skinQuick{max-width:104px}@media (max-width:1560px){header.top h1 small{display:none}}
-@media (max-width:900px){.bldRay{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.bldNode::before{display:none}.bldCot{grid-template-columns:1fr}.bldPhai{position:static}}
+@media (max-width:900px){.bldRay{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.bldNode::before{display:none}.bldCot{grid-template-columns:1fr}.bldPhai{position:static;max-height:none}}
 .heroKpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
 .heroKpi{display:flex;gap:12px;align-items:center;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;border-left:4px solid var(--acc)}
 .heroKpi.k2{border-left-color:var(--ok)}.heroKpi.k3{border-left-color:var(--accHi)}.heroKpi.k3 b{font-size:19px}.heroKpi.k4{border-left-color:var(--ok)}
@@ -585,6 +585,20 @@ header.top .nav .nb{flex-shrink:0}
 (() => {
 'use strict';
 
+/* Đo chiều cao thật của thanh trên cùng và thanh ngữ cảnh (đổi theo cỡ chữ, số hàng nút, thanh ngữ cảnh hiện/ẩn) rồi đặt vào biến CSS trên :root
+ * để các phần tử dính (aside, #ctxBar, .bldPhai) bám đúng dưới hai thanh thay vì dùng chiều cao cố định. */
+(function () {
+  const root = document.documentElement;
+  const cao = el => { if (!el) return 0; const cs = getComputedStyle(el); return cs.display === 'none' || el.hidden ? 0 : Math.ceil(el.getBoundingClientRect().height); };
+  const do1 = () => { const h = document.querySelector('header.top'), c = document.getElementById('ctxBar'); root.style.setProperty('--hdrH', cao(h) + 'px'); root.style.setProperty('--ctxH', cao(c) + 'px'); };
+  window.addEventListener('resize', do1); window.addEventListener('load', do1);
+  const khoiDong = () => {
+    do1();
+    const ob = typeof ResizeObserver === 'function' ? new ResizeObserver(do1) : null;
+    ['header.top', '#ctxBar'].forEach(q => { const el = document.querySelector(q); if (!el) return; if (ob) ob.observe(el); if (typeof MutationObserver === 'function') new MutationObserver(do1).observe(el, {attributes: true, attributeFilter: ['style', 'hidden', 'class']}); });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', khoiDong); else khoiDong();
+})();
 /*@@APP@@*/})();
 </script>
 </body>

@@ -16,8 +16,9 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   Object.assign(D.rs.own1.forests.fa, {chot: {at: '2026-11-01T00:00:00Z', nguoi: 'Kế toán', phienBan: 1, hash: 'abc', goi: '{}'}, luuTru: {at: '2026-11-02T00:00:00Z'}, nhatKy: [{at: '2026-11-01T00:00:00Z', hanh: 'chot', lyDo: '', nguoi: 'Kế toán'}], nhatKyNap: [{at: 1}], ref: {at: 1}, inAn: {items: {}, soIn: []}, sttDaCap: {doi: [1], doiXe: [1]}});
   D.dmLaoDong = [{ngayCapNhat: '01/11/2026', cccd: '049085007002', ten: 'CN CŨ', diaChi: 'ĐỊA CHỈ MỚI NHẤT', chucVu: 'Công nhân', viTri: 'Công nhân khai thác'}];
   await w.evaluate(d => window.hak.save(d), D); await w.reload(); await w.waitForSelector('#side');
-  await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.waitForSelector('#loTuLoCu');
-  await w.evaluate(() => { document.getElementById('loTuLoCu').open = true; }); await w.click('[data-act=loTuLoCu]'); await w.waitForTimeout(800);
+  await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.waitForSelector('#keThuaRungBtn');
+  /* giao diện duy nhất để tạo lô từ lô cũ là hộp thoại “Kế thừa từ rừng khác” (đã gộp khối “Tạo lô mới từ một lô đã làm”); để mặc định mọi hạng mục kế thừa = chép đủ như trước */
+  await w.click('#keThuaRungBtn'); await w.waitForSelector('#keThuaForm'); await w.click('#ktBtnSubmit'); await w.waitForTimeout(800);
   const F = (await w.evaluate(() => window.hak.loadSync().db)).rs.own1.forests, ids = Object.keys(F), nb = F[ids.find(k => k !== 'fa')];
   ok('tạo thêm một lô mới (2 lô)', ids.length === 2 && !!nb);
   ok('lô mới có mã khác, chưa có thời gian khai thác, chưa có phiếu cân', nb.info.maRung !== 'R-A' && !nb.info.tuNgay && (nb.pc || []).length === 0, JSON.stringify(nb.info.maRung));
