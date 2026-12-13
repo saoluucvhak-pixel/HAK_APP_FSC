@@ -42,7 +42,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   let names = await zipNames('all');
   const bm = k => names.filter(n => n.startsWith(k));
   ok('gói “Toàn bộ”: BM-01 và BM-08, BM-14 chỉ của Đội 1 (không có file của Đội 2)', bm('01_HD_Giao_khoan').length === 1 && /Doi_1/i.test(bm('01_HD_Giao_khoan')[0]) && bm('08_').every(n => /Doi_1/i.test(n)) && bm('14_').every(n => /Doi_1/i.test(n)) && !names.some(n => /Doi_2/i.test(n) && /^(01|08|14|20)_/.test(n)), names.join(', '));
-  ok('gói “Toàn bộ”: BM-04 hợp đồng vận chuyển vẫn có; BM-02 (một file cho cả lô, gồm người của Đội 2) không có vì lỗi của Đội 2', names.some(n => /^04_/.test(n)) && !names.some(n => /^02_/.test(n)), names.join(', '));
+  ok('gói “Toàn bộ”: BM-04 hợp đồng vận chuyển vẫn có; BM-02 (3.9.8: lập theo từng đội) chỉ có của Đội 1, không có của Đội 2 vì lỗi của Đội 2', names.some(n => /^04_/.test(n)) && bm('02_').length === 1 && /Doi_1/i.test(bm('02_')[0]) && !names.some(n => /^02_.*Doi_2/i.test(n)), names.join(', '));
   names = await zipNames('cuoi'); ok('gói đợt 2: BM-08 và BM-14 chỉ của Đội 1 (BM-09, BM-10 của đội xe vẫn có)', names.filter(n => /^(08|14)_/.test(n)).length === 2 && names.filter(n => /^(08|14)_/.test(n)).every(n => /Doi_1/i.test(n)) && names.some(n => /^09_/.test(n)) && names.some(n => /^10_/.test(n)), names.join(', '));
   // 4. đợt 2 (in bổ sung): BM-08, BM-14 của Đội 2 báo thiếu vì mục chặn; của Đội 1 thì không
   const d2 = await w.evaluate(() => window.__d2Missing());
@@ -53,7 +53,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   // 5. sửa lỗi của Đội 2 → mọi biểu mẫu của Đội 2 mở lại
   { const D1 = await w.evaluate(() => window.hak.loadSync().db), f1 = D1.rs.own1.forests.fa; f1.doi.find(d => d.ten === 'Đội 2').exp.ntNgay = '20/12/2026'; await w.evaluate(d => window.hak.save(d), D1); await w.reload(); await w.waitForSelector('#side'); }
   await open('xuat'); names = await zipNames('all');
-  ok('sau khi sửa lỗi Đội 2: gói “Toàn bộ” có đủ BM-01 và BM-02 của cả hai đội', bm('01_HD_Giao_khoan').length === 2 && names.some(n => /^02_/.test(n)), names.join(', '));
+  ok('sau khi sửa lỗi Đội 2: gói “Toàn bộ” có đủ BM-01 và BM-02 (theo từng đội) của cả hai đội', bm('01_HD_Giao_khoan').length === 2 && bm('02_').length === 2, names.join(', '));
   names = await zipNames('cuoi'); ok('sau khi sửa: gói đợt 2 có BM-08 và BM-14 của cả hai đội', names.filter(n => /^08_/.test(n)).length === 2 && names.filter(n => /^14_/.test(n)).length === 2, names.join(', '));
   // 6. dữ liệu không bị sửa bởi việc chặn xuất
   const F = await loadF(); ok('không xóa, không sửa dữ liệu của lô: vẫn 2 đội, 5 người, 2 phiếu cân', F.doi.length === 2 && F.nc.length === 5 && F.pc.length === 2);

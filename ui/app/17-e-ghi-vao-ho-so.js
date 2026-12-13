@@ -10,7 +10,6 @@ function lkNewForest(o, at) {
     nc: [], dx: [], pc: [], exp: {}, ncFile: '', ncAt: '', dxFile: '', dxAt: '', taoLuc: at};
 }
 async function lkApply() {
-  if (kiemKhoa()) return;
   if (lkApplyDangChay) return;
   if (stSaving || deletingRecord) {
     lk.msg = {kind: 'warn', text: 'Đợi thao tác lưu hoặc xóa hoàn tất rồi ghi thông tin tra cứu.'};
@@ -26,7 +25,6 @@ async function lkApply() {
   }
 }
 async function lkApplySelection() {
-  if (kiemKhoa()) return;
   const c = lk.cand, F = c.forests[lk.fi], s = lk.sel, errs = [];
   { const T0 = lk.mode === 'fill' ? lkTarget() : null;
   if (T0 && T0.f && loKhoa(T0.f)) { lk.msg = {kind: 'err', text: 'Chưa ghi: lô ' + ((T0.f.info || {}).maRung || '') + ' đã ' + (T0.f.dung ? 'dừng' : 'chốt') + ' (chỉ đọc). Mở khóa (nhập lý do) hoặc mở lại lô ở tab Xuất hồ sơ trước khi áp bản tra cứu. Hồ sơ giữ nguyên.'}; return lkRender(); } }

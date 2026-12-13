@@ -31,8 +31,8 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   let F = await forests(); let p = F.fb.nc.find(r => r.cccd === '049085007002');
   ok('lưu: người được chụp vào lô', !!p && p.diaChi === 'Quế Sơn' && p.chucDanh === 'Công nhân khai thác', JSON.stringify(p));
   // 2. danh mục đổi → lô báo lệch, cập nhật có chủ ý
-  // 3.0: màn Danh mục lao động cũ đã thay bằng Danh mục đối tượng; danh mục lao động cũ (nguồn ô chọn ở lô) nhận dòng mới hơn trực tiếp
-  await w.evaluate(() => { const d = window.hak.loadSync().db, c = d.dmLaoDong.filter(r => r.cccd === '049085007002').slice(-1)[0]; d.dmLaoDong.push(Object.assign({}, c, {ngayCapNhat: '01/11/2026', diaChi: 'Đại Lộc'})); return window.hak.save(d); });
+  // 3.0: nguồn danh mục là Danh mục đối tượng (dmDoiTuong); danh mục lao động cũ chỉ còn bản lưu trữ. 3.9.8: đổi thường trú ở người trong dmDoiTuong
+  await w.evaluate(() => { const d = window.hak.loadSync().db; d.dmDoiTuong.forEach(o => (o.nguoi || []).forEach(n => { if (n.cccd === '049085007002') { n.diaChi = 'Đại Lộc'; o.ngayCapNhat = '01/11/2026'; } })); return window.hak.save(d); });
   await w.reload(); await w.waitForSelector('#side');
   await open('nc'); const lech = await w.innerText('#dmLechnc').catch(() => '');
   ok('danh mục đổi thường trú: tab Nhân công báo “mới hơn bản chụp”', /mới hơn/.test(lech) && /LÊ THỢ CƯA/.test(lech) && /thường trú/.test(lech), lech);
@@ -49,7 +49,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   /* phiếu #05 (ND-05, A-06): lưu lô KHÔNG ghi danh mục cũ dmLaoDong; hỏi (hộp xác nhận, ở đây đồng ý) rồi thêm vào Danh mục đối tượng — xem e2e-dm-tu-lo */
   let D2 = await dbAll(), m = (D2.dmDoiTuong || []).filter(o => (o.nguoi || []).some(p => p.cccd === '049085007003'));
   ok('người mới nhập ở lô vào Danh mục đối tượng (1 hồ sơ, sau khi đồng ý), không phải nhập hai nơi; không ghi danh mục cũ', m.length === 1 && m[0].nguoi[0].hoTen === 'PHẠM NGƯỜI MỚI' && m[0].nguoi[0].diaChi === 'Duy Xuyên' && !(D2.dmLaoDong || []).some(r => r.cccd === '049085007003'), JSON.stringify(m));
-  ok('người đã có trong danh mục không bị thêm dòng trùng', (D2.dmLaoDong || []).filter(r => r.cccd === '049085007002').length === 2);
+  ok('người đã có trong danh mục không bị thêm dòng trùng (Danh mục đối tượng vẫn một người; danh mục cũ không có thêm dòng)', (D2.dmDoiTuong || []).filter(o => (o.nguoi || []).some(p => p.cccd === '049085007002')).length === 1 && (D2.dmLaoDong || []).filter(r => r.cccd === '049085007002').length === 1);
   // 4. xe
   await w.click('[data-ftab=dx]'); await w.waitForTimeout(300); await w.click('[data-act=stAdd][data-kind=dx]'); await w.waitForSelector('#stForm');
   const ox = await w.$$eval('#xeDm option', o => o.map(x => x.textContent.trim()));

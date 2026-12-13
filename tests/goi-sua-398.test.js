@@ -148,16 +148,16 @@ test('id hdMoiTen không còn trùng giữa thẻ đội xe và bảng hợp đ�
   assert.strictEqual((all.match(/id="hdMoiTen"/g) || []).length, 1);
 });
 
-test('khóa lô chỉ đọc chặn thêm các thao tác ghi: dmChonNhieu, dmThemTatCaXe, stThemXeTuPhieu, pgDoiHd, pgThemXe, pcDoiXe, pcChuyenHd, pbLuu, danNap, lkApply, benNKCapNhat', () => {
+test('khóa lô chỉ đọc chặn thêm các thao tác ghi: dmChonNhieu, dmThemTatCaXe, stThemXeTuPhieu, pgDoiHd, pgThemXe, pcDoiXe, pcChuyenHd, pbLuu, danNap, benNKCapNhat (lkApply tự chặn theo lô đích, báo ngay trong hộp thoại tra cứu)', () => {
   const k = rd('ui/app/24-chot-ho-so.js'), re = k.match(/^const ACT_GHI_LO = (\/.+\/);$/m)[1];
   const reAct = eval(re);
-  for (const a of ['dmChonNhieu', 'dmThemTatCaXe', 'stThemXeTuPhieu', 'pgDoiHd', 'pgThemXe', 'pcDoiXe', 'pcChuyenHd', 'pbLuu', 'danNap', 'lkApply', 'benNKCapNhat', 'themDoi']) assert.ok(reAct.test(a), a + ' phải bị chặn khi lô khóa');
-  assert.ok(!reAct.test('chotLo') && !reAct.test('chotMoKhoa'), 'thao tác vòng đời chốt / mở khóa không bị chặn');
+  for (const a of ['dmChonNhieu', 'dmThemTatCaXe', 'stThemXeTuPhieu', 'pgDoiHd', 'pgThemXe', 'pcDoiXe', 'pcChuyenHd', 'pbLuu', 'danNap', 'benNKCapNhat', 'themDoi']) assert.ok(reAct.test(a), a + ' phải bị chặn khi lô khóa');
+  assert.ok(!reAct.test('lkApply'), 'lkApply tự báo lô chỉ đọc theo lô đích trong hộp thoại'); assert.ok(!reAct.test('chotLo') && !reAct.test('chotMoKhoa'), 'thao tác vòng đời chốt / mở khóa không bị chặn');
   const nhap = k.match(/^const NHAP_GHI_LO = '(.+)';$/m)[1].split(',');
   for (const sel of ['[data-pcxe]', '[data-pchd]', '[data-pgxe]', 'input[name=pbCheDo]']) assert.ok(nhap.includes(sel), sel);
   const guard = (file, fn) => assert.match(rd(file), new RegExp('(async )?function ' + fn + '\\([^)]*\\) \\{\\s*if \\(kiemKhoa\\(\\)\\) return;'), fn + ' có guard đầu hàm');
   [['ui/app/32-phieu-hop-dong.js', 'pgThemXe'], ['ui/app/32-phieu-hop-dong.js', 'pgDoiHd'], ['ui/app/32-phieu-hop-dong.js', 'pcDoiXe'], ['ui/app/32-phieu-hop-dong.js', 'pcChuyenHd'], ['ui/app/20-nhap-tu-danh-muc.js', 'dmThemTatCaXe'],
-    ['ui/app/20-nhap-tu-danh-muc.js', 'stThemXeTuPhieu'], ['ui/app/20-nhap-tu-danh-muc.js', 'dmChonNhieuMo'], ['ui/app/28-tien-ich.js', 'danNap'], ['ui/app/17-e-ghi-vao-ho-so.js', 'lkApply'], ['ui/app/17-e-ghi-vao-ho-so.js', 'lkApplySelection']].forEach(([f, n]) => guard(f, n));
+    ['ui/app/20-nhap-tu-danh-muc.js', 'stThemXeTuPhieu'], ['ui/app/20-nhap-tu-danh-muc.js', 'dmChonNhieuMo'], ['ui/app/28-tien-ich.js', 'danNap']].forEach(([f, n]) => guard(f, n));
 });
 
 test('ghi vào hồ sơ từ Google Sheets: diện tích đo theo tọa độ vào dienTichGps; sao lưu thư mục thứ hai chạy riêng, không giữ cổng autoBkP', () => {

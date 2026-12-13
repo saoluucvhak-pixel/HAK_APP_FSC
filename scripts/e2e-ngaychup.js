@@ -25,7 +25,8 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   let db = await w.evaluate(() => window.hak.loadSync().db);
   ok('ngày chụp của dòng cũ = ngày cập nhật của dòng danh mục hiện hành (01/01/2026), đã ghi SQLite', db.rs.own1.forests.fa.nc.find(r => r.cccd === lc.cccd)._dmNgay === '01/01/2026');
   // danh mục có dòng mới hơn (cập nhật sau nâng cấp)
-  db.dmLaoDong.push({ngayCapNhat: '01/01/2099', cccd: lc.cccd, ten: lc.ten, diaChi: 'Địa chỉ MỚI của danh mục', ngaySinh: '', ngayCap: '', noiCap: ''});
+  // 3.9.8: danh mục hiện hành là Danh mục đối tượng (dmDoiTuong); dòng danh mục lao động cũ chỉ là bản lưu trữ
+  db.dmDoiTuong.forEach(o => (o.nguoi || []).forEach(n => { if (n.cccd === lc.cccd) { n.diaChi = 'Địa chỉ MỚI của danh mục'; o.ngayCapNhat = '01/01/2099'; } }));
   await w.evaluate(d => window.hak.save(d), db); await w.reload(); await w.waitForSelector('#side'); await open();
   const t = await w.innerText('#dmLechnc').catch(() => '');
   ok('danh mục có dòng mới hơn lần chụp: đề nghị cập nhật, chỉ trường có giá trị (thường trú), không đụng ngày sinh / ngày cấp trống', /LÊ CÔNG NHÂN \(thường trú\)/.test(t) && !/ngày sinh|ngày cấp/.test(t), t);
