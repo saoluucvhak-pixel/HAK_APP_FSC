@@ -25,7 +25,7 @@ test('tạo lô kế thừa từ chối mã đã tồn tại ở lô khác trư�
   const fields = {ktNguonSel: {value: 'o|source'}, ktMaRung: {value: ' r-01 '}, ktTenRung: {value: 'Lô mới'}};
   for (const k of ['Nc', 'Dx', 'Luong', 'MuaHang']) fields['ktOpt' + k] = {checked: true};
   const messages = [];
-  const create = load('20-nhap-tu-danh-muc.js', 'thucHienKeThuaRung', 'function loTuLoCuBox', {
+  const create = load('20-nhap-tu-danh-muc.js', 'thucHienKeThuaRung', '/* ========== Nhật ký nạp', {
     curOwner: () => owner, document: {getElementById: id => fields[id]}, db: {rs: {o: owner}},
     trim: s => s.trim(), HAKLoRung: require('../src/lorung'), newId: () => 'new',
     HAKDanhMuc: {loTuLoCu: () => ({f: {nc: [], dx: []}})}, NAV: {}, render() {},

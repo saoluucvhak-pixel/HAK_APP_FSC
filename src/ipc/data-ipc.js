@@ -116,7 +116,7 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     return {text,verified:!!target.databaseId};
   }
   ipcChung.handle('import:preview', chinh.afterReloc((e, db, opts) => chinh.wrap(() => chinh.store.previewImport(db, optsKhoiPhuc(opts)))()));
-  ipcChung.handle('import:apply', chinh.afterReloc((e, db, strategy, opts) => chinh.wrap(() => { const l = chinh.lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(chinh.store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==chinh.store||v.scope!==chinh.accountScope||v.session!==chinh.memberSession||v.account!==chinh.localAccount||v.mode!==chinh.localAccount?.mode||v.license!==chinh.license||v.databaseId!==CongTyGp.docTuDb(chinh.store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...chinh.store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: chinh.store.load()}; })()));
+  ipcChung.handle('import:apply', afterBackup((e, db, strategy, opts) => chinh.wrap(() => { const l = chinh.lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(chinh.store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==chinh.store||v.scope!==chinh.accountScope||v.session!==chinh.memberSession||v.account!==chinh.localAccount||v.mode!==chinh.localAccount?.mode||v.license!==chinh.license||v.databaseId!==CongTyGp.docTuDb(chinh.store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...chinh.store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: chinh.store.load()}; })()));
   ipcChung.handle('backup:to', chinh.afterReloc(async () => {
     if (!chinh.store) return {ok: false, error: chinh.NO_STORE(), unavailable: true};
     if (chinh.backingUp) return {ok: false, error: 'Đang sao lưu, vui lòng đợi xong rồi bấm lại.'};
@@ -221,7 +221,7 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
       return {ok: true, file: p, pkg: parsed.pkg, plan: chinh.store.previewLot(parsed.pkg)};
     } catch (err) { chinh.log('ERROR', err.message); return {ok: false, error: err.message}; }
   });
-  ipcChung.handle('lot:apply', chinh.afterReloc((e, pkg, action) => chinh.wrap(() => {
+  ipcChung.handle('lot:apply', afterBackup((e, pkg, action) => chinh.wrap(() => {
     const parsed = LoRung.parsePackage(pkg, sha); if (!parsed.ok) throw new Error(parsed.error);
     return {...chinh.store.applyLot(parsed.pkg, action), db: chinh.store.load(), rev: chinh.store.rev};
   })()));

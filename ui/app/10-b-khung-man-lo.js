@@ -61,7 +61,7 @@ function panelRung(own, chuTab) {
   const fl = forestList(own), f = curForest();
   const add = '<div class="row" style="gap:6px;align-items:center"><button class="btn sm" data-act="newForest">+ Rừng mới</button><button class="btn ghost sm" type="button" data-act="keThuaRungMo" id="keThuaRungBtn" title="Tạo rừng mới bằng cách sao chép nhân công, đội xe, đơn giá từ rừng đã có">📋 Kế thừa từ rừng khác</button></div>';
   const list = '<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Các rừng của chủ rừng</h3>' + (f ? '' : add) + '</div>' +
-    '<p class="mut">Mỗi rừng có tổ khai thác, vận chuyển, hợp đồng và hồ sơ xuất riêng.</p>' + loTuLoCuBox(own) +
+    '<p class="mut">Mỗi rừng có tổ khai thác, vận chuyển, hợp đồng và hồ sơ xuất riêng.</p>' +
     (fl.length ? fl.map(f => '<button class="item ' + (f.id === NAV.curF ? 'on' : '') + '" data-forest="' + f.id + '"><span class="pill ' + (progressOf(jobView(own, f)).pct === 100 ? 'ok' : '') + '">' + progressOf(jobView(own, f)).pct + '%</span><b>' + esc(f.info.tenRung || f.info.maRung) +
       '</b><small>Mã ' + esc(f.info.maRung) + ' · ' + esc(f.info.diaDiem || 'chưa có địa điểm') + ' · ' + f.nc.length + ' người · ' + f.dx.length + ' xe</small></button>').join('')
       : '<p class="mut">Chưa có rừng. Bấm “+ Rừng mới”.</p>') + '</div>';
@@ -92,9 +92,9 @@ function panelRung(own, chuTab) {
     (NAV.ftab === 'inpc' ? panelInPhieuCan() : NAV.ftab === 'finfo' ? khungMucLo('finfo', [
       ['chung', 'Thông tin chung', () => panelForest(f, 'chung'), null, !g.info.length],
       ['toado', 'Tọa độ và cự ly', () => panelForest(f, 'toado'), null, f.info.lat != null && f.info.lng != null],
-      ['dinhmuc', 'Định mức, sản lượng', () => panelForest(f, 'dinhmuc'), null, !!(f.info.dinhMuc || f.info.dienTichKhaiThac)],
+      ['dinhmuc', 'Định mức, sản lượng', () => panelForest(f, 'dinhmuc'), null, !!(f.info.dinhMucTanHa || f.info.dinhMucNgayHa || f.info.dienTich)],
       ['giay', 'Giấy tờ pháp lý', () => panelGiay(f), (f.info.giayTo || []).length],
-      ['giaohang', 'Công ty, địa chỉ giao và cước', () => panelMua(job) + panelVc(job), null, !!(f.info.congTyMua || f.info.diaChiGiao || f.info.donGiaVC)],
+      ['giaohang', 'Công ty, địa chỉ giao và cước', () => panelMua(job) + panelVc(job), null, !!((f.info.muaHang && (f.info.muaHang.congTyId || f.info.muaHang.diaChi)) || (f.info.vanChuyen && (f.info.vanChuyen.coDinh > 0 || f.info.vanChuyen.donGiaKm > 0)))],
       ['vanban', 'Số văn bản chung', () => soVanBanBox(job)]
     ]) : NAV.ftab === 'nc' ? panelNC(stJob(job)) : NAV.ftab === 'dx' ? panelVanChuyen(stJob(job)) : NAV.ftab === 'kt' ? panelKiemTra(job) : '<div class="msg ' + (kt.chan.length ? 'err' : kt.doi.length ? 'warn' : 'ok') + '">' + (kt.chan.length ? 'Có <b>' + kt.chan.length + ' mục chặn xuất</b> và ' +
     kt.doi.length + ' mục cần đối chiếu.' : kt.doi.length ? 'Không có mục chặn xuất; còn <b>' + kt.doi.length + ' mục cần đối chiếu.</b>' : 'Hồ sơ đạt mọi kiểm tra.') + ' <button class="btn sm" data-act="ktGo" data-go="{&quot;ftab&quot;:&quot;kt&quot;}">Kiểm tra hồ sơ trước khi xuất</button></div>' +

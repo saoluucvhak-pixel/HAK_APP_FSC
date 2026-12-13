@@ -267,7 +267,7 @@ function keThuaRungModalHtml() {
     '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" id="ktOptNc" checked> <span><b>Nhân công &amp; Tổ đội:</b> Sao chép toàn bộ công nhân, chức danh, CCCD, định mức BHLĐ</span></label>' +
     '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" id="ktOptDx" checked> <span><b>Đội xe &amp; Hợp đồng vận chuyển:</b> Sao chép danh sách xe, chủ xe, tài xế</span></label>' +
     '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" id="ktOptLuong" checked> <span><b>Bảng đơn giá &amp; Hình thức lương:</b> Kế thừa đơn giá khoán (tấn/ngày/ha)</span></label>' +
-    '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="ktOptMuaHang" checked> <span><b>Công ty mua hàng &amp; Nơi giao:</b> Kế thừa thông tin bên mua và cự ly</span></label>' +
+    '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="ktOptMuaHang" checked> <span><b>Công ty mua hàng &amp; Nơi giao:</b> Kế thừa bên mua, nơi giao, cự ly và cước vận chuyển chung của lô</span></label>' +
     '</div>' +
     '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px">' +
     '<button class="btn ghost" type="button" data-act="keThuaRungDong">Hủy bỏ</button>' +
@@ -301,9 +301,13 @@ function thucHienKeThuaRung() {
     delete newF.info.donGiaHa;
     delete newF.info.donGiaNgay;
   }
+  /* Hình thức lương và đơn giá nay nằm ở từng đội (doi[].hinhThuc): bỏ tick thì xóa cả ở đó, nếu không đội mới vẫn mang đơn giá của lô nguồn */
+  if (!optLuong) (newF.doi || []).forEach(d => { delete d.hinhThuc; });
   if (!optMuaHang && newF.info) {
     delete newF.info.muaHang;
     delete newF.info.cuLy;
+    delete newF.info.diaChiGiao;
+    delete newF.info.vanChuyen;   // cước vận chuyển chung (cố định / tấn-km) đi cùng bên mua và nơi giao
   }
 
   newF.taoLuc = new Date().toISOString();
@@ -315,23 +319,6 @@ function thucHienKeThuaRung() {
   persist();
   note('🎉 Đã tạo rừng mới "' + ten + '" (' + ma + ') và kế thừa thành công ' + (newF.nc || []).length + ' nhân công, ' + (newF.dx || []).length + ' xe từ ' + (src.info.maRung || 'lô nguồn') + '!', 'ok');
   render();
-}
-
-function loTuLoCuBox(own) {
-  const ds = []; Object.values(db.rs || {}).forEach(ow => forestList(ow).forEach(f => ds.push({f, ow})));
-  if (!ds.length) return '';
-  return '<details id="loTuLoCu" style="margin:6px 0 10px"><summary class="mut" style="cursor:pointer">Tạo lô mới từ một lô đã làm</summary><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px">' +
-    '<label>Lô nguồn <select id="loTuLoCuSel">' + ds.map(x => '<option value="' + esc(x.ow.id + '|' + x.f.id) + '">' + esc((x.f.info.maRung || '(chưa mã)') + ' · ' + (x.ow.info.ten || '')) + '</option>').join('') + '</select></label>' +
-    '<button class="btn sm" data-act="loTuLoCu">Tạo lô mới</button></div><p class="mut" style="margin:6px 0 0">Chép đội khai thác, nhân công, đội xe, xe, đơn giá, cước, công ty mua. <b>Không</b> chép phiếu cân, chấm công, số và ngày văn bản, thời gian khai thác. Người và xe lấy thông tin mới nhất từ Danh mục.</p></details>';
-}
-function loTuLoCuTao() {
-  const o = curOwner(), sel = document.getElementById('loTuLoCuSel'); if (!o || !sel) return;
-  const [oid, fid] = sel.value.split('|'), src = db.rs[oid] && db.rs[oid].forests && db.rs[oid].forests[fid]; if (!src) return note('Không thấy lô nguồn.', 'err');
-  const base = (o.info.ma || 'CR') + '-R'; let k = forestList(o).length + 1, code = base + k; while (HAKLoRung.lotsByMa(db, code).length) code = base + (++k);
-  const id = newId('f'), r = HAKDanhMuc.loTuLoCu(src, {id, maRung: code, tenRung: 'Rừng ' + k, dmLaoDong: db.dmLaoDong, dmXe: db.dmXeVC});
-  r.f.taoLuc = r.f.taoLuc || new Date().toISOString(); o.forests[id] = r.f; NAV.curF = id; NAV.ftab = 'finfo'; NAV.tab = 'rung'; persist();
-  note('Đã tạo lô ' + code + ' từ lô ' + (src.info.maRung || '?') + ': ' + (r.f.nc || []).length + ' nhân công, ' + (r.f.dx || []).length + ' xe (làm mới từ Danh mục: ' + r.nguoi + ' người, ' + r.xe + ' xe). Nhập thông tin rừng, thời gian khai thác rồi Lưu; phiếu cân và số/ngày văn bản nhập mới.',
-  'ok'); render();
 }
 
 /* ========== Nhật ký nạp và hoàn tác lần nạp (bản 2.2, mục 11.3 điểm 10) ==========

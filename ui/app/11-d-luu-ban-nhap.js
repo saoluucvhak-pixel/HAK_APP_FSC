@@ -263,8 +263,8 @@ function panelNC(rec) {
     ['chung', 'Thông tin HĐ', () => panelDoiKT(rec), null, !!(d && (d.ten || d.benNhanKhoan)), 'Chưa đặt tên đội hoặc chưa chọn bên nhận khoán.'],
     ['dongia', 'Hình thức & đơn giá', () => panelLuong(rec) + doiPanel(rec) + dinhBienPanel(rec), null, dongiaOk, dongiaLyDo],
     ['thanhvien', 'Thành viên', () => panelThanhVien(rec), count, count > 0, 'Đội chưa có thành viên nào: thêm người hoặc nạp file Excel.'],
-    ['chamcong', 'Chấm công', () => panelChamCong(recDoiChon(rec)), null, hasCc, 'Chưa có dữ liệu chấm công. Chỉ cần nhập khi đội tính tiền theo ngày công; tính theo tấn hoặc ha thì có thể bỏ qua mục này.'],
-    ['vanban', 'Số văn bản', () => panelDoiVB(rec), null, !!(d && d.exp && (d.exp.soKT || d.exp.ngayKT)), 'Chưa nhập số hoặc ngày ký hợp đồng khai thác.']
+    ['chamcong', 'Chấm công', () => panelChamCong(recDoiChon(rec)), null, hasCc || coSo !== 'ngaycong', 'Chưa có dữ liệu chấm công. Chỉ cần nhập khi đội tính tiền theo ngày công; tính theo tấn hoặc ha thì có thể bỏ qua mục này.'],
+    ['vanban', 'Số văn bản', () => panelDoiVB(rec), null, !!(d && d.exp && d.exp.soKT), 'Chưa nhập số hoặc ngày ký hợp đồng khai thác.']
   ], 'chung', {inspector: true});
   if (!rec.doi) return detail;
   return '<div class="hak-master-detail">' +
