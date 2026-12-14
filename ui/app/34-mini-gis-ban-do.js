@@ -31,8 +31,8 @@ function miniGisHtml(i) {
       '<div class="mut" style="font-size:12px">Sơ đồ minh họa vị trí theo tọa độ WGS84 (không phải ranh giới đo đạc thực địa)</div></div>' +
       (coToaDo ? '<button type="button" class="btn sm ghost" data-act="gisCopy" data-url="' + esc(googleMapsUrl) + '">📋 Chép liên kết Google Maps</button>' : '<span class="pill warn">Chưa có tọa độ tâm</span>') +
     '</div>' +
-    '<div style="display:grid;grid-template-columns:minmax(280px,1fr) minmax(220px,260px);gap:12px;margin-top:10px;align-items:center">' +
-      '<div style="background:var(--paper);border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden;text-align:center">' +
+    '<div class="miniGisLuoi" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;align-items:center">' +   // 3.9.10: tự xuống hàng khi hẹp (trước là lưới cứng 280px + 220px, tràn ngang ở cửa sổ hẹp)
+      '<div class="miniGisBan" style="flex:3 1 280px;min-width:0;max-width:100%;background:var(--paper);border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden;text-align:center">' +
         (coToaDo ? '<svg viewBox="0 0 300 220" style="width:100%;max-height:220px;display:block">' +
           '<!-- Lưới tọa độ ngầm -->' +
           '<defs>' +
@@ -62,7 +62,7 @@ function miniGisHtml(i) {
           '</g>' +
         '</svg>' : '<div style="padding:40px 10px;color:var(--muted)">Nhập tọa độ <b>Vĩ độ (Lat)</b> và <b>Kinh độ (Lng)</b> để hiển thị sơ đồ vị trí lô rừng.</div>') +
       '</div>' +
-      '<div style="font-size:12px;line-height:1.7">' +
+      '<div class="miniGisTT" style="flex:1 1 220px;min-width:0;font-size:12px;line-height:1.7;overflow-wrap:anywhere">' +
         '<div><b>Tọa độ tâm WGS84:</b><br>' + (coToaDo ? '<code>' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</code>' : '<i>Chưa có</i>') + '</div>' +
         '<div style="margin-top:6px"><b>Diện tích khai báo:</b> ' + (coDt ? formatNumber(coDt, 2) + ' ha (' + fmt(dtM2) + ' m²)' : '—') + '</div>' +
         '<div><b>Bán kính ước tính:</b> ' + (banKinhM ? '~' + banKinhM + ' m' : '—') + '</div>' +

@@ -57,7 +57,9 @@ function homeBangToanBoLoHtml(recs) {
     try { kt = exportCheck(jobView(o, f)); } catch (e) { kt = null; }
     const diemFsc = kt ? Math.max(0, 100 - kt.chan.length * 20 - kt.doi.length * 5) : null;
     const capDo = diemFsc >= 90 ? 'A+' : diemFsc >= 70 ? 'B' : 'Cần rà soát';
-    const tongCan = (r.pc || []).reduce((a, p) => a + (+p.kl || 0), 0);
+    const canPc = (r.pc || []).reduce((a, p) => a + (+p.kl || 0), 0);
+    /* 3.9.10: khối lượng thực tế của lô như T.tt (homeData), báo cáo (khoiLuongTT) và src/tonghop.js: số nhập tay của hồ sơ cũ (klHoSoCu > 0) còn thì lấy số đó, không thì tổng phiếu cân */
+    const klCu = typeof r.khoiLuongTT === 'number' && isFinite(r.khoiLuongTT) && r.khoiLuongTT > 0 ? r.khoiLuongTT : null, tongCan = klCu != null ? klCu : canPc;
     const duKien = (typeof r.dienTich === 'number' && typeof r.dinhMuc === 'number') ? r.dienTich * r.dinhMuc : null;
 
     let ttBadge = '';
@@ -89,7 +91,7 @@ function homeBangToanBoLoHtml(recs) {
       '<td><b>' + esc(r.tenRung || r.maRung || '(rừng chưa đặt tên)') + '</b><br><small class="mut">' + esc(r.maRung) + (r.diaDiem ? ' · ' + esc(r.diaDiem) : '') + '</small></td>' +
       '<td>' + esc(r.chuRung) + '<br><small class="mut">CCCD: ' + esc(r.cccd || '—') + '</small></td>' +
       '<td style="text-align:right">' + (typeof r.dienTich === 'number' ? HAKReports.fmtCell(r.dienTich, 'n2') + ' ha' : '—') + '</td>' +
-      '<td style="text-align:right"><b>' + HAKReports.fmtCell(Math.round(tongCan * 1000) / 1000, 'n3') + '</b>' + (duKien ? '<br><small class="mut">/' + HAKReports.fmtCell(Math.round(duKien * 10) / 10, 'n1') + ' t</small>' : '') + pctBadge + '</td>' +
+      '<td style="text-align:right"><b>' + HAKReports.fmtCell(Math.round(tongCan * 1000) / 1000, 'n3') + '</b>' + (klCu != null ? '<br><small class="mut" data-klcu="1" title="Khối lượng thực tế nhập tay của hồ sơ cũ; tổng phiếu cân ' + esc(HAKReports.fmtCell(Math.round(canPc * 1000) / 1000, 'n3')) + ' tấn">hồ sơ cũ (nhập tay)</small>' : '') + (duKien ? '<br><small class="mut">/' + HAKReports.fmtCell(Math.round(duKien * 10) / 10, 'n1') + ' t</small>' : '') + pctBadge + '</td>' +
       '<td style="text-align:center">' + r.nc + ' NC · ' + r.dx + ' xe</td>' +
       '<td style="text-align:center">' + fscPill + '</td>' +
       '<td style="text-align:center">' + ttBadge + '</td>' +
