@@ -119,3 +119,11 @@ test('34: bản đồ mini GIS dùng flex-wrap, không còn lưới cứng 280px
   assert.match(src, /class="miniGisBan" style="flex:3 1 280px;min-width:0;max-width:100%;/);
   assert.match(src, /class="miniGisTT" style="flex:1 1 220px;min-width:0;/);
 });
+
+test('3.9.10 header.top: ở 700–950 px nút logo không bị ép nhỏ hơn logo 34 px (không tràn khỏi nút)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'ui', 'app.src.html'), 'utf8');
+  const m = css.match(/@media \(min-width:700px\) and \(max-width:950px\)\{([^\n]*)\}/);
+  assert.ok(m, 'thiếu khối @media 700–950 px');
+  assert.match(m[1], /header\.top \.brand\{flex:0 0 auto\}/);
+  assert.match(css, /\.brand svg\{flex:0 0 auto;width:34px;height:34px\}/);
+});

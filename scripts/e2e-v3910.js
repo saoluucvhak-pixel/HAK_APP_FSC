@@ -19,6 +19,8 @@ const root = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-3910-'));
 const shots = process.env.SHOTS || path.join(root, 'reports', 'e2e', 'shots-v3910'); fs.mkdirSync(shots, {recursive: true});   // nằm trong gói báo cáo e2e của CI để xem bằng mắt
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
+/* mỗi phần chạy riêng: một ngoại lệ ghi thành dòng LỖI (hiện trong nhật ký CI) rồi chạy tiếp phần sau */
+const phan = async (ten, fn) => { try { await fn(); } catch (e) { ok(ten + ': chạy hết phần kiểm tra', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); } };
 const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QUẢNG NAM';
 
 (async () => {
@@ -80,6 +82,7 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
       ok(tag + ': ' + sel + ' nằm trong cửa sổ, không tràn ngang, không chồng chữ', !x.ngoai && !x.tran.length && !x.chong.length, JSON.stringify(x) + ' · cửa sổ ' + m.vw);
     }
   };
+  await phan('1. bố cục màn hẹp', async () => {
   for (const [W, H] of [[800, 700], [1024, 700], [1280, 800]]) {
     await app.evaluate(({BrowserWindow}, [a, b]) => { const bw = BrowserWindow.getAllWindows()[0]; bw.setMinimumSize(640, 480); bw.setContentSize(a, b); }, [W, H]); await w.waitForTimeout(400);
     const vw = await w.evaluate(() => innerWidth); ok(W + 'px: cửa sổ đổi đúng bề rộng (' + vw + ' px)', Math.abs(vw - W) <= 2);
@@ -100,10 +103,14 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
     const cuon = await w.evaluate(() => { scrollTo(0, 600); const h = document.querySelector('header.top').getBoundingClientRect(), c = document.querySelector('#ctxBar').getBoundingClientRect(); const r = {hBot: Math.round(h.bottom), cTop: Math.round(c.top), y: Math.round(scrollY)}; scrollTo(0, 0); return r; });
     ok(tag + ': khi cuộn, #ctxBar không đè lên header.top', cuon.cTop >= cuon.hBot - 1 || cuon.hBot <= 0, JSON.stringify(cuon));
   }
+  });
   await app.evaluate(({BrowserWindow}) => { const bw = BrowserWindow.getAllWindows()[0]; bw.setContentSize(1366, 800); }); await w.waitForTimeout(300);
 
-  // ---------- 2. đối soát sản lượng ----------
   const so = v => w.evaluate(v => formatNumber(v, 3), v);
+  const grab = async (sel, kieu) => { for (const f of fs.readdirSync(out)) fs.unlinkSync(path.join(out, f)); await w.click(sel); let f = null; for (let i = 0; i < 100 && !f; i++) { f = fs.readdirSync(out).find(x => kieu.test(x)); await w.waitForTimeout(200); } await w.waitForTimeout(500); return f ? path.join(out, f) : null; };
+  const names = async f => { if (!f) return []; if (f.endsWith('.docx')) return [path.basename(f)]; const z = await JSZip.loadAsync(fs.readFileSync(f)); return Object.keys(z.files).filter(n => !z.files[n].dir); };
+  // ---------- 2. đối soát sản lượng ----------
+  await phan('2. đối soát sản lượng', async () => {
   await openLo('fb', 'dx'); await muc('dx', 'phieu');
   { const has = !!(await w.$('#doiSoatSL')), t = has ? await w.innerText('#doiSoatSL') : '';
     ok('đối soát lô hồ sơ cũ chưa có phiếu cân: thực tế = 47 tấn theo hồ sơ cũ (không phải 0)', has && t.includes(await so(47)) && /Thực tế theo hồ sơ cũ/.test(t), t.slice(0, 400));
@@ -111,8 +118,10 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
   await openLo('fa', 'dx'); await muc('dx', 'phieu');
   { const t = (await w.$('#doiSoatSL')) ? await w.innerText('#doiSoatSL') : '';
     ok('đối soát lô có phiếu cân: vẫn theo trạm cân (21,75 tấn), không có dòng nguồn hồ sơ cũ', /Thực tế từ trạm cân/.test(t) && t.includes(await so(21.75)) && !(await w.$('#doiSoatNguonCu')), t.slice(0, 400)); }
+  });
 
   // ---------- 3. tổng quan: cột “Đã cân” ----------
+  await phan('3. tổng quan', async () => {
   await w.click('#navHome'); await w.waitForSelector('#homeTblLo');
   { const r = await w.evaluate(() => { const row = k => document.querySelector('#homeTblLo tr[data-dash="' + k + '"]'), b = row('own1|fb'), a = row('own1|fa');
       const cell = tr => tr ? tr.cells[3] : null;
@@ -121,26 +130,30 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
     ok('tổng quan: lô hồ sơ cũ hiện 47 tấn (klHoSoCu, như T.tt và báo cáo) kèm nhãn “hồ sơ cũ (nhập tay)”', !!r.b && r.b.klcu && r.b.so === r.mong47 && /hồ sơ cũ/.test(r.b.txt), JSON.stringify(r));
     ok('tổng quan: lô hồ sơ cũ đạt 97,9% dự kiến (47/48), không phải 0%', !!r.b && /97[,.]9%/.test(r.b.txt), JSON.stringify(r.b));
     ok('tổng quan: lô có phiếu cân vẫn theo tổng phiếu cân (21,75 tấn), không có nhãn hồ sơ cũ', !!r.a && !r.a.klcu && r.a.so === r.mongA, JSON.stringify(r.a)); }
+  });
 
   // ---------- 4. trang tổng hợp chủ rừng: ghi chú (thVe) ----------
+  await phan('4. tổng hợp chủ rừng', async () => {
   await w.evaluate(() => thMo('chu', 'own1')); await w.waitForSelector('#thBox');
   { const g = await w.$$eval('#thBox [data-thghichu] li', ls => ls.map(l => l.textContent));
     ok('tổng hợp chủ rừng: có ghi chú lô R-B lấy khối lượng nhập tay 47 tấn của hồ sơ cũ (phiếu cân 0 tấn)', g.length === 1 && /R-B/.test(g[0]) && /hồ sơ cũ 47 tấn/.test(g[0]) && /phiếu cân 0 tấn/.test(g[0]), JSON.stringify(g));
     ok('tổng hợp chủ rừng: lô R-A theo phiếu cân thì không có ghi chú', !g.some(x => /R-A/.test(x)), JSON.stringify(g)); }
   await w.keyboard.press('Escape'); await w.waitForTimeout(200);
   ok('tổng hợp chủ rừng: Esc đóng trang tổng hợp', !(await w.$('#thBox')));
+  });
 
   // ---------- 5. nút BM-02: đội 1 người ----------
-  const grab = async (sel, kieu) => { for (const f of fs.readdirSync(out)) fs.unlinkSync(path.join(out, f)); await w.click(sel); let f = null; for (let i = 0; i < 100 && !f; i++) { f = fs.readdirSync(out).find(x => kieu.test(x)); await w.waitForTimeout(200); } await w.waitForTimeout(500); return f ? path.join(out, f) : null; };
-  const names = async f => { if (!f) return []; if (f.endsWith('.docx')) return [path.basename(f)]; const z = await JSZip.loadAsync(fs.readFileSync(f)); return Object.keys(z.files).filter(n => !z.files[n].dir); };
+  await phan('5. BM-02 đội một người', async () => {
   await openLo('fa', 'xuat'); await w.click('[data-xtab=ld]'); await w.waitForTimeout(300);
   { const dis = await w.$$eval('button[data-act=dl][data-kind=bhld]', bs => bs.map(b => b.disabled));
     ok('nút BM-02 (cấp phát BHLĐ) dùng được ở lô có đội chỉ có Tổ trưởng', dis.length > 0 && dis.some(x => !x), JSON.stringify(dis));
     const n = dis.some(x => !x) ? await names(await grab('button[data-act=dl][data-kind=bhld]:not([disabled])', /\.(zip|docx)$/)) : [];
     const kt = n.length === 2 ? '' : await w.innerText('#main').catch(() => '');
     ok('BM-02: gói tải có đúng hai file, một của Đội 1 và một của Đội 2 (đội chỉ có Tổ trưởng)', n.length === 2 && n.every(x => /^02_/.test(x)) && n.some(x => /Doi_1/i.test(x)) && n.some(x => /Doi_2/i.test(x)), n.join(', ') + ' · ' + kt.slice(0, 300)); }
+  });
 
   // ---------- 6. phụ lục nhật ký truy xuất: tên công ty ----------
+  await phan('6. phụ lục nhật ký', async () => {
   await w.click('[data-xtab=hd]').catch(() => {}); await w.waitForTimeout(200);
   { const nk = await w.$('#nkDocx'); if (nk) await w.evaluate(() => { const d = document.getElementById('nhatKyTX'); if (d) d.open = true; });
     const bat = nk ? !(await nk.isDisabled()) : false;
@@ -154,8 +167,9 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
     ok('phụ lục nhật ký: chân trang kết thúc bằng tên công ty đang mở', !!f && chan.trim().endsWith(CTY), chan.slice(-160));
     ok('phụ lục nhật ký: không còn tên cố định “HAK GROUP”', !!f && !/HAK GROUP/i.test(doc + chan), (doc + ' | ' + chan).slice(0, 200));
     ok('phụ lục nhật ký: có sự kiện đổi số phiếu PA0 → PA1', /PA0/.test(doc) && /PA1/.test(doc), doc.slice(0, 300)); }
+  });
 
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   console.log('Ảnh chụp bố cục: ' + shots);
   await app.close(); process.exit(fail ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+})().catch(e => { console.log('LỖI  ngoại lệ ngoài các phần kiểm tra — ' + String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); console.error(e); process.exit(2); });

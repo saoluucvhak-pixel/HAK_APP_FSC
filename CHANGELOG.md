@@ -5,6 +5,7 @@
 - Tổng quan (`09`): cột “Đã cân” và tỷ lệ đạt của bảng toàn bộ lô dùng `klHoSoCu` như `T.tt` và báo cáo, kèm nhãn “hồ sơ cũ (nhập tay)” và tổng phiếu cân trong chú thích.
 - Phụ lục nhật ký truy xuất (`13-c`, `nkDocx`): tiêu đề và chân trang theo tên công ty đang mở (`theCompany()`), chỉ dùng “HAK GROUP” khi chưa có hồ sơ công ty.
 - Bản đồ mini GIS (`34`): bỏ lưới cứng 280px + 220px, dùng hàng tự xuống dòng nên không tràn ngang ở cửa sổ hẹp.
+- Thanh đầu trang: ở cửa sổ 700–950 px nút logo giữ đủ 34 px; trước đây bị ép còn 27 px và logo tràn khỏi nút (e2e đo ở 800 px phát hiện).
 - Kiểm thử: `tests/v3910-dong-bo.test.js` (10 test cho bốn bản sửa), `tests/v3910-commit-recovery.test.js` (9 test cho nhánh khôi phục `commitRecovery` của sao lưu), `scripts/e2e-v3910.js` đo bố cục `header.top`, `#ctxBar`, màn nhập liệu, `#dsHdNc`, `#dsHdVc` và mini GIS ở 800, 1024 và 1280 px, kiểm tra đối soát, tổng quan, ghi chú tổng hợp (`thVe`), BM-02 của đội chỉ có Tổ trưởng và tên công ty trên phụ lục nhật ký; ảnh chụp bố cục nằm trong báo cáo e2e của CI. Không đổi giấy phép, khóa, Product ID, `src/mamay.js`, `renderer/PhieuCan.html`, HAKR1 hay nội dung pháp lý BM-01..BM-20.
 
 ## 3.9.9 — Sửa nút BM-02 theo đội, sao lưu phiếu cân Sheets vào bản nháp, tổng hợp lô một đội và kiểm thử cấp phép trên Windows
