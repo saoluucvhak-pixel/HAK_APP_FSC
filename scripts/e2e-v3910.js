@@ -106,7 +106,7 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
   });
   await app.evaluate(({BrowserWindow}) => { const bw = BrowserWindow.getAllWindows()[0]; bw.setContentSize(1366, 800); }); await w.waitForTimeout(300);
 
-  const so = v => w.evaluate(v => formatNumber(v, 3), v);
+  const so = async v => new Intl.NumberFormat('vi-VN', {useGrouping: true, minimumFractionDigits: 0, maximumFractionDigits: 3}).format(v);   // như formatNumber(v, 3) của giao diện (hàm nằm trong phạm vi riêng, không gọi được từ ngoài)
   const grab = async (sel, kieu) => { for (const f of fs.readdirSync(out)) fs.unlinkSync(path.join(out, f)); await w.click(sel); let f = null; for (let i = 0; i < 100 && !f; i++) { f = fs.readdirSync(out).find(x => kieu.test(x)); await w.waitForTimeout(200); } await w.waitForTimeout(500); return f ? path.join(out, f) : null; };
   const names = async f => { if (!f) return []; if (f.endsWith('.docx')) return [path.basename(f)]; const z = await JSZip.loadAsync(fs.readFileSync(f)); return Object.keys(z.files).filter(n => !z.files[n].dir); };
   // ---------- 2. đối soát sản lượng ----------
@@ -134,7 +134,11 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
 
   // ---------- 4. trang tổng hợp chủ rừng: ghi chú (thVe) ----------
   await phan('4. tổng hợp chủ rừng', async () => {
-  await w.evaluate(() => thMo('chu', 'own1')); await w.waitForSelector('#thBox');
+  // mở như người dùng: Tìm kiếm (Ctrl+K) theo đuôi CCCD của chủ rừng → nút “Tổng hợp” của kết quả chủ rừng
+  await w.keyboard.press('Control+k'); await w.waitForSelector('#tkInput'); await w.fill('#tkInput', '5459'); await w.waitForTimeout(400);
+  const thIdx = await w.$$eval('[data-tkth]', bs => { const len = b => /NGUYỄN VĂN MỘT/.test((b.parentElement || b).innerText || ''); /* hàng kết quả: nút mục + nút Tổng hợp */ const b = bs.find(len); return b ? b.dataset.tkth : null; });
+  ok('tìm kiếm theo CCCD chủ rừng có nút Tổng hợp cho chủ rừng', thIdx != null, await w.innerText('#tkPanel').catch(() => ''));
+  await w.click('[data-tkth="' + thIdx + '"]'); await w.waitForSelector('#thBox');
   { const g = await w.$$eval('#thBox [data-thghichu] li', ls => ls.map(l => l.textContent));
     ok('tổng hợp chủ rừng: có ghi chú lô R-B lấy khối lượng nhập tay 47 tấn của hồ sơ cũ (phiếu cân 0 tấn)', g.length === 1 && /R-B/.test(g[0]) && /hồ sơ cũ 47 tấn/.test(g[0]) && /phiếu cân 0 tấn/.test(g[0]), JSON.stringify(g));
     ok('tổng hợp chủ rừng: lô R-A theo phiếu cân thì không có ghi chú', !g.some(x => /R-A/.test(x)), JSON.stringify(g)); }
@@ -164,7 +168,7 @@ const CTY = 'CÔNG TY TNHH THỬ NGHIỆM CHẾ BIẾN LÂM SẢN AN THỊNH QU�
       doc = plain(await z.file('word/document.xml').async('string'));
       for (const n of ten.filter(n => /^word\/footer\d*\.xml$/.test(n))) chan += plain(await z.file(n).async('string')); }
     ok('phụ lục nhật ký: tiêu đề là tên công ty đang mở', !!f && doc.startsWith(CTY), doc.slice(0, 160));
-    ok('phụ lục nhật ký: chân trang kết thúc bằng tên công ty đang mở', !!f && chan.trim().endsWith(CTY), chan.slice(-160));
+    ok('phụ lục nhật ký: chân trang ghi tên công ty đang mở (sau số rừng, trước số trang)', !!f && chan.includes('Rừng R-A · ' + CTY), chan.slice(-160));
     ok('phụ lục nhật ký: không còn tên cố định “HAK GROUP”', !!f && !/HAK GROUP/i.test(doc + chan), (doc + ' | ' + chan).slice(0, 200));
     ok('phụ lục nhật ký: có sự kiện đổi số phiếu PA0 → PA1', /PA0/.test(doc) && /PA1/.test(doc), doc.slice(0, 300)); }
   });
