@@ -16,13 +16,14 @@ function nhatKyTruyXuatHtml() {
 async function nkDocx() {
   const f = curForest(), rec = curRec(); if (!f || !rec) return;
   const ev = nkSuKien(f), i = rec.info || {};
-  const blocks = [P('**HAK GROUP**', {al: 'left', sz: 24, after: 0}), P('Phụ lục BM-18 · Nhật ký truy xuất nguồn gốc FSC', {al: 'left', i: true, sz: 20, after: 60, bdb: true}),
+  let cty = 'HAK GROUP'; try { cty = String((theCompany() || {}).ten || '').trim() || 'HAK GROUP'; } catch (e) { /* chưa mở công ty: giữ tên chung */ }   // 3.9.10: tên công ty đang mở, như báo cáo (rpTenCongTy)
+  const blocks = [P('**' + cty + '**', {al: 'left', sz: 24, after: 0}), P('Phụ lục BM-18 · Nhật ký truy xuất nguồn gốc FSC', {al: 'left', i: true, sz: 20, after: 60, bdb: true}),
     P('**NHẬT KÝ TRUY XUẤT NGUỒN GỐC LÔ RỪNG**', {al: 'center', sz: 30, before: 160, after: 40}),
     P('Chủ rừng: ' + (curOwner().info.ten || '') + ' · Lô: ' + (i.maRung || '') + (i.tenRung ? ' · ' + i.tenRung : '') + (i.diaDiem ? ' · ' + i.diaDiem : ''), {al: 'center', i: true, sz: 22, after: 40}),
     P('Lập lúc ' + new Date().toLocaleString('vi-VN') + ' · ' + ev.length + ' sự kiện', {al: 'center', i: true, sz: 20, after: 120}),
     T([700, 2300, 2400, 9737], [['STT', 'Thời điểm', 'Loại sự kiện', 'Nội dung'], ...ev.map((e, k) => [String(k + 1), nkGio(e.at), (HAKNhatKyTX.LOAI[e.loai] || e.loai) + (e.nguoi ? ' (' + e.nguoi + ')' : ''), e.text])], {head: true, sz: 18}),
     P('Nhật ký được tổng hợp tự động từ dữ liệu đã lưu của lô; không thay thế BM-18 (Nhật ký khai thác hằng ngày).', {al: 'left', i: true, sz: 18, before: 140})];
-  download(await makeDocx(blocks, {landscape: true, footer: 'Phụ lục BM-18 · Nhật ký truy xuất · Rừng ' + (i.maRung || '') + ' · HAK Group'}), 'Phu_luc_BM-18_Nhat_ky_truy_xuat_' + slug(i.maRung || 'lo') + '.docx');
+  download(await makeDocx(blocks, {landscape: true, footer: 'Phụ lục BM-18 · Nhật ký truy xuất · Rừng ' + (i.maRung || '') + ' · ' + cty}), 'Phu_luc_BM-18_Nhat_ky_truy_xuat_' + slug(i.maRung || 'lo') + '.docx');
 }
 function nkIn() {
   const f = curForest(), rec = curRec(); if (!f || !rec) return; const ev = nkSuKien(f), i = rec.info || {};

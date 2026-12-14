@@ -1,5 +1,17 @@
 # HAK_APP_FSC — Hồ sơ nghiệm thu theo HAK MASTER V4.0
 
+## Bàn giao V3.9.10
+
+Trạng thái: **chờ phát hành**. Nhánh `claude/v3-9-10` từ main `0d41e0b` (v3.9.9); số liệu bộ cài, SHA-256 và CI sẽ ghi sau khi phát hành.
+
+- Sửa đồng bộ dữ liệu: đối soát sản lượng (`32-b`) dùng `klHoSoCu` khi lô chưa có phiếu cân (nhất quán `src/tonghop.js` và `33-in-tron-bo-pdf.js`), ghi nguồn hồ sơ cũ, không còn 0 tấn và lệch giả 100%; bảng toàn bộ lô ở tổng quan (`homeBangToanBoLoHtml`) dùng `klHoSoCu` cho cột “Đã cân” và tỷ lệ đạt như `T.tt` và báo cáo; `nkDocx` lấy tên công ty đang mở cho tiêu đề và chân trang.
+- Giao diện: mini GIS (`34`) đổi lưới cứng 280px + 220px sang hàng `flex-wrap`; `scripts/e2e-v3910.js` đo bounding-box của `header.top`, `#ctxBar`, màn Thông tin rừng, Nhân công, Xe và phiếu cân, `#dsHdNc`, `#dsHdVc`, `#miniGisBox` ở 800/1024/1280 px (không cuộn ngang, không tràn khung, không chồng ô cùng hàng, `#ctxBar` không đè header khi cuộn); ảnh chụp nằm trong báo cáo e2e (`reports/e2e/shots-v3910`).
+- Kiểm thử mới: `tests/v3910-dong-bo.test.js` (10 test; 6 test lỗi trên mã v3.9.9), `tests/v3910-commit-recovery.test.js` (9 test cho nhánh `commitRecovery`/`khoiPhuc` của `bk:restore`, trước đây chưa có test), e2e BM-02 đội chỉ có Tổ trưởng, ghi chú tổng hợp `thVe`, đối soát, tổng quan và phụ lục nhật ký.
+- Giữ bất biến: `src/mamay.js` (`bangBam`), `renderer/PhieuCan.html`, HAKR1, cấu trúc pháp lý BM-01..BM-20, Product ID và giấy phép.
+- Giới hạn còn lại: kiểm tra trực quan bộ cài Windows dựa trên ảnh chụp và số đo e2e của CI, chưa ai thử bằng tay trên máy thật; bộ cài chưa ký Authenticode.
+
+---
+
 ## Bàn giao V3.9.9
 
 Release `v3.9.9` phát hành ngày 14/12/2026 lúc 01:31 (giờ Việt Nam) từ commit `870f4a6f464c1d9473a714f5ba16e470822dcd91` trên main, sau khi gộp PR #147 (đầu nhánh `663c462b0566c68a96e7ae357f364c3c287a4f35`). Tag `v3.9.9` trỏ đúng commit này. Tag được tạo bởi run phát hành chạy tay (`workflow_dispatch`, `release_tag=v3.9.9`) theo phê duyệt của chủ sở hữu, vì môi trường phiên làm việc không cho đẩy tag trực tiếp. [Release v3.9.9](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.9) · [PR #147](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/147)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.10 — Đồng bộ khối lượng hồ sơ cũ, tên công ty trên phụ lục nhật ký, bản đồ mini GIS và kiểm tra màn hẹp
+- Đối soát sản lượng (`32-b`): lô hồ sơ cũ chưa có phiếu cân nhưng có `klHoSoCu` lấy thực tế từ số này (như `src/tonghop.js` và in trọn bộ PDF), ghi rõ nguồn hồ sơ cũ; thôi báo 0 tấn và cảnh báo lệch giả 100%. Lô có phiếu cân vẫn đối soát theo trạm cân.
+- Tổng quan (`09`): cột “Đã cân” và tỷ lệ đạt của bảng toàn bộ lô dùng `klHoSoCu` như `T.tt` và báo cáo, kèm nhãn “hồ sơ cũ (nhập tay)” và tổng phiếu cân trong chú thích.
+- Phụ lục nhật ký truy xuất (`13-c`, `nkDocx`): tiêu đề và chân trang theo tên công ty đang mở (`theCompany()`), chỉ dùng “HAK GROUP” khi chưa có hồ sơ công ty.
+- Bản đồ mini GIS (`34`): bỏ lưới cứng 280px + 220px, dùng hàng tự xuống dòng nên không tràn ngang ở cửa sổ hẹp.
+- Kiểm thử: `tests/v3910-dong-bo.test.js` (10 test cho bốn bản sửa), `tests/v3910-commit-recovery.test.js` (9 test cho nhánh khôi phục `commitRecovery` của sao lưu), `scripts/e2e-v3910.js` đo bố cục `header.top`, `#ctxBar`, màn nhập liệu, `#dsHdNc`, `#dsHdVc` và mini GIS ở 800, 1024 và 1280 px, kiểm tra đối soát, tổng quan, ghi chú tổng hợp (`thVe`), BM-02 của đội chỉ có Tổ trưởng và tên công ty trên phụ lục nhật ký; ảnh chụp bố cục nằm trong báo cáo e2e của CI. Không đổi giấy phép, khóa, Product ID, `src/mamay.js`, `renderer/PhieuCan.html`, HAKR1 hay nội dung pháp lý BM-01..BM-20.
+
 ## 3.9.9 — Sửa nút BM-02 theo đội, sao lưu phiếu cân Sheets vào bản nháp, tổng hợp lô một đội và kiểm thử cấp phép trên Windows
 - Kiểm tra xuất: BM-02 xuất theo từng đội (`BM_THEO.doi` có `02`), một đội lỗi không còn khóa nút BM-02 của cả lô; đội chỉ có Tổ trưởng vẫn có BM-02 như `src/bieumau.js`.
 - Bản nháp: nạp phiếu cân từ Google Sheets vào bản nháp luôn đặt cờ sao lưu, cờ giữ tới khi lưu bản nháp (sao lưu trước khi lưu lô).
