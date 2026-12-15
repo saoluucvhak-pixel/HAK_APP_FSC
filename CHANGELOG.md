@@ -1,5 +1,10 @@
 # Changelog
 
+## Chưa phát hành — Vá thư viện đọc Excel của công cụ in phiếu cân, sửa kiểm thử sao lưu chịu tắt máy
+- Công cụ in phiếu cân (`renderer/PhieuCan.html`): thay khối thư viện SheetJS 0.18.5 nhúng sẵn (hai lỗ hổng khi đọc file Excel, CVE-2023-30533 và CVE-2024-22363) bằng đúng bản 0.20.3 mà giao diện chính dùng (`node_modules/xlsx/dist/xlsx.full.min.js`). Phần còn lại của file (bố cục mm, khổ giấy, chữ, mã công cụ) giữ nguyên từng byte; `tests/phieucan.sha256` cập nhật theo.
+- Kiểm thử mới `tests/phieucan-sheetjs.test.js`: bản SheetJS nhúng từ 0.20.2 trở lên, ngoài khối thư viện thì trùng bản gốc, khối thư viện trùng `node_modules/xlsx`, và ghi rồi đọc lại bảng phiếu cân cho cùng dữ liệu.
+- `tests/backup-publish-sigkill-quet.test.js`: thay ngưỡng cố định `N - 4` bằng vị trí thật của thao tác xóa journal lấy từ vết thao tác (`tests/helpers/sigkill-quet.js` trả thêm `trace`). Ngưỡng cũ sai khi `fs.rmSync` đếm nhiều thao tác hơn (ví dụ Node 22.23 chạy thường báo lỗi ở k=24, N=29) dù mã sao lưu đúng.
+
 ## 3.9.10 — Đồng bộ khối lượng hồ sơ cũ, tên công ty trên phụ lục nhật ký, bản đồ mini GIS và kiểm tra màn hẹp
 - Đối soát sản lượng (`32-b`): lô hồ sơ cũ chưa có phiếu cân nhưng có `klHoSoCu` lấy thực tế từ số này (như `src/tonghop.js` và in trọn bộ PDF), ghi rõ nguồn hồ sơ cũ; thôi báo 0 tấn và cảnh báo lệch giả 100%. Lô có phiếu cân vẫn đối soát theo trạm cân.
 - Tổng quan (`09`): cột “Đã cân” và tỷ lệ đạt của bảng toàn bộ lô dùng `klHoSoCu` như `T.tt` và báo cáo, kèm nhãn “hồ sơ cũ (nhập tay)” và tổng phiếu cân trong chú thích.

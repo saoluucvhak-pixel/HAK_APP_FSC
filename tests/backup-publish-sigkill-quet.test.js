@@ -43,6 +43,12 @@ for (const [ten, withOld] of [['thay bản đã có', true], ['bản đầu tiê
     assert.equal(dry.status, 0, dry.stderr);
     const N = dry.ops;
     assert.ok(N >= 15, 'phải đếm được nhiều thao tác ghi, nhận ' + N);
+    /* Vị trí (đếm từ 1) của thao tác xóa journal cuối cùng: giết TRƯỚC thao tác thứ k nghĩa là k-1 thao tác đầu đã chạy, nên chỉ từ k > xoaJournal
+     * mới được phép mất journal mà ra bản mới. Lấy từ vết thao tác thật thay cho ngưỡng cố định N-4: số thao tác của fs.rmSync khác nhau
+     * giữa các bản Node/Electron (rmSync chạy bằng JS gọi unlinkSync bên trong, hoặc chạy hẳn trong C++), và syncDir không làm gì trên Windows. */
+    const tenJournal = path.basename(M.journal(probe.dest));
+    const xoaJournal = dry.trace.map(([ten, p]) => ten === 'unlinkSync' && path.basename(p) === tenJournal).lastIndexOf(true) + 1;
+    assert.ok(xoaJournal > 0 && xoaJournal <= N, 'phải thấy thao tác xóa journal trong vết (' + xoaJournal + '/' + N + ')');
     let daThayCu = 0, daGiuCu = 0, truocJournal = 0;
     for (let k = 1; k <= N + 1; k++) {
       const f = fixture(t, withOld);
@@ -69,7 +75,7 @@ for (const [ten, withOld] of [['thay bản đã có', true], ['bản đầu tiê
         if (isOld) { assert.ok(meta.equals(f.old.meta), 'manifest cũ nguyên byte (k=' + k + ')'); daGiuCu++; }
         else { assert.equal(doc.files[0].path, 'backup.sqlite'); daThayCu++; }
         // không có journal: hoặc chưa bắt đầu (giữ cũ), hoặc đã xong và vừa xóa journal ở bước dọn cuối (ra bản mới đã commit)
-        if (!coJournal && k <= N && !isOld) assert.ok(k >= N - 4, 'bản mới mà không có journal chỉ hợp lệ ở bước dọn cuối (k=' + k + ', N=' + N + ')');
+        if (!coJournal && k <= N && !isOld) assert.ok(k > xoaJournal, 'bản mới mà không có journal chỉ hợp lệ sau khi đã xóa journal ở bước dọn cuối (k=' + k + ', xóa journal ở thao tác ' + xoaJournal + ', N=' + N + ')');
         if (k === N + 1) assert.ok(isNew, 'không bị giết thì phải ra bản mới');
       }
       // stage nguồn không bị hỏng hay mất khi chưa commit

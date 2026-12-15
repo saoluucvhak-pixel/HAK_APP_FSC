@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PC = require('../src/phieucan');
 const FILE = path.join(__dirname, '..', 'renderer', 'PhieuCan.html');
-// Dấu vân tay của file công cụ gốc: đổi dù một byte (bố cục mm, khổ giấy, chữ) là kiểm thử này báo ngay. Chỉ cập nhật khi chủ động thay bản gốc mới.
+// Dấu vân tay của file công cụ (bản gốc, khối SheetJS đã nâng lên 0.20.3 theo tests/phieucan-sheetjs.test.js): đổi dù một byte (bố cục mm, khổ giấy, chữ) là kiểm thử này báo ngay. Chỉ cập nhật khi chủ động thay bản gốc mới.
 const SHA = fs.readFileSync(path.join(__dirname, 'phieucan.sha256'), 'utf8').trim();
 
 test('file công cụ in phiếu cân giữ nguyên bản gốc từng byte', () => {
