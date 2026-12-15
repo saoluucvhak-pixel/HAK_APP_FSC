@@ -4,7 +4,7 @@ const path = require('path');
 const {app, session, net, BrowserWindow} = require('electron');
 const fs = require('fs');
 module.exports = function taoPhieuCan(chinh) {
-/* CSP cho cửa sổ in phiếu cân: renderer/PhieuCan.html được giữ NGUYÊN BẢN (kiểm thử mã băm tests/phieucan.sha256) nên không chèn thẻ meta;
+/* CSP cho cửa sổ in phiếu cân: renderer/PhieuCan.html được giữ NGUYÊN BẢN, chỉ thay khối thư viện SheetJS (kiểm thử mã băm tests/phieucan.sha256 và tests/phieucan-sheetjs.test.js) nên không chèn thẻ meta;
  * thay vào đó bộ xử lý giao thức file:// của phiên mặc định thêm header Content-Security-Policy cho ĐÚNG file đó (script chỉ chạy theo mã băm
  * tính từ chính file, không tải tài nguyên ngoài). Mọi file khác đi qua nguyên vẹn. Giữ phiên mặc định để công cụ còn đọc được cài đặt
  * đã lưu trong localStorage. HAKQN_PC_CSP_EXTRA (chỉ khi chạy từ mã nguồn): JSON bổ sung chỉ thị, dùng khi rà vi phạm CSP. */
