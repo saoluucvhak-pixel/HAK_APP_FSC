@@ -1,8 +1,10 @@
 # Changelog
 
-## Chưa phát hành — Vá thư viện đọc Excel của công cụ in phiếu cân, sửa kiểm thử sao lưu chịu tắt máy
+## Chưa phát hành — Vá thư viện đọc Excel của công cụ in phiếu cân, dọn tệp đích cũ sau khi đổi thư mục dữ liệu, sửa kiểm thử sao lưu chịu tắt máy
 - Công cụ in phiếu cân (`renderer/PhieuCan.html`): thay khối thư viện SheetJS 0.18.5 nhúng sẵn (hai lỗ hổng khi đọc file Excel, CVE-2023-30533 và CVE-2024-22363) bằng đúng bản 0.20.3 mà giao diện chính dùng (`node_modules/xlsx/dist/xlsx.full.min.js`). Phần còn lại của file (bố cục mm, khổ giấy, chữ, mã công cụ) giữ nguyên từng byte; `tests/phieucan.sha256` cập nhật theo.
 - Kiểm thử mới `tests/phieucan-sheetjs.test.js`: bản SheetJS nhúng từ 0.20.2 trở lên, ngoài khối thư viện thì trùng bản gốc, khối thư viện trùng `node_modules/xlsx`, và ghi rồi đọc lại bảng phiếu cân cho cùng dữ liệu.
+- Đổi thư mục dữ liệu, chế độ ghi đè (`src/datamove.js`, báo cáo KCS 06/12 mục m8): ngay sau khi lưu cấu hình, `relocate` ghi phiếu `hakqn.sqlite.don-thay-cu` liệt kê các tệp `hakqn.sqlite*.thay-<stamp>` đã cất và bản `truoc-ghi-de`. Máy tắt trước khi xóa xong thì `recoverInterrupted` (lúc mở lại ứng dụng hoặc lần đổi/khôi phục sau) xóa nốt đúng các tệp đó, chỉ khi đích còn và bản `truoc-ghi-de` còn; trước đây chúng nằm lại vô thời hạn.
+- Cùng chỗ: khôi phục tệp `.thay-` chỉ khi file chính vắng mặt, theo bộ cùng dấu thời gian (`-wal`/`-shm` trước, file chính sau). Trước đây một `-wal.thay-` cũ có thể bị đặt cạnh bản mới đã công bố, và SQLite sẽ áp WAL cũ lên bản mới. Kiểm thử `tests/datamove-don-thay.test.js`; `tests/relocate-sigkill-moi-pha.test.js` kiểm thêm pha `after-commit` không còn tệp đích cũ.
 - `tests/backup-publish-sigkill-quet.test.js`: thay ngưỡng cố định `N - 4` bằng vị trí thật của thao tác xóa journal lấy từ vết thao tác (`tests/helpers/sigkill-quet.js` trả thêm `trace`). Ngưỡng cũ sai khi `fs.rmSync` đếm nhiều thao tác hơn (ví dụ Node 22.23 chạy thường báo lỗi ở k=24, N=29) dù mã sao lưu đúng.
 
 ## 3.9.10 — Đồng bộ khối lượng hồ sơ cũ, tên công ty trên phụ lục nhật ký, bản đồ mini GIS và kiểm tra màn hẹp

@@ -242,13 +242,51 @@ function recoverReplaceJournal(destDir, log, userDir) {
   return done;
 }
 
+/* Phiếu dọn tệp đích cũ của relocate (chế độ ghi đè): chỉ ghi SAU KHI cấu hình đã trỏ sang đích, nên có phiếu nghĩa là đã commit.
+ * Liệt kê các tệp hakqn.sqlite*.thay-<stamp> đã cất và bản dự phòng truoc-ghi-de đã kiểm tra. Máy tắt giữa commit và lúc xóa thì lần
+ * recoverInterrupted sau xóa nốt (trước đây các tệp này nằm lại vô thời hạn vì đích đã tồn tại). */
+const DON_THAY = Settings.DB_NAME + '.don-thay-cu';
+function ghiPhieuDonThay(destDir, replaced, backupFile) {
+  const f = path.join(destDir, DON_THAY), tmp = f + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({v: 1, files: replaced.map(([, r]) => path.basename(r)), backupFile: backupFile || null}), {mode: 0o600});
+  fs.renameSync(tmp, f);
+}
+function donThayDaCommit(destDir, log) {
+  const done = [], f = path.join(destDir, DON_THAY), dest = path.join(destDir, Settings.DB_NAME);
+  try { fs.unlinkSync(f + '.tmp'); } catch (e) { /* không có */ }
+  let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') log('WARN', 'Phiếu dọn tệp đích cũ không đọc được: ' + e.message); return done; }
+  const ten = /^hakqn\.sqlite(?:-wal|-shm)?\.thay-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+  // Chỉ xóa khi phiếu hợp lệ, đích đang có (đã commit) và bản dự phòng truoc-ghi-de đã kiểm tra còn đó; thiếu gì thì giữ nguyên để không mất bản cũ.
+  if (!(j && j.v === 1 && Array.isArray(j.files) && j.files.every(n => typeof n === 'string' && ten.test(n)) && typeof j.backupFile === 'string' && path.isAbsolute(j.backupFile) && fs.existsSync(j.backupFile) && fs.existsSync(dest))) {
+    log('WARN', 'Giữ tệp đích cũ: phiếu dọn không hợp lệ, đích hoặc bản dự phòng không còn.');
+    return done;
+  }
+  for (const n of j.files) {
+    try { fs.unlinkSync(path.join(destDir, n)); done.push('xóa tệp đích cũ ' + n); }
+    catch (e) { if (e.code !== 'ENOENT') { log('WARN', 'Không xóa được tệp đích cũ ' + n + ': ' + e.message); return done; } }
+  }
+  fs.unlinkSync(f);
+  return done;
+}
+
 function recoverInterruptedLocked(destDir, log, userDir) {
   const done = recoverReplaceJournal(destDir, log, userDir);
+  try { done.push(...donThayDaCommit(destDir, log)); } catch (e) { log('WARN', 'Dọn tệp đích cũ lỗi: ' + e.message); }
   let names = []; try { names = fs.readdirSync(destDir); } catch (e) { return done; }
   const dest = path.join(destDir, Settings.DB_NAME);
+  /* Chỉ khôi phục khi file chính vắng mặt, và khôi phục theo bộ cùng dấu thời gian: -wal/-shm cũ trước, file chính sau cùng (máy tắt giữa chừng
+   * thì file chính .thay- vẫn còn nên lần sau làm tiếp). Không bao giờ đặt -wal/-shm cũ cạnh một file chính khác (bản mới đã công bố):
+   * SQLite sẽ áp WAL cũ lên trang của bản mới. */
   for (const n of names) {
-    const m = /^hakqn\.sqlite(-wal|-shm)?\.thay-(.+)$/.exec(n);
-    if (m && !fs.existsSync(dest + (m[1] || ''))) { try { fs.renameSync(path.join(destDir, n), dest + (m[1] || '')); done.push('khôi phục ' + n); log('WARN', 'Khôi phục file đích bị đổi tên dở: ' + n); } catch (e) { /* để lần sau */ } }
+    const m = /^hakqn\.sqlite\.thay-(.+)$/.exec(n);
+    if (!m || fs.existsSync(dest)) continue;
+    try {
+      for (const x of ['-wal', '-shm']) {
+        const phu = path.join(destDir, Settings.DB_NAME + x + '.thay-' + m[1]);
+        if (names.includes(path.basename(phu)) && !fs.existsSync(dest + x)) { fs.renameSync(phu, dest + x); done.push('khôi phục ' + path.basename(phu)); }
+      }
+      fs.renameSync(path.join(destDir, n), dest); done.push('khôi phục ' + n); log('WARN', 'Khôi phục file đích bị đổi tên dở: ' + n);
+    } catch (e) { /* để lần sau */ }
   }
   for (const n of names) {
     // gồm cả -wal/-shm/-journal của file staging và journal tạm (.start-) chưa kịp công bố; chỉ tới đây khi không còn journal thật (đã xử lý ở trên)
@@ -387,6 +425,10 @@ async function relocate(o) {
     try { await step('commit'); o.commitConfig(); }
     catch (e) { throw new RelocError('CONFIG_FAILED', 'Không lưu được cấu hình đường dẫn mới: ' + (e.message || e) + '. Vẫn dùng vị trí cũ, dữ liệu ở đích được giữ nguyên.'); }
     committed = true;
+    if ((o._replaced || []).length) {
+      try { ghiPhieuDonThay(o.destDir, o._replaced, backupFile); }
+      catch (e) { log('WARN', 'Không ghi được phiếu dọn tệp đích cũ: ' + e.message); }
+    }
     try { await step('after-commit'); }
     catch (e) {
       if (e.simulateCrash) throw e;
@@ -394,7 +436,8 @@ async function relocate(o) {
     }
     // thành công: bản dự phòng đã kiểm tra, xóa các file đích cũ đã đổi tên tạm
     let kept = [];
-    for (const [, r] of (o._replaced || [])) { try { fs.unlinkSync(r); } catch (e) { kept.push(r); } }
+    for (const [, r] of (o._replaced || [])) { try { fs.unlinkSync(r); } catch (e) { if (e.code !== 'ENOENT') kept.push(r); } }
+    if (!kept.length && (o._replaced || []).length) { try { fs.unlinkSync(path.join(o.destDir, DON_THAY)); } catch (e) { /* chưa ghi được phiếu */ } }
     undo.length = 0;
     return {ok: true, choice, newStore, backupFile, replacedKept: kept};
   } catch (e) {
@@ -702,4 +745,4 @@ async function replaceDatabase(o) {
   }
 }
 
-module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, replaceDatabase, recoverInterrupted, RelocError, REQUIRED_TABLES};
+module.exports = {assertSameBinding, inspect, cleanSidecars, fingerprint, sameFp, openExclusive, relocate, replaceDatabase, recoverInterrupted, RelocError, REQUIRED_TABLES, DON_THAY};

@@ -670,8 +670,9 @@ else {
         for(const entry of registry.items) {
           if(entry.removed||entry.chuaRoThuMuc) continue;
           const dir=entry.dataDir||ud, journal=path.join(dir,Settings.DB_NAME+'.hakreplace-journal');
-          try { fs.lstatSync(journal); }
-          catch(error) { if(error.code==='ENOENT') continue; throw error; }
+          // có journal thay thế, hoặc phiếu dọn tệp đích cũ của lần đổi thư mục đã commit (máy tắt trước khi xóa xong)
+          const coTep=f=>{ try { fs.lstatSync(f); return true; } catch(error) { if(error.code==='ENOENT') return false; throw error; } };
+          if(!coTep(journal)&&!coTep(path.join(dir,DM.DON_THAY))) continue;
           DsCongTy.kiemTraVungDuLieu(registry,ud,entry.mst,dir);
           DM.recoverInterrupted(dir,log,{userDir:ud});
         }

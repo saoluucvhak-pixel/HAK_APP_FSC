@@ -81,7 +81,11 @@ for (const choice of ['overwrite', '']) for (const pha of PHA) {
     const r = chay(CHILD, f.args.concat([pha]), 0);
     assert.ok(r.signal === 'SIGKILL' || (r.status === 0 && /retire-(wal|shm)/.test(pha)), pha + ': ' + r.signal + '/' + r.status + ' ' + r.stderr);
     const k = kiem(f, choice, pha);
-    if (pha === 'after-commit') assert.equal(k.moi, true, 'đã commit cấu hình thì trỏ sang đích');
+    if (pha === 'after-commit') {
+      assert.equal(k.moi, true, 'đã commit cấu hình thì trỏ sang đích');
+      // máy tắt sau commit, trước khi xóa tệp đích cũ: replay xóa nốt theo phiếu DON_THAY (KCS m8), bản cũ vẫn còn ở truoc-ghi-de
+      assert.deepEqual(fs.readdirSync(f.destDir).filter(n => /\.thay-/.test(n) || n.startsWith(DM.DON_THAY)), [], 'không còn tệp đích cũ hay phiếu dọn');
+    }
     else if (r.signal === 'SIGKILL') assert.equal(k.moi, false, 'chưa tới commit thì cấu hình vẫn là vị trí cũ');
   });
 }
