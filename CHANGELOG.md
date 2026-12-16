@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.9.12 — Bớt bước nhập phiếu cân và xuất hồ sơ: “Cập nhật và lưu vào lô” theo hợp đồng, “Ghi và lưu vào lô” khi tra cứu theo lô, tự thêm xe từ Danh mục, một nút tải toàn bộ hồ sơ
+## 3.9.13 — Bớt bước nhập phiếu cân và xuất hồ sơ: “Cập nhật và lưu vào lô” theo hợp đồng, “Ghi và lưu vào lô” khi tra cứu theo lô, tự thêm xe từ Danh mục, một nút tải toàn bộ hồ sơ
 - Nút chính mới “Cập nhật và lưu vào lô” (`gsApplySave`, `17-h` `gsLuuLo`): ghi như trước rồi lưu ngay từng lô vừa đổi bằng đúng đường “Lưu dữ liệu vào lô” (`stSave`: cùng kiểm tra, cùng sao lưu, cùng hỏi khi trùng số phiếu ở lô khác). Lô lưu lỗi (ví dụ thiếu thông tin xe, phiếu cần đối chiếu) giữ nguyên bản nháp; kết quả nêu lý do kèm nút “Mở lô”. Lô đang có thay đổi chưa lưu từ trước thì không tự lưu. Nút cũ đổi tên “Chỉ ghi bản nháp” (nút phụ), hành vi giữ nguyên.
 - Tự tích sẵn mọi phiếu Mới và Đổi khi mở hộp và khi bấm “Chọn phần mới” (`gsDefaults`). Trước đây phiếu Đổi chỉ tích khi đổi biển số, nên phiếu chỉ bổ sung giờ cân, cân 1/2 hay đơn giá không được ghi.
 - Hộp xác nhận chỉ hiện khi tạo chủ rừng hoặc lô mới. Chỉ thiếu xe thì tự thêm xe vào danh sách xe của lô và báo trong kết quả (trước đây hỏi riêng).
@@ -10,6 +10,10 @@
 - Tab Xuất hồ sơ (`13` `panelXuat`): “Tải toàn bộ hồ sơ” thành nút chính ở đầu tab. Tải đợt 1, đợt 2, quy trình theo đợt và in đợt 2 (giấy trắng, in nền, in đè) gập trong khối “In nhiều đợt” (`#xuatNhieuDot`); khối tự mở khi lô chưa có phiếu cân hoặc đang in dở theo đợt, mở/gập tay thì nhớ theo lô trong phiên. Nút, mã thao tác và nội dung các phần giữ nguyên.
 - Kiểm thử mới `tests/nang-cap-3912.test.js` (tự thêm xe từ Danh mục, nút ghi và lưu, bố cục tab Xuất hồ sơ). Bộ bọc e2e `scripts/_hd30.js` mở khối gập khi chờ phần tử bên trong (như người dùng bấm mở); `e2e-doichieu30`, `e2e-nghiemthu30`, `e2e-phieu-chua-gan` mở khối “In nhiều đợt” trước khi thao tác.
 - Kiểm thử `scripts/e2e-sheets-hop-dong.js`: hợp đồng 300 phiếu (25 trang) bỏ chọn tất cả rồi chọn tất cả, phiếu ở trang 2 cũng được chọn; hợp đồng mới HD-I09 (lô, xe có sẵn) bấm “Cập nhật và lưu vào lô”: không hộp xác nhận, 3 phiếu vào dữ liệu đã lưu.
+
+## 3.9.12 — "Sao lưu ngay" báo được lỗi chép sang USB / ổ ngoài
+- Kho sao lưu, nút "Sao lưu ngay" (`bk:autoNow` trong `src/ipc/backup-ipc.js`): khi đã đặt thư mục sao lưu thứ hai (USB hoặc ổ ngoài), lệnh chờ bước chép sang thư mục đó (`autoBkCopyP`) xong rồi mới trả kết quả. Trước đây màn hình báo "Đã tự sao lưu" ngay khi bản chính xong, còn lỗi chép sang ổ ngoài (ổ đã rút, hết chỗ) không hiện ở lần bấm đó vì bước chép chạy sau trong `setImmediate`. Tự sao lưu chạy nền vẫn không chờ ổ ngoài, nên lưu, nhập và khôi phục không bị ổ chậm giữ lại (PR #153).
+- Kiểm thử: `tests/goi-sua-398.test.js` thêm một ca kiểm tra `bk:autoNow` chờ `autoBkCopyP` trước khi trả kết quả.
 
 ## 3.9.11 — Vá thư viện đọc Excel của công cụ in phiếu cân, dọn tệp đích cũ sau khi đổi thư mục dữ liệu, sửa kiểm thử sao lưu chịu tắt máy
 - Công cụ in phiếu cân (`renderer/PhieuCan.html`): thay khối thư viện SheetJS 0.18.5 nhúng sẵn (hai lỗ hổng khi đọc file Excel, CVE-2023-30533 và CVE-2024-22363) bằng đúng bản 0.20.3 mà giao diện chính dùng (`node_modules/xlsx/dist/xlsx.full.min.js`). Phần còn lại của file (bố cục mm, khổ giấy, chữ, mã công cụ) giữ nguyên từng byte; `tests/phieucan.sha256` cập nhật theo.
