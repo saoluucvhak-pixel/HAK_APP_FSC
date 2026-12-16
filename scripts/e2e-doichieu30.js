@@ -44,6 +44,7 @@ const P = (so, ngay, bks, kl) => ({soPhieu: so, ngay, bienSo: bks, kl, klKg: Mat
   let r;
   // đợt 2: in đè bị chặn, in nền được và không có chữ Bản nháp
   await w.click('[data-xtab=all]').catch(() => {}); await w.waitForTimeout(300);
+  await w.evaluate(() => { const d = document.getElementById('xuatNhieuDot'); if (d) d.open = true; }); await w.waitForTimeout(100);   // 3.9.12: phần in nhiều đợt nằm trong khối gập “In nhiều đợt”
   const d2 = await w.$$eval('button[data-act=d2dl]', b => b.map(x => x.dataset.mode + ':' + (x.dataset.keys || ''))).catch(() => []);
   const k09 = (d2.find(x => /^nen:09:hd:/.test(x)) || '').slice(4), SEL = m => 'button[data-act=' + (m === 'ok' ? 'd2confirm' : 'd2dl') + ']' + (m === 'ok' ? '' : '[data-mode=' + m + ']') + '[data-keys="' + k09 + '"]';
   const nenBtn = k09 && await w.$(SEL('nen'));

@@ -105,8 +105,8 @@ function boc(w) {
     if (typeof sel !== 'string' || o.state === 'hidden' || o.state === 'detached') return goc.waitForSelector(sel, o);
     const t = o.timeout == null ? 30000 : o.timeout;
     const r = await goc.waitForSelector(sel, {...o, timeout: Math.min(t, 1500)}).catch(() => null); if (r) return r;
-    await timMuc(sel);
-    let dung = false; const poll = (async () => { const dl = Date.now() + t; while (!dung && Date.now() < dl) { await moTabCon(sel); await w.waitForTimeout(200); } })();   // PR C: phần tử vẽ chậm, nằm ở tab con đang ẩn của Sao lưu và khôi phục: mở tab con chứa nó
+    await timMuc(sel); await moGap(sel);   // 3.9.12: phần tử nằm trong khối gập (vd “In nhiều đợt” ở tab Xuất hồ sơ): mở khối gập như người dùng
+    let dung = false; const poll = (async () => { const dl = Date.now() + t; while (!dung && Date.now() < dl) { await moTabCon(sel); await moGap(sel); await w.waitForTimeout(200); } })();   // PR C: phần tử vẽ chậm, nằm ở tab con đang ẩn của Sao lưu và khôi phục: mở tab con chứa nó
     try { return await goc.waitForSelector(sel, o); } finally { dung = true; await poll.catch(() => {}); }
   };
   return w;

@@ -95,7 +95,7 @@ function stBar(kind, rec) {
     ' <span class="row" style="display:inline-flex;gap:6px;margin-left:8px"><button class="btn sm" data-act="stSave">Lưu dữ liệu vào lô</button><button class="btn ghost sm" data-act="stDiscard">Bỏ thay đổi</button></span></div>' : '';
   const miss = st && (kind === 'pc' || kind === 'dx') ? [...new Set(st.cur.pc.map(p => p.bienSo).filter(b => b && !st.cur.dx.some(x => HAKStage.bienKey(x.bienSo) === HAKStage.bienKey(b))))] : [];
   const missBar = miss.length ? '<div class="msg warn" id="stMissXe">Biển số có trong phiếu cân nhưng <b>chưa có trong danh sách xe của lô</b>: ' + miss.slice(0, 12).map(b => '<b>' + esc(b) + '</b>').join(', ') +
-  (miss.length > 12 ? ' … và ' + (miss.length - 12) + ' biển khác' : '') + '. <button class="btn sm" data-act="stThemXeTuPhieu" id="stThemXeTuPhieu">⚡ Tự động gán &amp; thêm nhanh toàn bộ xe vào đội</button> <span class="mut">Xe đã có trong Danh mục xe được gán đủ thông tin; xe chưa có được tạo nhanh trong Danh mục để hoàn thiện sau.</span></div>' : '';
+  (miss.length > 12 ? ' … và ' + (miss.length - 12) + ' biển khác' : '') + '. <button class="btn sm" data-act="stThemXeTuPhieu" id="stThemXeTuPhieu">⚡ Tự động gán &amp; thêm nhanh toàn bộ xe vào đội</button> <span class="mut">Xe đã có trong Danh mục xe tự được thêm khi bấm “Lưu dữ liệu vào lô”. Xe chưa có trong Danh mục: bấm nút này để tạo nhanh, rồi bổ sung chủ xe, người ký.</span></div>' : '';
   const lech = kind === 'nc' || kind === 'dx' ? dmThanhLech(kind) : '', thanh = add || info ? '<div class="row stToolbar">' + add + info + '</div>' : '';
   return (thanh || lech || missBar || bar ? '<div class="card stBarCard">' + thanh + lech + missBar + bar + '</div>' : '') + stPendBox(kind) + stReportBox(kind) + nhatKyNapBox(kind);
 }

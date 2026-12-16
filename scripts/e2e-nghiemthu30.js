@@ -81,6 +81,7 @@ const plain = xml => (xml.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || []).map(a => a.r
   ok('lô đã chốt: dữ liệu giữ nguyên (tên cũ “Công nhân cưa”, dấu vân tay không đổi)', JSON.stringify(fb1) === JSON.stringify(fb0) && fb1.nc.some(r => r.chucDanh === 'Công nhân cưa') && V.bamDuLieu(fb1) === fb1.chot.hashDL);
   for (const x of fs.readdirSync(out)) fs.unlinkSync(path.join(out, x));
   await moRung('fb', 'xuat'); await w.click('[data-xtab=all]').catch(() => {}); await w.waitForTimeout(300);
+  await w.evaluate(() => { const d = document.getElementById('xuatNhieuDot'); if (d) d.open = true; }); await w.waitForTimeout(100);   // 3.9.12: nút gói đợt 2 nằm trong khối gập “In nhiều đợt”
   const nut = await w.$('button[data-act=dl][data-kind=cuoi]:not([disabled])'); let zb = null;   // gói cuối kỳ: hợp đồng, nghiệm thu, thanh toán
   if (nut) { await nut.click(); for (let i = 0; i < 120 && !zb; i++) { zb = fs.readdirSync(out).find(x => x.endsWith('.zip')); await w.waitForTimeout(200); } await w.waitForTimeout(400); }
   const tb = zb ? await (async () => { const zz = await JSZip.loadAsync(fs.readFileSync(path.join(out, zb))); let s = ''; for (const n of Object.keys(zz.files).filter(n => /\.docx$/.test(n))) s += plain(await (await JSZip.loadAsync(await zz.file(n).async('nodebuffer'))).file('word/document.xml').async('string')) + ' '; return s; })() : '';
