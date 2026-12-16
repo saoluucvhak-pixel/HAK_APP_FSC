@@ -36,6 +36,7 @@ let fail = 0; const ok = (n, c) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ') + 
   await w.setInputFiles('input[data-file="pc"]', path.join(FIX, 'test_phieucan.xlsx')); await w.waitForTimeout(400); await xacNhanHopDongPhieu(w); await stSave(w);
   await w.click('[data-ftab=xuat]'); await w.click('[data-xtab=all]');
   for (const [k, v] of [['soKT', '07'], ['soVC', '09'], ['ngayKy', '01/10/2026']]) await require('./lib-stage').setExp(w, k, v);
+  await w.evaluate(() => { const d = document.getElementById('xuatNhieuDot'); if (d) d.open = true; }); await w.waitForTimeout(100);   // 3.9.12: nút tải theo đợt nằm trong khối gập “In nhiều đợt”; mở như người dùng để bấm được mọi nút tải
   const btns = await w.$$('button[data-act=dl]'); let done = 0; const disabled = [];
   for (let bi = 0; bi < btns.length; bi++) {
     const b = (await w.$$('button[data-act=dl]'))[bi];   // lấy lại nút mỗi lần: sau khi tải, thông báo cảnh báo làm giao diện vẽ lại
