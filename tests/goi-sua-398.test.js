@@ -167,3 +167,10 @@ test('ghi vào hồ sơ từ Google Sheets: diện tích đo theo tọa độ v�
   assert.match(m.slice(i - 400, i + 300), /setImmediate/); assert.doesNotMatch(m.slice(m.indexOf('const task = '), i), /AutoBackup\.copyTo\(/, 'copyTo không chạy đồng bộ trong chuỗi autoBkP');
   assert.match(rd('src/main-smoke.js'), /autoBkCopyP/);
 });
+
+test('"Sao lưu ngay" (bk:autoNow) chờ chép sang thư mục thứ hai xong rồi mới trả kết quả, để màn hình báo được lỗi USB / ổ ngoài', () => {
+  const b = rd('src/ipc/backup-ipc.js'), i = b.indexOf("'bk:autoNow'"), h = b.slice(i, b.indexOf('\n', i));
+  assert.ok(i > 0);
+  assert.match(h, /await chinh\.runAutoBackup\(true, true\);[^]*chinh\.autoBkCopyP[^]*await chep\.catch\(/);
+  assert.ok(h.indexOf('autoBkCopyP') < h.lastIndexOf('return {ok:'), 'chờ autoBkCopyP trước khi trả kết quả');
+});
