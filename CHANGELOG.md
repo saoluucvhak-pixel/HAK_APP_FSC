@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.12 — "Sao lưu ngay" báo được lỗi chép sang USB / ổ ngoài
+- Kho sao lưu, nút "Sao lưu ngay" (`bk:autoNow` trong `src/ipc/backup-ipc.js`): khi đã đặt thư mục sao lưu thứ hai (USB hoặc ổ ngoài), lệnh chờ bước chép sang thư mục đó (`autoBkCopyP`) xong rồi mới trả kết quả. Trước đây màn hình báo "Đã tự sao lưu" ngay khi bản chính xong, còn lỗi chép sang ổ ngoài (ổ đã rút, hết chỗ) không hiện ở lần bấm đó vì bước chép chạy sau trong `setImmediate`. Tự sao lưu chạy nền vẫn không chờ ổ ngoài, nên lưu, nhập và khôi phục không bị ổ chậm giữ lại (PR #153).
+- Kiểm thử: `tests/goi-sua-398.test.js` thêm một ca kiểm tra `bk:autoNow` chờ `autoBkCopyP` trước khi trả kết quả.
+
 ## 3.9.11 — Vá thư viện đọc Excel của công cụ in phiếu cân, dọn tệp đích cũ sau khi đổi thư mục dữ liệu, sửa kiểm thử sao lưu chịu tắt máy
 - Công cụ in phiếu cân (`renderer/PhieuCan.html`): thay khối thư viện SheetJS 0.18.5 nhúng sẵn (hai lỗ hổng khi đọc file Excel, CVE-2023-30533 và CVE-2024-22363) bằng đúng bản 0.20.3 mà giao diện chính dùng (`node_modules/xlsx/dist/xlsx.full.min.js`). Phần còn lại của file (bố cục mm, khổ giấy, chữ, mã công cụ) giữ nguyên từng byte; `tests/phieucan.sha256` cập nhật theo.
 - Kiểm thử mới `tests/phieucan-sheetjs.test.js`: bản SheetJS nhúng từ 0.20.2 trở lên, ngoài khối thư viện thì trùng bản gốc, khối thư viện trùng `node_modules/xlsx`, và ghi rồi đọc lại bảng phiếu cân cho cùng dữ liệu.
