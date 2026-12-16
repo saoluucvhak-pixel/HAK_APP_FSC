@@ -1,8 +1,11 @@
 # Changelog
 
-## 3.9.12 — Chọn tất cả phiếu cân trong hộp dữ liệu Google Sheets theo hợp đồng
+## 3.9.12 — Lấy phiếu cân từ Google Sheets theo hợp đồng còn 3 bước: tự tích phiếu, một nút “Cập nhật và lưu vào lô”, ít hộp xác nhận
+- Nút chính mới “Cập nhật và lưu vào lô” (`gsApplySave`, `17-h` `gsLuuLo`): ghi như trước rồi lưu ngay từng lô vừa đổi bằng đúng đường “Lưu dữ liệu vào lô” (`stSave`: cùng kiểm tra, cùng sao lưu, cùng hỏi khi trùng số phiếu ở lô khác). Lô lưu lỗi (ví dụ thiếu thông tin xe, phiếu cần đối chiếu) giữ nguyên bản nháp; kết quả nêu lý do kèm nút “Mở lô”. Lô đang có thay đổi chưa lưu từ trước thì không tự lưu. Nút cũ đổi tên “Chỉ ghi bản nháp” (nút phụ), hành vi giữ nguyên.
+- Tự tích sẵn mọi phiếu Mới và Đổi khi mở hộp và khi bấm “Chọn phần mới” (`gsDefaults`). Trước đây phiếu Đổi chỉ tích khi đổi biển số, nên phiếu chỉ bổ sung giờ cân, cân 1/2 hay đơn giá không được ghi.
+- Hộp xác nhận chỉ hiện khi tạo chủ rừng hoặc lô mới. Chỉ thiếu xe thì tự thêm xe vào danh sách xe của lô và báo trong kết quả (trước đây hỏi riêng).
 - Hộp “Dữ liệu Google Sheets” theo hợp đồng, bảng phiếu cân (`17-g`, `17-h`): thêm ô “chọn tất cả” ở đầu cột chọn. Ô này chọn hoặc bỏ chọn mọi phiếu Mới/Đổi khớp bộ lọc và ô tìm đang dùng, ở mọi trang (bảng chỉ hiện 12 phiếu một trang). Phiếu Trùng, Nghi đổi số, Lệch CCCD vẫn khóa như cũ. Trước đây “Chọn phần mới” không tích các phiếu Đổi chỉ bổ sung giờ cân, cân 1/2 hay đơn giá, nên phải tích từng dòng qua từng trang.
-- Kiểm thử `scripts/e2e-sheets-hop-dong.js` (hợp đồng 300 phiếu, 25 trang): bỏ chọn tất cả rồi chọn tất cả, phiếu ở trang 2 cũng được chọn.
+- Kiểm thử `scripts/e2e-sheets-hop-dong.js`: hợp đồng 300 phiếu (25 trang) bỏ chọn tất cả rồi chọn tất cả, phiếu ở trang 2 cũng được chọn; hợp đồng mới HD-I09 (lô, xe có sẵn) bấm “Cập nhật và lưu vào lô”: không hộp xác nhận, 3 phiếu vào dữ liệu đã lưu.
 
 ## 3.9.11 — Vá thư viện đọc Excel của công cụ in phiếu cân, dọn tệp đích cũ sau khi đổi thư mục dữ liệu, sửa kiểm thử sao lưu chịu tắt máy
 - Công cụ in phiếu cân (`renderer/PhieuCan.html`): thay khối thư viện SheetJS 0.18.5 nhúng sẵn (hai lỗ hổng khi đọc file Excel, CVE-2023-30533 và CVE-2024-22363) bằng đúng bản 0.20.3 mà giao diện chính dùng (`node_modules/xlsx/dist/xlsx.full.min.js`). Phần còn lại của file (bố cục mm, khổ giấy, chữ, mã công cụ) giữ nguyên từng byte; `tests/phieucan.sha256` cập nhật theo.
