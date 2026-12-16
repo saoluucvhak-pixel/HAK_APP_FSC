@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.12 — Chọn tất cả phiếu cân trong hộp dữ liệu Google Sheets theo hợp đồng
+- Hộp “Dữ liệu Google Sheets” theo hợp đồng, bảng phiếu cân (`17-g`, `17-h`): thêm ô “chọn tất cả” ở đầu cột chọn. Ô này chọn hoặc bỏ chọn mọi phiếu Mới/Đổi khớp bộ lọc và ô tìm đang dùng, ở mọi trang (bảng chỉ hiện 12 phiếu một trang). Phiếu Trùng, Nghi đổi số, Lệch CCCD vẫn khóa như cũ. Trước đây “Chọn phần mới” không tích các phiếu Đổi chỉ bổ sung giờ cân, cân 1/2 hay đơn giá, nên phải tích từng dòng qua từng trang.
+- Kiểm thử `scripts/e2e-sheets-hop-dong.js` (hợp đồng 300 phiếu, 25 trang): bỏ chọn tất cả rồi chọn tất cả, phiếu ở trang 2 cũng được chọn.
+
 ## 3.9.11 — Vá thư viện đọc Excel của công cụ in phiếu cân, dọn tệp đích cũ sau khi đổi thư mục dữ liệu, sửa kiểm thử sao lưu chịu tắt máy
 - Công cụ in phiếu cân (`renderer/PhieuCan.html`): thay khối thư viện SheetJS 0.18.5 nhúng sẵn (hai lỗ hổng khi đọc file Excel, CVE-2023-30533 và CVE-2024-22363) bằng đúng bản 0.20.3 mà giao diện chính dùng (`node_modules/xlsx/dist/xlsx.full.min.js`). Phần còn lại của file (bố cục mm, khổ giấy, chữ, mã công cụ) giữ nguyên từng byte; `tests/phieucan.sha256` cập nhật theo.
 - Kiểm thử mới `tests/phieucan-sheetjs.test.js`: bản SheetJS nhúng từ 0.20.2 trở lên, ngoài khối thư viện thì trùng bản gốc, khối thư viện trùng `node_modules/xlsx`, và ghi rồi đọc lại bảng phiếu cân cho cùng dữ liệu.

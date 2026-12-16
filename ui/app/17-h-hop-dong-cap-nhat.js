@@ -212,6 +212,7 @@ document.addEventListener('change', e => {
   if (ds.gsgps != null && s) { s.gps = /^\d+$/.test(ds.gsgps) ? +ds.gsgps : 'skip'; return gsRender(); }
   if ('gsarea' in ds && s) { s.area = /^\d+$/.test(t.value) ? +t.value : 'skip'; return gsRender(); }
   if (ds.gssp != null) { m.sp[ds.gssp] = t.checked; return gsRender(); }
+  if ('gsspall' in ds) { gsPcFiltered(gsRows()).forEach(r => { if (r.st === 'new' || r.st === 'upd') m.sp[r.key] = t.checked; }); return gsRender(); }   // chọn/bỏ chọn tất cả phiếu đang lọc, mọi trang
   if (ds.gsas != null) { m.as[ds.gsas] = +t.value; m.tay.add(ds.gsas); if (+t.value >= 0) m.sp[ds.gsas] = true; return gsRender(); }
   if ('gstol' in ds) { let v = parseFloat(String(t.value).replace(',', '.')); let msg = null; if (!isFinite(v)) { v = 5; msg = 'Dung sai không hợp lệ: dùng 5 %.'; } if (v < 0 || v > 30) { v = Math.min(30, Math.max(0, v)); msg = 'Dung sai chỉ từ 0 đến 30 %: đã đặt ' + v + ' %.'; } m.tol = v; gsAlloc(true); m.msg = msg ? {kind: 'warn', text: msg} : null; return gsRender(); }
   if ('gspcf' in ds) { m.pcF = t.value; m.page = 0; return gsRender(); }

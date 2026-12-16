@@ -189,7 +189,16 @@ const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI
   ok('"Bỏ thay đổi" lô nháp mới: lô biến mất khỏi bộ nhớ, không còn mục chưa lưu', ((await mem()) || {fs: []}).fs.every(f => f.id !== fA2.id) && (await w.evaluate(() => window.__stDirty())).length === 0 && JSON.stringify(Object.keys((await db()).rs[oA.id].forests)) === JSON.stringify([fA1.id]));
   /* --- bỏ tích "Thêm xe vào lô": giữ hành vi chặn như cũ (HD-C300, biển 92C-30000 không có trong danh mục) --- */
   await w.click('header [data-act=lkOpen]'); await w.waitForSelector('#lkBox.on'); await w.waitForSelector('#lkQ');
-  await openModal('HD-C300'); await w.click('#hdBox [data-gstab=pc]'); await w.waitForSelector('#hdBox .gsPcT'); await w.click('[data-act=gsAll]'); await w.click('#hdBox [data-act=gsApply]'); await w.waitForSelector('#hdAskBody [data-act=gsAskYes]');
+  await openModal('HD-C300'); await w.click('#hdBox [data-gstab=pc]'); await w.waitForSelector('#hdBox .gsPcT');
+  /* ô "chọn tất cả" ở đầu bảng phiếu cân: chọn/bỏ chọn mọi phiếu Mới/Đổi đang lọc, ở mọi trang (không chỉ trang đang xem) */
+  const spAll = async v => { if (await w.$eval('#hdBox [data-gsspall]', x => x.checked) !== v) await w.click('#hdBox [data-gsspall]'); await w.waitForTimeout(100); };
+  const spRow = () => w.$$eval('#hdBox .gsPcT tbody [data-gssp]', a => a.length ? (a.every(x => x.checked) ? 'all' : a.some(x => x.checked) ? 'some' : 'none') : 'empty');
+  await spAll(false);
+  ok('ô chọn tất cả: bỏ chọn toàn bộ phiếu đang lọc', (await spRow()) === 'none' && !(await w.$eval('#hdBox [data-gsspall]', x => x.checked)));
+  await spAll(true); await w.click('#hdBox [data-act=gsPcPage][data-d="1"]'); await w.waitForTimeout(100);
+  ok('ô chọn tất cả: phiếu ở trang sau cũng được chọn (300 phiếu, 25 trang)', (await spRow()) === 'all' && await w.$eval('#hdBox [data-gsspall]', x => x.checked && !x.disabled) && /trang 2\/25/.test(await w.$eval('#hdBox .gsPg', x => x.textContent)));
+  await w.click('#hdBox [data-act=gsPcPage][data-d="-1"]'); await w.waitForTimeout(100);
+  await w.click('[data-act=gsAll]'); await w.click('#hdBox [data-act=gsApply]'); await w.waitForSelector('#hdAskBody [data-act=gsAskYes]');
   await w.uncheck('#hdAskBody [data-gsopt=themXe]'); await w.click('#hdAskBody [data-act=gsAskYes]'); await w.waitForSelector('#gsSum', {timeout: 15000});
   const oC = await w.evaluate(c => { const T = window.__hak.nhapTest, o = Object.values(T.db().rs).find(x => x.info.cccd === c); if (!o) return null; const f = Object.values(o.forests)[0]; const st = T.stages()[o.id + '|' + f.id]; return {o: o.id, f: f.id, dx: st ? st.cur.dx.length : -1, pc: st ? st.cur.pc.length : -1}; }, C(14));
   ok('bỏ tích "Thêm xe vào lô": lô nháp có 300 phiếu nhưng KHÔNG có xe nào được thêm', !!oC && oC.dx === 0 && oC.pc === 300, JSON.stringify(oC));
