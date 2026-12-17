@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.9.15 — Sửa lỗi xuất hồ sơ nhiều lô và nhập phiếu cân
+- ZIP nhiều lô giữ đủ hồ sơ khi hai mã lô tạo ra cùng tên thư mục sau chuẩn hóa.
+- Google Sheets đổi biển số đúng chuyến ở cả luồng theo hợp đồng và theo lô, dựa trên số phiếu, ngày cân và bản ghi đã đối chiếu.
+- Nạp lại Excel đối chiếu theo số phiếu và ngày cân để tránh thêm phiếu trùng.
+- Lô có phiếu chờ đối chiếu hiện trong kết quả nhập với nút mở lô và giữ cờ sao lưu SQLite trước khi ghi.
+- Lô đã chốt hoặc dừng được bỏ qua, các lô hợp lệ trong hợp đồng vẫn được cập nhật.
+- Bảng phiếu cân tự đưa trang hiện tại về phạm vi hợp lệ khi danh sách rút ngắn.
+- Sáu ca hồi quy trong `tests/nhap-xuat-lo-3914.test.js` kiểm tra các trường hợp trên.
+
 ## 3.9.14 — Kiểm tra nguồn gốc đất theo FSC, cảnh báo CMND, xem hết việc cần làm, tải hồ sơ nhiều lô
 - Giấy tờ đất (`10-c` `giayRowHtml`, `14` `saveGiay`): thêm ô **Mục đích sử dụng đất** (`mucDich`). Khung giấy tờ báo ngay khi ô này hoặc tên giấy ghi loại rừng bị loại (`giayDatCanhBao`).
 - Lõi thuần `src/nhaplieu.js`: `rungCam` (đọc chữ đã bỏ dấu, cả tên đầy đủ và ký hiệu RPH, RDD, RSN, RTN, R.Tn, R.Tn.P, khoanh nuôi; nhận ra “rừng trồng”), `giayToDat` (dòng ghi loại rừng bị loại, có giấy chứng nhận hoặc giấy xác nhận chưa, giấy chưa ghi mục đích), `laCmnd`.
