@@ -146,14 +146,30 @@
     return rep;
   }
   /* Sheets đã đối chiếu số phiếu và ngày cân. Chỉ đổi biển đúng bản ghi; phiếu cũ thiếu ID dùng khóa số + ngày nếu khớp duy nhất. */
-  function mergePlates(st, rows) {
-    const targets = rows.map(r => {
-      const kp = BKS().khoaPhieu(r), matches = kp ? st.cur.pc.filter(p => BKS().khoaPhieu(p) === kp) : [];
-      if (matches.length !== 1 || (r.targetId && matches[0]._id !== r.targetId))
-        throw new Error('Không xác định được đúng phiếu ' + r.soPhieu + ' ngày ' + r.ngay + ' để đổi biển số. Cần đối chiếu lại.');
-      return {_id: matches[0]._id, soPhieu: matches[0].soPhieu, bienSo: r.bienSo, _src: r._src};
-    });
-    return merge(st, 'pc', targets, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', plateTargets: true});
+  function mergePlates(st, rows, {skipUnresolved = false} = {}) {
+    const byKey = new Map(), requested = new Map(), rejected = [], targets = [];
+    for (const p of st.cur.pc) {
+      const kp = BKS().khoaPhieu(p);
+      if (!kp) continue;
+      if (!byKey.has(kp)) byKey.set(kp, []);
+      byKey.get(kp).push(p);
+    }
+    for (const r of rows) {
+      const kp = BKS().khoaPhieu(r);
+      requested.set(kp, (requested.get(kp) || 0) + 1);
+    }
+    for (const r of rows) {
+      const kp = BKS().khoaPhieu(r), matches = byKey.get(kp) || [];
+      if (matches.length !== 1 || (r.targetId && matches[0]._id !== r.targetId) || requested.get(kp) > 1) {
+        const reason = 'Không xác định được đúng phiếu ' + r.soPhieu + ' ngày ' + r.ngay + ' để đổi biển số. Cần đối chiếu lại.';
+        if (!skipUnresolved) throw new Error(reason);
+        rejected.push(reason);
+        continue;
+      }
+      targets.push({_id: matches[0]._id, soPhieu: matches[0].soPhieu, bienSo: r.bienSo, _src: r._src});
+    }
+    const result = merge(st, 'pc', targets, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', plateTargets: true});
+    return {...result, rejected};
   }
   /* các dòng nhập đang chờ đối chiếu */
   const pendingOf = (st, kind) => (st.pending || []).filter(p => !kind || p.kind === kind);

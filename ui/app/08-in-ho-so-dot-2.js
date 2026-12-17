@@ -272,36 +272,46 @@ function tnlMo(chon) {
 async function taiNhieuLo(keys) {
   if (tnlDang) return; tnlDang = true;
   const ds = (keys || []).map(k => { const [oid, fid] = String(k).split('|'), o = db.rs[oid], f = o && o.forests && o.forests[fid]; return f ? {o, f} : null; }).filter(Boolean);
-  const nav = {cur: NAV.cur, curF: NAV.curF}, z = new JSZip(), boQua = [], luuY = [], da = [], thuDaDung = new Set();
+  const z = new JSZip(), boQua = [], luuY = [], da = [], thuDaDung = new Set();
   try {
     if (!ds.length) { note('Chưa chọn lô nào để tải.', 'warn'); return; }
-    docMode = 'day';
     for (const {o, f} of ds) {
       const x = tnlTinhTrang(o, f);
       if (!x.san) { boQua.push(x.ma + ' (' + x.tt.toLowerCase() + ')'); continue; }
-      NAV.cur = o.id; NAV.curF = f.id;   // các hàm dựng biểu mẫu và cảnh báo đọc lô đang mở
-      const rec = curRec(), files = buildFiles(rec, 'all'), pick = files.filter(y => !y.biChan);
-      if (!pick.length) { boQua.push(x.ma + ' (mọi biểu mẫu đang bị chặn)'); continue; }
-      const tenThu = slug(x.ma) + '_' + slug(rec.info.ten) + (pick.some(y => y.draft) ? '_BAN_NHAP' : '');
-      let thu = tenThu;
-      for (let so = 2; thuDaDung.has(thu.toLowerCase()); so++) thu = tenThu + '_' + so;
-      thuDaDung.add(thu.toLowerCase());
-      for (const y of pick) z.file(thu + '/' + y.path, await makeDocx(y.blocks, docOpts(y, rec)));
-      z.file(thu + '/00_Muc_luc.docx', await mucLucDocx(rec, pick, 'Toàn bộ hồ sơ'));
-      if (files.length > pick.length) luuY.push(x.ma + ': bỏ ' + (files.length - pick.length) + ' file đang bị chặn');
-      if (pick.some(y => y.draft)) luuY.push(x.ma + ': có biểu mẫu BẢN NHÁP');
-      if (chuaGanCuaLo(rec)) luuY.push(x.ma + ': còn phiếu cân chưa gán đội, BM-08 và BM-14 chia theo số người');
-      da.push(x.ma);
+      try {
+        const nav = {cur: NAV.cur, curF: NAV.curF, mode: docMode};
+        let rec, files;
+        try {
+          NAV.cur = o.id; NAV.curF = f.id; docMode = 'day';   // dựng mẫu đồng bộ trong ngữ cảnh lô xuất
+          rec = curRec(); files = buildFiles(rec, 'all');
+        } finally {
+          NAV.cur = nav.cur; NAV.curF = nav.curF; docMode = nav.mode;
+        }
+        const pick = files.filter(y => !y.biChan);
+        if (!pick.length) { boQua.push(x.ma + ' (mọi biểu mẫu đang bị chặn)'); continue; }
+        const nhap = pick.some(y => y.draft), chuaGan = chuaGanCuaLo(rec);
+        const tenThu = slug(x.ma) + '_' + slug(rec.info.ten) + (nhap ? '_BAN_NHAP' : '');
+        let thu = tenThu;
+        for (let so = 2; thuDaDung.has(thu.toLowerCase()); so++) thu = tenThu + '_' + so;
+        const docs = [];
+        for (const y of pick) docs.push([y.path, await makeDocx(y.blocks, docOpts(y, rec))]);
+        docs.push(['00_Muc_luc.docx', await mucLucDocx(rec, pick, 'Toàn bộ hồ sơ')]);
+        thuDaDung.add(thu.toLowerCase());
+        for (const [path, blob] of docs) z.file(thu + '/' + path, blob);
+        if (files.length > pick.length) luuY.push(x.ma + ': bỏ ' + (files.length - pick.length) + ' file đang bị chặn');
+        if (nhap) luuY.push(x.ma + ': có biểu mẫu BẢN NHÁP');
+        if (chuaGan) luuY.push(x.ma + ': còn phiếu cân chưa gán đội, BM-08 và BM-14 chia theo số người');
+        da.push(x.ma);
+      } catch (e) { boQua.push(x.ma + ' (lỗi tạo hồ sơ: ' + e.message + ')'); }
     }
-    NAV.cur = nav.cur; NAV.curF = nav.curF;
     if (!da.length) { note('Chưa tải được lô nào: ' + boQua.join('; ') + '.', 'err'); return; }
     const d = new Date(), ngay = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
     download(await z.generateAsync({type: 'blob'}), 'HoSo_' + da.length + '_lo_' + ngay + '.zip');
     if (typeof notifyWorkDone === 'function') notifyWorkDone(20);
     const nt = (boQua.length ? ['Bỏ qua ' + boQua.length + ' lô: ' + boQua.join('; ')] : []).concat(luuY);
     note('Đã tải hồ sơ ' + da.length + ' lô (' + da.join(', ') + ')' + (nt.length ? '. Lưu ý:\n• ' + nt.join('\n• ') : '.'), nt.length ? 'warn' : 'ok');
-  } catch (e) { NAV.cur = nav.cur; NAV.curF = nav.curF; note('Lỗi khi tạo file: ' + e.message, 'err'); }
-  finally { NAV.cur = nav.cur; NAV.curF = nav.curF; docMode = 'day'; tnlDang = false; }
+  } catch (e) { note('Lỗi khi tạo file: ' + e.message, 'err'); }
+  finally { tnlDang = false; }
 }
 window.__tnl = {ds: () => tnlDs()};   // móc kiểm thử e2e
 

@@ -1,0 +1,114 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const JSZip = require('jszip');
+const Bks = require('../src/bks');
+const Stage = require('../src/stage');
+const src = name => fs.readFileSync(path.join(__dirname, '../ui/app', name + '.js'), 'utf8');
+const esc = value => String(value ?? '');
+const base = {soPhieu: 'P101', ngay: '01/12/2026', kl: 12, klKg: 12000, bienRaw: '77C11111', isPlate: true, assignable: true};
+
+function lookup({dirty = false, phieu = [], fields = []} = {}) {
+  const old = {_id: 'p1', soPhieu: base.soPhieu, ngay: base.ngay, kl: 12, bienSo: '77C11111'};
+  const f = {id: 'f', info: {maRung: 'R1', dienTich: 12}, pc: [old], dx: []};
+  const o = {id: 'o', info: {ten: 'Chủ rừng'}, forests: {f}};
+  const loDirty = new Set(dirty ? ['f'] : []), loCanSaoLuuSheets = new Set(), stages = {}, writes = [];
+  const lk = {mode: 'fill', fi: 0, cand: {owner: {fields: [], ref: []}, forests: [{fields, phieu, ref: [], gps: [], docs: [], area: []}]},
+    sel: {owner: {}, forest: Object.fromEntries(fields.map(x => [x.key, 'new'])), docs: {}, plateOnly: true}};
+  const ctx = vm.createContext({
+    HAKBks: Bks, HB: null, bienKey: Bks.khoa, stKeyOf: (o, f) => o + '|' + f, stDirtyOf: () => loDirty.has('f'),
+    db: {rs: {o}}, lk, NAV: {}, loDirty, loCanSaoLuuSheets, stages, loMoi: new Set(), chuNhap: new Map(), aliasNhap: new Map(),
+    loKhoa: () => false, savedSnap: {}, nhapChup: () => ({}), pcGanBao: null,
+    write: async () => { writes.push({...f.info}); return {ok: true}; }, persistLo: () => loDirty.add('f'),
+    nhapTamGhi() {}, lkClose() {}, lkRender() {}, note() {}, withDefaults: x => x, nhapKhoiPhuc() {}, esc,
+    HAKStage: Stage, HAKPhieuCan: {chuanHoaNgay2: row => row}, normPC: row => row,
+    target: {o, f, pc: f.pc, dx: f.dx, giay: [], oi: o.info, fi: f.info}
+  });
+  const apply = src('17-e-ghi-vao-ho-so');
+  vm.runInContext(src('17-d-xem-truoc') + '\nlkTarget = () => target; lkRender = () => {}; lkClose = () => {};', ctx);
+  vm.runInContext(apply.slice(0, apply.indexOf("document.addEventListener('click'")), ctx);
+  const run = code => vm.runInContext(code, ctx);
+  run('persistNow = write; lkPhieuDefaults()');
+  return {f, o, lk, run, writes, loDirty, loCanSaoLuuSheets, stages};
+}
+
+test('tra cứu Sheets giữ phần đang sửa dở ở bản nháp dù bấm chỉ ghi hoặc ghi và lưu', async () => {
+  const empty = lookup({dirty: true});
+  await empty.run('lkApplySelection(false)');
+  assert.equal(empty.lk.msg, undefined, empty.lk.msg?.text);
+  assert.deepEqual(empty.writes, []);
+  assert.equal(empty.loDirty.has('f'), true);
+  const field = {key: 'diaDiem', value: 'Địa điểm từ Sheets', src: {row: 7}};
+  const h = lookup({dirty: true, fields: [field], phieu: [{...base, row: 8, bienRaw: '77C22222'}]});
+  const result = await h.run('lkApplySelection(true)');
+  assert.equal(result?.truoc, true, h.lk.msg?.text);
+  assert.deepEqual(h.writes, []);
+  assert.equal(h.f.info.dienTich, 12);
+  assert.equal(h.f.info.diaDiem, field.value);
+  assert.equal(h.stages['o|f'].cur.pc[0].bienSo, '77C22222');
+  assert.equal(h.loDirty.has('f'), true);
+  assert.equal(h.loCanSaoLuuSheets.has('f'), true);
+  const clean = lookup({fields: [field]});
+  await clean.run('lkApplySelection(false)');
+  assert.equal(clean.lk.msg, undefined, clean.lk.msg?.text);
+  assert.equal(clean.writes.length, 1);
+  assert.equal(clean.writes[0].diaDiem, field.value);
+});
+
+test('hai biển số nguồn xung đột phải chọn đúng một dòng, sửa biển từng dòng độc lập', async () => {
+  const h = lookup({phieu: [{...base, row: 20, bienRaw: '77C22222'}, {...base, row: 21, bienRaw: '77C33333'}]});
+  const rows = h.run('lkPhieuRows()');
+  assert.notEqual(rows[0]._lkKey, rows[1]._lkKey);
+  assert.equal(h.run('lkChosenPhieu().length'), 0);
+  h.run("lk.plateOv = {[lkPhieuRows()[0]._lkKey]: '77C44444'}");
+  assert.equal(h.run('lkPhieuRows()[1].bien'), '77C33333');
+  for (const row of rows) h.lk.sel.phieu[row._lkKey] = true;
+  await h.run('lkApplySelection(false)');
+  assert.match(h.lk.msg.text, /dòng 20 và 21/);
+  assert.deepEqual(h.stages, {});
+  assert.deepEqual(h.writes, []);
+  const st = Stage.create(h.f);
+  const inputs = rows.map(r => ({...r, bienSo: r.bien}));
+  assert.throws(() => Stage.mergePlates(st, inputs), /đối chiếu lại/);
+  assert.equal(st.cur.pc[0].bienSo, '77C11111');
+  h.lk.sel.phieu[rows[1]._lkKey] = false;
+  await h.run('lkApplySelection(false)');
+  assert.equal(h.stages['o|f']?.cur.pc[0].bienSo, '77C44444', h.lk.msg?.text);
+});
+
+test('dòng sai CCCD hoặc lỗi không chiếm khóa phiếu, hai dòng hợp lệ khác dữ liệu được đưa ra đối chiếu', () => {
+  const m = {d: {phieu: [{...base, row: 9, lechCccd: true}, {...base, row: 10, issue: 'Sai khối lượng'}, {...base, row: 11}]}, alias: {}};
+  const ctx = vm.createContext({HAKBks: Bks, HAKDates: require('../src/dates'), HAKDoiSo: require('../src/doiso'), gs: {m}, db: {}});
+  vm.runInContext(src('17-g-hop-dong-hop-thoai') + '\ngsEff=()=>[]; gsLots=()=>[];', ctx);
+  const classify = () => Array.from(vm.runInContext('gsRows()', ctx), r => r.st);
+  assert.deepEqual(classify(), ['lech', 'issue', 'new']);
+  m.d.phieu.push({...base, row: 12, bienRaw: '77C22222'});
+  assert.deepEqual(classify(), ['lech', 'issue', 'issue', 'issue']);
+  m.d.phieu[3].bienRaw = base.bienRaw;
+  assert.deepEqual(classify(), ['lech', 'issue', 'new', 'dup']);
+});
+
+test('ZIP giữ hồ sơ lô A và C khi lô B lỗi ở biểu mẫu thứ hai, không chứa thư mục dở dang', async () => {
+  const forests = Object.fromEntries(['A', 'B', 'C'].map(id => [id, {id}]));
+  const downloads = [], notes = [];
+  const ctx = vm.createContext({
+    JSZip, docMode: 'day', NAV: {curF: 'ban-dau'}, db: {rs: {o: {id: 'o', forests}}}, slug: String,
+    curRec: () => ({info: {ten: 'Chu'}, lot: ctx.NAV.curF}),
+    buildFiles: rec => [1, 2].map(i => ({path: 'BM-' + i + '.docx', blocks: rec.lot + i})),
+    makeDocx: async x => { if (x === 'B2') throw Error('DOCX lỗi'); ctx.NAV.curF = 'dieu-huong-moi'; return x; },
+    docOpts: () => ({}), mucLucDocx: async rec => rec.lot, chuaGanCuaLo: () => false,
+    download: blob => downloads.push(blob), note: s => notes.push(s)
+  });
+  const exp = src('08-in-ho-so-dot-2');
+  vm.runInContext(exp.slice(exp.indexOf('let tnlDang'), exp.indexOf('window.__tnl')), ctx);
+  await vm.runInContext("tnlTinhTrang=(_,f)=>({san:true,ma:f.id}); taiNhieuLo(['o|A','o|B','o|C']);", ctx);
+  assert.equal(downloads.length, 1);
+  const zip = await JSZip.loadAsync(await downloads[0].arrayBuffer());
+  assert.deepEqual(Object.keys(zip.files).filter(name => zip.files[name].dir), ['A_Chu/', 'C_Chu/']);
+  assert.equal(await zip.file('C_Chu/BM-2.docx').async('string'), 'C2');
+  assert.match(notes[0], /Đã tải hồ sơ 2 lô.*\n.*B \(lỗi tạo hồ sơ: DOCX lỗi\)/);
+  assert.equal(ctx.NAV.curF, 'dieu-huong-moi');
+});
