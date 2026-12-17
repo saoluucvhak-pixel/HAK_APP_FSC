@@ -45,6 +45,14 @@ function exportCheckTinh(job) {
   infoErrors(i, job.id).forEach(e => add('chan', 'Thông tin chủ rừng', e, '', {tab: 'info'}));
   infoWarns(i, job.id).forEach(e => add('doi', 'Thông tin chủ rừng', e, '', {tab: 'info'}));   // phiếu #05: CCCD trùng chủ rừng khác — đối chiếu, không chặn
   forestErrors(i, job.fid).forEach(e => add('chan', 'Thông tin rừng', e, '', {ftab: 'finfo'}));
+  /* 3.9.14 — FSC bước 1: mục đích sử dụng đất trên giấy tờ (src/nhaplieu.js giayToDat), CMND chủ rừng */
+  { const G = HAKNhapLieu.giayToDat(i.giayTo), goG = {ftab: 'finfo', muc: 'giay'};
+    G.cam.forEach(x => { const cam = x.loai.filter(l => !(l.ma === 'phong-ho' && l.trong)), ghi = x.mucDich ? 'ghi “' + x.mucDich + '”' : 'có tên giấy ghi';
+      if (cam.length) add('chan', 'Nguồn gốc đất: loại rừng không được khai thác', 'Giấy tờ dòng ' + x.dong + ' (' + x.giay + ') ' + ghi + ', tức là ' + cam.map(l => l.loai).join(', ') +
+        '. FSC không nhận gỗ từ đất này: loại lô khỏi chuỗi cung ứng, hoặc sửa nếu ghi nhầm.', x.giay, goG);
+      else add('doi', 'Rừng phòng hộ là rừng trồng', 'Giấy tờ dòng ' + x.dong + ' (' + x.giay + ') ' + ghi + ': cần đơn đề nghị xác nhận bảng kê lâm sản (Mẫu 03) và phương án khai thác (Mẫu 08 hoặc 09) trước khi khai thác.', x.giay, goG); });
+    if (G.chuaGhiMucDich) add('doi', 'Giấy tờ đất', G.chuaGhiMucDich + ' giấy chứng nhận hoặc giấy xác nhận chưa ghi mục đích sử dụng đất: ghi đúng như trên giấy để đối chiếu đất rừng sản xuất.', '', goG);
+    if (HAKNhapLieu.laCmnd(i.cccd)) add('doi', 'CMND chủ rừng', 'Chủ rừng đang khai CMND 9 số (' + HAKNhapLieu.cccdSo(i.cccd) + '). FSC không chấp nhận CMND từ năm 2023: xin bản CCCD 12 số còn hiệu lực và cập nhật ở Thông tin chủ rừng.', '', {tab: 'info'}); }
   giaErrorsRec(job).forEach(e => { const m = /^Đội “([^”]*)”: /.exec(e); add('chan', 'Hình thức, đơn giá', e, '', {ftab: 'nc'}, m ? {loai: 'doi', ten: m[1]} : null); });   // từng đội theo hình thức của đội
   // mã lô trùng ở dữ liệu cũ: liệt kê đủ các lô khớp để đối chiếu, không tự sửa
   HAKLoRung.duplicateGroups(db).filter(x => x.lots.some(l => l.forest === job.fid)).forEach(x => add('chan', 'Mã lô trùng (dữ liệu cũ)',

@@ -260,8 +260,8 @@ function saveGiay(form, nhap) {
   const rows = [], errs = [];
   form.querySelectorAll('.giayRow').forEach((row, idx) => {
     const v = k => trim(row.querySelector('[name=' + k + ']').value);
-    const g = {loai: v('g_loai'), ten: v('g_ten'), so: v('g_so'), ngayCap: v('g_ngayCap'), coQuan: v('g_coQuan'), hanDen: v('g_hanDen')};
-    if (!g.loai && !g.ten && !g.so && !g.ngayCap && !g.coQuan && !g.hanDen) return;
+    const g = {loai: v('g_loai'), ten: v('g_ten'), so: v('g_so'), ngayCap: v('g_ngayCap'), coQuan: v('g_coQuan'), hanDen: v('g_hanDen'), mucDich: v('g_mucDich')};   // 3.9.14: mục đích sử dụng đất
+    if (!g.loai && !g.ten && !g.so && !g.ngayCap && !g.coQuan && !g.hanDen && !g.mucDich) return;
     if (!g.loai) errs.push('Giấy tờ dòng ' + (idx + 1) + ': chưa chọn loại');
     else if (g.loai === 'Khác' && !g.ten) errs.push('Giấy tờ dòng ' + (idx + 1) + ': nhập tên giấy');
     rows.push(g);

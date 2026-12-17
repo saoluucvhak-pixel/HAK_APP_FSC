@@ -77,6 +77,9 @@ document.addEventListener('click', async e => {
   if (act === 'hdHien') { hdDat(false); NAV.cur = null; NAV.curF = null; NAV.view = 'bld'; return render(); }   // 3.5.1: hướng dẫn 6 bước nằm ở Bàn làm việc
   if (act === 'hdDi') return hdDi(el.dataset.buoc);
   if (act === 'svbGiuSo') return svbGiuSo(el.dataset.hd);
+  if (act === 'tnlMo') return tnlMo(el.dataset.keys ? el.dataset.keys.split(',') : null);   // 3.9.14: tải hồ sơ nhiều lô
+  if (act === 'vclHet') { VCL.het = !VCL.het; return render(); }   // 3.9.14
+  if (act === 'vclLoc') { VCL.muc = VCL.muc === el.dataset.muc ? '' : (el.dataset.muc || ''); VCL.het = false; return render(); }
   if (act === 'vclMo') { const [oid, fid, ft] = (el.dataset.vcl || '').split('|'); if (db.rs[oid]) { NAV.cur = oid; NAV.curF = fid; NAV.tab = 'rung'; NAV.ftab = ft || 'xuat'; NAV.view = 'owner'; render(); } return; }
   if (act === 'luongLay') return luongLayDonGia();
   if (act === 'dmCapNhatLo') return dmCapNhatLo(el.dataset.kind);

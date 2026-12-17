@@ -243,7 +243,7 @@
       const yieldMax = ctx.forestYield(rs);
       const items = [
         ['Có giấy chứng nhận quyền sử dụng đất hoặc giấy xác nhận đất, rừng hợp pháp', giay || 'Chưa khai giấy tờ trong app'],
-        ['Mục đích sử dụng đất là rừng sản xuất, đất lâm nghiệp; không phải rừng phòng hộ, rừng tự nhiên, rừng đặc dụng, khu vực khoanh nuôi bảo vệ (chú ý ký hiệu viết tắt)', ''],
+        ['Mục đích sử dụng đất là rừng sản xuất, đất lâm nghiệp; không phải rừng phòng hộ, rừng tự nhiên, rừng đặc dụng, khu vực khoanh nuôi bảo vệ (chú ý ký hiệu viết tắt)', (rs.giayTo || []).filter(x => x && String(x.mucDich || '').trim()).map(x => 'Ghi trên giấy: ' + String(x.mucDich).trim()).join('; ')],   // 3.9.14: mục đích sử dụng đất đã khai
         ['Giấy tờ đất còn trong chu kỳ khai thác; tuổi rừng phù hợp', ''],
         ['CCCD chủ rừng còn hiệu lực (không chấp nhận CMND), họ tên khớp giấy tờ đất', 'CCCD: ' + (rs.cccd || '…………')],
         ['Đất, rừng không có tranh chấp, khiếu kiện', ''],

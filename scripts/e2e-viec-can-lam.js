@@ -21,6 +21,11 @@ const ddmmyyyy = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getM
   const t = await w.innerText('#vclBox');
   ok('khung Việc cần làm có dòng “phiếu cân chưa gán đội” (Chặn) và “đăng kiểm còn 10 ngày” (Cảnh báo)', /Chặn[\s\S]*chưa gán đội/.test(t) && /Cảnh báo[\s\S]*đăng kiểm còn 10 ngày|còn 10 ngày/.test(t), t.slice(0, 500));
   ok('dòng chặn xếp trước dòng cảnh báo', t.indexOf('Chặn') < t.indexOf('Cảnh báo'));
+  /* 3.9.14: lọc theo mức */
+  await w.click('#vclLocBar [data-muc=chan]'); await w.waitForTimeout(300);
+  { const t2 = await w.innerText('#vclBox'); ok('3.9.14: bấm “chặn” ở thanh Lọc chỉ còn dòng chặn, có nút “Bỏ lọc”', /Chặn/.test(t2) && !/Cảnh báo/.test(t2) && (await w.$$('#vclBox [data-act=vclMo]')).length === (t.match(/Chặn\s/g) || []).length && /Bỏ lọc/.test(t2), t2.slice(0, 400)); }
+  await w.click('#vclLocBar [data-muc=""]'); await w.waitForTimeout(300);
+  ok('3.9.14: “Bỏ lọc” hiện lại mọi dòng', (await w.$$('#vclBox [data-act=vclMo]')).length >= 2);
   await w.click('#vclBox [data-act=vclMo] >> nth=0'); await w.waitForTimeout(500);
   ok('bấm dòng đầu: mở đúng lô R-A, tab Vận chuyển (phiếu cân)', /R-A/.test(await w.innerText('#main')) && !!(await w.$('[data-ftab=dx].on')));
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));

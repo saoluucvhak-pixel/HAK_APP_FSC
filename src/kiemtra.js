@@ -34,7 +34,10 @@
     'nl-ngay-sai': {ten: 'Ngày nhập sai', bieuMau: TAT_CA}, 'nl-khoang-dao': {ten: 'Khoảng ngày bị đảo', bieuMau: TAT_CA}, 'nl-mot-ngay-hai-noi': {ten: 'Một ngày nhập ở hai nơi', bieuMau: TAT_CA},
     'nl-nam-so': {ten: 'Năm trong số khác năm của ngày', bieuMau: TAT_CA}, 'nl-thu-tu-ngay': {ten: 'Thứ tự ngày', bieuMau: TAT_CA}, 'nl-pc-ngoai-tg': {ten: 'Phiếu cân ngoài thời gian', bieuMau: PC4, pc: true},
     'so-doi': {ten: 'Số đội', bieuMau: []}, 'thoi-gian-khai-thac': {ten: 'Thời gian khai thác', bieuMau: []}, 'noi-giao-khac': {ten: 'Nơi giao trên phiếu khác địa chỉ giao đã chốt', bieuMau: []},
-    'checklist-fsc': {ten: 'Checklist FSC', bieuMau: []}
+    'checklist-fsc': {ten: 'Checklist FSC', bieuMau: []},
+    /* 3.9.14 — FSC bước 1 (QT-FSC-01): nguồn gốc đất. Đất ghi rừng phòng hộ, tự nhiên, đặc dụng, khoanh nuôi: chặn mọi biểu mẫu. Rừng phòng hộ là rừng trồng, giấy chưa ghi mục đích, chủ rừng còn CMND: chỉ đối chiếu */
+    'dat-rung-cam': {ten: 'Nguồn gốc đất: loại rừng không được khai thác', bieuMau: TAT_CA}, 'dat-phong-ho-trong': {ten: 'Rừng phòng hộ là rừng trồng', bieuMau: []},
+    'giay-to-dat': {ten: 'Giấy tờ đất', bieuMau: []}, 'cmnd-chu-rung': {ten: 'CMND chủ rừng', bieuMau: []}
   };
   const MA_THEO_TEN = {}; Object.keys(NHOM).forEach(ma => { MA_THEO_TEN[NHOM[ma].ten] = ma; });
   const maNhom = ten => MA_THEO_TEN[String(ten == null ? '' : ten).replace(/\s+/g, ' ').trim()] || '';
