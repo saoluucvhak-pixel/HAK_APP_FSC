@@ -187,7 +187,7 @@ test('nhiều bản ghi cùng khớp số phiếu: hiển thị các ứng viên
   const eq = S.create({nc: [], dx: [], pc: [{soPhieu: 'P1', ngay: '01/10/2026', kl: 1}, {soPhieu: 'P1', ngay: '02/10/2026', kl: 2}]}); S.merge(eq, 'pc', [{soPhieu: 'P1', ngay: '02/10/2026', kl: 2, noiGiao: 'K'}], {source: 'x'}); assert.strictEqual(S.pendingOf(eq).length, 0); assert.strictEqual(eq.cur.pc[1].noiGiao, 'K');   // khớp đúng một bản: chọn bản đó
 });
 test('đổi biển số từ Google Sheets (đã chọn đúng phiếu): chỉ đổi biển số, giữ ngày, khối lượng, nơi giao, tiền, số chuyến; ghi nhật ký khi lưu', () => {
-  const st = mk(), rep = S.merge(st, 'pc', [{soPhieu: 'P1', bienSo: '92C-7'}], {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', sameTrip: true});
+  const st = mk(), rep = S.mergePlates(st, [{soPhieu: 'P1', ngay: '05/10/2026', bienSo: '92C-7'}]);
   assert.strictEqual(rep.pending, 0); assert.deepStrictEqual([st.cur.pc[0].bienSo, st.cur.pc[0].ngay, st.cur.pc[0].kl, st.cur.pc[0].noiGiao, st.cur.pc[0].donGia], ['92C-7', '05/10/2026', 1, 'Kho A', 1250]);
   const cm = S.commit(st); assert.strictEqual(cm.bienLog.length, 1); assert.deepStrictEqual([cm.bienLog[0].cu, cm.bienLog[0].moi], ['92C-1', '92C-7']);
   assert.strictEqual(S.merge(mk(), 'pc', [{soPhieu: 'P1', bienSo: '92C-7'}], {source: 'GS'}).pending, 1);   // không có xác nhận thì phải đối chiếu

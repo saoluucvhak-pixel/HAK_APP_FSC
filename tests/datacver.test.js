@@ -43,7 +43,7 @@ test('các đường đổi dữ liệu chung đều tăng phiên bản: persist
   assert.match(m02, /function persist\(\) \{\n  doiDuLieu\(\);/);
   assert.match(m02, /function persistLo\(f\) \{\n  doiDuLieu\(\);/);
   assert.match(m02, /function loVeBanDaLuu\(fid\) \{\n  doiDuLieu\(\);/);
-  assert.match(m02, /\['merge', 'addRow', 'updateRow', 'removeRow', 'restoreRow', 'resolve', 'commit'\]\.forEach/);
+  assert.match(m02, /\['merge', 'mergePlates', 'addRow', 'updateRow', 'removeRow', 'restoreRow', 'resolve', 'commit'\]\.forEach/);
   assert.match(m11, /const stages = new Proxy\(\{\}, \{set\(t, k, v\) \{ t\[k\] = v; doiDuLieu\(\);/);
   assert.match(m17, /async function persistNow\(\) \{\n  doiDuLieu\(\);/);
   assert.match(m10, /cheoNho\.ver !== dataVer/, 'chỉ mục chéo lô dựng lại khi dữ liệu đổi');

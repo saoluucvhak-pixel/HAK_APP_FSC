@@ -96,10 +96,11 @@ async function lkApplySelection(luu) {
       _ngay2Suy: true, _src: {tab: 'HoSoKeo_QC', row: p.row, ...nguon}}));
       // phiếu đã có mà bảng tính có biển khác, chọn “chỉ đổi biển số”: người dùng đã chọn đúng phiếu → coi là cùng chuyến, chỉ đổi biển số
       const isPlate = (p, i) => s.plateOnly && p.bienDoi;
-      const plateRows = rows.filter((r, i) => isPlate(chosen[i], i)).map(r => ({soPhieu: r.soPhieu, bienSo: r.bienSo, _src: r._src})), restRows = rows.filter((r, i) => !isPlate(chosen[i], i));
+      const plateRows = rows.flatMap((r, i) => isPlate(chosen[i], i) ? [{soPhieu: r.soPhieu, ngay: r.ngay, bienSo: r.bienSo, targetId: chosen[i].targetId, _src: r._src}] : []);
+      const restRows = rows.filter((r, i) => !isPlate(chosen[i], i));
       lkRep = HAKStage.merge(stage, 'pc', restRows, {source: 'Google Sheets', plateSource: 'Google Sheets', suyNgay2: HAKPhieuCan.suyNgay2});
       if (NAV.curF === f.id) ganPhieuHopDong(stage, lkRep.ids, f);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở
-      if (plateRows.length) { const pr = HAKStage.merge(stage, 'pc', plateRows, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', sameTrip: true}); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
+      if (plateRows.length) { const pr = HAKStage.mergePlates(stage, plateRows); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
     }
     const aliases = Object.entries(lk.alias || {}).filter(([k, v]) => db.bienAlias?.[k] !== v || aliasNhap.has(k));
     if (aliases.length) {

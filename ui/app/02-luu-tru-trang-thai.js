@@ -102,7 +102,7 @@ let nhapKhung = null;   // đang áp dụng một khung vào bản nháp: chỉ 
  * Thay đổi dữ liệu mà không qua các hàm này là lỗi (test tests/datacver.test.js quét mã). */
 let dataVer = 0;
 function doiDuLieu() { dataVer++; }
-['merge', 'addRow', 'updateRow', 'removeRow', 'restoreRow', 'resolve', 'commit'].forEach(k => { const g = HAKStage[k]; if (typeof g === 'function' && !g._dv) { const w = function () { doiDuLieu(); try { return g.apply(this, arguments); } finally { doiDuLieu(); } }; w._dv = true; HAKStage[k] = w; } });
+['merge', 'mergePlates', 'addRow', 'updateRow', 'removeRow', 'restoreRow', 'resolve', 'commit'].forEach(k => { const g = HAKStage[k]; if (typeof g === 'function' && !g._dv) { const w = function () { doiDuLieu(); try { return g.apply(this, arguments); } finally { doiDuLieu(); } }; w._dv = true; HAKStage[k] = w; } });
 /* khóa nhớ tạm cho hồ sơ dựng từ lô (jobView: bản đã lưu, stJob: bản nháp): thuộc tính ẩn, Object.assign không chép sang hồ sơ con (subRec…) */
 const ganKhoaHoSo = (r, k) => { try { Object.defineProperty(r, '__vk', {value: k, enumerable: false}); } catch (e) { /* đối tượng đóng băng: bỏ qua, không nhớ tạm */ } return r; };
 function persistLo(f) {

@@ -63,21 +63,24 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
   if (d.canhBaoNang.length && !m.ack) return fail('Mã hợp đồng thuộc nhiều CCCD: hoàn tất xác nhận 2 bước trước khi cập nhật.');
   const eff = gsEff(), rows = gsRows(), oc = gsOwnerCheck(eff);
   if (oc.err) return fail('Chưa ghi: ' + oc.err + ' Hồ sơ giữ nguyên.');
-  const wr = [], skip = [];
+  const wr = [], skip = [], locked = [];
   eff.forEach((e, i) => {
     const s = m.sel[e.k]; if (!s) return;
     const c = gsCount(e, rows), T = gsTarget(e), refNew = s.on[0] && s.ref && (d.owner.ref.length + e.X.ref.length) > 0 && JSON.stringify((T.f && T.f.ref && T.f.ref.fields) || []) !== JSON.stringify(d.owner.ref.concat(e.X.ref));
     if (c.f + c.g + c.p + c.d + (refNew ? 1 : 0) === 0) return;
     if (!e.code) return skip.push('Rừng ' + (i + 1) + ': chưa có mã rừng (chọn ở ô Mã rừng), chưa ghi.');
     if (e.tam) return skip.push('Rừng ' + (i + 1) + ' ' + e.code + ': ghép tạm chưa xác nhận, chưa ghi.');
+    if (T.exists && loKhoa(T.f)) {
+      locked.push('Lô ' + e.code + ' đã ' + (T.f.dung ? 'dừng' : 'chốt') + ' (chỉ đọc), bỏ qua.');
+      return;
+    }
     wr.push({e, i, s, T});
   });
+  if (!wr.length && locked.length) return fail(locked.join(' ') + ' Hồ sơ giữ nguyên, không ghi phần nào của hợp đồng này.');
   const ownerSel = Object.keys(m.own).some(k => m.own[k] && !gsSame(oc.o ? oc.o.info[k] : '', (d.owner.fields.find(x => x.key === k) || {}).value));
   if (!wr.length && !ownerSel) return fail('Chưa chọn mục nào để cập nhật' + (skip.length ? ': ' + skip.join(' ') : '. Bấm “Chọn phần mới” hoặc tích các ô cần ghi.'));
   const neoLo = () => oc.o ? forestList(oc.o).find(f => !loKhoa(f)) : null;   // lô để “giữ” bản nháp khi chỉ có thông tin chủ rừng thay đổi (chủ rừng là một phần của bản nháp lô)
   if (!wr.length && ownerSel && !neoLo()) return fail('Chưa ghi: chủ rừng chưa có lô nào để giữ bản nháp. Chọn ít nhất một rừng có mã rừng để ghi cùng, hoặc tạo lô cho chủ rừng trước. Hồ sơ giữ nguyên.');
-  const locked = wr.filter(x => x.T.exists && loKhoa(x.T.f));
-  if (locked.length) return fail('Chưa ghi: lô ' + locked.map(x => x.T.f.info.maRung).join(', ') + ' đã ' + (locked[0].T.f.dung ? 'dừng' : 'chốt') + ' (chỉ đọc). Mở khóa (nhập lý do) hoặc mở lại lô trước khi cập nhật. Hồ sơ giữ nguyên, không ghi phần nào của hợp đồng này.');
   const newOwner = !oc.o, thieuCccd = !!oc.o && !gsDigits(oc.o.info.cccd);
   const creates = []; if (!oc.o) creates.push('chủ rừng mới “' + ((d.owner.fields.find(x => x.key === 'ten') || {}).value || '') + '” (CCCD ' + gsMask(d.cccd) + ')'); wr.filter(x => !x.T.exists).forEach(x => creates.push('lô mới ' + x.e.code));
   const thieuXe = gsThieuXe(wr, rows); let themXe = thieuXe.length > 0;   // 3.9.12: chỉ hỏi khi tạo chủ rừng hoặc lô mới; chỉ thiếu xe thì tự thêm xe vào lô, báo trong kết quả
@@ -99,12 +102,18 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
   m.busy = true; gsRender();
   const sDirty = new Set(loDirty), sMoi = new Set(loMoi), sChu = new Map([...chuNhap].map(([k, v]) => [k, {...v}])), sAlias = new Map([...aliasNhap].map(([k, v]) => [k, {...v, lots: new Set(v.lots)}]));   // hoàn tác dấu “chưa lưu” khi lỗi
   // P1-1: chụp TRƯỚC khi ghi mọi bản nháp stage sẽ bị động tới (kể cả bản nháp đã tồn tại, có thể chứa chỉnh sửa chưa lưu) để hoàn tác khi lỗi
-  const stSnap = {};
-  wr.forEach(w => { if (w.T.exists) { const k1 = stKeyOf(w.T.o.id, w.T.f.id); if (stages[k1] && !(k1 in stSnap)) stSnap[k1] = JSON.stringify(stages[k1]); } });
+  const stSnap = {}, truoc = new Set(sDirty), sSheets = new Set(loCanSaoLuuSheets);
+  for (const {T} of wr) {
+    if (!T.exists) continue;
+    const k = stKeyOf(T.o.id, T.f.id), st = stages[k];
+    if (!st || k in stSnap) continue;
+    stSnap[k] = JSON.stringify(st);
+    if (HAKStage.dirty(st)) truoc.add(T.f.id);
+  }
   const at = new Date().toISOString(), set = lk.st && lk.st.active ? lk.st.active.loadedAt : '';
   const mark = (obj, key, src) => { obj.src = obj.src || {}; obj.src[key] = {...src, at, set}; };
-  const snapshot = JSON.stringify(db), newStages = [], lines = [], touched = [], themLines = [], hdRaw = ((d.owner.fields.find(x => x.key === 'soHopDong') || {}).value) || d.hd;
-  let nPhieu = 0, nXe = 0;
+  const snapshot = JSON.stringify(db), newStages = [], lines = locked.slice(), touched = [], choDoiChieu = new Set(), themLines = [], hdRaw = ((d.owner.fields.find(x => x.key === 'soHopDong') || {}).value) || d.hd;
+  let nPhieu = 0;
   try {
     let o = oc.o;
     if (!o) { const cf = d.owner.fields.find(x => x.key === 'cccd') || d.owner.fields[0] || {}; o = lkNewOwner(d.cccd || d.hd, cf.src || {tab: 'HoSoRung_QC', row: 0, col: 'Mã KH_CCCD'}, mark); chuNhap.set(o.id, {moi: true}); }
@@ -132,7 +141,7 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
         if (themXe) {   // xe có trong phiếu mà lô chưa khai: thêm vào bản nháp danh sách xe của lô (không tạo xe trùng: so khóa BKS với xe đã có trong lô; danh mục có sẵn thì chụp từ danh mục)
           const ex = new Set(st.cur.dx.map(x => HAKStage.bienKey(x.bienSo)).filter(Boolean)), dmx = dmNguonXe(), moiXe = [];
           wrows.filter(x => x.st === 'new' || x.st === 'upd').forEach(x => { const b = String(x.bien || '').trim(), kb = HAKStage.bienKey(b); if (kb && !ex.has(kb)) { ex.add(kb); moiXe.push(b); } });
-          moiXe.forEach(b => { HAKStage.addRow(st, 'dx', gsXeRow(f, st, b, dmx)); nXe++; line.xe++; });
+          moiXe.forEach(b => { HAKStage.addRow(st, 'dx', gsXeRow(f, st, b, dmx)); line.xe++; });
           if (moiXe.length) { st.src.dx = st.src.dx || 'Google Sheets'; ch += moiXe.length; themLines.push('Lô ' + e.code + ': thêm xe ' + moiXe.join(', ') + '.'); }
         }
         for (const r of wrows.filter(x => x.st === 'doiso')) {   // nghi đổi số đã chọn “Đổi số”: giữ nguyên phiếu, chỉ đổi số hiện hành + nhật ký
@@ -146,10 +155,13 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
         const chosen = wrows.filter(x => x.st === 'new' || x.st === 'upd');
         const mk = p => Object.assign(HAKPhieuCan.chuanHoaNgay2(normPC({maRung: f.info.maRung, ngay: p.p.ngay, bienSo: p.bien, soPhieu: p.p.soPhieu, kl: p.p.kl, noiGiao: '', gioCan1: p.p.gioCan1, gioCan2: p.p.gioCan2, can1: p.p.can1, can2: p.p.can2, klKg: p.p.klKg, khachHang: p.p.khachHang, diaChi: p.p.diaChi, nguonGoc: p.p.nguonGoc, donGia: p.p.donGia, thanhTien: p.p.thanhTien})),
           {_ngay2Suy: true, _src: {tab: 'HoSoKeo_QC', row: p.p.row, at, set, hd: d.hd, pb: eff.length === 1 ? 'mot-rung' : m.tay.has(p.key) ? 'tay' : 'tu-dong'}});
-        const plateRows = chosen.filter(x => x.st === 'upd' && x.bienDoi).map(x => { const r = mk(x); return {soPhieu: r.soPhieu, bienSo: r.bienSo, _src: r._src}; }), restRows = chosen.filter(x => !(x.st === 'upd' && x.bienDoi)).map(mk);
+        const doiBien = x => x.st === 'upd' && x.bienDoi;
+        const plateRows = chosen.filter(doiBien).map(x => { const r = mk(x); return {soPhieu: r.soPhieu, ngay: r.ngay, bienSo: r.bienSo, targetId: x.exLot.p._id, _src: r._src}; });
+        const restRows = chosen.filter(x => !doiBien(x)).map(mk);
         const rep = HAKStage.merge(st, 'pc', restRows, {source: 'Google Sheets', plateSource: 'Google Sheets', suyNgay2: HAKPhieuCan.suyNgay2});
         if (NAV.curF === f.id) ganPhieuHopDong(st, rep.ids, f);
-        if (plateRows.length) { const pr = HAKStage.merge(st, 'pc', plateRows, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', sameTrip: true}); rep.upd += pr.upd; rep.same += pr.same; rep.pending += pr.pending; }
+        if (plateRows.length) { const pr = HAKStage.mergePlates(st, plateRows); rep.upd += pr.upd; rep.same += pr.same; rep.pending += pr.pending; }
+        if (rep.pending) choDoiChieu.add(f.id);
         line.add = rep.add; line.upd = rep.upd; line.same = rep.same; line.pend += rep.pending; nPhieu += rep.add + rep.upd; ch += rep.add + rep.upd;
       }
       if (ch) { f.info.nguon = {hd: hdRaw, maRung: e.code, at}; touched.push(f.id); }   // chỉ lô thật sự có thay đổi mới thành “chưa lưu”
@@ -170,20 +182,29 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
     });
     if (touched.length && aliasNhap.size) lines.push('Ánh xạ tên xe → biển số đang ở bản nháp: chỉ lên đĩa khi đã lưu hết các lô liên quan (' + touched.length + ' lô).');
     if (!touched.length && m.alias && Object.keys(m.alias).length) lines.push('Ánh xạ tên xe → biển số chưa ghi: không có lô nào thay đổi để giữ bản nháp.');
-    touched.forEach(id => loCanSaoLuuSheets.add(id));
+    const loNhap = [...new Set([...touched, ...choDoiChieu])];
+    loNhap.forEach(id => loCanSaoLuuSheets.add(id));
     nhapTamGhi();
-    m.sumLuu = false; m.sum = lines.length ? lines : ['Không có thay đổi nào cần ghi (đã có đủ trong hồ sơ).']; m.sumPhieu = nPhieu; m.sumLo = touched.map(id => { const oo = Object.values(db.rs).find(x => x.forests && x.forests[id]); return oo ? {o: oo.id, f: id, ma: (oo.forests[id].info || {}).maRung || ''} : null; }).filter(Boolean); m.msg = null; m.busy = false;
-    if (!luu) note('Hợp đồng ' + d.hd + ': ' + (touched.length ? 'MỌI thay đổi (chủ rừng, rừng, tọa độ, giấy tờ' + (nPhieu ? ', ' + nPhieu + ' phiếu cân' : '') + (nXe ? ', ' + nXe + ' xe' : '') + ') đã vào BẢN NHÁP, CHƯA lưu — mở từng lô và bấm “Lưu dữ liệu vào lô” (chưa lưu thì chưa dùng để tạo hồ sơ).' : 'không có thay đổi nào cần ghi.'), touched.length ? 'warn' : undefined);
-    if (luu && gs.m === m && m.sumLo.length) await gsLuuLo(m, new Set([...sDirty, ...Object.keys(stSnap).map(k => k.slice(k.indexOf('|') + 1))]));
-    if (gs.m === m) { gsAlloc(true); gsDefaults(); gsRender(); }
+    m.daLuuKhoa = []; m.sumLuu = false; m.sum = lines; m.sumPhieu = nPhieu;
+    m.sumLo = loNhap.map(id => {
+      const oo = Object.values(db.rs).find(x => x.forests && x.forests[id]);
+      return oo && {o: oo.id, f: id, ma: oo.forests[id].info.maRung || ''};
+    }).filter(Boolean);
+    m.msg = null; m.busy = false;
+    if (!luu) note('Hợp đồng ' + d.hd + ': ' + (loNhap.length ? 'Đã ghi vào bản nháp, chưa lưu.' + (choDoiChieu.size ? ' Có ' + choDoiChieu.size + ' lô cần đối chiếu phiếu cân.' : '') +
+      ' Mở từng lô để kiểm tra và lưu.' : 'Không có thay đổi nào cần ghi.'), loNhap.length ? 'warn' : undefined);
   } catch (er) {
     // P1-1: trả lại đúng trạng thái trước khi ghi, KHÔNG nạp lại từ đĩa (sẽ đè các chỉnh sửa chưa lưu trong bộ nhớ)
     db = withDefaults(JSON.parse(snapshot));
     newStages.forEach(k => { delete stages[k]; });
     Object.keys(stSnap).forEach(k => { stages[k] = JSON.parse(stSnap[k]); });   // bản nháp đã có: khôi phục cur/pending/… như cũ
     loDirty.clear(); sDirty.forEach(x => loDirty.add(x)); loMoi.clear(); sMoi.forEach(x => loMoi.add(x)); chuNhap.clear(); sChu.forEach((v, k) => chuNhap.set(k, v)); aliasNhap.clear(); sAlias.forEach((v, k) => aliasNhap.set(k, v)); doiDuLieu();
+    loCanSaoLuuSheets.clear(); sSheets.forEach(id => loCanSaoLuuSheets.add(id));
     m.busy = false; m.msg = {kind: 'err', text: 'Không ghi được, hồ sơ và bản nháp giữ nguyên: ' + er.message}; if (gs.m === m) gsRender();
+    return;
   }
+  if (luu && gs.m === m && m.sumLo.length) await gsLuuLo(m, truoc);
+  if (gs.m === m) { gsAlloc(true); gsDefaults(); gsRender(); }
 }
 
 /* ----- Sự kiện ----- */
