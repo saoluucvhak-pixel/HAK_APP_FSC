@@ -294,7 +294,8 @@ function gsDsnHtml(rows) {
   }).join('');
 }
 function gsSumLuuHtml(m) {   // 3.9.12: kết quả của “Cập nhật và lưu vào lô”: lô nào lưu được đã lưu; lô còn lỗi giữ bản nháp, kèm lý do và nút mở lô
-  return '<b>Kết quả cập nhật và lưu:</b><br>' + m.sum.map(esc).join('<br>') + (m.sumLo && m.sumLo.length ? '<br><b>Lô còn ở bản nháp, chưa lưu:</b> ' + m.sumLo.map(x => '<button type="button" class="btn ghost sm" data-act="gsMoLo" data-o="' + esc(x.o) + '" data-f="' + esc(x.f) + '">Mở lô ' + esc(x.ma) + '</button>').join(' ') : '');
+  return '<b>Kết quả cập nhật và lưu:</b><br>' + m.sum.map(esc).join('<br>') + (m.sumLo && m.sumLo.length ? '<br><b>Lô còn ở bản nháp, chưa lưu:</b> ' + m.sumLo.map(x => '<button type="button" class="btn ghost sm" data-act="gsMoLo" data-o="' + esc(x.o) + '" data-f="' + esc(x.f) + '">Mở lô ' + esc(x.ma) + '</button>').join(' ') : '') +
+    (m.daLuuKhoa && m.daLuuKhoa.length ? '<br><button type="button" class="btn sm" data-act="gsTaiLo">Tải hồ sơ ' + m.daLuuKhoa.length + ' lô vừa lưu</button>' : '');   // 3.9.14: mở hộp Tải hồ sơ nhiều lô, chọn sẵn các lô vừa lưu
 }
 function gsTabPc(e, eff, rows) {
   const m = gs.m, s = m.sel[e.k], multi = eff.length > 1, tan = rows.filter(r => r.st === 'new' && m.as[r.key] === -1 && m.sp[r.key]).length;

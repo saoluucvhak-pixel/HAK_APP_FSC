@@ -148,7 +148,7 @@ function panelHome() {
   const hk = (ic, nhan, so, don, phu, cls) => '<div class="heroKpi ' + (cls || '') + '"><span class="hkIc" aria-hidden="true">' + ic + '</span><div><small>' + esc(nhan) + '</small><b>' + esc(so) + (don ? ' <em>' + esc(don) + '</em>' : '') + '</b><span class="mut">' + esc(phu) + '</span></div></div>';
   const pl = (ic, t, act, ex) => '<button type="button" class="padBtn" data-act="' + act + '"' + (ex || '') + '><span aria-hidden="true">' + ic + '</span>' + esc(t) + '</button>';
   return '<div class="hero"><div><h2>Tổng quan điều hành</h2><p class="mut">' + todayStr() + ' · dữ liệu lưu ' + (HB ? 'trong SQLite trên máy' : 'trong trình duyệt') + '</p></div>' +
-    '<div class="row"><button class="btn" data-act="newRs">+ Chủ rừng mới</button><button class="btn ghost" data-act="rpOpen">Báo cáo</button>' + (HB ? '<button class="btn ghost" data-act="lkOpen">Dữ liệu Google Sheets</button>' : '') + '</div></div>' +
+    '<div class="row"><button class="btn" data-act="newRs">+ Chủ rừng mới</button><button class="btn ghost" data-act="rpOpen">Báo cáo</button><button class="btn ghost" data-act="tnlMo">Tải hồ sơ nhiều lô</button>' + (HB ? '<button class="btn ghost" data-act="lkOpen">Dữ liệu Google Sheets</button>' : '') + '</div></div>' +
     '<div class="heroKpis" id="heroKpis">' +
       hk('🪵', 'Sản lượng gỗ đã cân', fmtT3(tot.t), 'tấn', tot.n + ' chuyến' + (danCan != null ? ' · ' + String(danCan).replace('.', ',') + '% so với dự kiến' : ''), 'k1') +
       hk('🌲', 'Diện tích rừng quản lý', fmtHa(tot.ha), 'ha', recs.length + ' lô · ' + n + ' chủ rừng', 'k2') +
@@ -269,7 +269,7 @@ function checklistRung(job) {
   const add = (ok, label, hint, warn) => L.push({ok, label, hint: ok ? '' : hint, warn: !ok && !!warn});
   add(!g.info.length, 'Thông tin rừng đầy đủ', g.info.join('; '));
   add(i.lat != null && i.lng != null, 'Tọa độ lô khai thác (FSC)', 'Chưa nhập tọa độ');
-  add((i.giayTo || []).length > 0, 'Giấy tờ pháp lý đất/rừng', 'Chưa khai giấy tờ');
+  add(HAKNhapLieu.giayToDat(i.giayTo).coGiay, 'Giấy tờ pháp lý đất/rừng', (i.giayTo || []).length ? 'Chưa có giấy chứng nhận QSDĐ (sổ đỏ) hoặc giấy xác nhận đất' : 'Chưa khai giấy tờ');   // 3.9.14: giấy “Khác” không thay được sổ đỏ / giấy xác nhận
   add(!!(i.tuNgay && i.denNgay), 'Thời gian khai thác', 'Thiếu từ ngày/đến ngày');
   add(job.nc.length > 0 && !g.nc.errs.length, 'Nhân công hợp lệ', job.nc.length ? g.nc.errs.length + ' lỗi' : 'Chưa nạp file nhân công');
   add(!pay.issues.length, 'Hình thức, đơn giá lương', pay.issues.join('; '), true);

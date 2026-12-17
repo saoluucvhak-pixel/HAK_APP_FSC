@@ -142,18 +142,26 @@ function panelVc(rec) {
 function giayRowHtml(g) {
   g = g || {};
   const opts = '<option value="">— chọn —</option>' + GIAY_LOAI.map(o => '<option' + (g.loai === o ? ' selected' : '') + '>' + o + '</option>').join('');
-  const txt = (k, label) => '<label>' + label + '<input name="' + k + '" value="' + esc(g[k.slice(2)] ?? '') + '"></label>';
+  const txt = (k, label, ph) => '<label>' + label + '<input name="' + k + '" value="' + esc(g[k.slice(2)] ?? '') + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>';
   return '<div class="giayRow" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;border:1px dashed var(--line);border-radius:6px;padding:8px;margin-bottom:8px">' +
     '<label>Loại giấy<select name="g_loai">' + opts + '</select></label>' +
     txt('g_ten', 'Tên giấy (bắt buộc nếu chọn Khác)') + txt('g_so', 'Số') + txt('g_ngayCap', 'Ngày cấp') + txt('g_coQuan', 'Cơ quan cấp') + txt('g_hanDen', 'Hạn đến (nếu có)') +
+    txt('g_mucDich', 'Mục đích sử dụng đất (ghi như trên giấy)', 'VD: Đất rừng sản xuất (RSX)') +   /* 3.9.14: FSC bước 1 — đối chiếu rừng sản xuất, chặn rừng phòng hộ, tự nhiên, đặc dụng */
     '<div style="align-self:end"><button type="button" class="btn danger sm" data-act="delGiay">Xóa dòng</button></div></div>';
 }
 
+/* 3.9.14: nhắc ngay tại khung giấy tờ khi mục đích sử dụng đất ghi loại rừng bị loại (cùng quy tắc với màn Kiểm tra trước khi xuất) */
+function giayDatCanhBao(list) {
+  const G = HAKNhapLieu.giayToDat(list);
+  return G.cam.map(x => { const cam = x.loai.filter(l => !(l.ma === 'phong-ho' && l.trong));
+    return '<div class="msg ' + (cam.length ? 'err' : 'warn') + '" data-giay-dat>Dòng ' + x.dong + ' (' + esc(x.giay) + '): ' + (cam.length ? 'ghi ' + esc(cam.map(l => l.loai).join(', ')) + ', FSC không nhận gỗ từ đất này. Mọi biểu mẫu của lô bị chặn cho đến khi sửa.' :
+      'rừng phòng hộ là rừng trồng, cần đơn đề nghị xác nhận bảng kê lâm sản (Mẫu 03) và phương án khai thác (Mẫu 08 hoặc 09).') + '</div>'; }).join('');
+}
 function panelGiay(f) {
   const list = f.info.giayTo || [];
   return '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Hồ sơ pháp lý của rừng</h3>' +
     '<button type="button" class="btn ghost sm" data-act="addGiay">+ Thêm giấy tờ</button></div>' +
-    '<p class="mut">Chỉ lưu thông tin giấy tờ (loại, số, ngày cấp, cơ quan cấp), không lưu file scan.</p>' +
+    '<p class="mut">Chỉ lưu thông tin giấy tờ (loại, số, ngày cấp, cơ quan cấp, mục đích sử dụng đất), không lưu file scan.</p>' + giayDatCanhBao(list) +
     '<form id="giayForm"><div id="giayList">' + (list.map(giayRowHtml).join('') || '<p class="mut">Chưa có giấy tờ.</p>') + '</div>' +
     '<button class="btn sro" type="submit" tabindex="-1" aria-hidden="true">Lưu</button></form></div>';
 }

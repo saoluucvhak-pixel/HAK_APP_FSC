@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.14 — Kiểm tra nguồn gốc đất theo FSC, cảnh báo CMND, xem hết việc cần làm, tải hồ sơ nhiều lô
+- Giấy tờ đất (`10-c` `giayRowHtml`, `14` `saveGiay`): thêm ô **Mục đích sử dụng đất** (`mucDich`). Khung giấy tờ báo ngay khi ô này hoặc tên giấy ghi loại rừng bị loại (`giayDatCanhBao`).
+- Lõi thuần `src/nhaplieu.js`: `rungCam` (đọc chữ đã bỏ dấu, cả tên đầy đủ và ký hiệu RPH, RDD, RSN, RTN, R.Tn, R.Tn.P, khoanh nuôi; nhận ra “rừng trồng”), `giayToDat` (dòng ghi loại rừng bị loại, có giấy chứng nhận hoặc giấy xác nhận chưa, giấy chưa ghi mục đích), `laCmnd`.
+- Kiểm tra trước khi xuất (`10-a` `exportCheckTinh`, nhóm mới ở `src/kiemtra.js`): rừng phòng hộ, tự nhiên, đặc dụng, khoanh nuôi → mục chặn “Nguồn gốc đất: loại rừng không được khai thác”, chặn mọi biểu mẫu; rừng phòng hộ là rừng trồng → đối chiếu (cần Mẫu 03 và Mẫu 08/09); giấy chưa ghi mục đích → đối chiếu “Giấy tờ đất”; chủ rừng khai CMND 9 số → đối chiếu “CMND chủ rừng” (CMND vẫn hợp lệ khi nhập, theo quy tắc 18/11).
+- Checklist FSC (`09` `checklistRung`): “Giấy tờ pháp lý đất/rừng” cần ít nhất một Giấy chứng nhận QSDĐ hoặc Giấy xác nhận; giấy “Khác” không thay được (gợi ý “Chưa có giấy chứng nhận QSDĐ (sổ đỏ) hoặc giấy xác nhận đất”).
+- Phiếu thẩm định chủ rừng (`src/noidunghopdong.js` `docThamDinh`): dòng mục đích sử dụng đất in mục đích đã khai (“Ghi trên giấy: …”).
+- Việc cần làm ở Tổng quan (`26`): thanh **Lọc** theo mức (chặn, cảnh báo, nhắc việc) và nút **Xem tất cả (N việc)** / **Thu gọn** thay cho dòng “… và N việc khác”. Trạng thái giữ trong phiên.
+- Tải hồ sơ nhiều lô (`08` `tnlMo`, `taiNhieuLo`): nút ở Tổng quan mở hộp chọn lô kèm tình trạng; tải một file ZIP `HoSo_N_lo_yyyymmdd.zip`, mỗi lô một thư mục gồm đúng các file của “Tải toàn bộ hồ sơ” (bỏ file bị chặn) và tờ mục lục. Bỏ qua lô còn thay đổi chưa lưu, chưa đủ dữ liệu hoặc bị chặn hết, kèm lý do. Kết quả “Cập nhật và lưu vào lô” theo hợp đồng (`17-g`, `17-h`) có nút “Tải hồ sơ N lô vừa lưu” mở hộp này với các lô đó chọn sẵn.
+- Kiểm thử mới `tests/nang-cap-3914.test.js` và `scripts/e2e-nang-cap-3914.js` (3 lô: rừng sản xuất, giấy “Khác”, rừng phòng hộ; tải 2 lô một gói); `scripts/e2e-viec-can-lam.js` thêm bước lọc theo mức.
+
 ## 3.9.13 — Bớt bước nhập phiếu cân và xuất hồ sơ: “Cập nhật và lưu vào lô” theo hợp đồng, “Ghi và lưu vào lô” khi tra cứu theo lô, tự thêm xe từ Danh mục, một nút tải toàn bộ hồ sơ
 - Nút chính mới “Cập nhật và lưu vào lô” (`gsApplySave`, `17-h` `gsLuuLo`): ghi như trước rồi lưu ngay từng lô vừa đổi bằng đúng đường “Lưu dữ liệu vào lô” (`stSave`: cùng kiểm tra, cùng sao lưu, cùng hỏi khi trùng số phiếu ở lô khác). Lô lưu lỗi (ví dụ thiếu thông tin xe, phiếu cần đối chiếu) giữ nguyên bản nháp; kết quả nêu lý do kèm nút “Mở lô”. Lô đang có thay đổi chưa lưu từ trước thì không tự lưu. Nút cũ đổi tên “Chỉ ghi bản nháp” (nút phụ), hành vi giữ nguyên.
 - Tự tích sẵn mọi phiếu Mới và Đổi khi mở hộp và khi bấm “Chọn phần mới” (`gsDefaults`). Trước đây phiếu Đổi chỉ tích khi đổi biển số, nên phiếu chỉ bổ sung giờ cân, cân 1/2 hay đơn giá không được ghi.

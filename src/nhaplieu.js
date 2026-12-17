@@ -84,6 +84,29 @@
     else if (typeof n !== 'string' || !/^\d+$/.test(n)) return n;
     return n.length === 9 || n.length === 12 ? '0' + n : n;
   }
-  const api = {kiemTra, chuanHoaNgay, chuanHoaCccd, cccdSo, cccdHopLe, cccdTuSo, mstTuSo, NGAY_EXP, NGAY_INFO};
+  /* 3.9.14 — FSC bước 1 (QT-FSC-01): giấy CMND 9 số. Vẫn HỢP LỆ khi nhập (quy tắc 18/11 ở trên), chỉ để màn Kiểm tra trước khi xuất nêu “cần đối chiếu”. */
+  const laCmnd = v => cccdHopLe(v) && cccdSo(v).length === 9;
+  /* 3.9.14 — FSC bước 1: MỤC ĐÍCH SỬ DỤNG ĐẤT / loại rừng ghi trên giấy tờ đất. Đọc chữ đã bỏ dấu, cả tên đầy đủ và ký hiệu viết tắt thường gặp
+   * (RPH, RDD, RSN, R.Tn, R.Tn.P…). Trả [] khi không thấy loại rừng bị loại; ngược lại mỗi loại một mục {loai, trong}: trong = ghi rõ là rừng TRỒNG. */
+  const boDau = v => s(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  const RUNG_CAM = [
+    ['phong-ho', 'rừng phòng hộ', /phong\s*ho|(^|[^a-z0-9])(rph|dph)([^a-z0-9]|$)|(^|[^a-z])r\s*\.?\s*tn\s*\.\s*p([^a-z0-9]|$)/],
+    ['dac-dung', 'rừng đặc dụng', /dac\s*dung|(^|[^a-z0-9])(rdd|ddd)([^a-z0-9]|$)/],
+    ['tu-nhien', 'rừng tự nhiên', /tu\s*nhien|(^|[^a-z0-9])(rsn|rtn)([^a-z0-9]|$)|(^|[^a-z])r\s*\.\s*tn([^a-z0-9]|$)/],
+    ['khoanh-nuoi', 'khu vực khoanh nuôi', /khoanh\s*nuoi/]
+  ];
+  function rungCam(v) {
+    const t = boDau(v); if (!t) return [];
+    const trong = /rung\s*trong|(^|[^a-z0-9])rt([^a-z0-9]|$)/.test(t);
+    return RUNG_CAM.filter(r => r[2].test(t)).map(r => ({ma: r[0], loai: r[1], trong}));
+  }
+  /* giấy tờ đất của một lô: dòng nào ghi loại rừng bị loại (theo mục đích sử dụng đất hoặc tên giấy), có giấy chứng nhận / xác nhận chưa, dòng nào chưa ghi mục đích */
+  const GIAY_DAT = ['Giấy chứng nhận QSDĐ', 'Giấy xác nhận'];
+  function giayToDat(ds) {
+    const L = Array.isArray(ds) ? ds.filter(g => g && typeof g === 'object') : [], cam = [];
+    L.forEach((g, k) => { const x = rungCam([g.mucDich, g.ten].filter(Boolean).join(' · ')); if (x.length) cam.push({dong: k + 1, giay: (g.loai === 'Khác' && s(g.ten) ? s(g.ten) : s(g.loai) || 'Giấy tờ') + (s(g.so) ? ' số ' + s(g.so) : ''), mucDich: s(g.mucDich), loai: x}); });
+    return {coGiay: L.some(g => GIAY_DAT.includes(s(g.loai))), cam, chuaGhiMucDich: L.filter(g => GIAY_DAT.includes(s(g.loai)) && !s(g.mucDich)).length};
+  }
+  const api = {kiemTra, chuanHoaNgay, chuanHoaCccd, cccdSo, cccdHopLe, cccdTuSo, mstTuSo, laCmnd, rungCam, giayToDat, GIAY_DAT, NGAY_EXP, NGAY_INFO};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKNhapLieu = api;
 })(typeof self !== 'undefined' ? self : this);

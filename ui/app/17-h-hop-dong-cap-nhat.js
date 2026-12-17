@@ -45,12 +45,12 @@ function gsXeRow(f, st, bien, dm) {
  * Lô đã có thay đổi chưa lưu TỪ TRƯỚC (đang sửa dở) thì không tự lưu, để người dùng xem lại. Lô lưu lỗi giữ nguyên bản nháp, kết quả nêu lý do kèm nút mở lô. Không ném lỗi ra ngoài. */
 async function gsLuuLo(m, truoc) {
   const nav = {cur: NAV.cur, curF: NAV.curF}, con = [], daLuu = [], them = [];
-  m.busy = true; gsRender();
+  m.busy = true; m.daLuuKhoa = []; gsRender();   // 3.9.14: khóa các lô vừa lưu, cho nút tải hồ sơ nhiều lô
   for (const x of m.sumLo) {
     if (truoc.has(x.f)) { con.push(x); them.push('Lô ' + x.ma + ': đang có thay đổi chưa lưu từ trước nên chưa tự lưu. Mở lô, xem lại rồi bấm “Lưu dữ liệu vào lô”.'); continue; }
     let r;
     try { NAV.cur = x.o; NAV.curF = x.f; r = await stSave({tuKhung: true}); } catch (e) { r = {ok: false, error: e && e.message}; }
-    if (r && r.ok) { daLuu.push(x.ma); continue; }
+    if (r && r.ok) { daLuu.push(x.ma); m.daLuuKhoa.push(x.o + '|' + x.f); continue; }
     con.push(x); them.push('Lô ' + x.ma + ' chưa lưu, còn ở bản nháp: ' + ((r && r.errs && r.errs.length ? r.errs.slice(0, 3).join(' • ') : r && r.error) || 'không rõ lý do') + '.');
   }
   NAV.cur = nav.cur; NAV.curF = nav.curF;
@@ -213,6 +213,7 @@ document.addEventListener('click', async e => {
   }
   if (a === 'gsApply') return gsApply();
   if (a === 'gsApplySave') return gsApply(true);
+  if (a === 'gsTaiLo') { if (m.busy) return; const k = (m.daLuuKhoa || []).slice(); gsClose(); if ($('#lkBox').classList.contains('on')) lkClose(); render(); return tnlMo(k); }   // 3.9.14
   if (a === 'gsMoLo') {   // mở lô nháp để bấm “Lưu dữ liệu vào lô”
     const oid = el.dataset.o, fid = el.dataset.f; if (m.busy || !db.rs[oid] || !db.rs[oid].forests[fid]) return;
     gsClose(); if ($('#lkBox').classList.contains('on')) lkClose(); NAV.cur = oid; NAV.curF = fid; NAV.tab = 'rung'; NAV.ftab = 'finfo'; NAV.view = 'owner'; return render();

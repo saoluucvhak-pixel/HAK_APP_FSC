@@ -238,5 +238,69 @@ async function exportKind(kind, idx, opt) {
   } finally { docMode = 'day'; }
 }
 
+/* ========== 3.9.14: Tải hồ sơ NHIỀU LÔ trong một gói ZIP ==========
+ * Mỗi lô một thư mục, gồm đúng các file của nút “Tải toàn bộ hồ sơ” của lô đó (buildFiles 'all', in đầy đủ trên giấy trắng) và tờ mục lục; file đang bị chặn bị bỏ như khi tải từng lô.
+ * Lô còn thay đổi chưa lưu, lô chưa đủ dữ liệu để xuất hoặc mọi biểu mẫu đều bị chặn thì bỏ qua và nêu lý do. Không hỏi in đè đợt 2 và không hỏi phiếu chưa gán đội: lô còn phiếu chưa gán được ghi trong lưu ý. */
+let tnlDang = false;
+function tnlTinhTrang(o, f) {
+  const k = stKeyOf(o.id, f.id), ma = (f.info && f.info.maRung) || f.id, x = {k, ma, chu: (o.info && o.info.ten) || '', san: false, chan: 0, tt: ''};
+  if (stDirtyOf(k)) { x.tt = 'Còn thay đổi chưa lưu'; return x; }
+  try { const rec = jobView(o, f), kt = exportCheck(rec), het = HAKKiemTra.TAT_CA.every(c => kt.chan.some(m => m.doiTuong.loai === 'lo' && m.bieuMau.includes(c)));   // mục chặn của cả lô khóa mọi biểu mẫu
+    x.san = !!kindOk(gate(rec)).all && !het; x.chan = kt.chan.length;
+    x.tt = het ? 'Mọi biểu mẫu đang bị chặn' : !x.san ? 'Chưa đủ dữ liệu để xuất' : x.chan ? 'Xuất được, bỏ biểu mẫu bị chặn (' + x.chan + ' mục chặn)' : 'Sẵn sàng'; } catch (e) { x.tt = 'Chưa kiểm tra được'; }
+  return x;
+}
+const tnlDs = () => Object.values(db.rs || {}).flatMap(o => forestList(o).map(f => tnlTinhTrang(o, f)));
+function tnlMo(chon) {
+  const ds = tnlDs(), set = chon && chon.length ? new Set(chon) : null;
+  if (!ds.length) { note('Chưa có lô nào để tải.', 'warn'); return; }
+  $('#stBody').innerHTML = '<div class="gh"><h2 id="stBoxTitle">Tải hồ sơ nhiều lô</h2><button class="btn ghost sm" data-act="stClose">✕ Đóng</button></div>' +
+    '<p class="mut" style="margin:0 0 8px">Chọn các lô cần tải. Mỗi lô thành một thư mục trong một file ZIP, gồm đủ các biểu mẫu như nút “Tải toàn bộ hồ sơ” của lô. Lô còn thay đổi chưa lưu hoặc chưa đủ dữ liệu thì không chọn được.</p>' +
+    '<div class="row" style="gap:6px;margin-bottom:6px"><button type="button" class="btn ghost sm" id="tnlChonSan">Chọn mọi lô sẵn sàng</button><button type="button" class="btn ghost sm" id="tnlBo">Bỏ chọn</button></div>' +
+    '<div class="wrap" style="max-height:340px;overflow:auto"><table id="tnlBang"><thead><tr><th></th><th>Mã lô</th><th>Chủ rừng</th><th>Tình trạng</th></tr></thead><tbody>' +
+    ds.map(x => '<tr><td><input type="checkbox" data-tnl="' + esc(x.k) + '" aria-label="Chọn lô ' + esc(x.ma) + '"' + (x.san ? '' : ' disabled') + (x.san && (set ? set.has(x.k) : !x.chan) ? ' checked' : '') + '></td><td><b>' + esc(x.ma) + '</b></td><td>' + esc(x.chu) +
+      '</td><td>' + (x.san ? (x.chan ? '<span class="pill warn">' : '<span class="pill ok">') : '<span class="pill err">') + esc(x.tt) + '</span></td></tr>').join('') + '</tbody></table></div>' +
+    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="tnlTai">Tải các lô đã chọn</button><button class="btn ghost" id="tnlHuy">Hủy</button></div>';
+  $('#stBox').classList.add('on');
+  const hop = () => [...document.querySelectorAll('#tnlBang [data-tnl]')], dem = () => { const n = hop().filter(c => c.checked).length; $('#tnlTai').textContent = n ? 'Tải ' + n + ' lô đã chọn' : 'Chưa chọn lô nào'; $('#tnlTai').disabled = !n; };
+  hop().forEach(c => { c.onchange = dem; }); dem();
+  $('#tnlChonSan').onclick = () => { hop().forEach(c => { if (!c.disabled) c.checked = true; }); dem(); };
+  $('#tnlBo').onclick = () => { hop().forEach(c => { c.checked = false; }); dem(); };
+  $('#tnlHuy').onclick = () => $('#stBox').classList.remove('on');
+  $('#tnlTai').onclick = () => { const keys = hop().filter(c => c.checked).map(c => c.dataset.tnl); $('#stBox').classList.remove('on'); taiNhieuLo(keys); };
+}
+async function taiNhieuLo(keys) {
+  if (tnlDang) return; tnlDang = true;
+  const ds = (keys || []).map(k => { const [oid, fid] = String(k).split('|'), o = db.rs[oid], f = o && o.forests && o.forests[fid]; return f ? {o, f} : null; }).filter(Boolean);
+  const nav = {cur: NAV.cur, curF: NAV.curF}, z = new JSZip(), boQua = [], luuY = [], da = [];
+  try {
+    if (!ds.length) { note('Chưa chọn lô nào để tải.', 'warn'); return; }
+    docMode = 'day';
+    for (const {o, f} of ds) {
+      const x = tnlTinhTrang(o, f);
+      if (!x.san) { boQua.push(x.ma + ' (' + x.tt.toLowerCase() + ')'); continue; }
+      NAV.cur = o.id; NAV.curF = f.id;   // các hàm dựng biểu mẫu và cảnh báo đọc lô đang mở
+      const rec = curRec(), files = buildFiles(rec, 'all'), pick = files.filter(y => !y.biChan);
+      if (!pick.length) { boQua.push(x.ma + ' (mọi biểu mẫu đang bị chặn)'); continue; }
+      const thu = slug(x.ma) + '_' + slug(rec.info.ten) + (pick.some(y => y.draft) ? '_BAN_NHAP' : '') + '/';
+      for (const y of pick) z.file(thu + y.path, await makeDocx(y.blocks, docOpts(y, rec)));
+      z.file(thu + '00_Muc_luc.docx', await mucLucDocx(rec, pick, 'Toàn bộ hồ sơ'));
+      if (files.length > pick.length) luuY.push(x.ma + ': bỏ ' + (files.length - pick.length) + ' file đang bị chặn');
+      if (pick.some(y => y.draft)) luuY.push(x.ma + ': có biểu mẫu BẢN NHÁP');
+      if (chuaGanCuaLo(rec)) luuY.push(x.ma + ': còn phiếu cân chưa gán đội, BM-08 và BM-14 chia theo số người');
+      da.push(x.ma);
+    }
+    NAV.cur = nav.cur; NAV.curF = nav.curF;
+    if (!da.length) { note('Chưa tải được lô nào: ' + boQua.join('; ') + '.', 'err'); return; }
+    const d = new Date(), ngay = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    download(await z.generateAsync({type: 'blob'}), 'HoSo_' + da.length + '_lo_' + ngay + '.zip');
+    if (typeof notifyWorkDone === 'function') notifyWorkDone(20);
+    const nt = (boQua.length ? ['Bỏ qua ' + boQua.length + ' lô: ' + boQua.join('; ')] : []).concat(luuY);
+    note('Đã tải hồ sơ ' + da.length + ' lô (' + da.join(', ') + ')' + (nt.length ? '. Lưu ý:\n• ' + nt.join('\n• ') : '.'), nt.length ? 'warn' : 'ok');
+  } catch (e) { NAV.cur = nav.cur; NAV.curF = nav.curF; note('Lỗi khi tạo file: ' + e.message, 'err'); }
+  finally { NAV.cur = nav.cur; NAV.curF = nav.curF; docMode = 'day'; tnlDang = false; }
+}
+window.__tnl = {ds: () => tnlDs()};   // móc kiểm thử e2e
+
 /* móc kiểm thử e2e (giống window.__doiKT): các mục thiếu của từng mẫu đợt 2 */
 window.__d2Missing = () => { const rec = curRec(); return rec ? d2Eval(rec).list.map(x => ({code: x.code, nen: x.nenMissing.map(m => m.text), full: x.fullMissing.map(m => m.text)})) : []; };
