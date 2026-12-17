@@ -142,6 +142,14 @@ function panelDoiChieuPcVC(rec, groups) {
       rows + '</tbody></table></div>' : '') + '</div>';
 }
 
+/* 3.9.12: phần in nhiều đợt (đợt 1, đợt 2, in nền / in đè) gập lại dưới nút “Tải toàn bộ hồ sơ”. Tự mở khi lô chưa có phiếu cân (chưa xong khai thác) hoặc đang in dở theo đợt;
+ * người dùng tự mở/gập thì nhớ theo từng lô trong phiên làm việc. */
+const xndMo = {};
+document.addEventListener('toggle', e => { const d = e.target; if (d && d.id === 'xuatNhieuDot' && d.dataset.fid) xndMo[d.dataset.fid] = d.open; }, true);
+function xndDangIn(rec) {
+  if (!(rec.pc || []).length) return true;
+  try { const s = qtEval(rec).sum, nen = d2Eval(rec).list.some(x => x.printed); return !!((s.dot1.daIn || s.dot2.daIn || nen) && !s.dot2.xong); } catch (e) { return false; }
+}
 function panelXuat(rec) {
   const g = gate(rec);
   const tSel = rec.doi && rec.doi.length > 1 ? curTeam() : null, ex = tSel ? Object.assign({}, rec.exp, tSel.exp) : (rec.exp || {});   // lô nhiều đội: ô số văn bản hiện và ghi của ĐỘI ĐANG CHỌN
@@ -229,16 +237,17 @@ function panelXuat(rec) {
   x.issues.map(i => esc(i.text) + ' <span class="mut">→ ' + esc(i.where) + '</span>').join('; ') + '</div>').join('') : '<div class="msg ok" style="margin:0">Mọi biểu mẫu có điều kiện riêng (BM-01, 04, 08, 09, 10, 11, 14, 20) đã đủ để in bản chính thức.</div>') + '</div>';
   return (stBlockText() ? '<div class="msg err" id="stGate"><b>Chưa tạo, xuất, in được hồ sơ.</b> ' + esc(stBlockText()) + ' <button class="btn sm" data-act="stGo">Quay lại mục đang chỉnh sửa</button></div>' : '') + (why.length ? '<div class="msg err">Chưa xuất được:<br>' + esc(why.join(' · ')) +
   '</div>' : '<div class="msg ok">Hồ sơ đủ dữ liệu để xuất.</div>') +
-    /* phiếu #06b (D-07): nút tải biểu mẫu theo đợt lên đầu; khung “Quy trình hồ sơ theo đợt” (dài) đứng sau */
+    /* 3.9.12: một nút chính “Tải toàn bộ hồ sơ” ở đầu; in nhiều đợt (đợt 1, đợt 2, in nền / in đè) gập trong “In nhiều đợt” */
+    '<div class="card row" id="xuatChinh" style="justify-content:space-between"><div><b>Toàn bộ hồ sơ (.zip)</b><div class="mut">Gồm ' + (g.direct ? '' : 'HĐ giao khoán, ') +
+    'BHLĐ, các HĐLĐ, HĐVC, các mẫu FSC và các mẫu in bổ sung. <b>Hồ sơ đã đủ dữ liệu thì in một lần bằng nút này</b>; mục nào chưa đủ (phiếu cân, khối lượng thực tế, ngày lập, địa chỉ giao…) sẽ được nêu ngay sau khi tải.</div></div>' +
+    '<button class="btn" ' + (g.ok('all') ? '' : 'disabled ') + 'data-act="dl" data-kind="all">Tải toàn bộ hồ sơ</button></div>' +
+    '<details class="card" id="xuatNhieuDot" data-fid="' + esc(NAV.curF || '') + '"' + ((NAV.curF in xndMo ? xndMo[NAV.curF] : xndDangIn(rec)) ? ' open' : '') + '><summary><b>In nhiều đợt</b> <span class="mut">· chỉ dùng khi chưa xong khai thác: in đợt 1 trước, đợt 2 sau khi cân (giấy trắng hoặc in nền rồi in đè)</span></summary>' +
     '<div class="card"><h3 style="margin-top:0">Tải hồ sơ theo đợt</h3><p class="mut" style="margin:0 0 8px">Chưa xong khai thác thì in <b>đợt 1</b> trước; khi rừng xong, cập nhật phiếu cân và khối lượng thực tế rồi in <b>đợt 2</b> (mỗi biểu mẫu là một file Word riêng nên thay hoặc chèn vào bộ hồ sơ đã in rất dễ). Đợt 2 muốn in nền rồi in đè thì dùng mục “In hồ sơ đợt 2” ngay bên dưới.</p>' +
       '<div class="docrow"><div><b>Đợt 1 – hồ sơ làm ngay (.zip)</b><div class="mut">Tất cả trừ tiền công BM-08, xác nhận khối lượng BM-09, thanh toán vận chuyển BM-10 và nghiệm thu, thanh lý BM-14.</div></div>' + btn('Tải đợt 1', 'dau', null, g.ok('dau')) + '</div>' +
       '<div class="docrow"><div><b>Đợt 2 – sau khi xong rừng (.zip)</b><div class="mut">Chỉ BM-08 bảng thanh toán tiền công, BM-09, BM-10 (cần phiếu cân hợp lệ) và BM-14 nghiệm thu, thanh lý.' + (g.canPC ? '' : ' <b>Hiện chưa đủ phiếu cân hợp lệ nên BM-09 và BM-10 chưa có trong đợt này.</b>') +
       '</div></div>' + btn('Tải đợt 2',
       'cuoi', null, g.ok('cuoi')) + '</div></div>' +
-    qtPanel(rec) + panelDoiChieuPcVC(rec, groups) + d2Panel(rec) + pcPrintCard(rec) +
-    '<div class="card row" style="justify-content:space-between"><div><b>Toàn bộ hồ sơ (.zip)</b><div class="mut">Gồm ' + (g.direct ? '' : 'HĐ giao khoán, ') +
-    'BHLĐ, các HĐLĐ, HĐVC, các mẫu FSC và các mẫu in bổ sung. <b>Hồ sơ đã đủ dữ liệu thì in một lần bằng nút này</b>; mục nào chưa đủ (phiếu cân, khối lượng thực tế, ngày lập, địa chỉ giao…) sẽ được nêu ngay sau khi tải.</div></div>' + btn('Tải toàn bộ hồ sơ',
-    'all', null, g.ok('all')) + '</div>' +
+    qtPanel(rec) + d2Panel(rec) + '</details>' + panelDoiChieuPcVC(rec, groups) + pcPrintCard(rec) +
     draftCard +
     '<div class="tabs" style="margin-top:6px">' + TABS.map(([k, l]) => '<button class="' + (cur === k ? 'on' : '') + '" data-xtab="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<p class="mut" style="margin:0 0 10px">' + INTRO[cur] + '</p>' +

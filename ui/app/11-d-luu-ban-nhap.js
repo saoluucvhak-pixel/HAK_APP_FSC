@@ -26,6 +26,21 @@ async function stSave(opt) {
   }
   return result;
 }
+/* 3.9.12: khi lưu, biển số trong phiếu cân chưa có trong danh sách xe của lô nhưng ĐÃ có trong Danh mục xe: tự thêm xe vào bản nháp
+ * (chụp thông tin theo danh mục, như nút “Tự động gán & thêm nhanh toàn bộ xe”), không chặn lưu. Biển chưa có trong Danh mục vẫn chặn như cũ. */
+function stXeTuDanhMuc(st, f) {
+  if (!HAKStage.dirtyKinds(st).includes('pc')) return [];
+  const co = new Set(st.cur.dx.map(x => HAKStage.bienKey(x.bienSo)).filter(Boolean)), dm = dmNguonXe(), them = [];
+  st.cur.pc.forEach(p => {
+    if (p.xeRowId && st.cur.dx.some(x => x.id === p.xeRowId)) return;
+    const b = trim(p.bienSo), k = HAKStage.bienKey(b);
+    if (!k || co.has(k) || !dm.some(d => HAKStage.bienKey(d.bienSo) === k)) return;
+    co.add(k); them.push(b);
+  });
+  them.forEach(b => HAKStage.addRow(st, 'dx', gsXeRow(f, st, b, dm)));
+  if (them.length) { st.src.dx = st.src.dx || 'Danh mục xe'; stErrList = null; }
+  return them;
+}
 async function stSaveDraft(opt) {
   { const f0 = curForest(); if (f0 && loKhoa(f0)) return loKhoaNote(f0); }
   const k = stKey(), st = stages[k]; if (!st || !HAKStage.dirty(st)) { if (loDirty.has(NAV.curF)) return luuLoTT(opt); if (!(opt && opt.tuKhung)) note('Không có thay đổi nào cần lưu.', 'warn'); return {ok: true, none: true}; }
@@ -43,6 +58,7 @@ async function stSaveDraft(opt) {
   }
   const idc = HAKStage.idConflicts(st);   // _id nội bộ phải duy nhất trước khi ghi SQLite; xung đột thì chặn, giữ dữ liệu đã lưu và bản nháp
   if (idc.length) { const msg = 'Chưa lưu: mã nội bộ của dòng bị trùng hoặc thiếu — ' + idc.map(c => c.group + ': ' + c.rows.join(', ')).join('; ') + '. Dữ liệu đã lưu và bản nháp được giữ nguyên.'; pushNote(msg, 'err'); render(); return {ok: false, error: msg, idc}; }
+  const xeTuDm = stXeTuDanhMuc(st, f);
   const rec0 = jobView(o, f), g0 = ganDoi(rec0.doi, st.cur.nc), v0 = ganVC(rec0.hdvc, st.cur.dx), p0 = ganPC(g0.doi, st.cur.pc), rec = Object.assign(rec0, {nc: g0.nc, doi: g0.doi, dx: v0.dx, hdvc: v0.hdvc, pc: p0, info: Object.assign({}, rec0.info, {_klPC: klPhieu(p0)})}), errs = [];
   let field = null;
   const dkv = HAKStage.dirtyKinds(st);
@@ -110,6 +126,7 @@ async function stSaveDraft(opt) {
     loCanSaoLuuSheets.delete(f.id);
     const nDm = dmGhiTuLo(st); delete stages[k]; nhapTamGhi(); stErrList = null; if (nDm) pushNote(nDm[0], nDm[1]);
     if (typeof notifyWorkDone === 'function') notifyWorkDone((f.pc || []).length || 5);
+    if (xeTuDm.length) pushNote('Đã tự thêm ' + xeTuDm.length + ' xe từ Danh mục xe vào lô ' + (f.info.maRung || '') + ': ' + xeTuDm.map(esc).join(', ') + '.', 'ok');
     pushNote('Đã lưu dữ liệu vào lô ' + (f.info.maRung || '') + ' (' + dk.map(x => ST_LABEL[x]).join(', ') + ')' + (chuU.chot ? ', kèm thông tin chủ rừng đang ở bản nháp (kể cả phần đến từ lô khác của chủ rừng này)' : '') + '. Có thể tạo, xuất, in hồ sơ.', 'ok'); if (typeof dmHopCho !== 'undefined' && dmHopCho) dmHopCho.daLuu = notes[notes.length - 1].text; render(); return {ok: true};
   } catch (e) {
     if (typeof hadLo !== 'undefined' && hadLo) loDirty.add(f.id);

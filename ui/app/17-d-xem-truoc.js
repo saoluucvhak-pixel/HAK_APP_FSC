@@ -144,7 +144,7 @@ function lkPreviewHtml() {
     (c.owner.ref.length + F.ref.length ? '<h3>Thông tin tham chiếu (chưa có ô tương ứng trong hồ sơ)</h3><div class="wrap"><table><tr><th>Trường</th><th>Giá trị</th><th>Nguồn</th></tr>' + c.owner.ref.concat(F.ref).map(x => '<tr><td>' + esc(x.label) + '</td><td>' + numTxt(x.value) +
     '</td><td class="mut">' + srcTxt(x.src) + '</td></tr>').join('') + '</table></div>' +
       '<label style="flex-direction:row;color:var(--ink)"><input type="checkbox" data-lkref' + (s.ref ? ' checked' : '') + '> Lưu phần tham chiếu này vào hồ sơ rừng để đối chiếu</label>' : '') +
-    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" data-act="lkBackCand">Quay lại</button><button class="btn" data-act="lkApply">Ghi vào lô (phiếu cân vào bản nháp)</button></div>';
+    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" data-act="lkBackCand">Quay lại</button><button class="btn ghost" data-act="lkApply" title="Ghi thông tin chủ rừng, lô; phiếu cân để ở bản nháp, lưu sau ở tab Vận chuyển">Chỉ ghi, phiếu cân để bản nháp</button><button class="btn" data-act="lkApplySave">Ghi và lưu vào lô</button></div>';
 }
 
 function lkRender() {

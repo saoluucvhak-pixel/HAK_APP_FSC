@@ -43,7 +43,7 @@ async function docxVan(file) {   // văn bản của mọi .docx trong file (zip
   const f0 = await lotDb();
   ok('dữ liệu đúng kịch bản C-02: hai đội, 3 + 1 người, 2 phiếu chưa gán', f0.doi.length === 2 && f0.nc.filter(r => r.doiId === f0.doi[0].id).length === 3 && f0.nc.filter(r => r.doiId === 'doi2').length === 1 && f0.pc.every(p => !p.doiId), JSON.stringify([f0.doi.map(x => x.id), f0.pc.map(p => p.doiId)]));
   const moNc = async () => { await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.click('[data-forest=fa]'); await w.click('[data-ftab=nc]'); await w.waitForSelector('#pbBox'); };
-  const moXuat = async () => { await w.click('[data-ftab=xuat]'); await w.waitForTimeout(250); await w.click('[data-xtab=all]'); await w.waitForTimeout(250); };   // “Tất cả”: có nút lẻ của mọi biểu mẫu
+  const moXuat = async () => { await w.click('[data-ftab=xuat]'); await w.waitForTimeout(250); await w.click('[data-xtab=all]'); await w.waitForTimeout(250); await w.evaluate(() => { const d = document.getElementById('xuatNhieuDot'); if (d) d.open = true; }); await w.waitForTimeout(100); };   // 3.9.12: gói đợt 2 nằm trong khối gập “In nhiều đợt”   // “Tất cả”: có nút lẻ của mọi biểu mẫu
   const anh = async ten => { if (!shots) return; fs.mkdirSync(shots, {recursive: true}); for (const [W, H] of [[1366, 768], [1920, 1080]]) { await app.evaluate(({BrowserWindow}, s) => BrowserWindow.getAllWindows()[0].setContentSize(s[0], s[1]), [W, H]); await w.waitForTimeout(350); await w.screenshot({path: path.join(shots, ten + '-' + W + 'x' + H + '.png')}); } await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1366, 768)); };
 
   // ----- 1. màn Phân bổ và danh sách hợp đồng -----

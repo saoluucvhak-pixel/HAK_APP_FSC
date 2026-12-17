@@ -35,6 +35,10 @@ for (let i = 1; i <= 6; i++) K1(C(11), 'HD-A01', 'A-' + String(i).padStart(4, '0
 R.push(rung(12, C(20), 'ĐẶNG VĂN HAI giả lập', 'HD-H08', D(2026, 2, 9), 'Thôn Hai', 2, 10));
 T.push(toado('GL-H01', 'HD-H08', C(20), 'ĐẶNG VĂN HAI giả lập', 'Thôn Hai', 20000, 15.68, 108.18));
 for (let i = 1; i <= 3; i++) K1(C(20), 'HD-H08', 'H-000' + i, D(2026, 3, 20 + i), '92C-12121', 2000, 'ĐẶNG VĂN HAI giả lập', 'Thôn Hai');
+// I (3.9.12): giống H (lô và xe đã có) để kiểm "Cập nhật và lưu vào lô": phiếu tự tích, không hỏi, lưu thẳng vào lô
+R.push(rung(13, C(21), 'NGÔ VĂN CHÍN giả lập', 'HD-I09', D(2026, 2, 10), 'Thôn Chín', 2, 10));
+T.push(toado('GL-I01', 'HD-I09', C(21), 'NGÔ VĂN CHÍN giả lập', 'Thôn Chín', 20000, 15.69, 108.19));
+for (let i = 1; i <= 3; i++) K1(C(21), 'HD-I09', 'I-000' + i, D(2026, 3, 20 + i), '92C-12121', 2000, 'NGÔ VĂN CHÍN giả lập', 'Thôn Chín');
 // B: hai rừng THIẾU HECTA, địa chỉ khác tọa độ: ghép theo thứ tự, ghép tạm (QĐ10)
 R.push(rung(3, C(12), NB, 'HD-B02', D(2026, 2, 2), 'Xóm Xa', null, null), rung(4, C(12), NB, 'HD-B02', D(2026, 2, 2), 'Xóm Ya', null, null));
 T.push(toado('GL-B01', 'HD-B02', C(12), NB, 'Khu Một', 5000, 15.61, 108.11), toado('GL-B02', 'HD-B02', C(12), NB, 'Khu Hai', 7000, 15.62, 108.12));
@@ -66,8 +70,9 @@ const lotF = {id: 'ff', info: {maRung: 'GL-F01', tenRung: 'Lô GL-F01', diaDiem:
 const own = (id, ma, ten, cccd, lot) => ({id, info: {ma, ten, cccd, ngayCap: '15/08/2021', noiCap: 'CA giả lập', diaChi: 'Đà Nẵng', danhXung: 'Ông', soHopDong: '', ngayKyHopDong: ''}, nc: [], dx: [], exp: {}, forests: {[lot.id]: lot}});
 const xe = {_row: 2, maRung: 'GL-H01', stt: '1', chuXe: 'LÊ VĂN XE giả lập', ngaySinh: '01/01/1980', cccd: '049000000077', ngayCap: '01/01/2021', noiCap: 'CA giả lập', diaChi: 'Đà Nẵng', bienSo: '92C-12121', loaiXe: 'Xe tải', nguoiKy: 'Chủ xe', sdt: '0905123456'};
 const lotH = {id: 'fh', info: {maRung: 'GL-H01', tenRung: 'Lô GL-H01', diaDiem: 'Thôn Hai', dienTich: 2}, nc: [], dx: [xe], pc: []};
+const lotI = {id: 'fi', info: {maRung: 'GL-I01', tenRung: 'Lô GL-I01', diaDiem: 'Thôn Chín', dienTich: 2}, nc: [], dx: [{...xe, maRung: 'GL-I01'}], pc: []};
 const xeDm = {ngayCapNhat: '01/02/2026', bienSo: '92C-11111', chuXe: 'LÊ VĂN XE giả lập', ngaySinh: '01/01/1980', cccd: '049000000077', ngayCap: '01/01/2021', noiCap: 'CA giả lập', diaChi: 'Đà Nẵng', loaiXe: 'Xe tải', nguoiKy: 'Chủ xe', sdt: '0905123456'};   // xe 92C-11111 có sẵn trong danh mục xe (dữ liệu giả lập): thêm vào lô thì chụp đủ thông tin từ danh mục
-const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI giả lập', C(20), lotH), oe: own('oe', 'CR-E', 'CHỦ KHÁC giả lập', C(99), lotE), of: own('of', 'CR-F', NF, C(18), lotF)}};
+const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI giả lập', C(20), lotH), oe: own('oe', 'CR-E', 'CHỦ KHÁC giả lập', C(99), lotE), of: own('of', 'CR-F', NF, C(18), lotF), oi: own('oi', 'CR-I', 'NGÔ VĂN CHÍN giả lập', C(21), lotI)}};
 
 (async () => {
   const launch = () => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: dbFile, HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_SHEET_URL: 'http://127.0.0.1:9/none.xlsx'}});
@@ -87,7 +92,7 @@ const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI
   await w.waitForFunction(() => !document.querySelector('#lkBox [role=status]') && !/đang tính/.test(document.getElementById('gsList').innerText), null, {timeout: 20000});
   ok('màn đầu mặc định là bảng hợp đồng (không phải danh sách dòng Sheet)', !!(await w.$('#gsList table.gsTbl')) && !(await w.$('[data-lkpick]')));
   let keys = await rowsOf();
-  ok('bảng liệt kê đủ 9 hợp đồng của Sheet giả lập', keys.length === 9 && ['HD-A01', 'HD-B02', 'HD-B03', 'HD-C300', 'HD-D04', 'HD-E05', 'HD-F06', 'HD-G07', 'HD-H08'].every(k => keys.includes(k)), keys.join(','));
+  ok('bảng liệt kê đủ 10 hợp đồng của Sheet giả lập', keys.length === 10 && ['HD-A01', 'HD-B02', 'HD-B03', 'HD-C300', 'HD-D04', 'HD-E05', 'HD-F06', 'HD-G07', 'HD-H08', 'HD-I09'].every(k => keys.includes(k)), keys.join(','));
   const rowA = await w.innerText('[data-gsrow="HD-A01"]');
   ok('dòng hợp đồng: chủ rừng, CCCD, số rừng 2, số phiếu 6, tổng 24 tấn', /NGUYỄN VĂN ĐÔNG giả lập/.test(rowA) && rowA.includes('049…011') && /\b2\b/.test(rowA) && /\b6\b/.test(rowA) && /\b24\b/.test(rowA), rowA.replace(/\s+/g, ' '));
   ok('hợp đồng nhiều CCCD hiện trạng thái Lỗi dữ liệu và dấu +1 CCCD', /Lỗi dữ liệu/.test(await w.innerText('[data-gsrow="HD-D04"]')) && /\+1/.test(await w.innerText('[data-gsrow="HD-D04"]')));
@@ -99,7 +104,7 @@ const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI
   ok('tìm không dấu theo tên có chữ Ă/Ì: ra HD-B02', (await rowsOf()).join() === 'HD-B02');
   await w.fill('#lkQ', 'khong-co-hop-dong-nay'); await w.click('[data-act=lkFind]'); await w.waitForTimeout(500);
   ok('tìm không thấy: báo trống, không có dòng', (await rowsOf()).length === 0 && /Không có hợp đồng nào khớp/.test(await w.innerText('#gsList')));
-  await w.fill('#lkQ', ''); await w.click('[data-act=lkFind]'); await w.waitForFunction(() => document.querySelectorAll('[data-gsrow]').length === 9);
+  await w.fill('#lkQ', ''); await w.click('[data-act=lkFind]'); await w.waitForFunction(() => document.querySelectorAll('[data-gsrow]').length === 10);
   // lọc theo trạng thái
   await w.click('[data-gsstat=err]'); await w.waitForTimeout(150);
   ok('lọc theo "Lỗi dữ liệu": chỉ còn hợp đồng nhiều CCCD', (await rowsOf()).join() === 'HD-D04');
@@ -189,7 +194,16 @@ const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI
   ok('"Bỏ thay đổi" lô nháp mới: lô biến mất khỏi bộ nhớ, không còn mục chưa lưu', ((await mem()) || {fs: []}).fs.every(f => f.id !== fA2.id) && (await w.evaluate(() => window.__stDirty())).length === 0 && JSON.stringify(Object.keys((await db()).rs[oA.id].forests)) === JSON.stringify([fA1.id]));
   /* --- bỏ tích "Thêm xe vào lô": giữ hành vi chặn như cũ (HD-C300, biển 92C-30000 không có trong danh mục) --- */
   await w.click('header [data-act=lkOpen]'); await w.waitForSelector('#lkBox.on'); await w.waitForSelector('#lkQ');
-  await openModal('HD-C300'); await w.click('#hdBox [data-gstab=pc]'); await w.waitForSelector('#hdBox .gsPcT'); await w.click('[data-act=gsAll]'); await w.click('#hdBox [data-act=gsApply]'); await w.waitForSelector('#hdAskBody [data-act=gsAskYes]');
+  await openModal('HD-C300'); await w.click('#hdBox [data-gstab=pc]'); await w.waitForSelector('#hdBox .gsPcT');
+  /* ô "chọn tất cả" ở đầu bảng phiếu cân: chọn/bỏ chọn mọi phiếu Mới/Đổi đang lọc, ở mọi trang (không chỉ trang đang xem) */
+  const spAll = async v => { if (await w.$eval('#hdBox [data-gsspall]', x => x.checked) !== v) await w.click('#hdBox [data-gsspall]'); await w.waitForTimeout(100); };
+  const spRow = () => w.$$eval('#hdBox .gsPcT tbody [data-gssp]', a => a.length ? (a.every(x => x.checked) ? 'all' : a.some(x => x.checked) ? 'some' : 'none') : 'empty');
+  await spAll(false);
+  ok('ô chọn tất cả: bỏ chọn toàn bộ phiếu đang lọc', (await spRow()) === 'none' && !(await w.$eval('#hdBox [data-gsspall]', x => x.checked)));
+  await spAll(true); await w.click('#hdBox [data-act=gsPcPage][data-d="1"]'); await w.waitForTimeout(100);
+  ok('ô chọn tất cả: phiếu ở trang sau cũng được chọn (300 phiếu, 25 trang)', (await spRow()) === 'all' && await w.$eval('#hdBox [data-gsspall]', x => x.checked && !x.disabled) && /trang 2\/25/.test(await w.$eval('#hdBox .gsPg', x => x.textContent)));
+  await w.click('#hdBox [data-act=gsPcPage][data-d="-1"]'); await w.waitForTimeout(100);
+  await w.click('[data-act=gsAll]'); await w.click('#hdBox [data-act=gsApply]'); await w.waitForSelector('#hdAskBody [data-act=gsAskYes]');
   await w.uncheck('#hdAskBody [data-gsopt=themXe]'); await w.click('#hdAskBody [data-act=gsAskYes]'); await w.waitForSelector('#gsSum', {timeout: 15000});
   const oC = await w.evaluate(c => { const T = window.__hak.nhapTest, o = Object.values(T.db().rs).find(x => x.info.cccd === c); if (!o) return null; const f = Object.values(o.forests)[0]; const st = T.stages()[o.id + '|' + f.id]; return {o: o.id, f: f.id, dx: st ? st.cur.dx.length : -1, pc: st ? st.cur.pc.length : -1}; }, C(14));
   ok('bỏ tích "Thêm xe vào lô": lô nháp có 300 phiếu nhưng KHÔNG có xe nào được thêm', !!oC && oC.dx === 0 && oC.pc === 300, JSON.stringify(oC));
@@ -245,6 +259,17 @@ const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI
   const dBefore = JSON.stringify(await db());
   await closeModal();
   ok('đóng modal không ghi gì', JSON.stringify(await db()) === dBefore);
+
+  /* ===== 5b. 3.9.12 “Cập nhật và lưu vào lô” — HD-I09 (lô, xe đã có): phiếu tự tích, không hộp xác nhận, lưu thẳng vào lô ===== */
+  await openModal('HD-I09'); await w.click('#hdBox [data-gstab=pc]'); await w.waitForSelector('#hdBox .gsPcT');
+  ok('3.9.12: mở hộp là 3 phiếu mới đã tích sẵn, có nút "Cập nhật và lưu vào lô"', await w.$$eval('#hdBox .gsPcT tbody [data-gssp]', a => a.length === 3 && a.every(x => x.checked)) && !!(await w.$('#hdBox .gsFoot [data-act=gsApplySave]')));
+  await w.click('#hdBox [data-act=gsApplySave]');
+  await w.waitForFunction(() => { const s = document.getElementById('gsSum'); return !!s && /Kết quả cập nhật và lưu/.test(s.innerText); }, null, {timeout: 20000});
+  const sumI = await w.innerText('#gsSum');
+  ok('3.9.12: không hỏi gì, kết quả báo "Đã lưu vào lô GL-I01", không còn lô ở bản nháp', !(await w.$('#hdAsk.on')) && /Đã lưu vào lô GL-I01/.test(sumI) && !(await w.$('#gsSum [data-act=gsMoLo]')), sumI.replace(/\s+/g, ' '));
+  const fI = (await db()).rs.oi.forests.fi;
+  ok('3.9.12: 3 phiếu đã vào dữ liệu đã lưu, lô không còn thay đổi chưa lưu', fI.pc.length === 3 && !JSON.stringify(await w.evaluate(() => window.__stDirty())).includes('GL-I01'), fI.pc.length + ' phiếu');
+  await closeModal();
 
   /* ===== 6. Ghép tạm (QĐ10) — HD-B02 và HD-B03 ===== */
   await openModal('HD-B02');
@@ -317,7 +342,7 @@ const seed = {v: 2, dmXeVC: [xeDm], rs: {oh: own('oh', 'CR-H', 'ĐẶNG VĂN HAI
   /* ===== 11. Chuỗi độc hại từ Sheet — HD-G07 ===== */
   await w.click('header [data-act=lkOpen]'); await w.waitForSelector('#lkQ');
   await w.fill('#lkQ', ''); await w.click('[data-act=lkFind]'); await w.waitForTimeout(500);
-  await w.fill('#lkQ', ''); await w.click('[data-act=lkFind]'); await w.waitForFunction(() => document.querySelectorAll('[data-gsrow]').length === 9); await w.waitForTimeout(600);
+  await w.fill('#lkQ', ''); await w.click('[data-act=lkFind]'); await w.waitForFunction(() => document.querySelectorAll('[data-gsrow]').length === 10); await w.waitForTimeout(600);
   const dom = () => w.evaluate(() => ({flags: [window.__xss, window.__xss2, window.__xss3, window.__xss4], bad: document.querySelectorAll('#lkBox img, #hdBox img, #lkBox script, #hdBox script, #lkBox svg[onload], #hdBox svg[onload], #lkBox [onerror], #hdBox [onerror]').length}));
   let x = await dom();
   ok('bảng hợp đồng: chuỗi độc hại không thực thi (cờ window trống) và không sinh thẻ img/script', x.flags.every(v => v === undefined) && x.bad === 0, JSON.stringify(x));

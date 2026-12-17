@@ -9,7 +9,7 @@ function lkNewForest(o, at) {
   return o.forests[fid] = {id: fid, info: {maRung: '', tenRung: 'Rừng ' + n, diaDiem: '', lat: null, lng: null, dienTich: null, dinhMucTanHa: null, dinhMucNgayHa: null, cuLy: null, tuNgay: '', denNgay: '', donGia: null, giayTo: []},
     nc: [], dx: [], pc: [], exp: {}, ncFile: '', ncAt: '', dxFile: '', dxAt: '', taoLuc: at};
 }
-async function lkApply() {
+async function lkApply(luu) {
   if (lkApplyDangChay) return;
   if (stSaving || deletingRecord) {
     lk.msg = {kind: 'warn', text: 'Đợi thao tác lưu hoặc xóa hoàn tất rồi ghi thông tin tra cứu.'};
@@ -18,13 +18,15 @@ async function lkApply() {
   lkApplyDangChay = true;
   const box = $('#lkBox');
   box.setAttribute('aria-busy', 'true');
-  try { await lkApplySelection(); }
+  let kq = null;
+  try { kq = await lkApplySelection(luu); }
   finally {
     lkApplyDangChay = false;
     box.removeAttribute('aria-busy');
   }
+  if (luu && kq) await lkLuuLo(kq);   // 3.9.12: “Ghi và lưu vào lô”: lưu khi việc ghi đã xong (stSave không chạy khi lkApplyDangChay)
 }
-async function lkApplySelection() {
+async function lkApplySelection(luu) {
   const c = lk.cand, F = c.forests[lk.fi], s = lk.sel, errs = [];
   { const T0 = lk.mode === 'fill' ? lkTarget() : null;
   if (T0 && T0.f && loKhoa(T0.f)) { lk.msg = {kind: 'err', text: 'Chưa ghi: lô ' + ((T0.f.info || {}).maRung || '') + ' đã ' + (T0.f.dung ? 'dừng' : 'chốt') + ' (chỉ đọc). Mở khóa (nhập lý do) hoặc mở lại lô ở tab Xuất hồ sơ trước khi áp bản tra cứu. Hồ sơ giữ nguyên.'}; return lkRender(); } }
@@ -44,7 +46,7 @@ async function lkApplySelection() {
   const nguon = {hd, maRung: F.maRung || '', at, ...(set ? {set} : {})};
   const snapshot = JSON.stringify(db), sNhap = nhapChup(), coNhap = !!(loDirty.size || loMoi.size || chuNhap.size || aliasNhap.size);
   const ganPhieuTruoc = pcGanBao;
-  let lkRep = null, napPhieu = null;
+  let lkRep = null, napPhieu = null, truocNhap = false;
   try {
     let o = T.o, f = T.f;
     if (lk.mode === 'new') {
@@ -85,6 +87,7 @@ async function lkApplySelection() {
     const chosen = lkChosenPhieu();
     if (chosen.length) {   // phiếu cân đi vào BẢN NHÁP của lô; chỉ thành dữ liệu của lô sau khi bấm “Lưu dữ liệu vào lô”
       const k0 = stKeyOf(o.id, f.id), current = stages[k0];
+      truocNhap = !!(current && HAKStage.dirty(current));   // 3.9.12: lô còn thay đổi chưa lưu từ trước thì “Ghi và lưu vào lô” không tự lưu
       // Merge vào bản riêng. Chỉ công bố bản nháp sau khi lần ghi thông tin tra cứu thành công.
       const stage = current ? JSON.parse(JSON.stringify(current)) : HAKStage.create({nc: f.nc || [], dx: f.dx || [], pc: f.pc || []});
       napPhieu = {key: k0, stage};
@@ -124,6 +127,7 @@ async function lkApplySelection() {
     lkClose(true); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
     if (!canLuu && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
+    if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: truocNhap};
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +
     lkRep.pending : '') + '): xem trước ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô” (chưa lưu thì chưa dùng để tạo hồ sơ).' : ''),
     chosen.length ? 'warn' : undefined);
@@ -134,6 +138,19 @@ async function lkApplySelection() {
     if (napPhieu) pcGanBao = ganPhieuTruoc;
     lk.msg = {kind: 'err', text: 'Không lưu, hồ sơ giữ nguyên: ' + e.message}; lkRender();
   }
+}
+/* 3.9.12: “Ghi và lưu vào lô”: ghi thông tin tra cứu rồi lưu luôn phiếu cân từ bản nháp vào lô, cùng kiểm tra như nút “Lưu dữ liệu vào lô”.
+ * Lô còn thay đổi chưa lưu từ trước thì không tự lưu (để người dùng xem lại); lưu không được thì phiếu vẫn ở bản nháp và báo lý do. */
+async function lkLuuLo(kq) {
+  const dau = 'Đã ghi thông tin tra cứu vào ' + esc(kq.ten) + ' · rừng ' + esc(kq.ma) + '. ', nhap = ' Phiếu cân vẫn ở BẢN NHÁP: xem ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô”.';
+  if (kq.truoc) return note(dau + 'Chưa tự lưu ' + kq.n + ' phiếu cân vì lô còn thay đổi chưa lưu từ trước.' + nhap, 'warn');
+  if (kq.rep && kq.rep.pending) return note(dau + 'Chưa lưu: CẦN ĐỐI CHIẾU ' + kq.rep.pending + ' phiếu cân.' + nhap, 'warn');
+  if (NAV.cur !== kq.o || NAV.curF !== kq.f) return note(dau + 'Chưa tự lưu vì đang mở lô khác.' + nhap, 'warn');
+  let r; try { r = await stSave({tuKhung: true}); } catch (e) { r = {ok: false, error: e && e.message}; }
+  if (r && r.ok && !r.none) return note(dau + 'Đã lưu ' + kq.n + ' phiếu cân vào lô' + (kq.rep ? ' (thêm ' + kq.rep.add + ', cập nhật ' + kq.rep.upd + ', giữ nguyên ' + kq.rep.same + ')' : '') + '. Có thể tạo hồ sơ ngay.', 'ok');
+  if (r && r.ok) return note(dau + 'Các phiếu cân đã có sẵn trong lô, không có gì mới cần lưu.', 'ok');
+  const lyDo = r && r.errs && r.errs.length ? r.errs.slice(0, 3).join(' • ') : (r && r.error) || 'ứng dụng chưa trả về lý do';
+  note(dau + 'Chưa lưu được vào lô: ' + esc(lyDo) + '.' + nhap, 'warn');
 }
 /* Chỉ lô nhận thay đổi từ Google Sheets cần bản sao dự phòng trước khi ghi. */
 async function saoLuuTruocKhiLuuLo(fid) {
@@ -219,7 +236,7 @@ document.addEventListener('click', async e => {
     if (!nw) { lk.msg = {kind: 'err', text: 'Gõ biển số mới trước khi áp dụng.'}; return lkRender(); }
     if (!T.length) { lk.msg = {kind: 'warn', text: 'Nhóm đã chọn không có phiếu nào (tích phiếu trước, hoặc chọn nhóm theo biển).'}; return lkRender(); }
     lk.plateOv = lk.plateOv || {}; T.forEach(p => { lk.plateOv[p._lkKey] = nw; lk.plateOv[p.soPhieu.toUpperCase()] = nw; }); lkPhieuDefaultsKeep();
-    lk.msg = {kind: 'ok', text: 'Đã đổi biển ' + T.length + ' phiếu thành ' + nw + ' (chưa ghi vào hồ sơ). Kiểm tra cột Biển số rồi bấm “Ghi vào lô (phiếu cân vào bản nháp)”.'}; return lkRender();
+    lk.msg = {kind: 'ok', text: 'Đã đổi biển ' + T.length + ' phiếu thành ' + nw + ' (chưa ghi vào hồ sơ). Kiểm tra cột Biển số rồi bấm “Ghi và lưu vào lô”.'}; return lkRender();
   }
   if (a === 'lkBulkUndo') { const T = lkBulkTargets(); lk.plateOv = lk.plateOv || {}; T.forEach(p => { delete lk.plateOv[p._lkKey]; delete lk.plateOv[p.soPhieu.toUpperCase()]; }); lkPhieuDefaultsKeep(); lk.msg = {kind: 'ok', text: 'Đã trả lại biển gốc cho ' + T.length + ' phiếu.'}; return lkRender(); }
   if (a === 'lkPcNone') { Object.keys(lk.sel.phieu).forEach(k => { lk.sel.phieu[k] = false; }); return lkRender(); }
@@ -237,6 +254,7 @@ document.addEventListener('click', async e => {
     return lkRender();
   }
   if (a === 'lkApply') return lkApply();
+  if (a === 'lkApplySave') return lkApply(true);
 });
 document.addEventListener('change', e => {
   const t = e.target; if (lkApplyDangChay || !t.closest || !t.closest('#lkBox')) return;
