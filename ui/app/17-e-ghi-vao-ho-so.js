@@ -48,8 +48,9 @@ async function lkApplySelection(luu) {
     selected.set(kp, p);
   }
   const aliases = Object.entries(lk.alias || {}).filter(([k, v]) => db.bienAlias?.[k] !== v);
-  const truocNhap = !!(T.f && stDirtyOf(stKeyOf(T.o.id, T.f.id))) || !!(T.o && chuNhap.has(T.o.id));
-  const giuNhap = truocNhap || aliases.some(([k]) => aliasNhap.has(k));
+  const truocNhap = !!(T.f && stDirtyOf(stKeyOf(T.o.id, T.f.id)));
+  // Bản nháp bảng riêng đã tách khỏi dữ liệu ghi. Chỉ giữ thay đổi tra cứu ở nháp khi phần thông tin dùng chung với DB đang sửa dở.
+  const giuNhap = !!(T.f && loDirty.has(T.f.id)) || !!(T.o && chuNhap.has(T.o.id)) || aliases.some(([k]) => aliasNhap.has(k));
   if (!giuNhap && T.f && loCanSaoLuuSheets.has(T.f.id)) {
     const issue = await saoLuuTruocKhiLuuLo(T.f.id);
     if (issue) { lk.msg = {kind: 'err', text: issue.error, code: issue.code}; return lkRender(); }
@@ -150,7 +151,7 @@ async function lkApplySelection(luu) {
     lkClose(true); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
     if (!coDoi && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
-    if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: giuNhap};
+    if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: truocNhap || giuNhap};
     if (giuNhap) return note('Thông tin tra cứu còn ở bản nháp của lô ' + f.info.maRung + '. Hãy xem lại rồi bấm “Lưu dữ liệu vào lô”.', 'warn');
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +
     lkRep.pending : '') + '): xem trước ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô” (chưa lưu thì chưa dùng để tạo hồ sơ).' : ''),

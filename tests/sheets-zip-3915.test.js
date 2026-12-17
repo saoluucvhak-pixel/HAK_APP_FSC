@@ -19,7 +19,7 @@ function lookup({dirty = false, phieu = [], fields = []} = {}) {
   const lk = {mode: 'fill', fi: 0, cand: {owner: {fields: [], ref: []}, forests: [{fields, phieu, ref: [], gps: [], docs: [], area: []}]},
     sel: {owner: {}, forest: Object.fromEntries(fields.map(x => [x.key, 'new'])), docs: {}, plateOnly: true}};
   const ctx = vm.createContext({
-    HAKBks: Bks, HB: null, bienKey: Bks.khoa, stKeyOf: (o, f) => o + '|' + f, stDirtyOf: () => loDirty.has('f'),
+    HAKBks: Bks, HB: null, bienKey: Bks.khoa, stKeyOf: (o, f) => o + '|' + f, stDirtyOf: key => loDirty.has('f') || Stage.dirty(stages[key]),
     db: {rs: {o}}, lk, NAV: {}, loDirty, loCanSaoLuuSheets, stages, loMoi: new Set(), chuNhap: new Map(), aliasNhap: new Map(),
     loKhoa: () => false, savedSnap: {}, nhapChup: () => ({}), pcGanBao: null,
     write: async () => { writes.push({...f.info}); return {ok: true}; }, persistLo: () => loDirty.add('f'),
@@ -56,6 +56,15 @@ test('tra cứu Sheets giữ phần đang sửa dở ở bản nháp dù bấm c
   assert.equal(clean.lk.msg, undefined, clean.lk.msg?.text);
   assert.equal(clean.writes.length, 1);
   assert.equal(clean.writes[0].diaDiem, field.value);
+  const tables = lookup({fields: [field], phieu: [{...base, row: 8, bienRaw: '77C22222'}]});
+  const oldStage = tables.stages['o|f'] = Stage.create(tables.f);
+  Stage.addRow(oldStage, 'dx', {bienSo: '77C00001'});
+  const withTables = await tables.run('lkApplySelection(true)');
+  assert.equal(withTables.truoc, true);
+  assert.equal(tables.writes.length, 1);
+  assert.equal(tables.f.dx.length, 0);
+  assert.equal(tables.stages['o|f'].cur.dx[0].bienSo, '77C00001');
+
 });
 
 test('hai biển số nguồn xung đột phải chọn đúng một dòng, sửa biển từng dòng độc lập', async () => {

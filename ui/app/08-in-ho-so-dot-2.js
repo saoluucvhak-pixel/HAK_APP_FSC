@@ -280,16 +280,16 @@ async function taiNhieuLo(keys) {
       if (!x.san) { boQua.push(x.ma + ' (' + x.tt.toLowerCase() + ')'); continue; }
       try {
         const nav = {cur: NAV.cur, curF: NAV.curF, mode: docMode};
-        let rec, files;
+        let rec, files, chuaGan;
         try {
           NAV.cur = o.id; NAV.curF = f.id; docMode = 'day';   // dựng mẫu đồng bộ trong ngữ cảnh lô xuất
-          rec = curRec(); files = buildFiles(rec, 'all');
+          rec = curRec(); files = buildFiles(rec, 'all'); chuaGan = chuaGanCuaLo(rec);
         } finally {
           NAV.cur = nav.cur; NAV.curF = nav.curF; docMode = nav.mode;
         }
         const pick = files.filter(y => !y.biChan);
         if (!pick.length) { boQua.push(x.ma + ' (mọi biểu mẫu đang bị chặn)'); continue; }
-        const nhap = pick.some(y => y.draft), chuaGan = chuaGanCuaLo(rec);
+        const nhap = pick.some(y => y.draft);
         const tenThu = slug(x.ma) + '_' + slug(rec.info.ten) + (nhap ? '_BAN_NHAP' : '');
         let thu = tenThu;
         for (let so = 2; thuDaDung.has(thu.toLowerCase()); so++) thu = tenThu + '_' + so;
