@@ -272,7 +272,7 @@ function tnlMo(chon) {
 async function taiNhieuLo(keys) {
   if (tnlDang) return; tnlDang = true;
   const ds = (keys || []).map(k => { const [oid, fid] = String(k).split('|'), o = db.rs[oid], f = o && o.forests && o.forests[fid]; return f ? {o, f} : null; }).filter(Boolean);
-  const nav = {cur: NAV.cur, curF: NAV.curF}, z = new JSZip(), boQua = [], luuY = [], da = [];
+  const nav = {cur: NAV.cur, curF: NAV.curF}, z = new JSZip(), boQua = [], luuY = [], da = [], thuDaDung = new Set();
   try {
     if (!ds.length) { note('Chưa chọn lô nào để tải.', 'warn'); return; }
     docMode = 'day';
@@ -282,9 +282,12 @@ async function taiNhieuLo(keys) {
       NAV.cur = o.id; NAV.curF = f.id;   // các hàm dựng biểu mẫu và cảnh báo đọc lô đang mở
       const rec = curRec(), files = buildFiles(rec, 'all'), pick = files.filter(y => !y.biChan);
       if (!pick.length) { boQua.push(x.ma + ' (mọi biểu mẫu đang bị chặn)'); continue; }
-      const thu = slug(x.ma) + '_' + slug(rec.info.ten) + (pick.some(y => y.draft) ? '_BAN_NHAP' : '') + '/';
-      for (const y of pick) z.file(thu + y.path, await makeDocx(y.blocks, docOpts(y, rec)));
-      z.file(thu + '00_Muc_luc.docx', await mucLucDocx(rec, pick, 'Toàn bộ hồ sơ'));
+      const tenThu = slug(x.ma) + '_' + slug(rec.info.ten) + (pick.some(y => y.draft) ? '_BAN_NHAP' : '');
+      let thu = tenThu;
+      for (let so = 2; thuDaDung.has(thu.toLowerCase()); so++) thu = tenThu + '_' + so;
+      thuDaDung.add(thu.toLowerCase());
+      for (const y of pick) z.file(thu + '/' + y.path, await makeDocx(y.blocks, docOpts(y, rec)));
+      z.file(thu + '/00_Muc_luc.docx', await mucLucDocx(rec, pick, 'Toàn bộ hồ sơ'));
       if (files.length > pick.length) luuY.push(x.ma + ': bỏ ' + (files.length - pick.length) + ' file đang bị chặn');
       if (pick.some(y => y.draft)) luuY.push(x.ma + ': có biểu mẫu BẢN NHÁP');
       if (chuaGanCuaLo(rec)) luuY.push(x.ma + ': còn phiếu cân chưa gán đội, BM-08 và BM-14 chia theo số người');

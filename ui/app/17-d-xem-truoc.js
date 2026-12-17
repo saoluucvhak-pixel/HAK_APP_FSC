@@ -75,7 +75,7 @@ function lkPhieuRows() {
     if (st === 'same' && thieuThem) { st = 'upd'; note = 'Bổ sung giờ cân, cân lần 1, cân lần 2, khối lượng kg, khách hàng, đơn giá, thành tiền từ bảng tính'; }
     const bienDoi = !!(exKp && bien && !p.issue && bienKey(exKp.bienSo) !== bienKey(bien));
     if (bienDoi && st === 'upd') note = 'Biển số khác: ' + (exKp.bienSo || '(chưa có)') + ' → ' + bien + (exKp.ngay === p.ngay && Math.abs((exKp.kl || 0) - p.kl) < 1e-9 ? ' (chỉ khác biển số)' : '');
-    return {...p, _lkKey, bien, bienGoc, bienSua: !!ov && ov !== bienGoc, st, note, warn, ex: !!exKp, exBien: exKp ? exKp.bienSo : '', bienDoi};
+    return {...p, _lkKey, bien, bienGoc, bienSua: !!ov && ov !== bienGoc, st, note, warn, ex: !!exKp, targetId: exKp?._id, exBien: exKp ? exKp.bienSo : '', bienDoi};
   });
 }
 function lkPhieuDefaults() {

@@ -299,7 +299,8 @@ function gsSumLuuHtml(m) {   // 3.9.12: kết quả của “Cập nhật và l�
 }
 function gsTabPc(e, eff, rows) {
   const m = gs.m, s = m.sel[e.k], multi = eff.length > 1, tan = rows.filter(r => r.st === 'new' && m.as[r.key] === -1 && m.sp[r.key]).length;
-  const F = gsPcFiltered(rows), pages = Math.max(1, Math.ceil(F.length / GS_PC_PAGE)), pick = F.filter(r => r.st === 'new' || r.st === 'upd'), allOn = pick.length > 0 && pick.every(r => m.sp[r.key]);   // ô chọn tất cả: mọi phiếu chọn được (Mới/Đổi) trong bộ lọc, ở mọi trang if (m.page >= pages) m.page = pages - 1; if (m.page < 0) m.page = 0;
+  const F = gsPcFiltered(rows), pages = Math.max(1, Math.ceil(F.length / GS_PC_PAGE)), pick = F.filter(r => r.st === 'new' || r.st === 'upd'), allOn = pick.length > 0 && pick.every(r => m.sp[r.key]);
+  m.page = Math.min(Math.max(0, m.page), pages - 1);
   const unas = rows.filter(r => r.st === 'new' && m.as[r.key] === -1).length;
   const selRung = r => r.st !== 'new' ? '<span class="gsSame">' + (r.st === 'same' ? 'giữ lô hiện có' : r.st === 'upd' ? 'lô hiện có' : r.st === 'dsn' ? 'chờ quyết định' : r.st === 'doiso' ? 'giữ lô hiện có' : r.st === 'lech' ? 'không phân bổ' : '—') + '</span>' :
     '<select data-gsas="' + esc(r.key) + '" aria-label="Vào rừng — phiếu ' + esc(r.p.soPhieu) + '"' + (multi ? '' : ' disabled') + '><option value="-1"' + (m.as[r.key] === -1 ? ' selected' : '') + '>Chưa phân bổ</option>' + eff.map((x, i) => '<option value="' + x.k + '"' + (m.as[r.key] === x.k ? ' selected' : '') + '>Rừng ' + (i + 1) + ': ' + esc(x.code || 'chưa có mã') + '</option>').join('') + '</select>';

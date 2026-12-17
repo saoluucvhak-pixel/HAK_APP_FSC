@@ -97,21 +97,29 @@
   const aliasKhop = (x, r) => { const k = BKS().soPhieu(r.soPhieu); return !!k && (x.soCu || []).some(c => c && BKS().soPhieu(c.so) === k && (() => { const a = dayKey(c.ngay || x.ngay), b = dayKey(r.ngay); return !a || !b || a === b; })()); };
   function merge(st, kind, rows, opt) {
     opt = opt || {}; const list = st.cur[kind], key = KEY[kind], rep = {add: 0, upd: 0, same: 0, kept: 0, ids: [], dupInFile: [], changes: [], pending: 0, errors: 0};
-    const seenInFile = new Map(), touched = new Set(); st.pending = st.pending || [];
+    const seenInFile = new Map(), touched = new Set(), addedHere = new Set(); st.pending = st.pending || [];
     rows.forEach(r0 => {
       const r = clone(r0), k = key(r), suy = !!r._ngay2Suy; delete r._ngay2Suy; if (opt.source) r._nguon = opt.source;
-      if (k) { if (seenInFile.has(k)) rep.dupInFile.push(k); seenInFile.set(k, (seenInFile.get(k) || 0) + 1); }
-      const dup2 = k && seenInFile.get(k) > 1;
+      const kp = kind === 'pc' ? BKS().khoaPhieu(r) : '', fileKey = kp || k;
+      if (fileKey) {
+        if (seenInFile.has(fileKey)) rep.dupInFile.push(k);
+        seenInFile.set(fileKey, (seenInFile.get(fileKey) || 0) + 1);
+      }
+      const dup2 = fileKey && seenInFile.get(fileKey) > 1;
       /* nhân công CHƯA có CCCD chỉ ghép được theo họ tên: hai người trùng tên mà ngày sinh khác nhau là hai người, không ghi đè lên nhau */
       const khacNguoi = x => kind === 'nc' && !cccd(r.cccd) && !cccd(x.cccd) && ngaySinhKhoa(x.ngaySinh) && ngaySinhKhoa(r.ngaySinh) && ngaySinhKhoa(x.ngaySinh) !== ngaySinhKhoa(r.ngaySinh);
-      const matches = k && !dup2 ? list.filter(x => (key(x) === k || (kind === 'pc' && aliasKhop(x, r))) && !khacNguoi(x)) : [];
+      let matches = opt.plateTargets ? [list.find(x => x._id === r._id)]
+        : k && !dup2 ? list.filter(x => (key(x) === k || (kind === 'pc' && aliasKhop(x, r))) && !khacNguoi(x)) : [];
+      const dungNgay = kp ? matches.filter(x => BKS().khoaTatCa(x).includes(kp)) : [];
+      if (dungNgay.length) matches = dungNgay;
+      else if (kp) matches = matches.filter(x => !addedHere.has(x._id) || !BKS().khoaPhieu(x));
       const soAlias = x => kind === 'pc' && key(x) !== k;   // khớp theo số cũ: số hiện hành của dòng đã lưu được giữ, dòng nhập không đổi số phiếu
-      const addNew = () => { r._id = newId(st); r._srcRow = r._row; r._row = nextRow(list); list.push(r); rep.add++; rep.ids.push(r._id); };
+      const addNew = () => { r._id = newId(st); r._srcRow = r._row; r._row = nextRow(list); list.push(r); addedHere.add(r._id); rep.add++; rep.ids.push(r._id); };
       if (!matches.length) return addNew();
       let target = null;
-      if (kind === 'pc' && !opt.sameTrip) {
+      if (kind === 'pc' && !opt.plateTargets) {
         const equal = matches.filter(m => !identDiffs(m, r).length);
-        if (equal.length) target = equal[0];
+        if (equal.length === 1 && (matches.length === 1 || (kp && !dungNgay.length))) target = equal[0];
         else {   // chưa đủ căn cứ là cùng chuyến: để chờ đối chiếu, không đổi gì
           const diffs = identDiffs(matches[0], r), sig0 = sig(r);
           if (!st.pending.some(p => p.kind === kind && p.key === k && p.sig === sig0)) st.pending.push({pid: 'q' + (++st.seq) + '_' + st.pending.length, kind, key: k, source: opt.source || '', incoming: r, sig: sig0, suy, candidates: matches.map(m => m._id), diffs});
@@ -136,6 +144,16 @@
     st.src[kind] = opt.source || st.src[kind]; if (opt.suyNgay2) st.suyNgay2 = opt.suyNgay2;
     st.report = st.report || {}; st.report[kind] = rep;
     return rep;
+  }
+  /* Sheets đã đối chiếu số phiếu và ngày cân. Chỉ đổi biển đúng bản ghi; phiếu cũ thiếu ID dùng khóa số + ngày nếu khớp duy nhất. */
+  function mergePlates(st, rows) {
+    const targets = rows.map(r => {
+      const kp = BKS().khoaPhieu(r), matches = kp ? st.cur.pc.filter(p => BKS().khoaPhieu(p) === kp) : [];
+      if (matches.length !== 1 || (r.targetId && matches[0]._id !== r.targetId))
+        throw new Error('Không xác định được đúng phiếu ' + r.soPhieu + ' ngày ' + r.ngay + ' để đổi biển số. Cần đối chiếu lại.');
+      return {_id: matches[0]._id, soPhieu: matches[0].soPhieu, bienSo: r.bienSo, _src: r._src};
+    });
+    return merge(st, 'pc', targets, {source: 'Google Sheets (đổi biển số)', plateSource: 'Google Sheets', plateTargets: true});
   }
   /* các dòng nhập đang chờ đối chiếu */
   const pendingOf = (st, kind) => (st.pending || []).filter(p => !kind || p.kind === kind);
@@ -245,6 +263,6 @@
       r.soCu.forEach((e, j) => { if (had.has(eKey(e))) return; const m = {pid: r.id || r._id, soCu: e.so, soMoi: j + 1 < r.soCu.length ? r.soCu[j + 1].so : r.soPhieu, ngay: e.ngay, kl: typeof r.kl === 'number' ? r.kl : 0, lyDo: e.lyDo, nguon: clone(e.nguon || {}), at: e.at}; if (e.nguoi) m.nguoi = e.nguoi; soLog.push(m); }); });
     return {lists: out, bienLog, soLog};
   }
-  const api = {KEY, KINDS, create, merge, doiSoPhieu, addRow, updateRow, removeRow, restoreRow, linkedPc, diff, counts, dirty, dirtyKinds, commit, sig, bienKey, idConflicts, pendingOf, resolve, isBlank, labelOf};
+  const api = {KEY, KINDS, create, merge, mergePlates, doiSoPhieu, addRow, updateRow, removeRow, restoreRow, linkedPc, diff, counts, dirty, dirtyKinds, commit, sig, bienKey, idConflicts, pendingOf, resolve, isBlank, labelOf};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKStage = api;
 })(typeof window !== 'undefined' ? window : globalThis);
