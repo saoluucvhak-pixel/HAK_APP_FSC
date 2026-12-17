@@ -50,43 +50,49 @@ function lkFilterHtml(P, Pf) {
     '" placeholder="vd: 92C-12345, 92C-67890" aria-label="Lọc phiếu cân"> <button class="btn sm" data-act="lkPcFilter">Lọc</button> <button class="btn ghost sm" data-act="lkPcFilterTick">Tích các phiếu đang lọc</button> <button class="btn ghost sm" data-act="lkPcFilterUntick">Bỏ tích các phiếu đang lọc</button> <button class="btn ghost sm" data-act="lkPcFilterClear">Xóa lọc</button> <span class="mut">Đang hiện ' +
     Pf.length + '/' + P.length + ' phiếu</span></div></div>';
 }
-const lkPhieuKey = p => HAKBks.khoaPhieu(p) || (HAKBks.soPhieu(p && p.soPhieu) + '|' + String((p && p.ngay) || '') + '|' + String((p && p.row) || ''));
+const lkPhieuKey = (p, i) => [HAKBks.khoaPhieu(p), p.row, i].join('|');
 function lkBulkTargets() {
   const src = ($('#lkBulkSrc') || {}).value || '*', filt = new Set(lkPcFiltered(lkPhieuRows()).map(p => p._lkKey));
-  return lkPhieuRows().filter(p => p.st !== 'issue' && (src === '*' ? (lk.sel.phieu[p._lkKey] ?? lk.sel.phieu[p.soPhieu]) : src === '#F' ? filt.has(p._lkKey) : (p.bien || ('(tên xe) ' + p.bienRaw)) === src));
+  return lkPhieuRows().filter(p => p.st !== 'issue' && (src === '*' ? lk.sel.phieu[p._lkKey] : src === '#F' ? filt.has(p._lkKey) : (p.bien || ('(tên xe) ' + p.bienRaw)) === src));
 }
 function lkPhieuRows() {
   const F = lk.cand.forests[lk.fi], T = lkTarget(), byKp = {}, byNo = {}, keys = new Set(T.dx.map(x => bienKey(x.bienSo)));
   T.pc.forEach(p => { const kp = HAKBks.khoaPhieu(p); if (kp) byKp[kp] = p; byNo[HAKBks.soPhieu(p.soPhieu)] = p; });   // cùng cách chuẩn hóa số phiếu như HAKBks.khoaPhieu (“PA 1” = “PA1”)
-  return F.phieu.map(p => {
-    const _lkKey = lkPhieuKey(p);
-    const ov = (((lk.plateOv || {})[_lkKey] ?? (lk.plateOv || {})[p.soPhieu.toUpperCase()]) || '').trim().toUpperCase(), bienGoc = p.isPlate ? p.bienRaw.toUpperCase() : lkAliasOf(p.bienRaw);
+  const bySource = new Map();
+  for (const p of F.phieu) {
+    const kp = HAKBks.khoaPhieu(p);
+    if (!kp || p.issue || p.lechCccd) continue;
+    if (!bySource.has(kp)) bySource.set(kp, []);
+    bySource.get(kp).push(p.row);
+  }
+  return F.phieu.map((p, i) => {
+    const _lkKey = lkPhieuKey(p, i);
+    const ov = ((lk.plateOv || {})[_lkKey] || '').trim().toUpperCase(), bienGoc = p.isPlate ? p.bienRaw.toUpperCase() : lkAliasOf(p.bienRaw);
     const bien = ov || bienGoc;   // xe đã đổi: sửa biển số ngay trong bảng này rồi mới đưa qua rừng
-    const kp = HAKBks.khoaPhieu(p), exKp = kp ? byKp[kp] : null, exNo = byNo[HAKBks.soPhieu(p.soPhieu)], ex = exKp || exNo;
+    const kp = HAKBks.khoaPhieu(p), exKp = kp ? byKp[kp] : null, exNo = byNo[HAKBks.soPhieu(p.soPhieu)], sourceRows = bySource.get(kp) || [];
     let st = 'new', note = '';
-    if (p.issue) { st = 'issue'; note = p.issue; }
+    if (p.issue || p.lechCccd) { st = 'issue'; note = p.issue || 'CCCD của dòng này khác CCCD hợp đồng.'; }
     else if (!bien) { st = 'alias'; note = 'Cần ghép tên xe “' + p.bienRaw + '” với biển số'; }
     else if (exKp && exKp.ngay === p.ngay && bienKey(exKp.bienSo) === bienKey(bien) && Math.abs((exKp.kl || 0) - p.kl) < 1e-9) { st = 'same'; note = 'Đã có trong hồ sơ — bỏ qua'; }
     else if (!exKp && exNo && HAKBks.khoaPhieu(exNo) !== kp) { st = 'new'; note = 'Cùng số phiếu với phiếu đã có ngày ' + (exNo.ngay || '?') + ' nhưng khác ngày cân (' + p.ngay + '): hợp lệ nếu là chuyến khác — sau khi đưa vào lô, bước “Cần đối chiếu” cho chọn “Là chuyến khác”'; }
     else if (exKp) { st = 'upd'; note = 'Đã có số phiếu này nhưng khác dữ liệu — chọn để cập nhật'; }
-    const warn = [!p.assignable ? 'hợp đồng có nhiều rừng' : '', bien && !keys.has(bienKey(bien)) ? 'biển chưa có trong danh sách xe của rừng' : '', (p.giaLoi || []).length ? 'giá không đọc được, giữ giá trị đã lưu: ' + p.giaLoi.join('; ') : ''].filter(Boolean).join('; ');
+    const warn = [sourceRows.length > 1 ? 'Trùng số phiếu và ngày ở dòng ' + sourceRows.join(', ') + '. Chỉ chọn một dòng.' : '', !p.assignable ? 'hợp đồng có nhiều rừng' : '', bien && !keys.has(bienKey(bien)) ? 'biển chưa có trong danh sách xe của rừng' : '', (p.giaLoi || []).length ? 'giá không đọc được, giữ giá trị đã lưu: ' + p.giaLoi.join('; ') : ''].filter(Boolean).join('; ');
     const thieuThem = !!(exKp && !p.issue && ((!exKp.gioCan1 && p.gioCan1) || (!exKp.gioCan2 && p.gioCan2) || (exKp.can1 == null && p.can1 != null) || (exKp.can2 == null && p.can2 != null) || (exKp.klKg == null && p.klKg != null) || (!exKp.khachHang && p.khachHang) || (exKp.donGia == null && p.donGia != null) ||
     (exKp.thanhTien == null && p.thanhTien != null)));
     if (st === 'same' && thieuThem) { st = 'upd'; note = 'Bổ sung giờ cân, cân lần 1, cân lần 2, khối lượng kg, khách hàng, đơn giá, thành tiền từ bảng tính'; }
     const bienDoi = !!(exKp && bien && !p.issue && bienKey(exKp.bienSo) !== bienKey(bien));
     if (bienDoi && st === 'upd') note = 'Biển số khác: ' + (exKp.bienSo || '(chưa có)') + ' → ' + bien + (exKp.ngay === p.ngay && Math.abs((exKp.kl || 0) - p.kl) < 1e-9 ? ' (chỉ khác biển số)' : '');
-    return {...p, _lkKey, bien, bienGoc, bienSua: !!ov && ov !== bienGoc, st, note, warn, ex: !!exKp, targetId: exKp?._id, exBien: exKp ? exKp.bienSo : '', bienDoi};
+    return {...p, _lkKey, bien, bienGoc, bienSua: !!ov && ov !== bienGoc, st, note, warn, ex: !!exKp, targetId: exKp?._id, sourceRows, exBien: exKp ? exKp.bienSo : '', bienDoi};
   });
 }
 function lkPhieuDefaults() {
   lk.sel.phieu = {};
   lkPhieuRows().forEach(p => {
-    const on = (p.st === 'new' && p.assignable && !/danh sách xe/.test(p.warn)) || (p.st === 'upd' && p.bienDoi);
+    const on = p.sourceRows.length < 2 && ((p.st === 'new' && p.assignable && !/danh sách xe/.test(p.warn)) || (p.st === 'upd' && p.bienDoi));
     lk.sel.phieu[p._lkKey] = on;
-    if (!(p.soPhieu in lk.sel.phieu)) lk.sel.phieu[p.soPhieu] = on;
   });   // phiếu đã có mà bảng tính có biển khác: tích sẵn để đổi biển
 }
-function lkChosenPhieu() { return lkPhieuRows().filter(p => (lk.sel.phieu[p._lkKey] ?? lk.sel.phieu[p.soPhieu]) && (p.st === 'new' || p.st === 'upd')); }
+function lkChosenPhieu() { return lkPhieuRows().filter(p => lk.sel.phieu[p._lkKey] && (p.st === 'new' || p.st === 'upd')); }
 
 function lkPreviewHtml() {
   const c = lk.cand, F = c.forests[lk.fi], T = lkTarget(), s = lk.sel;
@@ -126,13 +132,13 @@ function lkPreviewHtml() {
     (names.length ? '<div class="card"><b>Ghép tên xe với biển số (lưu một lần, lần sau tự dùng)</b><datalist id="lkPlates">' + plates.map(p => '<option value="' + esc(p) + '">').join('') + '</datalist>' +
       names.map(n => '<div class="row" style="margin-top:4px"><span style="min-width:180px">' + esc(n) + '</span> → <input list="lkPlates" data-lkalias="' + esc(foldVi(n)) + '" value="' + esc(lkAliasOf(n)) + '" placeholder="Biển số, vd 92C-123.45"></div>').join('') + '</div>' : '') +
     (P.some(p => p.bienDoi) ? '<div class="card" id="lkBienDoi"><b>Biển số xe khác với hồ sơ: ' + P.filter(p => p.bienDoi).length + ' phiếu cân</b><div class="mut">Các phiếu này đã có trong hồ sơ nhưng bảng tính có biển số mới; đã tích sẵn trong bảng bên dưới (đổi biển trong ô Biển số của từng dòng nếu cần, bỏ tích phiếu không đổi). Bấm “Lưu vào hồ sơ” để đưa vào bản nháp tab Vận chuyển; việc đổi được ghi lại ở Báo cáo “Phiếu cân đã cập nhật biển số xe” sau khi lưu.</div>' +
-      P.filter(p => p.bienDoi).map(p => '<div style="margin:2px 0"><b>' + esc(p.soPhieu) + '</b> · ' + esc(p.ngay) + ' · ' + esc(p.exBien || '(chưa có)') + ' → <b>' + esc(p.bien) + '</b></div>').join('') +
+      P.filter(p => p.bienDoi).map(p => '<div style="margin:2px 0"><b>' + esc(p.soPhieu) + '</b> · dòng ' + esc(p.row) + ' · ' + esc(p.ngay) + ' · ' + esc(p.exBien || '(chưa có)') + ' → <b>' + esc(p.bien) + '</b></div>').join('') +
       '<label style="flex-direction:row;color:var(--ink);margin-top:6px"><input type="checkbox" data-lkplonly' + (s.plateOnly ? ' checked' : '') + '> Chỉ đổi biển số, giữ nguyên ngày, khối lượng, nơi giao, đơn giá, thành tiền và các trường khác của phiếu đã có</label></div>' : '') +
     lkFilterHtml(P, Pf) + lkBulkHtml(P, chosen) +
     '<div class="row" style="margin:6px 0"><button class="btn ghost sm" data-act="lkPcAll">Chọn mọi phiếu ghi được</button><button class="btn ghost sm" data-act="lkPcNone">Bỏ chọn tất cả</button></div>' +
     '<datalist id="lkPlates2">' + plates.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' + 
     '<div class="wrap" style="max-height:40vh"><table><tr><th></th><th>Số phiếu</th><th>Ngày cân</th><th>Giờ cân 1</th><th>Giờ cân 2</th><th>Biển số</th><th style="text-align:right">Cân lần 1 (kg)</th><th style="text-align:right">Cân lần 2 (kg)</th><th style="text-align:right">Khối lượng (kg)</th><th style="text-align:right">Khối lượng (tấn)</th><th>Khách hàng</th><th style="text-align:right">Đơn giá (tham chiếu)</th><th style="text-align:right">Thanh toán (tham chiếu)</th><th>Trạng thái</th><th>Nguồn</th></tr>' +
-    Pf.map(p => '<tr class="' + (p.st === 'issue' || p.st === 'alias' ? 'rerr' : p.warn ? 'rwarn' : '') + '"><td><input type="checkbox" data-lkpc="' + esc(p.soPhieu) + '" data-lkkey="' + esc(p._lkKey) + '"' + ((s.phieu[p._lkKey] ?? s.phieu[p.soPhieu]) && (p.st === 'new' || p.st === 'upd') ? ' checked' : '') + (p.st === 'new' || p.st === 'upd' ? '' :
+    Pf.map(p => '<tr class="' + (p.st === 'issue' || p.st === 'alias' ? 'rerr' : p.warn ? 'rwarn' : '') + '"><td><input type="checkbox" data-lkpc="' + esc(p.soPhieu) + '" data-lkkey="' + esc(p._lkKey) + '"' + (s.phieu[p._lkKey] && (p.st === 'new' || p.st === 'upd') ? ' checked' : '') + (p.st === 'new' || p.st === 'upd' ? '' :
     ' disabled') + '></td><td>' + esc(p.soPhieu) + '</td><td>' + esc(p.ngay) + '</td><td>' + esc(p.gioCan1 || '') + '</td><td>' + esc(p.gioCan2 || '') + '</td><td>' + (p.st === 'issue' ? esc(p.bien || p.bienRaw) : '<input class="lkOv" list="lkPlates2" size="11" data-lkov="' + esc(p.soPhieu) + '" data-lkkey="' + esc(p._lkKey) +
     '" value="' + esc(p.bien || '') + '" placeholder="' + esc(p.bienRaw) + '" title="Đổi biển số xe của phiếu này trước khi đưa qua rừng" aria-label="Biển số phiếu ' + esc(p.soPhieu) + '">') + (p.bienSua ? ' <span class="pill">đã đổi từ ' + esc(p.bienGoc || p.bienRaw) + '</span>' : (p.bien &&
     !p.isPlate ? ' <span class="mut">(từ “' + esc(p.bienRaw) + '”)</span>' : '')) + '</td><td style="text-align:right">' + numTxt(p.can1) + '</td><td style="text-align:right">' + numTxt(p.can2) + '</td><td style="text-align:right">' + numTxt(p.klKg) + '</td><td style="text-align:right">' +

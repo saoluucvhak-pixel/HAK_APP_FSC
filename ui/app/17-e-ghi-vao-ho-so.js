@@ -36,7 +36,22 @@ async function lkApplySelection(luu) {
   if (errs.length) { lk.msg = {kind: 'err', text: 'Chưa lưu: ' + errs.join('; ')}; return lkRender(); }
   const T = lkTarget(), at = new Date().toISOString(), set = lk.st && lk.st.active ? lk.st.active.loadedAt : '';
   if (lk.mode === 'fill' && T.gone) { lk.msg = {kind: 'err', text: 'Chưa ghi: lô đích không còn tồn tại (đã xóa hoặc dữ liệu vừa được khôi phục). Hồ sơ giữ nguyên.'}; return lkRender(); }
-  if (T.f && loCanSaoLuuSheets.has(T.f.id)) {
+  const chosen = lkChosenPhieu(), selected = new Map();
+  for (const p of chosen) {
+    const kp = HAKBks.khoaPhieu(p);
+    if (!kp) continue;
+    const previous = selected.get(kp);
+    if (previous) {
+      lk.msg = {kind: 'err', text: 'Phiếu ' + p.soPhieu + ' ngày ' + p.ngay + ' đang chọn cả dòng ' + previous.row + ' và ' + p.row + '. Chỉ chọn một dòng rồi ghi lại.'};
+      return lkRender();
+    }
+    selected.set(kp, p);
+  }
+  const aliases = Object.entries(lk.alias || {}).filter(([k, v]) => db.bienAlias?.[k] !== v);
+  const truocNhap = !!(T.f && stDirtyOf(stKeyOf(T.o.id, T.f.id)));
+  // Bản nháp bảng riêng đã tách khỏi dữ liệu ghi. Chỉ giữ thay đổi tra cứu ở nháp khi phần thông tin dùng chung với DB đang sửa dở.
+  const giuNhap = !!(T.f && loDirty.has(T.f.id)) || !!(T.o && chuNhap.has(T.o.id)) || aliases.some(([k]) => aliasNhap.has(k));
+  if (!giuNhap && T.f && loCanSaoLuuSheets.has(T.f.id)) {
     const issue = await saoLuuTruocKhiLuuLo(T.f.id);
     if (issue) { lk.msg = {kind: 'err', text: issue.error, code: issue.code}; return lkRender(); }
     if (lkTarget().f !== T.f) { lk.msg = {kind: 'warn', text: 'Lô đích đã đổi. Hãy kiểm tra lại trước khi ghi.'}; return lkRender(); }
@@ -46,7 +61,8 @@ async function lkApplySelection(luu) {
   const nguon = {hd, maRung: F.maRung || '', at, ...(set ? {set} : {})};
   const snapshot = JSON.stringify(db), sNhap = nhapChup(), coNhap = !!(loDirty.size || loMoi.size || chuNhap.size || aliasNhap.size);
   const ganPhieuTruoc = pcGanBao;
-  let lkRep = null, napPhieu = null, truocNhap = false;
+  let lkRep = null, napPhieu = null;
+  if (giuNhap && !savedSnap) savedSnap = (saveCache && saveCache.snap) || HAKDelta.snapshot(dbGhi());
   try {
     let o = T.o, f = T.f;
     if (lk.mode === 'new') {
@@ -84,10 +100,8 @@ async function lkApplySelection(luu) {
       f.info.giayTo.push({loai: d.loai, ten: d.ten, so: d.so, ngayCap: d.ngayCap, coQuan: '', hanDen: '', _src: {...d.src, at, set}});
       loDoi = true;
     });
-    const chosen = lkChosenPhieu();
     if (chosen.length) {   // phiếu cân đi vào BẢN NHÁP của lô; chỉ thành dữ liệu của lô sau khi bấm “Lưu dữ liệu vào lô”
       const k0 = stKeyOf(o.id, f.id), current = stages[k0];
-      truocNhap = !!(current && HAKStage.dirty(current));   // 3.9.12: lô còn thay đổi chưa lưu từ trước thì “Ghi và lưu vào lô” không tự lưu
       // Merge vào bản riêng. Chỉ công bố bản nháp sau khi lần ghi thông tin tra cứu thành công.
       const stage = current ? JSON.parse(JSON.stringify(current)) : HAKStage.create({nc: f.nc || [], dx: f.dx || [], pc: f.pc || []});
       napPhieu = {key: k0, stage};
@@ -102,24 +116,33 @@ async function lkApplySelection(luu) {
       if (NAV.curF === f.id) ganPhieuHopDong(stage, lkRep.ids, f);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở
       if (plateRows.length) { const pr = HAKStage.mergePlates(stage, plateRows); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
     }
-    const aliases = Object.entries(lk.alias || {}).filter(([k, v]) => db.bienAlias?.[k] !== v || aliasNhap.has(k));
-    if (aliases.length) {
-      aliases.forEach(([k]) => aliasNhap.delete(k));
-      db.bienAlias = {...db.bienAlias, ...Object.fromEntries(aliases)};
-    }
     const refs = c.owner.ref.concat(F.ref);
     if (s.ref && refs.length && (f.ref?.hd !== c.hd || f.ref?.cccd !== c.cccd || JSON.stringify(f.ref?.fields) !== JSON.stringify(refs))) {
       f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: refs};
       loDoi = true;
     }
     if (loDoi) f.info.nguon = nguon;
-    const canLuu = loDoi || chuDoi || aliases.length || loDirty.has(f.id);
-    if (canLuu) {
-      chuChot(o.id);
-      const hadLo = loDirty.delete(f.id);
+    const coDoi = loDoi || chuDoi || aliases.length > 0;
+    if (aliases.length) {
+      if (giuNhap) {
+        for (const [k] of aliases) {
+          const prev = aliasNhap.get(k);
+          if (prev) prev.lots.add(f.id);
+          else aliasNhap.set(k, {had: Object.hasOwn(db.bienAlias || {}, k), old: db.bienAlias?.[k], lots: new Set([f.id])});
+        }
+      }
+      db.bienAlias = {...db.bienAlias, ...Object.fromEntries(aliases)};
+    }
+    if (coDoi && giuNhap) {
+      if (!T.f) loMoi.add(f.id);
+      if (!T.o) chuNhap.set(o.id, {moi: true});
+      else if (chuDoi && !chuNhap.has(o.id)) chuNhap.set(o.id, {moi: false});
+      persistLo(f);
+      loCanSaoLuuSheets.add(f.id);
+    } else if (coDoi) {
       const r = await persistNow();
-      if (!r.ok) { if (hadLo) loDirty.add(f.id); throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error); }
-      if (!napPhieu && !stages[stKeyOf(o.id, f.id)]) loCanSaoLuuSheets.delete(f.id);   // 3.9.9: còn bản nháp (phiếu cân từ Google Sheets) thì GIỮ cờ, sao lưu khi bấm “Lưu dữ liệu vào lô”
+      if (!r.ok) throw new Error('lưu vào cơ sở dữ liệu thất bại: ' + r.error);
+      if (!napPhieu && !stages[stKeyOf(o.id, f.id)]) loCanSaoLuuSheets.delete(f.id);
     }
     if (napPhieu) { stages[napPhieu.key] = napPhieu.stage; loCanSaoLuuSheets.add(f.id); }   // 3.9.9: phiếu cân Google Sheets vào bản nháp (kể cả khi không có gì ghi ngay, canLuu = false): đánh dấu cần sao lưu trước khi lưu bản nháp
     nhapTamGhi();
@@ -127,8 +150,9 @@ async function lkApplySelection(luu) {
     NAV.cur = o.id; NAV.curF = f.id; NAV.tab = 'rung'; NAV.ftab = veHd ? 'dx' : 'finfo'; NAV.view = 'owner';
     lkClose(true); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
-    if (!canLuu && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
-    if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: truocNhap};
+    if (!coDoi && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
+    if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: truocNhap || giuNhap};
+    if (giuNhap) return note('Thông tin tra cứu còn ở bản nháp của lô ' + f.info.maRung + '. Hãy xem lại rồi bấm “Lưu dữ liệu vào lô”.', 'warn');
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +
     lkRep.pending : '') + '): xem trước ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô” (chưa lưu thì chưa dùng để tạo hồ sơ).' : ''),
     chosen.length ? 'warn' : undefined);
@@ -143,7 +167,7 @@ async function lkApplySelection(luu) {
 /* 3.9.12: “Ghi và lưu vào lô”: ghi thông tin tra cứu rồi lưu luôn phiếu cân từ bản nháp vào lô, cùng kiểm tra như nút “Lưu dữ liệu vào lô”.
  * Lô còn thay đổi chưa lưu từ trước thì không tự lưu (để người dùng xem lại); lưu không được thì phiếu vẫn ở bản nháp và báo lý do. */
 async function lkLuuLo(kq) {
-  const dau = 'Đã ghi thông tin tra cứu vào ' + esc(kq.ten) + ' · rừng ' + esc(kq.ma) + '. ', nhap = ' Phiếu cân vẫn ở BẢN NHÁP: xem ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô”.';
+  const dau = 'Đã áp dụng thông tin tra cứu vào ' + esc(kq.ten) + ' · rừng ' + esc(kq.ma) + '. ', nhap = ' Phiếu cân vẫn ở BẢN NHÁP: xem ở tab Vận chuyển rồi bấm “Lưu dữ liệu vào lô”.';
   if (kq.truoc) return note(dau + 'Chưa tự lưu ' + kq.n + ' phiếu cân vì lô còn thay đổi chưa lưu từ trước.' + nhap, 'warn');
   if (kq.rep && kq.rep.pending) return note(dau + 'Chưa lưu: CẦN ĐỐI CHIẾU ' + kq.rep.pending + ' phiếu cân.' + nhap, 'warn');
   if (NAV.cur !== kq.o || NAV.curF !== kq.f) return note(dau + 'Chưa tự lưu vì đang mở lô khác.' + nhap, 'warn');
@@ -228,18 +252,18 @@ document.addEventListener('click', async e => {
   if (a === 'lkModeNew') { lk.owner = $('#lkOwner').value; lk.mode = 'new'; lk.alias = {}; lk.plateOv = {}; lkInitSel(); lk.view = 'preview'; lk.msg = null; return lkRender(); }
   if (a === 'lkOpenDup') { const d = findForestByMa(lk.cand.forests[lk.fi].maRung); NAV.cur = d.o.id; NAV.curF = d.f.id; NAV.tab = 'rung'; NAV.view = 'owner'; render(); lk.mode = 'fill'; lk.tgt = {o: NAV.cur, f: NAV.curF, epoch: dbEpoch}; lk.alias = {}; lk.plateOv = {}; lkInitSel();
   lk.view = 'preview'; return lkRender(); }
-  if (a === 'lkPcAll') { lkPhieuRows().forEach(p => { const on = p.st === 'new' || p.st === 'upd'; lk.sel.phieu[p._lkKey] = on; lk.sel.phieu[p.soPhieu] = on; }); return lkRender(); }
+  if (a === 'lkPcAll') { lkPhieuRows().forEach(p => { const on = p.st === 'new' || p.st === 'upd'; lk.sel.phieu[p._lkKey] = on; }); return lkRender(); }
   if (a === 'lkPcFilter') { lk.pcFilter = (($('#lkPcFilter') || {}).value || '').trim(); return lkRender(); }
   if (a === 'lkPcFilterClear') { lk.pcFilter = ''; return lkRender(); }
-  if (a === 'lkPcFilterTick' || a === 'lkPcFilterUntick') { lk.pcFilter = (($('#lkPcFilter') || {}).value || '').trim(); const on = a === 'lkPcFilterTick'; lkPcFiltered(lkPhieuRows()).forEach(p => { if (p.st === 'new' || p.st === 'upd') { lk.sel.phieu[p._lkKey] = on; lk.sel.phieu[p.soPhieu] = on; } }); return lkRender(); }
+  if (a === 'lkPcFilterTick' || a === 'lkPcFilterUntick') { lk.pcFilter = (($('#lkPcFilter') || {}).value || '').trim(); const on = a === 'lkPcFilterTick'; lkPcFiltered(lkPhieuRows()).forEach(p => { if (p.st === 'new' || p.st === 'upd') { lk.sel.phieu[p._lkKey] = on; } }); return lkRender(); }
   if (a === 'lkBulk') {
     const nw = (($('#lkBulkNew') || {}).value || '').trim().toUpperCase(), T = lkBulkTargets();
     if (!nw) { lk.msg = {kind: 'err', text: 'Gõ biển số mới trước khi áp dụng.'}; return lkRender(); }
     if (!T.length) { lk.msg = {kind: 'warn', text: 'Nhóm đã chọn không có phiếu nào (tích phiếu trước, hoặc chọn nhóm theo biển).'}; return lkRender(); }
-    lk.plateOv = lk.plateOv || {}; T.forEach(p => { lk.plateOv[p._lkKey] = nw; lk.plateOv[p.soPhieu.toUpperCase()] = nw; }); lkPhieuDefaultsKeep();
+    lk.plateOv = lk.plateOv || {}; T.forEach(p => { lk.plateOv[p._lkKey] = nw; }); lkPhieuDefaultsKeep();
     lk.msg = {kind: 'ok', text: 'Đã đổi biển ' + T.length + ' phiếu thành ' + nw + ' (chưa ghi vào hồ sơ). Kiểm tra cột Biển số rồi bấm “Ghi và lưu vào lô”.'}; return lkRender();
   }
-  if (a === 'lkBulkUndo') { const T = lkBulkTargets(); lk.plateOv = lk.plateOv || {}; T.forEach(p => { delete lk.plateOv[p._lkKey]; delete lk.plateOv[p.soPhieu.toUpperCase()]; }); lkPhieuDefaultsKeep(); lk.msg = {kind: 'ok', text: 'Đã trả lại biển gốc cho ' + T.length + ' phiếu.'}; return lkRender(); }
+  if (a === 'lkBulkUndo') { const T = lkBulkTargets(); lk.plateOv = lk.plateOv || {}; T.forEach(p => { delete lk.plateOv[p._lkKey]; }); lkPhieuDefaultsKeep(); lk.msg = {kind: 'ok', text: 'Đã trả lại biển gốc cho ' + T.length + ' phiếu.'}; return lkRender(); }
   if (a === 'lkPcNone') { Object.keys(lk.sel.phieu).forEach(k => { lk.sel.phieu[k] = false; }); return lkRender(); }
   if (a === 'lkBackupDir') {
     const issue = lk.msg;
@@ -269,13 +293,18 @@ document.addEventListener('change', e => {
   if (sel.lkarea != null) { s.area = /^\d+$/.test(sel.lkarea) ? +sel.lkarea : sel.lkarea; return lkRender(); }
   if (sel.lkgps != null) { s.gps = /^\d+$/.test(sel.lkgps) ? +sel.lkgps : sel.lkgps; return; }
   if (sel.lkdoc != null) { s.docs[sel.lkdoc] = t.checked; return; }
-  if (sel.lkpc != null) { s.phieu[sel.lkpc] = t.checked; if (t.dataset.lkkey) s.phieu[t.dataset.lkkey] = t.checked; return lkRender(); }
+  if (sel.lkpc != null) { s.phieu[sel.lkkey] = t.checked; return lkRender(); }
   if ('lkplonly' in sel) { s.plateOnly = t.checked; return lkRender(); }
   if ('lkref' in sel) { s.ref = t.checked; return; }
-  if (sel.lkov != null) { lk.plateOv = lk.plateOv || {}; const v = t.value.trim().toUpperCase(), k = sel.lkov.toUpperCase(), k2 = (t.dataset.lkkey || '').toUpperCase(); if (v) { lk.plateOv[k] = v; if (k2) lk.plateOv[k2] = v; } else { delete lk.plateOv[k]; if (k2) delete lk.plateOv[k2]; } lkPhieuDefaultsKeep(); return lkRender(); }
+  if (sel.lkov != null) {
+    lk.plateOv = lk.plateOv || {};
+    const v = t.value.trim().toUpperCase(), k = sel.lkkey;
+    if (v) lk.plateOv[k] = v; else delete lk.plateOv[k];
+    lkPhieuDefaultsKeep(); return lkRender();
+  }
   if (sel.lkalias != null) { lk.alias = lk.alias || {}; const v = t.value.trim().toUpperCase(); if (v) lk.alias[sel.lkalias] = v; else delete lk.alias[sel.lkalias]; lkPhieuDefaultsKeep(); return lkRender(); }
 });
-function lkPhieuDefaultsKeep() { lkPhieuRows().forEach(p => { if (!(p._lkKey in lk.sel.phieu) || (p.st === 'new' && p.assignable && !/danh sách xe/.test(p.warn) && lk.sel.phieu[p._lkKey] === false && p.bien)) lk.sel.phieu[p._lkKey] = p.st === 'new' && p.assignable && !/danh sách xe/.test(p.warn);
+function lkPhieuDefaultsKeep() { lkPhieuRows().forEach(p => { if (!(p._lkKey in lk.sel.phieu) || (p.st === 'new' && p.sourceRows.length < 2 && p.assignable && !/danh sách xe/.test(p.warn) && lk.sel.phieu[p._lkKey] === false && p.bien)) lk.sel.phieu[p._lkKey] = p.st === 'new' && p.sourceRows.length < 2 && p.assignable && !/danh sách xe/.test(p.warn);
 }); }
 /* UI-05: nhớ phần tử đang giữ tiêu điểm TRƯỚC khi một hộp thoại mở, đóng hộp thì trả tiêu điểm về đó (hộp hợp đồng tự trả bằng gs.opener) */
 const HOP_TRA_FOCUS = ['guideBox', 'lkBox', 'rpBox', 'impBox', 'stBox', 'dlgBox', 'hdAsk', 'tkBox', 'thBox'];

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.9.16 — Giữ bản nháp khi tra cứu Sheets và xử lý lỗi riêng từng lô
+- Tra cứu Google Sheets giữ phần thông tin lô đang sửa dở ở bản nháp. Khi không có thay đổi, ứng dụng không ghi SQLite.
+- Mỗi dòng phiếu cân có lựa chọn riêng. Khi số phiếu và ngày cân trùng, cần chọn đúng dòng trước khi ghi biển số.
+- Dòng Sheets sai CCCD hoặc có lỗi không chiếm khóa của dòng hợp lệ. Các dòng hợp lệ cùng khóa nhưng khác dữ liệu được báo cần đối chiếu.
+- Phiếu có nhiều bản ghi đích được báo riêng. Lô hợp lệ khác trong cùng hợp đồng vẫn được lưu.
+- ZIP nhiều lô chứa hồ sơ của các lô tạo biểu mẫu thành công và thông báo rõ lô lỗi.
+- Thêm năm ca hồi quy cho các tình huống trên.
+
 ## 3.9.15 — Sửa lỗi xuất hồ sơ nhiều lô và nhập phiếu cân
 - ZIP nhiều lô giữ đủ hồ sơ khi hai mã lô tạo ra cùng tên thư mục sau chuẩn hóa.
 - Google Sheets đổi biển số đúng chuyến ở cả luồng theo hợp đồng và theo lô, dựa trên số phiếu, ngày cân và bản ghi đã đối chiếu.

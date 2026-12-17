@@ -73,18 +73,32 @@ function gsLots(eff) {
 }
 function gsRows() {
   const m = gs.m, d = m.d, eff = gsEff(), lots = gsLots(eff), B = HAKBks, byId = new Map(lots.map(x => [x.loId + ':' + x.p._id, x]));   // _id của bản nháp chỉ duy nhất trong từng lô: ghép thêm mã lô
-  const seen = new Set();
+  const eligible = new Map(), byDest = new Map();
   const rows = d.phieu.map((p, idx) => {
     const kp = B.khoaPhieu({soPhieu: p.soPhieu, ngay: p.ngay}), raw = String(p.bienRaw || ''), bien = B.bienTuSheet(p, db.bienAlias, m.alias);
     const r = {key: String(p.row), idx, p, kp, bien, st: 'new', note: '', ex: null, ung: null};
     if (p.lechCccd) { r.st = 'lech'; r.note = 'CCCD của dòng này khác CCCD hợp đồng: không phân bổ, không ghi'; }
     else if (p.issue) { r.st = 'issue'; r.note = p.issue; }
     else if (!B.soPhieu(p.soPhieu)) { r.st = 'issue'; r.note = 'Thiếu số phiếu'; }
-    else if (kp && seen.has(kp)) { r.st = 'dup'; r.note = 'Trùng số phiếu + ngày với một dòng khác trên Sheet'; }
     else if (!bien) { r.st = 'alias'; r.note = 'Cần ghép tên xe “' + raw + '” với biển số'; }
-    if (kp && r.st !== 'dup') seen.add(kp);
+    if (kp && r.st === 'new') {
+      if (!eligible.has(kp)) eligible.set(kp, []);
+      eligible.get(kp).push(r);
+    }
     return r;
   });
+  for (const group of eligible.values()) {
+    if (group.length < 2) continue;
+    const signature = ({p, bien}) => JSON.stringify([B.khoa(bien), p.klKg, p.kl, p.gioCan1, p.gioCan2, p.can1, p.can2, p.khachHang, p.diaChi, p.nguonGoc, p.donGia, p.thanhTien]);
+    if (new Set(group.map(signature)).size > 1) {
+      const note = 'Các dòng ' + group.map(r => r.p.row).join(', ') + ' trùng số phiếu và ngày nhưng khác dữ liệu. Cần đối chiếu trên Sheet.';
+      group.forEach(r => { r.st = 'issue'; r.note = note; });
+    } else group.slice(1).forEach(r => { r.st = 'dup'; r.note = 'Trùng với dòng ' + group[0].p.row + ' trên Sheet'; });
+  }
+  for (const x of lots) {
+    const key = B.khoaPhieu(x.p);
+    if (key) byDest.set(key, (byDest.get(key) || 0) + 1);
+  }
   const cand = rows.filter(r => r.st === 'new'); let byNo = null;
   if (cand.length) {
     const sheet = cand.map(r => ({idx: r.idx, so: r.p.soPhieu, ngay: r.p.ngay, bks: r.bien, kg: r.p.klKg}));
@@ -96,6 +110,10 @@ function gsRows() {
       if (k.tt === 'trung' || k.tt === 'trung-so-cu') {
         const x = byId.get(k.loId); r.ex = x ? x.p : null; r.exLot = x || null;
         if (k.tt === 'trung-so-cu') { r.st = 'same'; r.note = 'Đã có (số cũ của ' + (r.ex ? r.ex.soPhieu : '?') + ') — bỏ qua'; return; }
+        if (byDest.get(r.kp) > 1) {
+          r.st = 'issue'; r.note = 'Có nhiều phiếu đích cùng số và ngày. Đối chiếu hồ sơ đã có trước khi cập nhật.';
+          return;
+        }
         const e0 = r.ex, p = r.p;
         const bienDoi = !!(e0 && r.bien && bienKey(e0.bienSo) !== bienKey(r.bien));
         const thieuThem = !!(e0 && ((!e0.gioCan1 && p.gioCan1) || (!e0.gioCan2 && p.gioCan2) || (e0.can1 == null && p.can1 != null) || (e0.can2 == null && p.can2 != null) || (e0.klKg == null && p.klKg != null) || (!e0.khachHang && p.khachHang) || (e0.donGia == null && p.donGia != null) || (e0.thanhTien == null && p.thanhTien != null)));

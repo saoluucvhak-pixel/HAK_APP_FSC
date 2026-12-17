@@ -145,3 +145,15 @@ test('phân trang Sheets: trang 2 tự về trang 1 khi danh sách co lại còn
   assert.match(html, /1 phiếu · trang 1\/1/);
   assert.match(html, /data-gssp="0"/);
 });
+
+test('Google Sheets: phiếu đích mơ hồ ở lô B không ngăn lưu lô A', async () => {
+  const a = lot('a', false), b = lot('b', false);
+  b.dx.push({bienSo: '77C22222'});
+  b.pc.push({...b.pc[0], _id: 'b2'});
+  const row = {...sheetRow('2', 'upd', 12, 'P1'), bien: '77C22222', bienDoi: true, exLot: {p: b.pc[0]}};
+  const h = contract([a, b], [[sheetRow('1', 'new', 12, 'P2')], [row]]);
+  await h.run();
+  assert.deepEqual(h.saved, ['a']);
+  assert.deepEqual(h.stages['o|b'].cur.pc, b.pc);
+  assert.match(h.m.sum.join(' '), /Lô B: Không xác định được đúng phiếu P1/);
+});

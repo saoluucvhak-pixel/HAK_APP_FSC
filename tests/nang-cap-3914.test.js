@@ -100,7 +100,7 @@ test('tải hồ sơ nhiều lô: nút ở Tổng quan và ở kết quả cập
   assert.match(rd('ui/app/17-h-hop-dong-cap-nhat.js'), /m\.daLuuKhoa\.push\(x\.o \+ '\|' \+ x\.f\)/);
   assert.match(tai, /buildFiles\(rec, 'all'\)/); assert.match(tai, /filter\(y => !y\.biChan\)/);
   assert.match(tai, /if \(!x\.san\) \{ boQua\.push/);
-  assert.match(tai, /finally \{ NAV\.cur = nav\.cur; NAV\.curF = nav\.curF;/, 'luôn trả lại lô đang mở');
+  assert.match(tai, /finally \{\s*NAV\.cur = nav\.cur; NAV\.curF = nav\.curF;/, 'luôn trả lại lô đang mở');
   const tt = fnSrc(src, 'tnlTinhTrang');
   assert.match(tt, /stDirtyOf\(k\)/); assert.match(tt, /kindOk\(gate\(rec\)\)\.all/);
 });

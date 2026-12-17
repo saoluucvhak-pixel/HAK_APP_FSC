@@ -160,7 +160,11 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
         const restRows = chosen.filter(x => !doiBien(x)).map(mk);
         const rep = HAKStage.merge(st, 'pc', restRows, {source: 'Google Sheets', plateSource: 'Google Sheets', suyNgay2: HAKPhieuCan.suyNgay2});
         if (NAV.curF === f.id) ganPhieuHopDong(st, rep.ids, f);
-        if (plateRows.length) { const pr = HAKStage.mergePlates(st, plateRows); rep.upd += pr.upd; rep.same += pr.same; rep.pending += pr.pending; }
+        if (plateRows.length) {
+          const pr = HAKStage.mergePlates(st, plateRows, {skipUnresolved: true});
+          rep.upd += pr.upd; rep.same += pr.same; rep.pending += pr.pending;
+          pr.rejected.forEach(reason => lines.push('Lô ' + e.code + ': ' + reason));
+        }
         if (rep.pending) choDoiChieu.add(f.id);
         line.add = rep.add; line.upd = rep.upd; line.same = rep.same; line.pend += rep.pending; nPhieu += rep.add + rep.upd; ch += rep.add + rep.upd;
       }
@@ -171,6 +175,7 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
     if (un) lines.push('Bỏ qua ' + un + ' phiếu mới chưa phân bổ vào rừng nào (không ghi).');
     const bo = rows.filter(r => r.st === 'same' || r.st === 'dup' || r.st === 'lech' || r.st === 'issue' || r.st === 'dsn' || r.st === 'alias').length;
     if (bo) lines.push('Bỏ qua ' + bo + ' phiếu trùng, lệch CCCD, lỗi, nghi đổi số chưa chọn hoặc cần ghép xe.');
+    rows.filter(r => r.st === 'issue').forEach(r => lines.push('Phiếu ' + r.p.soPhieu + ', dòng ' + r.p.row + ': ' + r.note));
     skip.forEach(s => lines.push(s));
     themLines.forEach(x => lines.push(x));
     if (ownerCh && !touched.length) { const anc = neoLo(); if (!anc) throw new Error('chủ rừng chưa có lô nào để giữ bản nháp'); touched.push(anc.id); }
