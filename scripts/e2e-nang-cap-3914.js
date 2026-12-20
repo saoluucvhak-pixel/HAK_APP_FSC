@@ -6,6 +6,8 @@
  * Chạy: xvfb-run -a node scripts/e2e-nang-cap-3914.js */
 const {_electron: electron} = require('playwright-core');
 const path = require('path'), fs = require('fs'), os = require('os');
+const {promisify} = require('node:util');
+const execFile = promisify(require('node:child_process').execFile);
 const JSZip = require('jszip');
 const src = fs.readFileSync(path.join(__dirname, 'e2e-inan2.js'), 'utf8');
 const {lot, seed, PC, EXP1, NC3} = new Function(src.slice(src.indexOf('const nv ='), src.indexOf('const plain =')) + '; return {lot, seed, PC, EXP1, NC3};')();
@@ -13,8 +15,9 @@ const root = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-3914-')), out = path.join(dir, 'out');
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 const zips = () => fs.existsSync(out) ? fs.readdirSync(out).filter(f => /\.zip$/.test(f)) : [];
+const launch = downloadDir => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 't.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: downloadDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
 (async () => {
-  const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 't.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: out, ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
+  const app = await launch(out);
   const w = require('./_hd30').boc(await app.firstWindow()); const errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept()); await w.waitForSelector('#side');
   const A = lot('fa', 'R-A', {exp: {...EXP1}, pc: PC, kl: 29.75}); A.info.donGia = 340000;
   A.info.giayTo = [{loai: 'Giấy chứng nhận QSDĐ', ten: '', so: 'BX 001', ngayCap: '01/01/2015', coQuan: 'UBND huyện', hanDen: '', mucDich: 'Đất rừng sản xuất (RSX)'}];
@@ -61,5 +64,28 @@ const zips = () => fs.existsSync(out) ? fs.readdirSync(out).filter(f => /\.zip$/
   ok('thông báo nêu đã tải 2 lô', /Đã tải hồ sơ 2 lô/.test(body), body.slice(0, 400));
   ok('vẫn ở màn Tổng quan sau khi tải (lô đang mở không đổi)', !!(await w.$('#vclBox')) || !!(await w.$('[data-act=tnlMo]')));
   ok('không có lỗi JavaScript', errs.length === 0, errs.join('|'));
-  await app.close(); console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
+  await app.close();
+  if (process.platform === 'win32') {
+    const app = await launch('');
+    try {
+      const native = require('./_hd30').boc(await app.firstWindow());
+      native.on('dialog', d => d.accept());
+      await native.waitForSelector('#side');
+      const target = path.join(dir, 'native-out');
+      fs.mkdirSync(target);
+      await app.evaluate(({app}, dir) => app.setPath('downloads', dir), target);
+      const before = await native.evaluate(() => window.__hakWorkDone || 0);
+      await native.click('[data-act=tnlMo]');
+      await native.click('#tnlChonSan');
+      await native.click('#tnlTai');
+      await execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        path.join(__dirname, '_cancel-save-dialog.ps1'), '-AppProcessId', String(app.process().pid)], {timeout: 55000});
+      await native.getByText('Đã hủy lưu ZIP. Chọn tải lại khi cần.', {exact: true}).waitFor();
+      const after = await native.evaluate(() => window.__hakWorkDone || 0);
+      const text = await native.innerText('body');
+      ok('Windows: hủy hộp thoại Lưu file thật, hiện trạng thái đã hủy', /Đã hủy lưu ZIP/.test(text));
+      ok('Windows: hủy ZIP không tạo file, không báo đã tải hoặc tính hoàn tất', !fs.readdirSync(target).length && before === after && !/Đã tải hồ sơ/.test(text));
+    } finally { await app.close(); }
+  }
+  console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

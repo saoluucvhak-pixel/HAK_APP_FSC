@@ -592,15 +592,35 @@ function createWindow() {
     if (!e.isMainFrame && e.url !== PC_FRAME_URL && e.url !== 'about:blank') e.preventDefault();
   });
   // Tải biểu mẫu/ZIP: hỏi nơi lưu (mặc định thư mục Tải về). Khi kiểm thử tự động: lưu thẳng vào HAKQN_DOWNLOAD_DIR.
-  win.webContents.session.on('will-download', (e, item) => {
+  const contents = win.webContents;
+  const onDownload = (e, item, source) => {
+    if (source !== contents) return;
+    const url = item.getURL();
+    const send = state => { if (url.startsWith('blob:') && !contents.isDestroyed()) contents.send('download:state', {url, state}); };
+    send('started');
     const dir = process.env.HAKQN_DOWNLOAD_DIR;
-    if (dir) {   // kiểm thử: ghi ở thư mục tạm bên cạnh rồi đổi tên vào thư mục đích khi tải xong, để bộ kiểm thử không bao giờ đọc phải file đang ghi dở (CI Windows lượt 142: ZIP 0 byte)
-      const tam = dir.replace(/[\\/]+$/, '') + '.dang-tai', f1 = path.join(tam, item.getFilename()), f2 = path.join(dir, item.getFilename());
-      fs.mkdirSync(dir, {recursive: true}); fs.mkdirSync(tam, {recursive: true}); item.setSavePath(f1);
-      item.once('done', (ev, state) => { try { if (state === 'completed') fs.renameSync(f1, f2); else fs.rmSync(f1, {force: true}); } catch (err) { log('ERROR', 'tải file (kiểm thử): ' + err.message); } });
+    if (!dir) {
+      item.setSaveDialogOptions({title: 'Lưu file', defaultPath: path.join(app.getPath('downloads'), item.getFilename())});
+      item.once('done', (_event, state) => send(state));
+      return;
     }
-    else item.setSaveDialogOptions({title: 'Lưu file', defaultPath: path.join(app.getPath('downloads'), item.getFilename())});
-  });
+    // Kiểm thử: chỉ công bố file và báo hoàn tất sau khi chuyển từ thư mục tạm.
+    const tam = dir.replace(/[\\/]+$/, '') + '.dang-tai', f1 = path.join(tam, item.getFilename()), f2 = path.join(dir, item.getFilename());
+    fs.mkdirSync(dir, {recursive: true}); fs.mkdirSync(tam, {recursive: true}); item.setSavePath(f1);
+    item.once('done', (_event, state) => {
+      try {
+        if (state === 'completed') fs.renameSync(f1, f2);
+        else fs.rmSync(f1, {force: true});
+        send(state);
+      } catch (err) {
+        log('ERROR', 'tải file (kiểm thử): ' + err.message);
+        send('interrupted');
+      }
+    });
+  };
+  const downloadSession = contents.session;
+  downloadSession.on('will-download', onDownload);
+  contents.once('destroyed', () => downloadSession.removeListener('will-download', onDownload));
   win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   win.on('page-title-updated', e => e.preventDefault());
   /* Đóng ứng dụng khi lô còn thay đổi chưa lưu: Lưu và đóng / Bỏ thay đổi và đóng / Quay lại chỉnh sửa (xuLyLoChuaLuu, dùng chung với Đổi công ty). HAKQN_CLOSE=save|discard|back trả lời sẵn (kiểm thử tự động). */

@@ -178,6 +178,6 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
     return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
   })())));
   /* Bản dự phòng trước khi ghi lô nhận thay đổi từ Google Sheets. */
-  ipcChung.handle('bk:truocSheets', chinh.afterReloc(afterAutoBackup(chinh, () => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); return {file: f ? path.basename(f) : ''}; })())));
+  ipcChung.handle('bk:truocSheets', chinh.afterReloc(afterAutoBackup(chinh, () => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); if (!f) throw new Error('Không tạo được bản sao SQLite.'); return {file: path.basename(f)}; })())));
   ipcChung.handle('bk:autoNow', chinh.afterReloc(async () => { if (!chinh.store) return {ok: false, error: chinh.NO_STORE(), unavailable: true}; await chinh.runAutoBackup(true, true); const chep = chinh.autoBkCopyP; if (chep) await chep.catch(() => {}); /* bấm tay: chờ chép sang thư mục thứ hai xong để màn hình báo được lỗi USB / ổ ngoài */ return {ok: !!(chinh.autoBk && chinh.autoBk.ok), auto: chinh.autoBk, error: chinh.autoBk && !chinh.autoBk.ok ? chinh.autoBk.error : undefined}; }));
 };

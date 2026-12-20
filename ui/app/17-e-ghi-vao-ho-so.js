@@ -51,10 +51,33 @@ async function lkApplySelection(luu) {
   const truocNhap = !!(T.f && stDirtyOf(stKeyOf(T.o.id, T.f.id)));
   // Bản nháp bảng riêng đã tách khỏi dữ liệu ghi. Chỉ giữ thay đổi tra cứu ở nháp khi phần thông tin dùng chung với DB đang sửa dở.
   const giuNhap = !!(T.f && loDirty.has(T.f.id)) || !!(T.o && chuNhap.has(T.o.id)) || aliases.some(([k]) => aliasNhap.has(k));
-  if (!giuNhap && T.f && loCanSaoLuuSheets.has(T.f.id)) {
-    const issue = await saoLuuTruocKhiLuuLo(T.f.id);
+  const changes = (fields, selection, info) => fields.filter(x => selection[x.key] === 'new' && !same(info[x.key], x.value));
+  const ownerChanges = changes(c.owner.fields, s.owner, T.oi);
+  const forestChanges = changes(F.fields, s.forest, T.fi);
+  const area = F.area[s.area], gps = F.gps[s.gps];
+  if (typeof s.area === 'number' && area && !same(T.fi.dienTich, area.value)) forestChanges.push({key: 'dienTich', ...area});
+  const dtGps = F.area.find(a => a?.src?.tab === 'ToaDoRung_QC');
+  if (typeof dtGps?.value === 'number' && !same(T.fi.dienTichGps, dtGps.value)) forestChanges.push({key: 'dienTichGps', ...dtGps});
+  const gpsDoi = typeof s.gps === 'number' && gps?.ok && (T.fi.lat !== gps.lat || T.fi.lng !== gps.lng);
+  const docs = F.docs.filter((_, i) => s.docs[i]);
+  const refs = c.owner.ref.concat(F.ref), ref = T.f?.ref;
+  const refDoi = s.ref && refs.length && (ref?.hd !== c.hd || ref?.cccd !== c.cccd || JSON.stringify(ref?.fields) !== JSON.stringify(refs));
+  const loDoi = !T.f || forestChanges.length || gpsDoi || docs.length || refDoi;
+  const chuDoi = ownerChanges.length > 0;
+  const coDoi = loDoi || chuDoi || aliases.length > 0;
+  if (!coDoi && !chosen.length) {
+    lkClose(true); lk.view = 'search';
+    return note('Không có thay đổi nào cần ghi.', 'ok');
+  }
+  if (coDoi && !giuNhap) {
+    const version = dataVer;
+    const issue = await saoLuuTruocKhiLuuLo(T.f?.id, true);
     if (issue) { lk.msg = {kind: 'err', text: issue.error, code: issue.code}; return lkRender(); }
-    if (lkTarget().f !== T.f) { lk.msg = {kind: 'warn', text: 'Lô đích đã đổi. Hãy kiểm tra lại trước khi ghi.'}; return lkRender(); }
+    const target = lkTarget();
+    if (target.gone || target.o !== T.o || target.f !== T.f || dataVer !== version) {
+      lk.msg = {kind: 'warn', text: 'Hồ sơ đã thay đổi trong lúc sao lưu. Hãy kiểm tra lại trước khi ghi.'};
+      return lkRender();
+    }
   }
   const mark = (obj, key, src) => { obj.src = obj.src || {}; obj.src[key] = {...src, at, set}; };
   const hd = c.owner.fields.find(x => x.key === 'soHopDong')?.value || c.hd;
@@ -72,34 +95,16 @@ async function lkApplySelection(luu) {
       f = lkNewForest(o, at); const n = forestList(o).length;
       if (!fv) { let k = n, code = (o.info.ma || 'CR') + '-R' + k; while (findForestByMa(code)) code = (o.info.ma || 'CR') + '-R' + (++k); f.info.maRung = code; }
     }
-    let loDoi = !T.f, chuDoi = false;
-    c.owner.fields.forEach(x => {
-      if (s.owner[x.key] !== 'new' || same(o.info[x.key], x.value)) return;
-      o.info[x.key] = x.value; mark(o, x.key, x.src); chuDoi = true;
-    });
-    F.fields.forEach(x => {
-      if (s.forest[x.key] !== 'new' || same(f.info[x.key], x.value)) return;
-      f.info[x.key] = x.value; mark(f, x.key, x.src); loDoi = true;
-    });
-    const area = F.area[s.area];
-    if (typeof s.area === 'number' && area && !same(f.info.dienTich, area.value)) {
-      f.info.dienTich = area.value; mark(f, 'dienTich', area.src); loDoi = true;
-    }
-    /* Diện tích đo theo tọa độ (ToaDoRung_QC, DienTich_m2) luôn ghi vào dienTichGps để đối soát với diện tích hợp đồng / sổ đỏ, kể cả khi người dùng chọn diện tích hợp đồng cho dienTich */
-    const dtGps = (F.area || []).find(a => a && a.src && a.src.tab === 'ToaDoRung_QC');
-    if (dtGps && typeof dtGps.value === 'number' && !same(f.info.dienTichGps, dtGps.value)) { f.info.dienTichGps = dtGps.value; mark(f, 'dienTichGps', dtGps.src); loDoi = true; }
-    const gps = F.gps[s.gps];
-    if (typeof s.gps === 'number' && gps?.ok && (f.info.lat !== gps.lat || f.info.lng !== gps.lng)) {
+    for (const x of ownerChanges) { o.info[x.key] = x.value; mark(o, x.key, x.src); }
+    for (const x of forestChanges) { f.info[x.key] = x.value; mark(f, x.key, x.src); }
+    if (gpsDoi) {
       f.info.lat = gps.lat; f.info.lng = gps.lng;
       mark(f, 'latlng', {tab: 'ToaDoRung_QC', row: gps.row, col: 'Latitude_Vĩ độ / Longtitude_Kinh độ' + (gps.converted ? ' (đã quy đổi từ ' + gps.raw + ')' : ''), gps: gps.id});
-      loDoi = true;
     }
-    F.docs.forEach((d, i) => {
-      if (!s.docs[i]) return;
-      f.info.giayTo = f.info.giayTo || [];
+    for (const d of docs) {
+      f.info.giayTo ||= [];
       f.info.giayTo.push({loai: d.loai, ten: d.ten, so: d.so, ngayCap: d.ngayCap, coQuan: '', hanDen: '', _src: {...d.src, at, set}});
-      loDoi = true;
-    });
+    }
     if (chosen.length) {   // phiếu cân đi vào BẢN NHÁP của lô; chỉ thành dữ liệu của lô sau khi bấm “Lưu dữ liệu vào lô”
       const k0 = stKeyOf(o.id, f.id), current = stages[k0];
       // Merge vào bản riêng. Chỉ công bố bản nháp sau khi lần ghi thông tin tra cứu thành công.
@@ -116,13 +121,8 @@ async function lkApplySelection(luu) {
       if (NAV.curF === f.id) ganPhieuHopDong(stage, lkRep.ids, f);   // 3.0: phiếu mới vào hợp đồng vận chuyển đang mở
       if (plateRows.length) { const pr = HAKStage.mergePlates(stage, plateRows); lkRep.upd += pr.upd; lkRep.same += pr.same; lkRep.pending += pr.pending; }
     }
-    const refs = c.owner.ref.concat(F.ref);
-    if (s.ref && refs.length && (f.ref?.hd !== c.hd || f.ref?.cccd !== c.cccd || JSON.stringify(f.ref?.fields) !== JSON.stringify(refs))) {
-      f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: refs};
-      loDoi = true;
-    }
+    if (refDoi) f.ref = {at, set, hd: c.hd, cccd: c.cccd, fields: refs};
     if (loDoi) f.info.nguon = nguon;
-    const coDoi = loDoi || chuDoi || aliases.length > 0;
     if (aliases.length) {
       if (giuNhap) {
         for (const [k] of aliases) {
@@ -150,7 +150,6 @@ async function lkApplySelection(luu) {
     NAV.cur = o.id; NAV.curF = f.id; NAV.tab = 'rung'; NAV.ftab = veHd ? 'dx' : 'finfo'; NAV.view = 'owner';
     lkClose(true); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
-    if (!coDoi && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
     if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: truocNhap || giuNhap};
     if (giuNhap) return note('Thông tin tra cứu còn ở bản nháp của lô ' + f.info.maRung + '. Hãy xem lại rồi bấm “Lưu dữ liệu vào lô”.', 'warn');
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +
@@ -178,8 +177,8 @@ async function lkLuuLo(kq) {
   note(dau + 'Chưa lưu được vào lô: ' + esc(lyDo) + '.' + nhap, 'warn');
 }
 /* Chỉ lô nhận thay đổi từ Google Sheets cần bản sao dự phòng trước khi ghi. */
-async function saoLuuTruocKhiLuuLo(fid) {
-  if (!HB || !loCanSaoLuuSheets.has(fid)) return null;
+async function saoLuuTruocKhiLuuLo(fid, ghiNgay = false) {
+  if (!HB || (!ghiNgay && !loCanSaoLuuSheets.has(fid))) return null;
   const r = await HB.saoLuu.truocSheets().catch(e => ({ok: false, error: e.message}));
   if (r?.ok) return null;
   return {ok: false, code: 'BACKUP_SHEETS', error: 'Không sao lưu được trước khi lưu dữ liệu từ Google Sheets. ' +

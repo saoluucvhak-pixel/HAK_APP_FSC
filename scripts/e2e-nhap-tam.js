@@ -44,7 +44,10 @@ const open = async w => { await w.click('[data-open=own1]'); await w.click('[dat
   ok('bản tạm của công ty khác: vẫn giữ nguyên (không xóa, không ghi đè)', await w.evaluate(() => localStorage.getItem('hakqn.nhapTam.v1')) === tamKhac);
   await w.evaluate(() => { const d = JSON.parse(localStorage.getItem('hakqn.nhapTam.v1')); delete d.congTy; localStorage.setItem('hakqn.nhapTam.v1', JSON.stringify(d)); });
   msgs.length = 0; await w.reload(); await w.waitForSelector('#side'); await w.waitForTimeout(1500);
-  ok('bản tạm cũ không có trường công ty: coi là của công ty đang mở (hỏi khôi phục)', msgs.some(m => /chưa lưu/.test(m) && /R-A/.test(m)), msgs.join(' | '));
+  ok('bản tạm cũ thiếu bản nền: cất riêng để đối chiếu, không đưa vào lô',
+    !msgs.some(m => /chưa lưu/.test(m)) && await w.evaluate(() =>
+      Object.keys(localStorage).some(k => k.startsWith('hakqn.nhapTam.v1.conflict.') && /CỦA CÔNG TY KHÁC/.test(localStorage.getItem(k))) &&
+      !localStorage.getItem('hakqn.nhapTam.v1') && window.__stDirty().length === 0), msgs.join(' | '));
   ok('không có lỗi script trên màn hình', errs.length === 0, errs.join(' | '));
   await app.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

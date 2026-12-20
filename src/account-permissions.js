@@ -8,7 +8,7 @@ const READ = new Set([
 ]);
 const ENTRY = new Set([
   'db:save', 'db:saveDelta', 'owners:remove', 'lot:remove',
-  'print:html', 'phieucan:open', 'phieucan:nhung', 'lot:save', 'draft:read', 'draft:write', 'draft:remove'
+  'print:html', 'phieucan:open', 'phieucan:nhung', 'lot:save', 'draft:read', 'draft:write', 'draft:remove', 'draft:archive', 'bk:truocSheets'
 ]);
 const ADMIN = new Set([
   ...READ, ...ENTRY, 'account:disable', 'owners:purgeUnlisted',
@@ -19,7 +19,7 @@ const ADMIN = new Set([
   'settings:setBackup2', 'settings:setBackup2Dir', 'settings:detectTargets', 'settings:setBackup',
   'settings:setData', 'data:retry', 'data:pickOther', 'data:useDefault', 'bk:list', 'bk:verify',
   'bk:preview', 'restore:pick', 'bk:restore', 'bk:readJson', 'bk:delete', 'bk:inspectDetail',
-  'bk:restoreOwner', 'bk:restoreForest', 'bk:truocSheets', 'bk:autoNow', 'app:openData'
+  'bk:restoreOwner', 'bk:restoreForest', 'bk:autoNow', 'app:openData'
 ]);
 function allows(role, channel) {
   if (role === 'admin') return ADMIN.has(channel);

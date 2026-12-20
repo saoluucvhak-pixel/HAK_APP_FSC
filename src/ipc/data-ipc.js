@@ -44,7 +44,7 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     try { e.returnValue = {ok: true, db: chinh.store.load(), rev: chinh.store.rev, file: chinh.store.file, schema: SCHEMA_VERSION, version: app.getVersion(), notice: chinh.notice, congTy: chinh.congTyDangDung}; chinh.notice = null; }
     catch (err) { chinh.log('ERROR', err.message); e.returnValue = {ok: false, error: err.message}; }
   });
-  for (const operation of ['read', 'write', 'remove']) {
+  for (const operation of ['read', 'write', 'remove', 'archive']) {
     ipcChung.on('draft:' + operation, (e, payload) => {
       if (!chinh.store || !chinh.accountScope || !allows(chinh.sessionRole(), 'draft:' + operation)) { e.returnValue = ipcChung.forbidden(); return; }
       try {

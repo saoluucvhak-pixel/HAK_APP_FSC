@@ -105,12 +105,30 @@ const slug = s => trim(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g
 const upper = s => trim(s).toUpperCase();
 const personName = (danh, ten) => trim((danh ? danh + ' ' : '') + ten);
 
-function download(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+function download(blob, name, theoDoi = false) {
+  const a = document.createElement('a'), url = URL.createObjectURL(blob);
+  a.href = url;
   a.download = name;
   document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  const cleanup = () => { URL.revokeObjectURL(url); a.remove(); };
+  if (!theoDoi || !HB?.watchDownload) {
+    a.click();
+    setTimeout(cleanup, 1500);
+    return 'dispatched';
+  }
+  return new Promise(resolve => {
+    const finish = state => {
+      clearTimeout(timer);
+      unsubscribe();
+      cleanup();
+      resolve(state);
+    };
+    const unsubscribe = HB.watchDownload(url, state => {
+      if (state === 'started') clearTimeout(timer);
+      else finish(state);
+    });
+    const timer = setTimeout(() => finish('interrupted'), 15000);
+    a.click();
+  });
 }
 
