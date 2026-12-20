@@ -103,7 +103,7 @@ const khoa = db => Object.values(db.rs || {}).flatMap(o => [o.info.ten + '|' + o
   ok('dữ liệu sau migration xuất được gói Toàn bộ hồ sơ', !!z);
   if (z) {
     const zip = await JSZip.loadAsync(fs.readFileSync(path.join(dl, z))), moi = {};
-    for (const n of Object.keys(zip.files).filter(n => n.endsWith('.docx')).sort()) moi['tan/' + n] = await docLai(await zip.file(n).async('nodebuffer'));
+    for (const n of Object.keys(zip.files).filter(n => n.endsWith('.docx')).sort()) moi['tan/' + n] = await docLai(await zip.file(n).async('nodebuffer'), /^00/.test(n) ? undefined : false);   // chỉ mục lục in ngày hôm nay
     const chuanAll = JSON.parse(fs.readFileSync(path.join(root, 'tests', 'fixtures', 'ban-in-chuan.json'), 'utf8')), chuan = {};
     Object.keys(chuanAll).filter(k => k.startsWith('tan/')).forEach(k => { chuan[k] = chuanAll[k]; });
     const khac = soSanh(chuan, moi);

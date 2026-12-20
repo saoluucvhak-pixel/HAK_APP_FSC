@@ -23,6 +23,12 @@ test('ngày hôm nay không gây khác; ngày khác thì có', () => {
   assert.deepStrictEqual(soSanh(goc, {'a/14.docx': docLaiXml(doc({ngay: '09/12/2026'}), chan, new Date(2026, 11, 9))}), []);
   assert.ok(khac({ngay: '07/12/2026'}).some(x => /van/.test(x)));
 });
+test('ngay = false: tài liệu không in ngày hôm nay giữ nguyên ngày dữ liệu trùng hôm nay', () => {
+  // Lỗi 20/12/2026: ngày lập biên bản trong dữ liệu thử (20/12/2026) trùng ngày chạy nên bị thay bằng <HOM_NAY>, bản chuẩn lệch đúng ngày đó.
+  const hom = new Date(2026, 11, 8);
+  assert.notStrictEqual(docLaiXml(doc({}), chan, hom).van, docLaiXml(doc({}), chan, false).van, 'mặc định vẫn thay ngày hôm nay');
+  assert.deepStrictEqual(docLaiXml(doc({}), chan, false), docLaiXml(doc({}), chan, new Date(2026, 11, 7)), 'false: như chạy vào ngày khác');
+});
 test('đối chứng âm: mỗi loại sai lệch đều bị bắt đúng trường', () => {
   assert.deepStrictEqual(khac({}), []);
   assert.ok(khac({le: 1700}).some(x => / trang:/.test(x)), 'lề');

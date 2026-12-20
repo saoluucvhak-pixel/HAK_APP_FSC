@@ -53,7 +53,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
     for (const n of Object.keys(z.files).filter(n => n.endsWith('.docx')).sort()) {
       const d = await JSZip.loadAsync(await z.file(n).async('nodebuffer')), xml = await d.file('word/document.xml').async('string');
       res[k + '/' + n.replace(/_(R-\d)/g, '_$1')] = crypto.createHash('sha1').update(xml).digest('hex');
-      if (arg('--doclai')) docLai[k + '/' + n] = await require('./_doc-lai-docx').docLai(await z.file(n).async('nodebuffer'));   // --doclai <file.json>: đọc lại cấu trúc (khổ giấy, lề, bảng, phông, chữ) để so với bản chuẩn (scripts/kiem-ban-in-chuan.js)
+      if (arg('--doclai')) docLai[k + '/' + n] = await require('./_doc-lai-docx').docLai(await z.file(n).async('nodebuffer'), /^00/.test(n) ? undefined : false);   // --doclai <file.json>: đọc lại cấu trúc (khổ giấy, lề, bảng, phông, chữ) để so với bản chuẩn (scripts/kiem-ban-in-chuan.js)
       if (arg('--giu')) { const q = path.join(arg('--giu'), k + '__' + n.replace(/[\\/]/g, '__') + '.txt'); fs.mkdirSync(path.dirname(q), {recursive: true}); fs.writeFileSync(q, (xml.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join('\n')); }   // --giu <thư mục>: giữ thêm văn bản từng tài liệu để xem chỗ khác
     }
   }

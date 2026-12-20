@@ -16,7 +16,8 @@ function homNay(d) {
 }
 const giaiMa = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 function chuDoan(xml) { return giaiMa((xml.match(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>|<w:tab\/>|<w:br\/>/g) || []).map(t => t === '<w:tab/>' ? '\t' : t === '<w:br/>' ? '\n' : t.replace(/<[^>]+>/g, '')).join('')); }
-function chuanHoa(s, ngay) { for (const h of homNay(ngay)) s = s.split(h).join('<HOM_NAY>'); return s; }
+/* ngay === false: không thay (tài liệu không in ngày hôm nay; ngày dữ liệu trùng hôm nay phải giữ nguyên chữ, nếu không bản chuẩn lệch đúng vào ngày đó) */
+function chuanHoa(s, ngay) { if (ngay === false) return s; for (const h of homNay(ngay)) s = s.split(h).join('<HOM_NAY>'); return s; }
 function thuocTinh(tag, ten) { const m = tag.match(new RegExp('w:' + ten + '="([^"]*)"')); return m ? m[1] : null; }
 function docLaiXml(xml, chanXml, ngay, kieuXml) {
   const body = (xml.match(/<w:body>([\s\S]*)<\/w:body>/) || [, xml])[1];
