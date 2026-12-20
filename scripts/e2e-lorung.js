@@ -84,6 +84,11 @@ const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window
   await w.click('[data-forest=fa]'); await keepDraft(w);
   await w.click('[data-ftab=dx]'); await addXe(w, '92C-78901');
   const draftsBefore = await lotDrafts(w);
+  await w.waitForFunction(() => {
+    const draft = JSON.parse(localStorage.getItem('hakqn.nhapTam.v1') || '{}');
+    return draft.stages?.['own1|fa'] && draft.stages?.['own1|fb'];
+  });
+  const oldDraftOnDisk = await w.evaluate(() => localStorage.getItem('hakqn.nhapTam.v1'));
   ok('trước khi khôi phục: hai lô có bản nháp xe riêng và công ty đích khác ảnh chụp của lô',
     draftsBefore['own1|fa']?.includes('92C-78901') && draftsBefore['own1|fb']?.includes('92C-45678') &&
     editedDb.congTy.cX?.ten === 'CÔNG TY DANH MỤC ĐÍCH' && editedDb.congTy.cX?.ten !== pkgA.lo.info.muaHang.ten);
@@ -109,6 +114,23 @@ const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window
     JSON.stringify(d2.congTy) === JSON.stringify(editedDb.congTy) &&
     d2.rs.own1.forests.fa.info.muaHang.diaChi === pkgA.lo.info.muaHang.diaChi);
   ok('có bản sao lưu SQLite tự động trước khi ghi', fs.existsSync(path.join(dir, 'backups')) && fs.readdirSync(path.join(dir, 'backups')).some(f => f.startsWith('truoc-khoi-phuc-lo')));
+
+  // Mô phỏng lần ghi bản nháp bị gián đoạn sau khi SQLite đã hoàn tất khôi phục A.
+  await w.evaluate(stale => localStorage.setItem('hakqn.nhapTam.v1', stale), oldDraftOnDisk);
+  let confirmed = '';
+  w.removeAllListeners('dialog');
+  w.on('dialog', d => { confirmed = d.message(); return d.accept(); });
+  await w.reload(); await w.waitForSelector('#side');
+  await w.waitForFunction(() => Object.keys(window.__hak.nhapTest.stages()).length > 0, null, {timeout: 10000});
+  const reopened = await lotDrafts(w);
+  ok('mở lại với bản tự lưu cũ sau khôi phục A: chỉ hỏi khôi phục B', /R-B/.test(confirmed) && !/R-A/.test(confirmed), confirmed);
+  ok('A giữ phiếu cân đã khôi phục, chỉ B có bản nháp xe', (await dbOf(w)).rs.own1.forests.fa.pc.length === 2 &&
+    !reopened['own1|fa'] && reopened['own1|fb']?.includes('92C-45678'));
+  ok('bản nháp xung đột được giữ riêng để đối chiếu', await w.evaluate(stale =>
+    Object.keys(localStorage).some(k => k.includes('.conflict.') && localStorage.getItem(k) === stale), oldDraftOnDisk));
+  await w.evaluate(() => window.__nhapTamXoa());
+  w.removeAllListeners('dialog');
+  w.on('dialog', d => d.accept());
 
   // ===== 2. Luồng nhập bản sao lưu toàn bộ cũ + ghi đè =====
   await w.evaluate(d => window.hak.save(d), editedDb); await w.reload(); await w.waitForSelector('#side');

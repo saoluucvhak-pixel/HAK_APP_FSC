@@ -143,7 +143,7 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
           if(freshRegistry.loi||freshRegistry.hong||!freshItem)throw Error('Hồ sơ công ty đã thay đổi trong lúc xác nhận.');
           DsCongTy.kiemTraDatabaseId(freshItem,CongTyGp.docTuDb(current.db));
           const result=KhoSaoLuu.commitRecovery(current,plan);chinh.log('INFO','RECOVERY_IMPORT '+plan.kind+' '+plan.mst+' '+plan.sha256);chinh.checkModel('khoiphuc');
-          return {ok:true,...result,name:it.name,db:current.load()};
+          return {ok:true,...result,name:it.name,db:current.load(),rev:current.rev};
         }
       }
     }catch(err){return {ok:false,error:err.message,code:err.code};}
@@ -156,7 +156,7 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
       DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(it.file));
     }
     const r = KhoSaoLuu.khoiPhuc(chinh.store, it.file, SCHEMA_VERSION); chinh.log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); chinh.checkModel('khoiphuc');
-    return {...r, name: it.name, db: chinh.store.load()};
+    return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
   })(); })));
   ipcChung.handle('bk:readJson', (e, f) => chinh.wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, ...ipcChung.readVerifiedJson(it.file)}; }, true)());
   ipcChung.handle('bk:delete', (e, f) => chinh.wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, chinh.loc.dbFile, CongTyGp.docTuDb(chinh.store.db)); chinh.log('INFO', 'Xóa bản sao lưu ' + r.name); return r; })());

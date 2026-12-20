@@ -298,7 +298,7 @@ async function delForest() {
   try {
     const r = HB ? await storeSave(async () => {
       const result = await HB.lotRemove(o.id, fid);
-      if (result?.ok) { removeDraft(); saveCache = null; daLuuLan++; }
+      if (result?.ok) { if (dbInfo && result.rev) dbInfo.rev = result.rev; removeDraft(); saveCache = null; daLuuLan++; }
       return result;
     }) : (removeDraft(), await persistNow());
     note(r?.ok ? 'Đã xóa rừng thành công và lưu vào máy.' : 'Không thể xóa rừng. ' + (r?.error || 'Thử lại sau.'), r?.ok ? 'ok' : 'err');
@@ -341,7 +341,7 @@ async function delRs() {
   try {
     const r = HB ? await storeSave(async () => {
       const result = await HB.owners.remove(id);
-      if (result?.ok) { removeDraft(); saveCache = null; daLuuLan++; }
+      if (result?.ok) { if (dbInfo && result.rev) dbInfo.rev = result.rev; removeDraft(); saveCache = null; daLuuLan++; }
       return result;
     }) : (removeDraft(), await persistNow());
     note(r?.ok ? 'Đã xóa hồ sơ chủ rừng “' + ten + '”.' : 'Không thể xóa chủ rừng. ' + (r?.error || 'Thử lại sau.'), r?.ok ? 'ok' : 'err');
@@ -513,7 +513,7 @@ async function importGo() {
   const r = await HB.importApply(window.__imp, strat, opts);
   $('#impBox').classList.remove('on'); window.__imp = null; window.__plan = null;
   if (!r.ok) return note('Không nhập được, dữ liệu cũ giữ nguyên: ' + r.error, 'err');
-  dbThayToanBo(r.db); NAV.cur = null; NAV.curF = null;   // dữ liệu vừa được thay: bản nháp, dấu “chưa lưu” và bản đã lưu cũ không còn đích (ui/app/29)
+  dbThayToanBo(r.db, r.rev); NAV.cur = null; NAV.curF = null;   // dữ liệu vừa được thay: bản nháp, dấu “chưa lưu” và bản đã lưu cũ không còn đích (ui/app/29)
   note('Đã nhập xong: ' + r.counts.owners + ' chủ rừng, ' + r.counts.forests + ' rừng, ' + r.counts.nc + ' nhân công, ' + r.counts.dx + ' xe, ' + r.counts.pc + ' phiếu cân' + (r.goiCu ? ', ' + r.goiCu + ' bản chụp chốt cũ' : '') + '. Bản sao lưu trước khi nhập: ' + r.backup);
   if (r.goiBoQua) pushNote('Có ' + r.goiBoQua + ' bản chụp chốt trong file bị hỏng hoặc sai dấu vân tay nên không chép (hồ sơ và các bản chụp còn lại đã nhập đủ).', 'warn');   // phiếu #11
 }

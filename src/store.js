@@ -270,6 +270,15 @@ class Store {
     if (opts && opts.kemGoi && this._coBangGoi()) Object.values(out.rs).forEach(o => Object.values(o.forests).forEach(f => { if (f.chot && f.chot.goi == null) { const g = this.docGoi(f.id, f.chot.phienBan); if (g) f.chot.goi = g.data; } }));
     return out;
   }
+  draftBases(lots, rev) {
+    if (rev !== this.rev) throw Error('Dữ liệu đã đổi trong khi đối chiếu bản nháp.');
+    const forest = this.db.prepare('SELECT owner_id, hash FROM forests WHERE id = ?');
+    const owner = this.db.prepare('SELECT hash FROM owners WHERE id = ?');
+    return Object.fromEntries(lots.map(([key, checkOwner]) => {
+      const [oid, fid] = key.split('|'), row = forest.get(fid);
+      return [key, [row ? [row.owner_id, row.hash] : null, checkOwner ? owner.get(oid)?.hash ?? null : null]];
+    }));
+  }
   _coBangGoi() { if (this._goiOk == null) this._goiOk = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chot_goi'").get(); return this._goiOk; }
   /* B5: đọc gói đóng băng của một lô (phiên bản chốt; bỏ trống = phiên bản mới nhất). Trả {phienBan, hash, at, data} hoặc null. */
   docGoi(forestId, phienBan) {

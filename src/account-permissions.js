@@ -8,7 +8,7 @@ const READ = new Set([
 ]);
 const ENTRY = new Set([
   'db:save', 'db:saveDelta', 'owners:remove', 'lot:remove',
-  'print:html', 'phieucan:open', 'phieucan:nhung', 'lot:save', 'draft:read', 'draft:write', 'draft:remove', 'draft:archive', 'bk:truocSheets'
+  'print:html', 'phieucan:open', 'phieucan:nhung', 'lot:save', 'draft:read', 'draft:write', 'draft:remove', 'draft:archive', 'draft:bases', 'bk:truocSheets'
 ]);
 const ADMIN = new Set([
   ...READ, ...ENTRY, 'account:disable', 'owners:purgeUnlisted',

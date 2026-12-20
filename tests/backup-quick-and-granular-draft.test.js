@@ -19,7 +19,7 @@ test('khôi phục gói lô cập nhật theo ID đích, giữ bản nháp lô c
   const dbMoi = chu({a: lo('a', 'A trong gói'), b: dbCu.rs.o.forests.b});
   dbMoi.dinhMuc = {moi: {ten: 'Định mức trong gói'}};
   const pkg = {lo: {id: 'aMayNguon'}};
-  const context = {db, HAKDelta, stages: {'o|a': {}, 'o|b': {}}, loDirty: new Set(['a', 'b']),
+  const context = {db, dbInfo: {rev: 'cu'}, HAKDelta, stages: {'o|a': {}, 'o|b': {}}, loDirty: new Set(['a', 'b']),
     loMoi: new Set(), chuNhap: new Map(), loCanSaoLuuSheets: new Set(['b']), loSaveIssue: null,
     aliasHoan() {}, doiDuLieu() {}, nhapTamGhi() {}, stKeyOf: (o, f) => o + '|' + f,
     document: {querySelector: () => ({value: 'thay'})}, $: () => ({classList: {remove() {}}}),
@@ -40,6 +40,7 @@ test('khôi phục gói lô cập nhật theo ID đích, giữ bản nháp lô c
   assert.deepEqual([...context.loCanSaoLuuSheets], ['b']);
   assert.equal(db.dinhMuc.moi.ten, 'Định mức trong gói');
   assert.equal(context.saveCache.rev, 'moi');
+  assert.equal(context.dbInfo.rev, 'moi');
 });
 
 test('lỗi tạo bản dự phòng Sheets của lô A không chặn ghi lô B', async () => {
@@ -70,7 +71,7 @@ test('khôi phục vào ID đích: thay bản nháp lô A, giữ bản nháp lô
   const dbCu = chu({aMay: lo('aMay', 'A trước khi khôi phục'), b: lo('b', 'B đang lưu')}, db.congTy);
   const dbMoi = chu({aMay: target, b: dbCu.rs.o.forests.b}, {...db.congTy, cty2: {id: 'cty2', ten: 'Công ty mới'}});
   const stages = {'o|aMay': {}, 'o|b': {}}, loDirty = new Set(['aMay', 'b']);
-  const context = {db, dbMoi, dbCu, HAKDelta, stages, loDirty, loMoi: new Set(), chuNhap: new Map(),
+  const context = {db, dbMoi, dbCu, dbInfo: {rev: 'cu'}, HAKDelta, stages, loDirty, loMoi: new Set(), chuNhap: new Map(),
     loCanSaoLuuSheets: new Set(['aMay', 'b']), loSaveIssue: null, aliasHoan() {}, doiDuLieu() {}, nhapTamGhi() {},
     stKeyOf: (oid, fid) => oid + '|' + fid};
   vm.runInNewContext(doan('function dbCapNhatKhoiPhucRieng', '/* 3.0 + phiếu') +
@@ -82,6 +83,7 @@ test('khôi phục vào ID đích: thay bản nháp lô A, giữ bản nháp lô
   assert.deepEqual([...context.loCanSaoLuuSheets], ['b']);
   assert.equal(db.congTy.cty2.ten, 'Công ty mới');
   assert.equal(context.saveCache.rev, 'moi');
+  assert.equal(context.dbInfo.rev, 'moi');
   assert.equal(JSON.parse(context.savedSnap.forests.get('b').json).info.tenRung, 'B đang lưu');
 });
 

@@ -44,6 +44,16 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     try { e.returnValue = {ok: true, db: chinh.store.load(), rev: chinh.store.rev, file: chinh.store.file, schema: SCHEMA_VERSION, version: app.getVersion(), notice: chinh.notice, congTy: chinh.congTyDangDung}; chinh.notice = null; }
     catch (err) { chinh.log('ERROR', err.message); e.returnValue = {ok: false, error: err.message}; }
   });
+  ipcChung.on('draft:bases', (e, lots, rev) => {
+    if (!chinh.store || !allows(chinh.sessionRole(), 'draft:bases')) { e.returnValue = ipcChung.forbidden(); return; }
+    try {
+      if (!Array.isArray(lots) || lots.length > 50000 || !lots.every(row =>
+        Array.isArray(row) && typeof row[0] === 'string' && row[0].length <= 512 && typeof row[1] === 'boolean')) {
+        throw Error('Danh sách lô cần đối chiếu không hợp lệ.');
+      }
+      e.returnValue = {ok: true, data: chinh.store.draftBases(lots, rev)};
+    } catch (e2) { e.returnValue = {ok: false, error: e2.message}; }
+  });
   for (const operation of ['read', 'write', 'remove', 'archive']) {
     ipcChung.on('draft:' + operation, (e, payload) => {
       if (!chinh.store || !chinh.accountScope || !allows(chinh.sessionRole(), 'draft:' + operation)) { e.returnValue = ipcChung.forbidden(); return; }
@@ -116,7 +126,7 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     return {text,verified:!!target.databaseId};
   }
   ipcChung.handle('import:preview', chinh.afterReloc((e, db, opts) => chinh.wrap(() => chinh.store.previewImport(db, optsKhoiPhuc(opts)))()));
-  ipcChung.handle('import:apply', afterBackup((e, db, strategy, opts) => chinh.wrap(() => { const l = chinh.lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(chinh.store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==chinh.store||v.scope!==chinh.accountScope||v.session!==chinh.memberSession||v.account!==chinh.localAccount||v.mode!==chinh.localAccount?.mode||v.license!==chinh.license||v.databaseId!==CongTyGp.docTuDb(chinh.store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...chinh.store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: chinh.store.load()}; })()));
+  ipcChung.handle('import:apply', afterBackup((e, db, strategy, opts) => chinh.wrap(() => { const l = chinh.lechDuLieuNgoaiCongTy(db && db.congTy, null); if (l) throw new Error(l); if(CongTyGp.docTuDb(chinh.store.db).databaseId){const v=verifiedJson;verifiedJson=null;if(!v||v.store!==chinh.store||v.scope!==chinh.accountScope||v.session!==chinh.memberSession||v.account!==chinh.localAccount||v.mode!==chinh.localAccount?.mode||v.license!==chinh.license||v.databaseId!==CongTyGp.docTuDb(chinh.store.db).databaseId||Date.now()>v.expires||v.hash!==jsonHash(db))throw Error('JSON chưa được xác minh trong phiên hiện tại hoặc nội dung đã thay đổi. Chọn lại bản sao lưu.');} return {...chinh.store.applyImport(db, strategy, optsKhoiPhuc(opts)), db: chinh.store.load(), rev: chinh.store.rev}; })()));
   ipcChung.handle('backup:to', chinh.afterReloc(async () => {
     if (!chinh.store) return {ok: false, error: chinh.NO_STORE(), unavailable: true};
     if (chinh.backingUp) return {ok: false, error: 'Đang sao lưu, vui lòng đợi xong rồi bấm lại.'};

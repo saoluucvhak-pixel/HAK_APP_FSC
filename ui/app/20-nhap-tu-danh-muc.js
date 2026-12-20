@@ -154,10 +154,24 @@ function nhapTamXoa() {
     return true;
   } catch (e) { return false; }
 }
-// So sánh với đúng bản đã ghi của từng lô và chủ rừng đang sửa nháp.
-function nhapTamNen(snap, k, soChu) {
-  const [oid, fid] = k.split('|'), f = snap.forests.get(fid);
-  return [f ? [f.owner, f.json] : null, soChu ? snap.owners.get(oid) ?? null : null];
+// SQLite dùng dấu vân tay của dòng đã lưu. withDefaults có thể bổ sung dữ liệu
+// khi nạp giao diện, vì vậy ảnh chụp từ bộ nhớ chỉ dùng ở bản trình duyệt.
+let nhapTamNenCache = null;
+function nhapTamCacNen(keys, chu) {
+  const lots = [...keys].map(k => [k, !!chu[k.split('|')[0]]]);
+  if (HB) {
+    const rev = dbInfo.rev, signature = JSON.stringify(lots);
+    if (nhapTamNenCache?.rev === rev && nhapTamNenCache.signature === signature) return nhapTamNenCache.data;
+    const result = HB.draft.bases(lots, rev);
+    if (!result?.ok) throw Error(result?.error);
+    nhapTamNenCache = {rev, signature, data: result.data};
+    return result.data;
+  }
+  const snap = savedSnap || HAKDelta.snapshot(dbGhi());
+  return Object.fromEntries(lots.map(([k, checkOwner]) => {
+    const [oid, fid] = k.split('|'), f = snap.forests.get(fid);
+    return [k, [f ? [f.owner, f.json] : null, checkOwner ? snap.owners.get(oid) ?? null : null]];
+  }));
 }
 function nhapTamCatRieng(payload) {
   if (nhapTamCongTy()) {
@@ -184,9 +198,7 @@ function nhapTamGhi() {
     ks.forEach(k => { const [oid, fid] = k.split('|'), f = db.rs && db.rs[oid] && db.rs[oid].forests && db.rs[oid].forests[fid]; if (!f) return; if (stages[k] && HAKStage.dirty(stages[k])) sts[k] = nhapTamStageGon(stages[k]); });
     if (!Object.keys(lots).length && !Object.keys(sts).length) { if (nhapTamLastJson && nhapTamXoa()) nhapTamLastJson = ''; return; }
     const sheets = ks.map(k => k.split('|')[1]).filter(fid => loCanSaoLuuSheets.has(fid));
-    const snap = savedSnap || HAKDelta.snapshot(dbGhi());
-    const bases = Object.fromEntries([...new Set([...Object.keys(lots), ...Object.keys(sts)])].map(k =>
-      [k, nhapTamNen(snap, k, !!chu[k.split('|')[0]])]));
+    const bases = nhapTamCacNen(new Set([...Object.keys(lots), ...Object.keys(sts)]), chu);
     const snapshot = {lots, stages: sts, chu, moi, alias, sheets, bases};
     const body = JSON.stringify(snapshot);
     if (body === nhapTamLastJson) return;   // Lô 9b (T-21): không stringify/ghi lại khi bản nháp không đổi
@@ -199,7 +211,7 @@ function nhapTamGhi() {
     } else localStorage.setItem(NHAP_TAM_KEY, payload);
     nhapTamLastJson = body;
   } catch (e) {
-    if (!nhapTamLoiDaBao && typeof note === 'function') { nhapTamLoiDaBao = true; note('Không tự lưu tạm được bản nháp trên trình duyệt (đầy bộ nhớ tạm): hãy bấm “Lưu dữ liệu vào lô” để ghi trực tiếp vào cơ sở dữ liệu.', 'warn'); }
+    if (!nhapTamLoiDaBao && typeof note === 'function') { nhapTamLoiDaBao = true; note('Chưa tự lưu tạm được bản nháp. Hãy kiểm tra thay đổi và bấm “Lưu dữ liệu vào lô”.', 'warn'); }
   }
 }
 let nhapTamCanCat = false;
@@ -214,11 +226,18 @@ function nhapTamKhoiPhuc() {
     return coLo(oid, fid)?.info?.maRung || d.lots[k]?.info?.maRung || fid;
   };
   const keys = new Set([...Object.keys(d.lots), ...Object.keys(d.stages)]);
+  let bases;
+  try { bases = nhapTamCacNen(keys, chu); }
+  catch (e) {
+    nhapTamTat = nhapTamCanCat = true;
+    note('Chưa đối chiếu được bản nháp với dữ liệu đã lưu. Bản nháp vẫn còn. Hãy mở lại ứng dụng để thử lại. ' + (e.message || ''), 'err');
+    return;
+  }
   const conflicts = new Set();
   const valid = new Set([...keys].filter(k => {
     const [oid, fid] = k.split('|');
     const dest = coLo(oid, fid) || (moiSet.has(fid) && (chu[oid]?.o || db.rs[oid]));
-    if (dest && JSON.stringify(d.bases?.[k]) === JSON.stringify(nhapTamNen(savedSnap, k, !!chu[oid]))) return true;
+    if (dest && JSON.stringify(d.bases?.[k]) === JSON.stringify(bases[k])) return true;
     conflicts.add(tenLo(k));
     return false;
   }));

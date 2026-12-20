@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld('hak', {
   testHooks: process.argv.includes('--hakqn-test-hooks'),   // chỉ khi chạy từ mã nguồn (xem src/main.js)
   loadSync: () => ipcRenderer.sendSync('db:load'),
   draft: {
+    bases: (lots, rev) => ipcRenderer.sendSync('draft:bases', lots, rev),
     read: () => ipcRenderer.sendSync('draft:read'),
     write: payload => ipcRenderer.sendSync('draft:write', payload),
     remove: () => ipcRenderer.sendSync('draft:remove'),

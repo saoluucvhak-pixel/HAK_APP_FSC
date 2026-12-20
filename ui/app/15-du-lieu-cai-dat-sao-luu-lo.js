@@ -394,6 +394,7 @@ async function donHsPurgeUnlisted() {
   try {
     const ids = unlisted.map(o => o.id);
     const r = await HB.owners.purgeUnlisted(ids);
+    if (r?.ok && dbInfo && r.rev) dbInfo.rev = r.rev;
     if (!r || !r.ok) return note('Không dọn dẹp được: ' + (r?.error || 'lỗi không rõ'), 'err');
     window.__hakPreservedOwners = null;
     setdon.msg = ['Đã dọn dẹp sạch sẽ ' + (r.deleted || ids.length) + ' hồ sơ khỏi cơ sở dữ liệu.', 'ok'];
