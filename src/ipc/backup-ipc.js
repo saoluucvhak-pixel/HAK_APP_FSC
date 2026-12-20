@@ -143,7 +143,7 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
           if(freshRegistry.loi||freshRegistry.hong||!freshItem)throw Error('Hồ sơ công ty đã thay đổi trong lúc xác nhận.');
           DsCongTy.kiemTraDatabaseId(freshItem,CongTyGp.docTuDb(current.db));
           const result=KhoSaoLuu.commitRecovery(current,plan);chinh.log('INFO','RECOVERY_IMPORT '+plan.kind+' '+plan.mst+' '+plan.sha256);chinh.checkModel('khoiphuc');
-          return {ok:true,...result,name:it.name,db:current.load()};
+          return {ok:true,...result,name:it.name,db:current.load(),rev:current.rev};
         }
       }
     }catch(err){return {ok:false,error:err.message,code:err.code};}
@@ -156,7 +156,7 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
       DsCongTy.kiemTraDatabaseId(item, CongTyGp.docDuLieu(it.file));
     }
     const r = KhoSaoLuu.khoiPhuc(chinh.store, it.file, SCHEMA_VERSION); chinh.log('INFO', 'Khôi phục toàn bộ từ bản sao lưu ' + it.name); chinh.checkModel('khoiphuc');
-    return {...r, name: it.name, db: chinh.store.load()};
+    return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
   })(); })));
   ipcChung.handle('bk:readJson', (e, f) => chinh.wrap(() => { const it = bkFile(f); if (it.dinhDang !== 'json') throw new Error('Không phải bản sao lưu .json.'); if (it.size > 512 * 1024 * 1024) throw new Error('File quá lớn.'); return {name: it.name, ...ipcChung.readVerifiedJson(it.file)}; }, true)());
   ipcChung.handle('bk:delete', (e, f) => chinh.wrap(() => { const r = KhoSaoLuu.xoa(bkDirs(), f, chinh.loc.dbFile, CongTyGp.docTuDb(chinh.store.db)); chinh.log('INFO', 'Xóa bản sao lưu ' + r.name); return r; })());
@@ -178,6 +178,6 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
     return {...r, name: it.name, db: chinh.store.load(), rev: chinh.store.rev};
   })())));
   /* Bản dự phòng trước khi ghi lô nhận thay đổi từ Google Sheets. */
-  ipcChung.handle('bk:truocSheets', chinh.afterReloc(afterAutoBackup(chinh, () => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); return {file: f ? path.basename(f) : ''}; })())));
+  ipcChung.handle('bk:truocSheets', chinh.afterReloc(afterAutoBackup(chinh, () => chinh.wrap(() => { const f = chinh.store.snapshotFile('truoc-cap-nhat-sheets', {keep: 10}); if (!f) throw new Error('Không tạo được bản sao SQLite.'); return {file: path.basename(f)}; })())));
   ipcChung.handle('bk:autoNow', chinh.afterReloc(async () => { if (!chinh.store) return {ok: false, error: chinh.NO_STORE(), unavailable: true}; await chinh.runAutoBackup(true, true); const chep = chinh.autoBkCopyP; if (chep) await chep.catch(() => {}); /* bấm tay: chờ chép sang thư mục thứ hai xong để màn hình báo được lỗi USB / ổ ngoài */ return {ok: !!(chinh.autoBk && chinh.autoBk.ok), auto: chinh.autoBk, error: chinh.autoBk && !chinh.autoBk.ok ? chinh.autoBk.error : undefined}; }));
 };

@@ -211,6 +211,7 @@ async function saveOnce() {
   CONG_KT.saveStats.last = r && r.ok ? r.mode || 'full' : 'error';
   saveCache = r && r.ok && r.rev && !snap.dup ? {rev: r.rev, snap} : null;
   if (r && r.ok) daLuuLan++;
+  if (r?.ok && dbInfo && r.rev) dbInfo.rev = r.rev;
   if (r && r.ok && !snap.dup) { savedSnap = snap; nhapChotSo(); }
   return r;
 }

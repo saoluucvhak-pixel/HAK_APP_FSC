@@ -145,7 +145,7 @@ test('khôi phục riêng từng lô tăng daLuuLan để in phiếu cân đọc
   const lo2 = (id, tenRung) => ({id, info: {tenRung}}), chu = forests => ({v: 2, rs: {o: {id: 'o', forests}}, congTy: {}});
   const chay = extra => {
     const db = chu({a: lo2('a', 'Nháp A'), b: lo2('b', 'Nháp B')}), dbCu = chu({a: lo2('a', 'A cũ'), b: lo2('b', 'B cũ')}), dbMoi = chu({a: lo2('a', 'A khôi phục'), b: lo2('b', 'B khôi phục')});
-    const ctx = Object.assign({db, dbMoi, dbCu, HAKDelta, stages: {}, loDirty: new Set(), loMoi: new Set(), chuNhap: new Map(), loCanSaoLuuSheets: new Set(),
+    const ctx = Object.assign({db, dbMoi, dbCu, dbInfo: {rev: 'cu'}, HAKDelta, stages: {}, loDirty: new Set(), loMoi: new Set(), chuNhap: new Map(), loCanSaoLuuSheets: new Set(),
       loSaveIssue: null, aliasHoan() {}, doiDuLieu() {}, nhapTamGhi() {}, stKeyOf: (o, f) => o + '|' + f}, extra);
     vm.runInNewContext(doan + 'dbCapNhatKhoiPhucRieng({dich: {ownerId: "o", forestIds: ["a", "b"]}, dbMoi, dbCu, rev: "moi"});', ctx);
     return ctx;

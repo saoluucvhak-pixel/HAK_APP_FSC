@@ -3,6 +3,11 @@ const {contextBridge, ipcRenderer} = require('electron');
 
 contextBridge.exposeInMainWorld('hak', {
   desktop: true,
+  watchDownload: (url, callback) => {
+    const listener = (_event, info) => { if (info.url === url) callback(info.state); };
+    ipcRenderer.on('download:state', listener);
+    return () => ipcRenderer.removeListener('download:state', listener);
+  },
   renewal: {
     request: mst => ipcRenderer.invoke('renew:request', typeof mst === 'string' ? mst : ''),
     copy: () => ipcRenderer.invoke('renew:copy'),
@@ -68,9 +73,11 @@ contextBridge.exposeInMainWorld('hak', {
   testHooks: process.argv.includes('--hakqn-test-hooks'),   // chỉ khi chạy từ mã nguồn (xem src/main.js)
   loadSync: () => ipcRenderer.sendSync('db:load'),
   draft: {
+    bases: (lots, rev) => ipcRenderer.sendSync('draft:bases', lots, rev),
     read: () => ipcRenderer.sendSync('draft:read'),
     write: payload => ipcRenderer.sendSync('draft:write', payload),
-    remove: () => ipcRenderer.sendSync('draft:remove')
+    remove: () => ipcRenderer.sendSync('draft:remove'),
+    archive: payload => ipcRenderer.sendSync('draft:archive', payload)
   },
   saveDelta: d => ipcRenderer.invoke('db:saveDelta', d),
   goiChot: (fid, pb) => ipcRenderer.invoke('db:goiChot', fid, pb),

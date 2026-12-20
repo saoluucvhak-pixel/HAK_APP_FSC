@@ -143,7 +143,7 @@ function nhapTamDoc() {
     const ct = nhapTamCongTy();
     const s = ct ? HB.draft.read()?.data : localStorage.getItem(NHAP_TAM_KEY);
     const d = s ? JSON.parse(s) : null;
-    return !d || (d.congTy || '') !== ct || !d.lots || !d.stages ? null : d;
+    return !d || (d.congTy || '') !== ct || !d.lots || !d.stages ? null : {d, s};
   } catch (e) { return null; }
 }
 function nhapTamXoa() {
@@ -153,6 +153,36 @@ function nhapTamXoa() {
     localStorage.removeItem(NHAP_TAM_KEY);
     return true;
   } catch (e) { return false; }
+}
+// SQLite dùng dấu vân tay của dòng đã lưu. withDefaults có thể bổ sung dữ liệu
+// khi nạp giao diện, vì vậy ảnh chụp từ bộ nhớ chỉ dùng ở bản trình duyệt.
+let nhapTamNenCache = null;
+function nhapTamCacNen(keys, chu) {
+  const lots = [...keys].map(k => [k, !!chu[k.split('|')[0]]]);
+  if (HB) {
+    const rev = dbInfo.rev, signature = JSON.stringify(lots);
+    if (nhapTamNenCache?.rev === rev && nhapTamNenCache.signature === signature) return nhapTamNenCache.data;
+    const result = HB.draft.bases(lots, rev);
+    if (!result?.ok) throw Error(result?.error);
+    nhapTamNenCache = {rev, signature, data: result.data};
+    return result.data;
+  }
+  const snap = savedSnap || HAKDelta.snapshot(dbGhi());
+  return Object.fromEntries(lots.map(([k, checkOwner]) => {
+    const [oid, fid] = k.split('|'), f = snap.forests.get(fid);
+    return [k, [f ? [f.owner, f.json] : null, checkOwner ? snap.owners.get(oid) ?? null : null]];
+  }));
+}
+function nhapTamCatRieng(payload) {
+  if (nhapTamCongTy()) {
+    const result = HB.draft.archive(payload);
+    if (!result?.ok) throw Error(result?.error);
+    return result.data;
+  }
+  const key = NHAP_TAM_KEY + '.conflict.' + new Date().toISOString();
+  localStorage.setItem(key, payload);
+  localStorage.removeItem(NHAP_TAM_KEY);
+  return key;
 }
 let nhapTamTat = false, nhapTamLoiDaBao = false, nhapTamLastJson = '';   // đang đóng có chủ ý: không ghi lại bản tạm nữa
 function nhapTamStageGon(st) {
@@ -168,7 +198,8 @@ function nhapTamGhi() {
     ks.forEach(k => { const [oid, fid] = k.split('|'), f = db.rs && db.rs[oid] && db.rs[oid].forests && db.rs[oid].forests[fid]; if (!f) return; if (stages[k] && HAKStage.dirty(stages[k])) sts[k] = nhapTamStageGon(stages[k]); });
     if (!Object.keys(lots).length && !Object.keys(sts).length) { if (nhapTamLastJson && nhapTamXoa()) nhapTamLastJson = ''; return; }
     const sheets = ks.map(k => k.split('|')[1]).filter(fid => loCanSaoLuuSheets.has(fid));
-    const snapshot = {lots, stages: sts, chu, moi, alias, sheets};
+    const bases = nhapTamCacNen(new Set([...Object.keys(lots), ...Object.keys(sts)]), chu);
+    const snapshot = {lots, stages: sts, chu, moi, alias, sheets, bases};
     const body = JSON.stringify(snapshot);
     if (body === nhapTamLastJson) return;   // Lô 9b (T-21): không stringify/ghi lại khi bản nháp không đổi
     const ct = nhapTamCongTy();
@@ -180,38 +211,82 @@ function nhapTamGhi() {
     } else localStorage.setItem(NHAP_TAM_KEY, payload);
     nhapTamLastJson = body;
   } catch (e) {
-    if (!nhapTamLoiDaBao && typeof note === 'function') { nhapTamLoiDaBao = true; note('Không tự lưu tạm được bản nháp trên trình duyệt (đầy bộ nhớ tạm): hãy bấm “Lưu dữ liệu vào lô” để ghi trực tiếp vào cơ sở dữ liệu.', 'warn'); }
+    if (!nhapTamLoiDaBao && typeof note === 'function') { nhapTamLoiDaBao = true; note('Chưa tự lưu tạm được bản nháp. Hãy kiểm tra thay đổi và bấm “Lưu dữ liệu vào lô”.', 'warn'); }
   }
 }
+let nhapTamCanCat = false;
 let nhapTamCho = false;   // đang chờ người dùng trả lời khôi phục: chưa xóa bản tạm
 function nhapTamKhoiPhuc() {
-  const d = nhapTamDoc(); if (!d) return;
-  const chu = d.chu || {}, moiSet = new Set(d.moi || []);   // lô / chủ rừng tạo từ bản nháp (QĐ7) chưa có trong dữ liệu đã lưu: khôi phục kèm chủ rừng
-  const coLo = (oid, fid) => db.rs && db.rs[oid] && db.rs[oid].forests && db.rs[oid].forests[fid], coDich = k => { const [oid, fid] = k.split('|'); return coLo(oid, fid) || (moiSet.has(fid) && ((chu[oid] && chu[oid].o) || db.rs[oid])); };
-  const ten = []; const lots = Object.entries(d.lots || {}).filter(([k]) => coDich(k));
-  const sts = Object.entries(d.stages || {}).filter(([k]) => { const [oid, fid] = k.split('|'); return coLo(oid, fid) || (lots.some(([k2]) => k2 === k)); });
-  if (!lots.length && !sts.length) return nhapTamXoa();
-  const ma = new Set(); [...lots, ...sts].forEach(([k]) => { const [oid, fid] = k.split('|'); const f = coLo(oid, fid) || (d.lots && d.lots[k]) || {}; ma.add((f.info && f.info.maRung) || fid); });
+  const doc = nhapTamDoc(); if (!doc) return;
+  const {d, s} = doc, chu = d.chu || {}, moiSet = new Set(d.moi || []);
+  if (!savedSnap) savedSnap = (saveCache && saveCache.snap) || HAKDelta.snapshot(dbGhi());
+  const coLo = (oid, fid) => db.rs?.[oid]?.forests?.[fid];
+  const tenLo = k => {
+    const [oid, fid] = k.split('|');
+    return coLo(oid, fid)?.info?.maRung || d.lots[k]?.info?.maRung || fid;
+  };
+  const keys = new Set([...Object.keys(d.lots), ...Object.keys(d.stages)]);
+  let bases;
+  try { bases = nhapTamCacNen(keys, chu); }
+  catch (e) {
+    nhapTamTat = nhapTamCanCat = true;
+    note('Chưa đối chiếu được bản nháp với dữ liệu đã lưu. Bản nháp vẫn còn. Hãy mở lại ứng dụng để thử lại. ' + (e.message || ''), 'err');
+    return;
+  }
+  const conflicts = new Set();
+  const valid = new Set([...keys].filter(k => {
+    const [oid, fid] = k.split('|');
+    const dest = coLo(oid, fid) || (moiSet.has(fid) && (chu[oid]?.o || db.rs[oid]));
+    if (dest && JSON.stringify(d.bases?.[k]) === JSON.stringify(bases[k])) return true;
+    conflicts.add(tenLo(k));
+    return false;
+  }));
+  const lots = Object.entries(d.lots).filter(([k]) => valid.has(k));
+  const sts = Object.entries(d.stages).filter(([k]) => valid.has(k));
+  const ids = new Set(lots.map(([k]) => k.split('|')[1]));
+  const aliases = {};
+  for (const [key, v] of Object.entries(d.alias || {})) {
+    const related = (v?.lots || []).filter(id => ids.has(id));
+    if (!related.length) continue;
+    const current = db.bienAlias?.[key];
+    if (current === v.v || (Object.hasOwn(db.bienAlias || {}, key) === !!v.had && current === v.old)) {
+      aliases[key] = {...v, lots: related};
+    } else {
+      for (const [k] of lots) if (related.includes(k.split('|')[1])) conflicts.add(tenLo(k));
+    }
+  }
+  if (conflicts.size) {
+    try {
+      const where = nhapTamCatRieng(s);
+      pushNote('Đã cất riêng bản nháp cần đối chiếu (' + [...conflicts].join(', ') + '). Dữ liệu đã lưu của các lô được bảo vệ. Bản đối chiếu: ' + where, 'warn');
+    } catch (e) {
+      nhapTamTat = nhapTamCanCat = true;
+      note('Chưa thể cất riêng bản nháp cần đối chiếu (' + [...conflicts].join(', ') + '). Bản cũ vẫn còn và tính năng tự lưu tạm đang dừng trong phiên này. Mở lại ứng dụng sau khi kiểm tra chỗ lưu. ' + (e.message || ''), 'err');
+      return;
+    }
+  }
+  if (!lots.length && !sts.length) { if (conflicts.size) render(); return; }
+  const ma = new Set([...valid].map(tenLo));
   nhapTamCho = true;
   const ok = confirm('Lần làm việc trước còn thay đổi chưa lưu (tự lưu tạm lúc ' + (d.at ? new Date(d.at).toLocaleString('vi-VN') : '?') + ') ở lô: ' + [...ma].join(', ') + '.\n\nKhôi phục các thay đổi này vào bản nháp? (Chưa ghi vào dữ liệu; bấm “Lưu dữ liệu vào lô” mới ghi.)');
   nhapTamCho = false;
-  if (!ok) return nhapTamXoa();
-  if (!savedSnap) savedSnap = (saveCache && saveCache.snap) || HAKDelta.snapshot(dbGhi());
+  if (!ok) { if (conflicts.size) render(); return nhapTamXoa(); }
   doiDuLieu();
   lots.forEach(([k, f]) => HAKNhap.tamPhucHoiLo(db, nhapTT(), k, f, chu[k.split('|')[0]], moiSet));
-  { const tt = nhapTT(); HAKNhap.tamPhucHoiAlias(db, tt, d.alias); if (tt.canGhi) persist(); }
+  { const tt = nhapTT(); HAKNhap.tamPhucHoiAlias(db, tt, aliases); if (tt.canGhi) persist(); }
   sts.forEach(([k, st]) => { stages[k] = st; });
   const sheets = new Set(d.sheets || []);
   [...lots, ...sts].forEach(([k]) => { const fid = k.split('|')[1]; if (sheets.has(fid)) loCanSaoLuuSheets.add(fid); });
   note('Đã khôi phục thay đổi chưa lưu của lô ' + [...ma].join(', ') + ' vào bản nháp. Kiểm tra rồi bấm “Lưu dữ liệu vào lô”.', 'warn');
+  if (conflicts.size) nhapTamGhi();
   render();
 }
 window.__nhapTamXoa = () => {
-  if (!nhapTamXoa()) return 0;
+  if (!nhapTamCanCat && !nhapTamXoa()) return 0;
   nhapTamTat = true;
   return 1;
 };
-window.__nhapTamBat = () => { nhapTamTat = false; nhapTamLastJson = ''; nhapTamGhi(); return 1; };   // đổi công ty bị từ chối sau khi đã xóa bản tạm: vẫn ở công ty này, bật lại tự lưu tạm
+window.__nhapTamBat = () => { if (nhapTamCanCat) return 0; nhapTamTat = false; nhapTamLastJson = ''; nhapTamGhi(); return 1; };   // đổi công ty bị từ chối sau khi đã xóa bản tạm: vẫn ở công ty này, bật lại tự lưu tạm
 setInterval(nhapTamGhi, 1000);   // và gọi ngay sau mỗi lần lưu / bỏ thay đổi: lưu xong thì xóa bản tạm tức thì (không để tải lại trang khôi phục bản cũ)
 setTimeout(nhapTamKhoiPhuc, 400);
 

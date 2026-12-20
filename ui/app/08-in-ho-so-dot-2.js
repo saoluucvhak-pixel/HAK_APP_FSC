@@ -59,7 +59,7 @@ async function exportDot2(mode, keys) {
     if (files.length === 1) { download(await makeDocx(files[0].blocks, docOpts(files[0], rec)), nm(files[0])); return; }
     const z = new JSZip();
     for (const f of files) { const q = f.path.split('/'); z.file(q.length > 1 ? q[0] + '/' + nm(f) : nm(f), await makeDocx(f.blocks, docOpts(f, rec))); }
-    download(await z.generateAsync({type: 'blob'}), 'HoSo_' + slug(rec.info.ten) + '_' + P_[0] + '.zip');
+    await luuZipHoSo(await z.generateAsync({type: 'blob'}), 'HoSo_' + slug(rec.info.ten) + '_' + P_[0] + '.zip');
   } finally { docMode = 'day'; }
 }
 function d2Confirm(keys, legacy) {
@@ -230,7 +230,7 @@ async function exportKind(kind, idx, opt) {
     for (const f of pick) z.file(f.path, await makeDocx(f.blocks, docOpts(f, rec)));
     if (['all', 'dau', 'cuoi'].includes(kind)) z.file('00_Muc_luc.docx', await mucLucDocx(rec, pick, {all: 'Toàn bộ hồ sơ', dau: 'Hồ sơ đợt 1', cuoi: 'Hồ sơ đợt 2'}[kind]));   // tờ mục lục đứng đầu gói: thứ tự, mẫu, lập cho ai, số bản
     const blob = await z.generateAsync({type: 'blob'});
-    download(blob, 'HoSo_' + slug(rec.info.ten) + '_' + ({dau: 'dot1_truoc_khi_xong_rung', cuoi: 'dot2_sau_khi_xong_rung'}[kind] || kind) + (pick.some(f => f.draft) ? '_BAN_NHAP' : '') + '.zip');
+    if (!await luuZipHoSo(blob, 'HoSo_' + slug(rec.info.ten) + '_' + ({dau: 'dot1_truoc_khi_xong_rung', cuoi: 'dot2_sau_khi_xong_rung'}[kind] || kind) + (pick.some(f => f.draft) ? '_BAN_NHAP' : '') + '.zip')) return;
     if (typeof notifyWorkDone === 'function') notifyWorkDone(20);
     if (['all', 'dau', 'cuoi'].includes(kind)) { const nt = exportNotes(rec, g, kind); const dr = pick.filter(f => f.draft);
     if (dr.length) nt.unshift('Các biểu mẫu mang nhãn BẢN NHÁP (tên file, đầu tài liệu và tên gói): ' + dr.map(f => (HAKBanNhap.label((f.path.match(/(?:^|\/)(\d\d)_/) || [])[1]) || f.path).replace(/ .*/, '') + ' (' + f.draft.map(x => x.text).join('; ') + ')').join(' · ') + '.');
@@ -241,6 +241,14 @@ async function exportKind(kind, idx, opt) {
 /* ========== 3.9.14: Tải hồ sơ NHIỀU LÔ trong một gói ZIP ==========
  * Mỗi lô một thư mục, gồm đúng các file của nút “Tải toàn bộ hồ sơ” của lô đó (buildFiles 'all', in đầy đủ trên giấy trắng) và tờ mục lục; file đang bị chặn bị bỏ như khi tải từng lô.
  * Lô còn thay đổi chưa lưu, lô chưa đủ dữ liệu để xuất hoặc mọi biểu mẫu đều bị chặn thì bỏ qua và nêu lý do. Không hỏi in đè đợt 2 và không hỏi phiếu chưa gán đội: lô còn phiếu chưa gán được ghi trong lưu ý. */
+async function luuZipHoSo(blob, name) {
+  const state = await download(blob, name, true);
+  if (state === 'completed') return true;
+  if (state === 'dispatched') note('Đã tạo ZIP ' + name + '. Kiểm tra mục tải xuống của trình duyệt để biết kết quả lưu.', 'warn');
+  else if (state === 'cancelled') note('Đã hủy lưu ZIP. Chọn tải lại khi cần.', 'warn');
+  else note('Chưa lưu được ZIP. Kiểm tra dung lượng và quyền ghi của thư mục rồi tải lại.', 'err');
+  return false;
+}
 let tnlDang = false;
 function tnlTinhTrang(o, f) {
   const k = stKeyOf(o.id, f.id), ma = (f.info && f.info.maRung) || f.id, x = {k, ma, chu: (o.info && o.info.ten) || '', san: false, chan: 0, tt: ''};
@@ -306,7 +314,7 @@ async function taiNhieuLo(keys) {
     }
     if (!da.length) { note('Chưa tải được lô nào: ' + boQua.join('; ') + '.', 'err'); return; }
     const d = new Date(), ngay = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-    download(await z.generateAsync({type: 'blob'}), 'HoSo_' + da.length + '_lo_' + ngay + '.zip');
+    if (!await luuZipHoSo(await z.generateAsync({type: 'blob'}), 'HoSo_' + da.length + '_lo_' + ngay + '.zip')) return;
     if (typeof notifyWorkDone === 'function') notifyWorkDone(20);
     const nt = (boQua.length ? ['Bỏ qua ' + boQua.length + ' lô: ' + boQua.join('; ')] : []).concat(luuY);
     note('Đã tải hồ sơ ' + da.length + ' lô (' + da.join(', ') + ')' + (nt.length ? '. Lưu ý:\n• ' + nt.join('\n• ') : '.'), nt.length ? 'warn' : 'ok');

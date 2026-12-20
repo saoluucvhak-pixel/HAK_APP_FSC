@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.9.17 — Bảo vệ bản nháp sau khôi phục và xác nhận lưu ZIP
+- Đối chiếu bản nháp theo từng lô với dữ liệu đã ghi. Bản nháp xung đột hoặc thiếu mốc đối chiếu được cất riêng. Các lô có bản nháp hợp lệ vẫn khôi phục được.
+- Google Sheets chỉ yêu cầu sao lưu trước lần ghi thực sự vào SQLite. Lỗi sao lưu giữ nguyên dữ liệu đã ghi và bản nháp đang sửa.
+- Xuất ZIP báo theo kết quả lưu thực tế. Hủy hộp thoại Windows không báo tải xong và không tính hoàn tất.
+- Cập nhật Electron lên 45.8.2.
+
 ## 3.9.16 — Giữ bản nháp khi tra cứu Sheets và xử lý lỗi riêng từng lô
 - Tra cứu Google Sheets giữ phần thông tin lô đang sửa dở ở bản nháp. Khi không có thay đổi, ứng dụng không ghi SQLite.
 - Mỗi dòng phiếu cân có lựa chọn riêng. Khi số phiếu và ngày cân trùng, cần chọn đúng dòng trước khi ghi biển số.

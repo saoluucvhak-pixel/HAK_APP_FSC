@@ -11,18 +11,20 @@ const src = name => fs.readFileSync(path.join(__dirname, '../ui/app', name + '.j
 const esc = value => String(value ?? '');
 const base = {soPhieu: 'P101', ngay: '01/12/2026', kl: 12, klKg: 12000, bienRaw: '77C11111', isPlate: true, assignable: true};
 
-function lookup({dirty = false, phieu = [], fields = []} = {}) {
+function lookup({dirty = false, phieu = [], fields = [], area = [], backup = null} = {}) {
   const old = {_id: 'p1', soPhieu: base.soPhieu, ngay: base.ngay, kl: 12, bienSo: '77C11111'};
   const f = {id: 'f', info: {maRung: 'R1', dienTich: 12}, pc: [old], dx: []};
   const o = {id: 'o', info: {ten: 'Chủ rừng'}, forests: {f}};
   const loDirty = new Set(dirty ? ['f'] : []), loCanSaoLuuSheets = new Set(), stages = {}, writes = [];
-  const lk = {mode: 'fill', fi: 0, cand: {owner: {fields: [], ref: []}, forests: [{fields, phieu, ref: [], gps: [], docs: [], area: []}]},
-    sel: {owner: {}, forest: Object.fromEntries(fields.map(x => [x.key, 'new'])), docs: {}, plateOnly: true}};
+  const lk = {mode: 'fill', fi: 0, cand: {owner: {fields: [], ref: []}, forests: [{fields, phieu, ref: [], gps: [], docs: [], area}]},
+    sel: {owner: {}, area: area.length ? 0 : null, forest: Object.fromEntries(fields.map(x => [x.key, 'new'])), docs: {}, plateOnly: true}};
+  const events = [];
+  const HB = backup ? {saoLuu: {truocSheets: async () => { events.push('backup'); return backup(f); }}} : null;
   const ctx = vm.createContext({
-    HAKBks: Bks, HB: null, bienKey: Bks.khoa, stKeyOf: (o, f) => o + '|' + f, stDirtyOf: key => loDirty.has('f') || Stage.dirty(stages[key]),
+    HAKBks: Bks, HB, dataVer: 0, bienKey: Bks.khoa, stKeyOf: (o, f) => o + '|' + f, stDirtyOf: key => loDirty.has('f') || Stage.dirty(stages[key]),
     db: {rs: {o}}, lk, NAV: {}, loDirty, loCanSaoLuuSheets, stages, loMoi: new Set(), chuNhap: new Map(), aliasNhap: new Map(),
     loKhoa: () => false, savedSnap: {}, nhapChup: () => ({}), pcGanBao: null,
-    write: async () => { writes.push({...f.info}); return {ok: true}; }, persistLo: () => loDirty.add('f'),
+    write: async () => { events.push('write'); writes.push({...f.info}); return {ok: true}; }, persistLo: () => loDirty.add('f'),
     nhapTamGhi() {}, lkClose() {}, lkRender() {}, note() {}, withDefaults: x => x, nhapKhoiPhuc() {}, esc,
     HAKStage: Stage, HAKPhieuCan: {chuanHoaNgay2: row => row}, normPC: row => row,
     target: {o, f, pc: f.pc, dx: f.dx, giay: [], oi: o.info, fi: f.info}
@@ -32,7 +34,7 @@ function lookup({dirty = false, phieu = [], fields = []} = {}) {
   vm.runInContext(apply.slice(0, apply.indexOf("document.addEventListener('click'")), ctx);
   const run = code => vm.runInContext(code, ctx);
   run('persistNow = write; lkPhieuDefaults()');
-  return {f, o, lk, run, writes, loDirty, loCanSaoLuuSheets, stages};
+  return {f, o, lk, run, writes, events, loDirty, loCanSaoLuuSheets, stages};
 }
 
 test('tra cứu Sheets giữ phần đang sửa dở ở bản nháp dù bấm chỉ ghi hoặc ghi và lưu', async () => {
@@ -65,6 +67,59 @@ test('tra cứu Sheets giữ phần đang sửa dở ở bản nháp dù bấm c
   assert.equal(tables.f.dx.length, 0);
   assert.equal(tables.stages['o|f'].cur.dx[0].bienSo, '77C00001');
 
+});
+
+test('Sheets sao lưu ngay trước lần ghi thật đầu tiên, còn tra cứu không đổi thì không sao lưu', async () => {
+  const field = {key: 'diaDiem', value: 'Địa điểm mới', src: {row: 7}};
+  const noop = lookup({backup: () => ({ok: false})});
+  noop.loCanSaoLuuSheets.add('f');
+  const draft = noop.stages['o|f'] = Stage.create(noop.f);
+  Stage.addRow(draft, 'dx', {bienSo: '77C00001'});
+  await noop.run('lkApplySelection(false)');
+  assert.deepEqual(noop.events, []);
+  assert.equal(noop.stages['o|f'], draft);
+  assert.equal(noop.loCanSaoLuuSheets.has('f'), true);
+
+  const clean = lookup({fields: [field], backup: f => {
+    assert.equal(f.info.diaDiem, undefined);
+    return {ok: true};
+  }});
+  await clean.run('lkApplySelection(false)');
+  assert.deepEqual(clean.events, ['backup', 'write']);
+  assert.equal(clean.f.info.diaDiem, field.value);
+
+  const blocked = lookup({fields: [field], backup: () => ({ok: false, error: 'Hết chỗ'})});
+  const current = blocked.stages['o|f'] = Stage.create(blocked.f);
+  Stage.addRow(current, 'dx', {bienSo: '77C00001'});
+  await blocked.run('lkApplySelection(false)');
+  assert.deepEqual(blocked.events, ['backup']);
+  assert.equal(blocked.lk.msg.code, 'BACKUP_SHEETS');
+  assert.match(blocked.lk.msg.text, /Hết chỗ/);
+  assert.equal(blocked.stages['o|f'], current);
+  assert.equal(blocked.f.info.diaDiem, undefined);
+});
+
+test('Sheets ghi riêng diện tích được chọn và diện tích GPS sau khi đã sao lưu', async () => {
+  const area = [
+    {value: 13, src: {tab: 'HoSoRung_QC'}},
+    {value: 12.5, src: {tab: 'ToaDoRung_QC'}}
+  ];
+  const h = lookup({area, backup: () => ({ok: true})});
+  await h.run('lkApplySelection(false)');
+  assert.deepEqual(h.events, ['backup', 'write']);
+  assert.equal(h.writes[0].dienTich, 13);
+  assert.equal(h.writes[0].dienTichGps, 12.5);
+  assert.equal(h.f.src.dienTichGps.tab, 'ToaDoRung_QC');
+});
+
+test('Sheets chỉ chuẩn bị phiếu cân vào bản nháp thì chờ đến lúc lưu lô mới sao lưu', async () => {
+  const h = lookup({phieu: [{...base, row: 8, bienRaw: '77C22222'}], backup: () => ({ok: true})});
+  await h.run('lkApplySelection(false)');
+  assert.deepEqual(h.events, []);
+  assert.equal(h.loCanSaoLuuSheets.has('f'), true);
+  assert.equal(h.stages['o|f'].cur.pc[0].bienSo, '77C22222');
+  await h.run("saoLuuTruocKhiLuuLo('f')");
+  assert.deepEqual(h.events, ['backup']);
 });
 
 test('hai biển số nguồn xung đột phải chọn đúng một dòng, sửa biển từng dòng độc lập', async () => {
@@ -109,10 +164,10 @@ test('ZIP giữ hồ sơ lô A và C khi lô B lỗi ở biểu mẫu thứ hai,
     buildFiles: rec => [1, 2].map(i => ({path: 'BM-' + i + '.docx', blocks: rec.lot + i})),
     makeDocx: async x => { if (x === 'B2') throw Error('DOCX lỗi'); ctx.NAV.curF = 'dieu-huong-moi'; return x; },
     docOpts: () => ({}), mucLucDocx: async rec => rec.lot, chuaGanCuaLo: () => false,
-    download: blob => downloads.push(blob), note: s => notes.push(s)
+    download: blob => { downloads.push(blob); return 'completed'; }, note: s => notes.push(s)
   });
   const exp = src('08-in-ho-so-dot-2');
-  vm.runInContext(exp.slice(exp.indexOf('let tnlDang'), exp.indexOf('window.__tnl')), ctx);
+  vm.runInContext(exp.slice(exp.indexOf('async function luuZipHoSo'), exp.indexOf('window.__tnl')), ctx);
   await vm.runInContext("tnlTinhTrang=(_,f)=>({san:true,ma:f.id}); taiNhieuLo(['o|A','o|B','o|C']);", ctx);
   assert.equal(downloads.length, 1);
   const zip = await JSZip.loadAsync(await downloads[0].arrayBuffer());
@@ -120,4 +175,27 @@ test('ZIP giữ hồ sơ lô A và C khi lô B lỗi ở biểu mẫu thứ hai,
   assert.equal(await zip.file('C_Chu/BM-2.docx').async('string'), 'C2');
   assert.match(notes[0], /Đã tải hồ sơ 2 lô.*\n.*B \(lỗi tạo hồ sơ: DOCX lỗi\)/);
   assert.equal(ctx.NAV.curF, 'dieu-huong-moi');
+});
+
+test('ZIP chờ kết quả lưu và báo hủy hoặc lỗi cho đúng lần tải', async () => {
+  const exp = src('08-in-ho-so-dot-2');
+  const code = exp.slice(exp.indexOf('async function luuZipHoSo'), exp.indexOf('let tnlDang'));
+  const notes = [];
+  let result;
+  const ctx = vm.createContext({download: () => new Promise(resolve => { result = resolve; }), note: (text, kind) => notes.push({text, kind})});
+  vm.runInContext(code, ctx);
+  for (const [state, kind, pattern] of [
+    ['cancelled', 'warn', /Đã hủy lưu ZIP/], ['interrupted', 'err', /Chưa lưu được ZIP/],
+    ['dispatched', 'warn', /Kiểm tra mục tải xuống/], ['completed', null, null]
+  ]) {
+    notes.length = 0;
+    const pending = vm.runInContext("luuZipHoSo({}, 'lo.zip')", ctx);
+    assert.deepEqual(notes, []);
+    result(state);
+    assert.equal(await pending, state === 'completed');
+    if (kind) {
+      assert.equal(notes[0].kind, kind);
+      assert.match(notes[0].text, pattern);
+    } else assert.deepEqual(notes, []);
+  }
 });

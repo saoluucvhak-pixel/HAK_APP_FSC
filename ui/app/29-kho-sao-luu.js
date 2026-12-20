@@ -8,7 +8,8 @@ const kslMB = b => b >= 1073741824 ? (b / 1073741824).toFixed(2).replace('.', ',
 const kslNgay = iso => { const d = new Date(iso), n = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 86400000); return n <= 0 ? 'hôm nay' : n === 1 ? 'hôm qua' : n + ' ngày trước'; };
 /* dữ liệu vừa bị THAY từ nơi khác (khôi phục toàn bộ, khôi phục lô, khôi phục từ kho): bản nháp và dấu “chưa lưu” cũ không còn đích; bản đã lưu = đúng dữ liệu vừa nạp.
  * Không làm bước này thì một lô đang “chưa lưu” sẽ bị ghi lại bằng bản TRƯỚC khi khôi phục ở lần lưu kế tiếp (dbGhi dùng savedSnap cũ). */
-function dbThayToanBo(moi) {
+function dbThayToanBo(moi, rev) {
+  if (rev && dbInfo) dbInfo.rev = rev;
   db = withDefaults(moi); dbEpoch++; Object.keys(stages).forEach(k => delete stages[k]); loDirty.clear(); loMoi.clear(); chuNhap.clear(); aliasNhap.clear(); loCanSaoLuuSheets.clear();   // saveCache giữ nguyên: phiên bản (rev) đã cũ nên lần lưu kế bị từ chối STALE và tự lưu toàn bộ
   try { savedSnap = HAKDelta.snapshot(db); } catch (e) { savedSnap = null; }
   doiDuLieu();
@@ -70,6 +71,7 @@ function dbCapNhatKhoiPhucRieng({dich, dbMoi, dbCu, rev}) {
     doiChieu.add(key);
   }
   savedSnap = HAKDelta.snapshot(dbMoi);
+  if (rev && dbInfo) dbInfo.rev = rev;
   saveCache = {rev, snap: savedSnap};
   doiDuLieu();
   nhapTamGhi();
@@ -265,7 +267,7 @@ async function kslGo(physical = false) {
   $('#impBox').classList.remove('on'); window.__ksl = null;
   if (r.canceled) return render();
   if (!r.ok) { ksl.msg = ['Không khôi phục được: ' + r.error, 'err']; return render(); }
-  dbThayToanBo(r.db); NAV.cur = null; NAV.curF = null;
+  dbThayToanBo(r.db, r.rev); NAV.cur = null; NAV.curF = null;
   ksl.msg = ['Đã khôi phục từ ' + r.name + ': ' + r.counts.owners + ' chủ rừng, ' + r.counts.forests + ' lô, ' + r.counts.nc + ' nhân công, ' + r.counts.dx + ' xe, ' + r.counts.pc + ' phiếu cân' + (r.goiCu ? '; chép thêm ' + r.goiCu + ' bản chụp của các lần chốt trước' : '') +
   '. Dữ liệu trước khi khôi phục: ' + r.backup,
   'ok'];

@@ -160,8 +160,7 @@ test('khóa lô chỉ đọc chặn thêm các thao tác ghi: dmChonNhieu, dmThe
     ['ui/app/20-nhap-tu-danh-muc.js', 'stThemXeTuPhieu'], ['ui/app/20-nhap-tu-danh-muc.js', 'dmChonNhieuMo'], ['ui/app/28-tien-ich.js', 'danNap']].forEach(([f, n]) => guard(f, n));
 });
 
-test('ghi vào hồ sơ từ Google Sheets: diện tích đo theo tọa độ vào dienTichGps; sao lưu thư mục thứ hai chạy riêng, không giữ cổng autoBkP', () => {
-  const g = rd('ui/app/17-e-ghi-vao-ho-so.js'); assert.match(g, /a\.src\.tab === 'ToaDoRung_QC'/); assert.match(g, /f\.info\.dienTichGps = dtGps\.value/);
+test('sao lưu thư mục thứ hai chạy riêng, không giữ cổng autoBkP', () => {
   const m = rd('src/main.js'), i = m.indexOf('autoBkCopyP = new Promise'), j = m.indexOf('autoBkP = task;');
   assert.ok(i > 0 && j > i, 'chép sang thư mục thứ hai nằm trong bước riêng (setImmediate) và được gán autoBkCopyP');
   assert.match(m.slice(i - 400, i + 300), /setImmediate/); assert.doesNotMatch(m.slice(m.indexOf('const task = '), i), /AutoBackup\.copyTo\(/, 'copyTo không chạy đồng bộ trong chuỗi autoBkP');
