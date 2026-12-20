@@ -601,7 +601,9 @@ function createWindow() {
     send('started');
     const dir = process.env.HAKQN_DOWNLOAD_DIR;
     if (!dir) {
-      item.setSaveDialogOptions({title: 'Lưu file', defaultPath: path.join(app.getPath('downloads'), item.getFilename())});
+      const filename = item.getFilename();
+      const title = filename.endsWith('.zip') ? 'Lưu file ' + filename : 'Lưu file';
+      item.setSaveDialogOptions({title, defaultPath: path.join(app.getPath('downloads'), filename)});
       item.once('done', (_event, state) => send(state));
       return;
     }

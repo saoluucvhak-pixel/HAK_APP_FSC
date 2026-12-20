@@ -80,13 +80,14 @@ const launch = downloadDir => electron.launch({executablePath: require('electron
       await native.click('#tnlTai');
       try {
         await execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-          path.join(__dirname, '_cancel-save-dialog.ps1'), '-AppProcessId', String(app.process().pid)], {timeout: 55000});
+          path.join(__dirname, '_cancel-save-dialog.ps1')], {timeout: 55000});
       } catch (error) {
         console.error('Windows Save dialog:', error.stdout?.trim(), error.stderr?.trim(), 'Files:', fs.readdirSync(target));
         console.error('ZIP status:', await native.getByText(/ZIP|Đã tải hồ sơ/).allTextContents());
         throw error;
       }
       await native.getByText('Đã hủy lưu ZIP. Chọn tải lại khi cần.', {exact: true}).waitFor();
+      for (let i = 0; i < 30 && fs.readdirSync(target).length; i++) await native.waitForTimeout(100);
       const after = await native.evaluate(() => window.__hakWorkDone || 0);
       const text = await native.innerText('body');
       ok('Windows: hủy hộp thoại Lưu file thật, hiện trạng thái đã hủy', /Đã hủy lưu ZIP/.test(text));
