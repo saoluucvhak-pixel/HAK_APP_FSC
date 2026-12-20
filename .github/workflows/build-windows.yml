@@ -117,6 +117,17 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build:html
+      - name: Kiểm thử hộp thoại hủy lưu ZIP và tải PDF Phiếu cân
+        run: node scripts/e2e-all.js nang-cap-3914 phieucan --out reports/e2e-downloads
+        env:
+          HAKQN_E2E_NATIVE_CANCEL: '1'
+      - name: Tải báo cáo kiểm thử lưu ZIP và PDF
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e2e-downloads-report-${{ github.event.pull_request.head.sha || github.sha }}
+          path: reports/e2e-downloads
+          if-no-files-found: ignore
       - name: Kiểm thử đơn vị
         run: npm test
       - name: Quyền NTFS thật bằng Windows Standard User (icacls deny, chỉ đọc, khóa file, file tạm, thay CSDL)

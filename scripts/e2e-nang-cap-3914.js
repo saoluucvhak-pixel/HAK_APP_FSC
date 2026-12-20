@@ -65,7 +65,7 @@ const launch = downloadDir => electron.launch({executablePath: require('electron
   ok('vẫn ở màn Tổng quan sau khi tải (lô đang mở không đổi)', !!(await w.$('#vclBox')) || !!(await w.$('[data-act=tnlMo]')));
   ok('không có lỗi JavaScript', errs.length === 0, errs.join('|'));
   await app.close();
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && process.env.HAKQN_E2E_NATIVE_CANCEL === '1') {
     const app = await launch('');
     try {
       const native = require('./_hd30').boc(await app.firstWindow());
@@ -78,8 +78,14 @@ const launch = downloadDir => electron.launch({executablePath: require('electron
       await native.click('[data-act=tnlMo]');
       await native.click('#tnlChonSan');
       await native.click('#tnlTai');
-      await execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-        path.join(__dirname, '_cancel-save-dialog.ps1'), '-AppProcessId', String(app.process().pid)], {timeout: 55000});
+      try {
+        await execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+          path.join(__dirname, '_cancel-save-dialog.ps1'), '-AppProcessId', String(app.process().pid)], {timeout: 55000});
+      } catch (error) {
+        console.error('Windows Save dialog:', error.stdout?.trim(), error.stderr?.trim(), 'Files:', fs.readdirSync(target));
+        console.error('ZIP status:', await native.getByText(/ZIP|Đã tải hồ sơ/).allTextContents());
+        throw error;
+      }
       await native.getByText('Đã hủy lưu ZIP. Chọn tải lại khi cần.', {exact: true}).waitFor();
       const after = await native.evaluate(() => window.__hakWorkDone || 0);
       const text = await native.innerText('body');

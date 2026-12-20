@@ -594,9 +594,10 @@ function createWindow() {
   // Tải biểu mẫu/ZIP: hỏi nơi lưu (mặc định thư mục Tải về). Khi kiểm thử tự động: lưu thẳng vào HAKQN_DOWNLOAD_DIR.
   const contents = win.webContents;
   const onDownload = (e, item, source) => {
-    if (source !== contents) return;
     const url = item.getURL();
-    const send = state => { if (url.startsWith('blob:') && !contents.isDestroyed()) contents.send('download:state', {url, state}); };
+    const send = state => {
+      if (source === contents && url.startsWith('blob:') && !contents.isDestroyed()) contents.send('download:state', {url, state});
+    };
     send('started');
     const dir = process.env.HAKQN_DOWNLOAD_DIR;
     if (!dir) {
