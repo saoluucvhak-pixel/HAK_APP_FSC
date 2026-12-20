@@ -55,9 +55,9 @@ async function lkApplySelection(luu) {
   const ownerChanges = changes(c.owner.fields, s.owner, T.oi);
   const forestChanges = changes(F.fields, s.forest, T.fi);
   const area = F.area[s.area], gps = F.gps[s.gps];
-  if (typeof s.area === 'number' && area && !same(T.fi.dienTich, area.value)) forestChanges.push({key: 'dienTich', ...area});
+  if (typeof s.area === 'number' && area && !same(T.fi.dienTich, area.value)) forestChanges.push({...area, key: 'dienTich'});
   const dtGps = F.area.find(a => a?.src?.tab === 'ToaDoRung_QC');
-  if (typeof dtGps?.value === 'number' && !same(T.fi.dienTichGps, dtGps.value)) forestChanges.push({key: 'dienTichGps', ...dtGps});
+  if (typeof dtGps?.value === 'number' && !same(T.fi.dienTichGps, dtGps.value)) forestChanges.push({...dtGps, key: 'dienTichGps'});
   const gpsDoi = typeof s.gps === 'number' && gps?.ok && (T.fi.lat !== gps.lat || T.fi.lng !== gps.lng);
   const docs = F.docs.filter((_, i) => s.docs[i]);
   const refs = c.owner.ref.concat(F.ref), ref = T.f?.ref;
@@ -65,10 +65,6 @@ async function lkApplySelection(luu) {
   const loDoi = !T.f || forestChanges.length || gpsDoi || docs.length || refDoi;
   const chuDoi = ownerChanges.length > 0;
   const coDoi = loDoi || chuDoi || aliases.length > 0;
-  if (!coDoi && !chosen.length) {
-    lkClose(true); lk.view = 'search';
-    return note('Không có thay đổi nào cần ghi.', 'ok');
-  }
   if (coDoi && !giuNhap) {
     const version = dataVer;
     const issue = await saoLuuTruocKhiLuuLo(T.f?.id, true);
@@ -150,6 +146,7 @@ async function lkApplySelection(luu) {
     NAV.cur = o.id; NAV.curF = f.id; NAV.tab = 'rung'; NAV.ftab = veHd ? 'dx' : 'finfo'; NAV.view = 'owner';
     lkClose(true); lk.view = 'search';
     if (chosen.length) NAV.ftab = 'dx';
+    if (!coDoi && !chosen.length) return note('Không có thay đổi nào cần ghi.', 'ok');
     if (luu && chosen.length) return {o: o.id, f: f.id, ma: f.info.maRung || '', ten: o.info.ten || '', n: chosen.length, rep: lkRep, truoc: truocNhap || giuNhap};
     if (giuNhap) return note('Thông tin tra cứu còn ở bản nháp của lô ' + f.info.maRung + '. Hãy xem lại rồi bấm “Lưu dữ liệu vào lô”.', 'warn');
     note('Đã ghi thông tin tra cứu vào ' + esc(o.info.ten) + ' · rừng ' + f.info.maRung + '.' + (chosen.length ? ' ' + chosen.length + ' phiếu cân đã đưa vào BẢN NHÁP (thêm ' + lkRep.add + ', cập nhật ' + lkRep.upd + ', giữ nguyên ' + lkRep.same + (lkRep.pending ? ', CẦN ĐỐI CHIẾU ' +

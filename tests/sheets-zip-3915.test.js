@@ -11,13 +11,13 @@ const src = name => fs.readFileSync(path.join(__dirname, '../ui/app', name + '.j
 const esc = value => String(value ?? '');
 const base = {soPhieu: 'P101', ngay: '01/12/2026', kl: 12, klKg: 12000, bienRaw: '77C11111', isPlate: true, assignable: true};
 
-function lookup({dirty = false, phieu = [], fields = [], backup = null} = {}) {
+function lookup({dirty = false, phieu = [], fields = [], area = [], backup = null} = {}) {
   const old = {_id: 'p1', soPhieu: base.soPhieu, ngay: base.ngay, kl: 12, bienSo: '77C11111'};
   const f = {id: 'f', info: {maRung: 'R1', dienTich: 12}, pc: [old], dx: []};
   const o = {id: 'o', info: {ten: 'Chủ rừng'}, forests: {f}};
   const loDirty = new Set(dirty ? ['f'] : []), loCanSaoLuuSheets = new Set(), stages = {}, writes = [];
-  const lk = {mode: 'fill', fi: 0, cand: {owner: {fields: [], ref: []}, forests: [{fields, phieu, ref: [], gps: [], docs: [], area: []}]},
-    sel: {owner: {}, forest: Object.fromEntries(fields.map(x => [x.key, 'new'])), docs: {}, plateOnly: true}};
+  const lk = {mode: 'fill', fi: 0, cand: {owner: {fields: [], ref: []}, forests: [{fields, phieu, ref: [], gps: [], docs: [], area}]},
+    sel: {owner: {}, area: area.length ? 0 : null, forest: Object.fromEntries(fields.map(x => [x.key, 'new'])), docs: {}, plateOnly: true}};
   const events = [];
   const HB = backup ? {saoLuu: {truocSheets: async () => { events.push('backup'); return backup(f); }}} : null;
   const ctx = vm.createContext({
@@ -97,6 +97,19 @@ test('Sheets sao lưu ngay trước lần ghi thật đầu tiên, còn tra cứ
   assert.match(blocked.lk.msg.text, /Hết chỗ/);
   assert.equal(blocked.stages['o|f'], current);
   assert.equal(blocked.f.info.diaDiem, undefined);
+});
+
+test('Sheets ghi riêng diện tích được chọn và diện tích GPS sau khi đã sao lưu', async () => {
+  const area = [
+    {value: 13, src: {tab: 'HoSoRung_QC'}},
+    {value: 12.5, src: {tab: 'ToaDoRung_QC'}}
+  ];
+  const h = lookup({area, backup: () => ({ok: true})});
+  await h.run('lkApplySelection(false)');
+  assert.deepEqual(h.events, ['backup', 'write']);
+  assert.equal(h.writes[0].dienTich, 13);
+  assert.equal(h.writes[0].dienTichGps, 12.5);
+  assert.equal(h.f.src.dienTichGps.tab, 'ToaDoRung_QC');
 });
 
 test('Sheets chỉ chuẩn bị phiếu cân vào bản nháp thì chờ đến lúc lưu lô mới sao lưu', async () => {

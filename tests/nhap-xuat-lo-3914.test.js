@@ -21,12 +21,12 @@ test('ZIP: hai mã lô khác nhau có cùng tên thư mục sau chuẩn hóa v�
     makeDocx: async blocks => blocks, docOpts: () => ({}),
     mucLucDocx: async rec => rec.lot, chuaGanCuaLo: () => false,
     note: message => notifications.push(message),
-    download: (blob, name) => downloads.push({blob, name})
+    download: (blob, name) => { downloads.push({blob, name}); return 'completed'; }
   });
   const slug = source('01-cau-hinh-tien-ich').split('\n').find(line => line.startsWith('const slug ='));
   vm.runInContext(slug, ctx);
   const exp = source('08-in-ho-so-dot-2');
-  vm.runInContext(exp.slice(exp.indexOf('let tnlDang'), exp.indexOf('window.__tnl')), ctx);
+  vm.runInContext(exp.slice(exp.indexOf('async function luuZipHoSo'), exp.indexOf('window.__tnl')), ctx);
   await vm.runInContext("tnlTinhTrang = (_, f) => ({san: true, ma: f.ma}); taiNhieuLo(['o|a', 'o|b']);", ctx);
   assert.equal(downloads.length, 1);
   const zip = await JSZip.loadAsync(await downloads[0].blob.arrayBuffer());
