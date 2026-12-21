@@ -118,7 +118,7 @@ jobs:
       - run: npm ci
       - run: npm run build:html
       - name: Kiểm thử hộp thoại hủy lưu ZIP và tải PDF Phiếu cân
-        run: node scripts/e2e-all.js nang-cap-3914 phieucan --out reports/e2e-downloads
+        run: node scripts/e2e-all.js nang-cap-3914 phieucan tien-ich --out reports/e2e-downloads
         env:
           HAKQN_E2E_NATIVE_CANCEL: '1'
       - name: Tải báo cáo kiểm thử lưu ZIP và PDF

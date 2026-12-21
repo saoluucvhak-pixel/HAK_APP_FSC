@@ -1,3 +1,5 @@
+param([string]$PackageSuffix = '')
+
 $ErrorActionPreference = 'Stop'
 Add-Type @'
 using System;
@@ -15,7 +17,7 @@ public static class SaveDialog {
     [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     public static string VisibleWindows = "";
 
-    public static bool Cancel() {
+    public static bool Cancel(string packageSuffix) {
         bool clicked = false;
         var windows = new List<string>();
         EnumWindows((hwnd, state) => {
@@ -30,8 +32,9 @@ public static class SaveDialog {
             if (kind.ToString() != "#32770") return true;
             if (title.Length > 0) windows.Add(pid + " " + title);
             // Chromium can create the Windows picker in a separate process. Match the ZIP title on this isolated runner.
-            if (!title.StartsWith("L\u01b0u file HoSo_2_lo_", StringComparison.Ordinal) ||
-                !title.EndsWith(".zip", StringComparison.Ordinal)) return true;
+            string prefix = packageSuffix.Length == 0 ? "L\u01b0u file HoSo_2_lo_" : "L\u01b0u file HoSo_";
+            string suffix = packageSuffix.Length == 0 ? ".zip" : packageSuffix;
+            if (!title.StartsWith(prefix, StringComparison.Ordinal) || !title.EndsWith(suffix, StringComparison.Ordinal)) return true;
             IntPtr button = GetDlgItem(hwnd, 2); // IDCANCEL
             clicked = button == IntPtr.Zero
                 ? PostMessage(hwnd, 0x0111, new IntPtr(2), IntPtr.Zero) // WM_COMMAND, IDCANCEL
@@ -46,7 +49,7 @@ public static class SaveDialog {
 $end = [DateTime]::UtcNow.AddSeconds(35)
 $observed = @{}
 do {
-    if ([SaveDialog]::Cancel()) { exit 0 }
+    if ([SaveDialog]::Cancel($PackageSuffix)) { exit 0 }
     $observed[[SaveDialog]::VisibleWindows] = $true
     Start-Sleep -Milliseconds 200
 } while ([DateTime]::UtcNow -lt $end)

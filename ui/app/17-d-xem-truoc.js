@@ -10,6 +10,19 @@ function lkTarget() {
 }
 const same = (a, b) => (a == null || a === '' ? '' : String(a)).trim() === (b == null || b === '' ? '' : String(b)).trim();
 const isEmpty = v => v == null || v === '';
+function lkGiayDaCo(list, doc) {
+  const key = value => String(value ?? '').normalize('NFC').trim().toLocaleLowerCase('vi-VN');
+  const so = key(doc.so);
+  return (list || []).some(g => key(g.loai) === key(doc.loai) &&
+    (so ? key(g.so) === so : !key(g.so) && key(g.ten) === key(doc.ten) && key(g.ngayCap) === key(doc.ngayCap)));
+}
+function lkGiayCanThem(docs, selection, existing) {
+  const picked = [];
+  docs.forEach((doc, i) => {
+    if (selection[i] && !lkGiayDaCo(existing, doc) && !lkGiayDaCo(picked, doc)) picked.push(doc);
+  });
+  return picked;
+}
 function lkInitSel() {
   const c = lk.cand, F = c.forests[lk.fi], T = lkTarget(), s = {owner: {}, forest: {}, area: null, gps: null, docs: {}, phieu: {}, ref: true, plateOnly: true};
   const def = (cur, val) => isEmpty(cur) ? 'new' : same(cur, val) ? 'same' : null;
@@ -23,7 +36,7 @@ function lkInitSel() {
   const okPts = F.gps.map((g, i) => g.ok ? i : -1).filter(i => i >= 0);
   if (!isEmpty(T.fi.lat) && F.gps.some(g => g.ok && Math.abs(g.lat - T.fi.lat) < 1e-7 && Math.abs(g.lng - T.fi.lng) < 1e-7)) s.gps = 'keep';
   else if (okPts.length === 1 && isEmpty(T.fi.lat)) s.gps = okPts[0];
-  F.docs.forEach((d, i) => { s.docs[i] = !T.giay.some(g => g.loai === d.loai && (same(g.so, d.so) || !d.so)); });
+  F.docs.forEach((d, i) => { s.docs[i] = !lkGiayDaCo(T.giay, d); });
   lk.sel = s; lk.pcFilter = ''; lkPhieuDefaults();
 }
 const lkOwnStr = (o, k) => (o && typeof o === 'object' && Object.hasOwn(o, k) && typeof o[k] === 'string') ? o[k] : '';   // khóa 'constructor', 'toString'… không được coi là đã ghép

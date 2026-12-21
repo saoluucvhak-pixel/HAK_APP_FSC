@@ -181,7 +181,6 @@ function nhapTamCatRieng(payload) {
   }
   const key = NHAP_TAM_KEY + '.conflict.' + new Date().toISOString();
   localStorage.setItem(key, payload);
-  localStorage.removeItem(NHAP_TAM_KEY);
   return key;
 }
 let nhapTamTat = false, nhapTamLoiDaBao = false, nhapTamLastJson = '';   // đang đóng có chủ ý: không ghi lại bản tạm nữa
@@ -265,7 +264,10 @@ function nhapTamKhoiPhuc() {
       return;
     }
   }
-  if (!lots.length && !sts.length) { if (conflicts.size) render(); return; }
+  if (!lots.length && !sts.length) {
+    if (conflicts.size) { nhapTamXoa(); render(); }
+    return;
+  }
   const ma = new Set([...valid].map(tenLo));
   nhapTamCho = true;
   const ok = confirm('Lần làm việc trước còn thay đổi chưa lưu (tự lưu tạm lúc ' + (d.at ? new Date(d.at).toLocaleString('vi-VN') : '?') + ') ở lô: ' + [...ma].join(', ') + '.\n\nKhôi phục các thay đổi này vào bản nháp? (Chưa ghi vào dữ liệu; bấm “Lưu dữ liệu vào lô” mới ghi.)');

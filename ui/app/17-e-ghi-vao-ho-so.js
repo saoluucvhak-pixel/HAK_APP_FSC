@@ -59,7 +59,7 @@ async function lkApplySelection(luu) {
   const dtGps = F.area.find(a => a?.src?.tab === 'ToaDoRung_QC');
   if (typeof dtGps?.value === 'number' && !same(T.fi.dienTichGps, dtGps.value)) forestChanges.push({...dtGps, key: 'dienTichGps'});
   const gpsDoi = typeof s.gps === 'number' && gps?.ok && (T.fi.lat !== gps.lat || T.fi.lng !== gps.lng);
-  const docs = F.docs.filter((_, i) => s.docs[i]);
+  const docs = lkGiayCanThem(F.docs, s.docs, T.giay);
   const refs = c.owner.ref.concat(F.ref), ref = T.f?.ref;
   const refDoi = s.ref && refs.length && (ref?.hd !== c.hd || ref?.cccd !== c.cccd || JSON.stringify(ref?.fields) !== JSON.stringify(refs));
   const loDoi = !T.f || forestChanges.length || gpsDoi || docs.length || refDoi;

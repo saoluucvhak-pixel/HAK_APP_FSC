@@ -146,12 +146,14 @@ async function lotBackup() {
     const sv = await stSave({tuKhung: true});
     if (!sv || !sv.ok) return;
   }
-  const W = dbGhi();
-  let pkg; try { pkg = HAKLoRung.exportLot(W, o.id, f.id, {version: (dbInfo && dbInfo.version) || ''}); } catch (e) { return note('Không sao lưu được lô: ' + e.message, 'err'); }
-  const r = await HB.lotSave(pkg);
+  const pending = saveTimer ? await window.__persistFlush() : await saveChain;
+  if (pending?.ok === false || !storeOk) return note('Chưa sao lưu lô vì thao tác ghi đang chờ chưa hoàn tất. ' + (pending?.error || 'Thử lưu lại.'), 'err');
+  const r = await HB.lotSave(o.id, f.id);
   if (r.canceled) return;
   if (r.ok && r.canhBao) pushNote('Cảnh báo: ' + r.canhBao, 'err');
-  note(r.ok ? 'Đã sao lưu lô ' + pkg.maLo + ' (' + pkg.kiemTra.nc + ' nhân công, ' + pkg.kiemTra.dx + ' xe, ' + pkg.kiemTra.pc + ' phiếu cân) vào: ' + r.file + (f.chot ? '. ' + lotPhamViText(f) : '') : 'Không sao lưu được lô: ' + r.error, r.ok ? 'ok' : 'err');
+  const n = r.kiemTra;
+  note(r.ok ? 'Đã sao lưu lô ' + r.maLo + ' (' + n.nc + ' nhân công, ' + n.dx + ' xe, ' + n.pc + ' phiếu cân) vào: ' + r.file +
+    (f.chot ? '. ' + lotPhamViText(f) : '') : 'Không sao lưu được lô: ' + r.error, r.ok ? 'ok' : 'err');
 }
 /* PHẠM VI gói sao lưu riêng lô đối với lô đã chốt: gói chỉ mang BẢN CHỐT HIỆN HÀNH (một bản chụp); bản chụp của các lần chốt trước ở lại máy nguồn (bảng chot_goi),
  * nhật ký vòng đời (lần chốt, lý do mở khóa, dấu vân tay từng lần) đi theo gói. Dùng chung cho thông báo sau khi sao lưu và màn xem trước khi khôi phục. */

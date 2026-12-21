@@ -2,7 +2,7 @@
 const {durableWrite} = require('./durable-write');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash, randomUUID} = require('node:crypto');
+const {createHash} = require('node:crypto');
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -20,8 +20,9 @@ function access(dir, binding, principal, operation, payload) {
   }
   if (operation === 'archive') {
     if (access(dir, binding, principal, 'read') !== payload || typeof payload !== 'string') throw Error('Tệp bản nháp đã thay đổi.');
-    const archive = path.join(path.dirname(file), key + '.conflict-' + randomUUID() + '.json');
-    fs.renameSync(file, archive);
+    const archive = path.join(path.dirname(file), key + '.conflict-' + createHash('sha256').update(payload).digest('hex') + '.json');
+    // Giữ bản đang dùng cho tới khi giao diện ghi xong phần còn khôi phục được.
+    durableWrite(archive, payload);
     return archive;
   }
   if (operation === 'remove') { fs.rmSync(file, {force: true}); return null; }

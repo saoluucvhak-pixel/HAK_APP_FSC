@@ -198,10 +198,11 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
   /* Sao lưu / khôi phục MỘT lô rừng: chạy hoàn toàn trên máy, không cần mạng. Khi kiểm thử tự động: HAKQN_LOT_DIR (thư mục lưu) và HAKQN_LOT_FILE (file mở) thay cho hộp thoại. */
   const sha = txt => require('crypto').createHash('sha256').update(txt).digest('hex');
   const sizeWithWal = f => { let n = 0; for (const x of ['', '-wal']) try { n += fs.statSync(f + x).size; } catch (e) { /* không có */ } return n; };
-  ipcChung.handle('lot:save', async (e, pkg) => {
+  ipcChung.handle('lot:save', chinh.afterReloc(async (e, oid, fid) => {
     try {
-      const parsed0 = LoRung.parsePackage(pkg); if (!parsed0.ok) throw new Error(parsed0.error);
-      const p0 = parsed0.pkg;
+      if (!chinh.store) throw new Error(chinh.NO_STORE());
+      if (typeof oid !== 'string' || typeof fid !== 'string') throw new Error('Chưa chọn lô rừng để sao lưu.');
+      const p0 = LoRung.exportLot(chinh.store.load(), oid, fid, {version: app.getVersion()});
       if (chinh.store && p0.lo && p0.lo.chot && p0.lo.chot.goi == null) { const g = chinh.store.docGoi(p0.lo.id, p0.lo.chot.phienBan); if (g) p0.lo.chot.goi = g.data; }   // B5: gói đóng băng ở bảng chot_goi, file sao lưu lô vẫn mang gói
       const sealed = LoRung.seal(p0, sha), name = LoRung.fileName(sealed);
       let file = process.env.HAKQN_LOT_DIR ? path.join(process.env.HAKQN_LOT_DIR, name) : null;
@@ -213,9 +214,9 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
       // ghi qua file tạm, đọc lại kiểm tra gói lô; tên tự đặt (kiểm thử) không ghi đè bản có sẵn; chọn qua hộp thoại thì hệ điều hành đã hỏi ghi đè
       const out = Backup.saveLotFile({file, text: JSON.stringify(sealed, null, 2), unique: !!process.env.HAKQN_LOT_DIR, verify: t => { const pp = LoRung.parsePackage(t, sha); if (!pp.ok) throw new Error('gói lô ghi ra không hợp lệ: ' + pp.error); }});
       const tv = LoRung.loiToanVen(p0.lo);   // lô chốt có gói hỏng vẫn sao lưu được (để đối chiếu) nhưng báo rõ: file này sẽ không khôi phục được
-      return {ok: true, file: out, canhBao: tv ? tv.moTa : ''};
+      return {ok: true, file: out, maLo: sealed.maLo, kiemTra: sealed.kiemTra, canhBao: tv ? tv.moTa : ''};
     } catch (err) { chinh.log('ERROR', err.message); return {ok: false, error: err.message}; }
-  });
+  }));
   ipcChung.handle('lot:open', async (e, filePath) => {
     try {
       if (!chinh.store) throw new Error(chinh.NO_STORE());

@@ -64,10 +64,21 @@ const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window
   await openForest(w, 'own1', 'fa', 'xuat');
   const ttvc0 = await exportText(w, 'ttvc'), hdvc0 = await exportText(w, 'hdvc'), gk0 = await exportText(w, 'gk');
   ok('lô A có hợp đồng khoán (tiền công) xuất được và có số tiền', nums(gk0).length > 3 && /TRẦN TỔ TRƯỞNG/.test(gk0), gk0.slice(0, 200));
-  await w.click('[data-ftab=finfo]'); await w.click('#lotBackupBtn'); await w.waitForTimeout(600);
+  await w.click('[data-ftab=finfo]');
+  // Dữ liệu chỉ có ở giao diện, mô phỏng lần ghi chưa được SQLite xác nhận.
+  const oldAddress = await w.evaluate(() => {
+    const owner = window.__hak.nhapTest.db().rs.own1;
+    const old = owner.info.diaChi;
+    owner.info.diaChi = 'ĐỊA CHỈ CHƯA GHI VÀO SQLITE';
+    return old;
+  });
+  await w.click('#lotBackupBtn'); await w.waitForTimeout(600);
+  await w.evaluate(address => { window.__hak.nhapTest.db().rs.own1.info.diaChi = address; }, oldAddress);
   const fileA = lotFiles().find(f => /^HAKQN_LoRung_R-A_\d{4}-\d{2}-\d{2}\.json$/.test(f));
   ok('sao lưu lô: tên file HAKQN_LoRung_<MaLo>_<Ngay>.json', !!fileA, JSON.stringify(lotFiles()));
   const fullA = path.join(lotDir, fileA), txtA = fs.readFileSync(fullA, 'utf8'), pkgA = JSON.parse(txtA);
+  ok('sao lưu lô lấy thông tin chủ rừng đã ghi từ SQLite', pkgA.chuRung.info.diaChi === (await dbOf(w)).rs.own1.info.diaChi &&
+    !txtA.includes('ĐỊA CHỈ CHƯA GHI VÀO SQLITE'));
   ok('file chứa đúng một lô: loại gói, phiên bản định dạng, thời điểm xuất, mã lô, nhận diện chủ', pkgA.loai === 'HAKQN_LO_RUNG' && pkgA.dinhDang === 1 && !!pkgA.xuatLuc && pkgA.maLo === 'R-A' && pkgA.chuRung.info.cccd === '049067005459' && !pkgA.chuRung.forests);
   ok('file không lẫn lô khác, chủ khác, tra cứu hay đăng nhập', !/R-B|R-C|TRẦN THỊ HAI|049067005460|lookup|token|refresh/i.test(txtA));
   ok('file mang theo công ty và địa chỉ giao đã chốt', pkgA.lo.info.muaHang.diaChi === 'KCN Điện Nam – Điện Ngọc, Quảng Nam');

@@ -5,6 +5,7 @@ const {_electron: electron} = require('playwright-core');
 const {xacNhanHopDongPhieu} = require('./lib-stage');
 const path = require('path'), fs = require('fs'), os = require('os');
 const JSZip = require('jszip');
+const execFile = require('node:util').promisify(require('node:child_process').execFile);
 const root = path.join(__dirname, '..');
 const M = require(path.join(root, 'src', 'model.js')), Q = require(path.join(root, 'src', 'quytrinh.js'));
 const src = fs.readFileSync(path.join(__dirname, 'e2e-inan2.js'), 'utf8');
@@ -12,7 +13,7 @@ const {lot, seed, EXP1} = new Function(src.slice(src.indexOf('const nv ='), src.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-ti-')), out = path.join(dir, 'out'), inDir = path.join(dir, 'in');
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 const plain = xml => (xml.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || []).map(a => a.replace(/<[^>]+>/g, '')).join('|');
-const launch = async () => { const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox', '--proxy-server=http://127.0.0.1:9'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 'd.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: out, HAKQN_PRINT_DIR: inDir}});
+const launch = async (downloadDir = out) => { const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox', '--proxy-server=http://127.0.0.1:9'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 'd.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: downloadDir, HAKQN_PRINT_DIR: inDir}});
   const w = require('./_hd30').boc(await app.firstWindow()); w.errs = []; w.on('pageerror', e => w.errs.push(e.message)); w.on('dialog', d => d.accept()); await w.waitForSelector('#side'); return {app, w}; };
 
 (async () => {
@@ -95,5 +96,24 @@ const launch = async () => { const app = await electron.launch({executablePath: 
   const plt = pl ? plain(await (await JSZip.loadAsync(fs.readFileSync(pl))).file('word/document.xml').async('string')) : '';
   ok('phụ lục in lại, ký lại: nêu BM-01, hai lần in, hai lần ký, lý do “in lại: dữ liệu đã đổi” và “ký lại lần 2”', /PHỤ LỤC THEO DÕI IN LẠI, KÝ LẠI/.test(plt) && /BM-01/.test(plt) && /in lại: dữ liệu đã đổi/.test(plt) && /ký lại lần 2/.test(plt) && /in lần đầu/.test(plt), plt.slice(0, 500));
   ok('không có lỗi JavaScript', w.errs.length === 0, w.errs.join('|'));
-  await app.close(); process.exit(fail ? 1 : 0);
+  await app.close();
+  if (process.platform === 'win32' && process.env.HAKQN_E2E_NATIVE_CANCEL === '1') {
+    ({app, w} = await launch(''));
+    try {
+      const target = path.join(dir, 'native-out');
+      fs.mkdirSync(target);
+      await app.evaluate(({app}, dir) => app.setPath('downloads', dir), target);
+      await open('xuat');
+      await w.click('[data-xtab=all]');
+      await w.click('[data-act=chiXemTai]');
+      await execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        path.join(__dirname, '_cancel-save-dialog.ps1'), '-PackageSuffix', '_CHI_XEM.zip'], {timeout: 55000});
+      await w.getByText('Đã hủy lưu ZIP. Chọn tải lại khi cần.', {exact: true}).waitFor();
+      for (let i = 0; i < 30 && fs.readdirSync(target).length; i++) await w.waitForTimeout(100);
+      ok('Windows: hủy hộp thoại lưu ZIP Chỉ xem thật, báo đã hủy', /Đã hủy lưu ZIP/.test(await w.innerText('body')));
+      ok('Windows: hủy Chỉ xem không sinh tệp và không báo đã tải', !fs.readdirSync(target).length &&
+        !/Đã tải gói Chỉ xem/.test(await w.innerText('body')), fs.readdirSync(target).join(', '));
+    } finally { await app.close(); }
+  }
+  process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

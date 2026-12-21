@@ -22,7 +22,7 @@ function session(db, storage, st = HAKNhap.tao(HAKDelta.snapshot(db))) {
     window: {}, confirm: msg => { questions.push(msg); return true; }, note: msg => notes.push(msg), pushNote: msg => notes.push(msg)
   });
   vm.runInContext(recovery, ctx);
-  return {stages, st, notes, questions, badges, run: code => vm.runInContext(code, ctx)};
+  return {stages, st, notes, questions, badges, ctx, run: code => vm.runInContext(code, ctx)};
 }
 
 const data = (area, slip) => ({rs: {o: {id: 'o', forests: {
@@ -68,4 +68,28 @@ test('bản nháp cũ thiếu mốc so sánh được giữ riêng và không đ
   assert.deepEqual(reopened.questions, []);
   assert.equal(storage.has(key), false);
   assert.equal([...storage.values()][0], legacy);
+});
+
+test('gián đoạn khi đang hỏi mở bản nháp B: giữ bản tự lưu để lần sau khôi phục B', () => {
+  const storage = new Map(), old = data(9, 'CU'), active = session(old, storage);
+  for (const id of ['a', 'b']) {
+    active.st.loDirty.add(id);
+    old.rs.o.forests[id].info.dienTich++;
+  }
+  active.run('nhapTamGhi()');
+  const original = storage.get(key);
+  const interrupted = session(data(20, 'MOI'), storage);
+  interrupted.ctx.confirm = () => {
+    assert.equal(storage.get(key), original);
+    assert.ok([...storage.keys()].some(k => k.includes('.conflict.')));
+    throw Error('mô phỏng tiến trình dừng khi đang hỏi');
+  };
+  assert.throws(() => interrupted.run('nhapTamKhoiPhuc()'), /tiến trình dừng/);
+  const db = data(20, 'MOI'), next = session(db, storage);
+  next.run('nhapTamKhoiPhuc()');
+  assert.match(next.questions[0], /Lô B/);
+  assert.doesNotMatch(next.questions[0], /Lô A/);
+  assert.equal(db.rs.o.forests.a.info.dienTich, 20);
+  assert.equal(db.rs.o.forests.b.info.dienTich, 6);
+  assert.deepEqual(Object.keys(JSON.parse(storage.get(key)).lots), ['o|b']);
 });
