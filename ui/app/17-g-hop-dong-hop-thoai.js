@@ -179,7 +179,7 @@ function gsInitSel(k) {
   if (X.area.length) { if (!X.areaConflict && gsEmpty(T.fi.dienTich)) s.area = 0; }
   const ok = X.gps.map((g, i) => g.ok ? i : -1).filter(i => i >= 0);
   if (ok.length === 1 && gsEmpty(T.fi.lat)) s.gps = ok[0];
-  X.docs.forEach((dd, i) => { s.docs[i] = !T.giay.some(g => g.loai === dd.loai && (gsSame(g.so, dd.so) || !dd.so)); });
+  X.docs.forEach((dd, i) => { s.docs[i] = !lkGiayDaCo(T.giay, dd); });
   m.sel[k] = s;
 }
 function gsInitOwner() {
@@ -236,7 +236,7 @@ function gsMeter(e, rows) {
 function gsCount(e, rows) {
   const m = gs.m, s = m.sel[e.k]; if (!s) return {f: 0, g: 0, p: 0, d: 0};
   const T = gsTarget(e); let f = 0, g = 0, dd = 0;
-  if (s.on[0]) { e.X.fields.forEach(x => { if (x.key !== 'maRung' && s.f[x.key] && !gsSame(T.fi[x.key], x.value)) f++; }); if (typeof s.area === 'number') f++; e.X.docs.forEach((_, i) => { if (s.docs[i]) dd++; }); }
+  if (s.on[0]) { e.X.fields.forEach(x => { if (x.key !== 'maRung' && s.f[x.key] && !gsSame(T.fi[x.key], x.value)) f++; }); if (typeof s.area === 'number') f++; if (e.X.docs.length) dd = lkGiayCanThem(e.X.docs, s.docs, T.giay).length; }
   if (s.on[1] && typeof s.gps === 'number') g++;
   const p = s.on[2] ? gsWriteRows(rows, e).length : 0;
   return {f, g, p, d: dd};

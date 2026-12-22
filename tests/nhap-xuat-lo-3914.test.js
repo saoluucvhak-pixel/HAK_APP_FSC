@@ -66,19 +66,19 @@ test('Sheets: đổi biển đúng ID và ngày cân, không sửa nhầm hoặc
   assert.equal(Stage.commit(st).bienLog[0].ngay, row.ngay);
 });
 
-function contract(lots, selections) {
+function contract(lots, selections, docs = []) {
   const o = {id: 'o', info: {cccd: '012345678901'}, forests: Object.fromEntries(lots.map(f => [f.id, f]))};
-  const eff = lots.map((f, k) => ({k, code: f.info.maRung, f, X: {fields: [], area: [], docs: [], ref: []}}));
+  const eff = lots.map((f, k) => ({k, code: f.info.maRung, f, X: {fields: [], area: [], docs: docs[k] || [], ref: []}}));
   const rows = selections.flat();
   const m = {
-    d: {canhBaoNang: [], hd: 'HD01', owner: {fields: [], ref: []}}, sel: eff.map(() => ({on: [false, false, true]})),
+    d: {canhBaoNang: [], hd: 'HD01', owner: {fields: [], ref: []}}, sel: eff.map(e => ({on: [!!e.X.docs.length, false, true], docs: e.X.docs.map(() => true)})),
     own: {}, as: {}, sp: Object.fromEntries(rows.map(row => [row.key, true])), alias: {}, tay: new Set()
   };
   const stages = Object.fromEntries(lots.map(f => ['o|' + f.id, Stage.create(f)]));
   const saved = [], persisted = [], loCanSaoLuuSheets = new Set();
   const ctx = vm.createContext({
     window: {}, document: {addEventListener() {}}, gs: {m}, gsEff: () => eff, gsRows: () => rows,
-    gsOwnerCheck: () => ({o}), gsCount: e => ({f: 0, g: 0, p: selections[e.k].length, d: 0}),
+    gsOwnerCheck: () => ({o}), gsCount: e => ({f: 0, g: 0, p: selections[e.k].length, d: e.X.docs.length}),
     gsTarget: ({f}) => ({o, f, dx: f.dx, exists: true}), loKhoa: f => !!f.dung, gsRender() {}, gsDigits: esc,
     savedSnap: {}, loDirty: new Set(), loMoi: new Set(), chuNhap: new Map(), aliasNhap: new Map(), stages,
     stKeyOf: (o, f) => o + '|' + f, lk: {}, db: {rs: {o}}, gsWriteRows: (_, e) => selections[e.k],
@@ -92,7 +92,9 @@ function contract(lots, selections) {
       return {ok: true};
     }
   });
-  vm.runInContext(source('17-h-hop-dong-cap-nhat'), ctx);
+  const lookup = source('17-d-xem-truoc');
+  vm.runInContext(lookup.slice(lookup.indexOf('function lkGiayDaCo'), lookup.indexOf('function lkInitSel')) +
+    source('17-h-hop-dong-cap-nhat'), ctx);
   return {m, stages, saved, persisted, loCanSaoLuuSheets, run: () => vm.runInContext('gsApply(true)', ctx)};
 }
 
@@ -156,4 +158,13 @@ test('Google Sheets: phiếu đích mơ hồ ở lô B không ngăn lưu lô A',
   assert.deepEqual(h.saved, ['a']);
   assert.deepEqual(h.stages['o|b'].cur.pc, b.pc);
   assert.match(h.m.sum.join(' '), /Lô B: Không xác định được đúng phiếu P1/);
+});
+
+test('nhập theo hợp đồng sử dụng cùng quy tắc lọc giấy tờ đã có và giấy trùng trong nguồn', async () => {
+  const f = lot('a'), doc = {loai: 'Giấy chứng nhận QSDĐ', so: 'GCN-01'};
+  f.info.giayTo = [doc];
+  const h = contract([f], [[]], [[{...doc}, {...doc, so:'GCN-02'}, {...doc, so:'gcn-02'}]]);
+  await h.run();
+  assert.deepEqual(f.info.giayTo.map(g => g.so), ['GCN-01', 'GCN-02']);
+  assert.deepEqual(h.saved, ['a']);
 });

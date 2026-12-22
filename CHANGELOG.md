@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.18 — Khôi phục từng lô, sao lưu SQLite và xuất ZIP Chỉ xem
+- Ghi mốc khôi phục riêng cho lô đích, kể cả khi khôi phục dữ liệu giống bản đã lưu.
+- Giữ bản nháp hợp lệ của lô khác nếu ứng dụng dừng khi đang xử lý bản nháp xung đột.
+- Tạo gói sao lưu từng lô từ dữ liệu đã ghi vào SQLite.
+- Lọc giấy tờ trùng khi nhập Google Sheets theo lô hoặc theo hợp đồng.
+- Thông báo kết quả lưu ZIP Chỉ xem theo trạng thái thực tế của hộp thoại Windows.
+
 ## 3.9.17 — Bảo vệ bản nháp sau khôi phục và xác nhận lưu ZIP
 - Đối chiếu bản nháp theo từng lô với dữ liệu đã ghi. Bản nháp xung đột hoặc thiếu mốc đối chiếu được cất riêng. Các lô có bản nháp hợp lệ vẫn khôi phục được.
 - Google Sheets chỉ yêu cầu sao lưu trước lần ghi thực sự vào SQLite. Lỗi sao lưu giữ nguyên dữ liệu đã ghi và bản nháp đang sửa.

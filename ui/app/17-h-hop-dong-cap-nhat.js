@@ -128,7 +128,7 @@ async function gsApply(luu) {   // luu (3.9.12): ghi bản nháp rồi lưu ngay
       if (s.on[0]) {
         X.fields.forEach(x => { if (x.key !== 'maRung' && s.f[x.key] && !gsSame(f.info[x.key], x.value)) { f.info[x.key] = x.value; mark(f, x.key, x.src); ch++; line.f++; } });
         if (typeof s.area === 'number' && X.area[s.area] && !gsSame(f.info.dienTich, X.area[s.area].value)) { f.info.dienTich = X.area[s.area].value; mark(f, 'dienTich', X.area[s.area].src); ch++; line.f++; }
-        X.docs.forEach((dd, j) => { if (s.docs[j]) { f.info.giayTo = f.info.giayTo || []; f.info.giayTo.push({loai: dd.loai, ten: dd.ten, so: dd.so, ngayCap: dd.ngayCap, coQuan: '', hanDen: '', _src: {...dd.src, at, set}}); ch++; line.dd++; } });
+        for (const dd of X.docs.length ? lkGiayCanThem(X.docs, s.docs, f.info.giayTo) : []) { f.info.giayTo = f.info.giayTo || []; f.info.giayTo.push({loai: dd.loai, ten: dd.ten, so: dd.so, ngayCap: dd.ngayCap, coQuan: '', hanDen: '', _src: {...dd.src, at, set}}); ch++; line.dd++; }
         const refs = d.owner.ref.concat(X.ref);
         if (s.ref && refs.length && JSON.stringify((f.ref && f.ref.fields) || []) !== JSON.stringify(refs)) { f.ref = {at, set, hd: d.hd, cccd: d.cccd, fields: refs}; ch++; }
       }

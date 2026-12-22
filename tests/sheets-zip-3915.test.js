@@ -199,3 +199,22 @@ test('ZIP chờ kết quả lưu và báo hủy hoặc lỗi cho đúng lần t�
     } else assert.deepEqual(notes, []);
   }
 });
+
+test('Sheets không thêm lại giấy đã có và gộp giấy trùng trong một lần nhập', async () => {
+  const h = lookup({backup: () => ({ok: true})});
+  const d = {loai: 'Giấy chứng nhận QSDĐ', so: 'GCN-01', ngayCap: '01/12/2026'};
+  h.f.info.giayTo = [d];
+  h.run('target.giay = target.f.info.giayTo');
+  const F = h.lk.cand.forests[0];
+  F.docs = [{...d, so: '  gcn-01  '}];
+  h.lk.sel.docs[0] = true;
+  await h.run('lkApplySelection(false)');
+  assert.equal(h.f.info.giayTo.length, 1);
+  assert.deepEqual(h.events, []);
+
+  F.docs.push({...d, so: 'GCN-02'}, {...d, so: 'gcn-02'});
+  h.lk.sel.docs[1] = h.lk.sel.docs[2] = true;
+  await h.run('lkApplySelection(false)');
+  assert.deepEqual(h.f.info.giayTo.map(g => g.so), ['GCN-01', 'GCN-02']);
+  assert.deepEqual(h.events, ['backup', 'write']);
+});

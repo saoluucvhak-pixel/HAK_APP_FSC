@@ -10,11 +10,18 @@ const {_electron: electron} = require('playwright-core');
 const {saveStage: stSave, addXe} = require('./lib-stage');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
 const JSZip = require('jszip'), XLSX = require('xlsx');
+const LK = require('../src/lienket');
 const root = path.join(__dirname, '..'), L = require(path.join(root, 'src', 'lorung.js'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-lot-')), lotDir = path.join(dir, 'lo'), out = path.join(dir, 'out');
 let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; };
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const clone = o => JSON.parse(JSON.stringify(o));
+const loSauDoiChieu = (lo, db) => {
+  const expected = clone(lo);
+  LK.chuanLo(expected);
+  LK.noiDanhMuc(expected, db);
+  return expected;
+};
 
 const xe = (bien, ma) => ({_row: 2, maRung: ma, stt: '1', chuXe: 'CHỦ XE ' + bien, ngaySinh: '01/01/1980', cccd: bien === '92C-12345' ? '049000000077' : '049000000078', ngayCap: '01/01/2021', noiCap: 'CA', diaChi: 'Đà Nẵng', bienSo: bien, loaiXe: 'Xe tải', nguoiKy: 'Chủ xe', sdt: '0905123456'});
 const P = (stt, ngay, bien, so, kl) => ({_row: stt + 1, stt: String(stt), ngay, bienSo: bien, soPhieu: so, kl, noiGiao: 'Cảng dăm Kỳ Hà', ghiChu: ''});
@@ -64,10 +71,22 @@ const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window
   await openForest(w, 'own1', 'fa', 'xuat');
   const ttvc0 = await exportText(w, 'ttvc'), hdvc0 = await exportText(w, 'hdvc'), gk0 = await exportText(w, 'gk');
   ok('lô A có hợp đồng khoán (tiền công) xuất được và có số tiền', nums(gk0).length > 3 && /TRẦN TỔ TRƯỞNG/.test(gk0), gk0.slice(0, 200));
-  await w.click('[data-ftab=finfo]'); await w.click('#lotBackupBtn'); await w.waitForTimeout(600);
+  await w.click('[data-ftab=finfo]');
+  // Dữ liệu chỉ có ở giao diện, mô phỏng lần ghi chưa được SQLite xác nhận.
+  const oldAddress = await w.evaluate(() => {
+    const owner = window.__hak.nhapTest.db().rs.own1;
+    const old = owner.info.diaChi;
+    owner.info.diaChi = 'ĐỊA CHỈ CHƯA GHI VÀO SQLITE';
+    return old;
+  });
+  await w.click('#lotBackupBtn'); await w.waitForTimeout(600);
+  await w.evaluate(address => { window.__hak.nhapTest.db().rs.own1.info.diaChi = address; }, oldAddress);
   const fileA = lotFiles().find(f => /^HAKQN_LoRung_R-A_\d{4}-\d{2}-\d{2}\.json$/.test(f));
   ok('sao lưu lô: tên file HAKQN_LoRung_<MaLo>_<Ngay>.json', !!fileA, JSON.stringify(lotFiles()));
   const fullA = path.join(lotDir, fileA), txtA = fs.readFileSync(fullA, 'utf8'), pkgA = JSON.parse(txtA);
+  const source = (await dbOf(w)).rs.own1;
+  ok('sao lưu lô lấy đúng chủ rừng và lô đã ghi từ SQLite', pkgA.chuRung.info.diaChi === source.info.diaChi &&
+    !txtA.includes('ĐỊA CHỈ CHƯA GHI VÀO SQLITE') && JSON.stringify(pkgA.lo) === JSON.stringify(source.forests.fa));
   ok('file chứa đúng một lô: loại gói, phiên bản định dạng, thời điểm xuất, mã lô, nhận diện chủ', pkgA.loai === 'HAKQN_LO_RUNG' && pkgA.dinhDang === 1 && !!pkgA.xuatLuc && pkgA.maLo === 'R-A' && pkgA.chuRung.info.cccd === '049067005459' && !pkgA.chuRung.forests);
   ok('file không lẫn lô khác, chủ khác, tra cứu hay đăng nhập', !/R-B|R-C|TRẦN THỊ HAI|049067005460|lookup|token|refresh/i.test(txtA));
   ok('file mang theo công ty và địa chỉ giao đã chốt', pkgA.lo.info.muaHang.diaChi === 'KCN Điện Nam – Điện Ngọc, Quảng Nam');
@@ -106,7 +125,7 @@ const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window
   await restoreMenu(w); await w.check('input[name=lotAct][value=thay]'); await w.click('[data-act=lotGo]'); await w.waitForTimeout(600);
   let d2 = await dbOf(w);
   const draftsAfter = await lotDrafts(w);
-  ok('thay đúng lô A: A trở lại đúng bản sao lưu', JSON.stringify(d2.rs.own1.forests.fa) === JSON.stringify(pkgA.lo));
+  ok('thay đúng lô A: dữ liệu theo bản sao lưu sau đối chiếu danh mục đích', JSON.stringify(d2.rs.own1.forests.fa) === JSON.stringify(loSauDoiChieu(pkgA.lo, d2)));
   ok('lô B của cùng chủ giữ nguyên (kể cả phần sửa sau sao lưu)', JSON.stringify(d2.rs.own1.forests.fb) === JSON.stringify(editedDb.rs.own1.forests.fb) && d2.rs.own1.forests.fb.pc.length === 2);
   ok('hồ sơ chủ khác giữ nguyên', JSON.stringify(d2.rs.own2) === JSON.stringify(editedDb.rs.own2));
   ok('thay lô A: bỏ bản nháp cũ của đúng lô A, bản nháp lô B giữ nguyên từng byte', !draftsAfter['own1|fa'] && draftsAfter['own1|fb'] === draftsBefore['own1|fb']);
@@ -161,7 +180,7 @@ const lotDrafts = w => w.evaluate(() => Object.fromEntries(Object.entries(window
   await w.click('[data-act=lotGo]'); await w.waitForTimeout(700);
   let dn = await dbOf(w); const o9 = Object.values(dn.rs)[0], f9 = o9 && Object.values(o9.forests)[0];
   ok('máy mới: tạo chủ và lô, đủ bản ghi', !!f9 && o9.info.cccd === '049067005459' && f9.nc.length === 3 && f9.dx.length === 2 && f9.pc.length === 2);
-  ok('máy mới: dữ liệu lô giống hệt bản sao lưu', JSON.stringify(f9) === JSON.stringify(pkgA.lo));
+  ok('máy mới: dữ liệu lô theo bản sao lưu sau đối chiếu danh mục đích', JSON.stringify(f9) === JSON.stringify(loSauDoiChieu(pkgA.lo, dn)));
   ok('máy mới: tổng tấn khớp (21,75)', L.sumKl(f9.pc) === 21.75);
   ok('máy mới: không lẫn dữ liệu lô khác', Object.keys(dn.rs).length === 1 && Object.keys(o9.forests).length === 1);
   await openForest(w, Object.keys(dn.rs)[0], Object.keys(o9.forests)[0], 'xuat');

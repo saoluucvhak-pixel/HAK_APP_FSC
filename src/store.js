@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
 const LoRung = require('./lorung');
+const DRAFT_RESTORE = 'lk:draft-restore:';   // khóa nội bộ của SQLite, không đi theo gói hồ sơ
 
 // Mỗi phần tử nâng cấp từ version (i) lên (i+1). Không sửa phần tử đã phát hành, chỉ thêm phần tử mới.
 const MIGRATIONS = [
@@ -274,9 +275,13 @@ class Store {
     if (rev !== this.rev) throw Error('Dữ liệu đã đổi trong khi đối chiếu bản nháp.');
     const forest = this.db.prepare('SELECT owner_id, hash FROM forests WHERE id = ?');
     const owner = this.db.prepare('SELECT hash FROM owners WHERE id = ?');
+    const restored = this.db.prepare('SELECT value FROM meta WHERE key = ?');
     return Object.fromEntries(lots.map(([key, checkOwner]) => {
       const [oid, fid] = key.split('|'), row = forest.get(fid);
-      return [key, [row ? [row.owner_id, row.hash] : null, checkOwner ? owner.get(oid)?.hash ?? null : null]];
+      const base = row ? [row.owner_id, row.hash] : null;
+      const mark = row && restored.get(DRAFT_RESTORE + fid);
+      if (mark) base.push(mark.value);
+      return [key, [base, checkOwner ? owner.get(oid)?.hash ?? null : null]];
     }));
   }
   _coBangGoi() { if (this._goiOk == null) this._goiOk = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chot_goi'").get(); return this._goiOk; }
@@ -380,7 +385,7 @@ class Store {
     haveC.forEach((h, id) => { if (!keepC.has(id) && this._kiemKhoaCongTy(id, null) !== 'giu') { st.delC.run(id); changed++; } });
     const dmBang = this._coBangDM(), laDM = k => dmBang && DM_BANG.includes(k) && Array.isArray(side[k]);
     if (dmBang) DM_BANG.forEach(k => { changed += this._ghiDM(k, laDM(k) ? side[k] : null); });   // danh mục theo dòng; không phải mảng thì lưu ở meta như cũ
-    const metaKeys = Object.keys(side).filter(k => k !== 'rs' && k !== 'v' && k !== 'congTy' && !laDM(k) && side[k] !== undefined);
+    const metaKeys = Object.keys(side).filter(k => k !== 'rs' && k !== 'v' && k !== 'congTy' && !k.startsWith(DRAFT_RESTORE) && !laDM(k) && side[k] !== undefined);
     this.db.prepare("DELETE FROM meta WHERE key NOT LIKE 'lk:%' AND key NOT IN (" + (metaKeys.map(() => '?').join(',') || "''") + ')').run(...metaKeys);
     metaKeys.forEach(k => st.putMeta.run(k, JSON.stringify(side[k])));
     return changed;
@@ -516,6 +521,10 @@ class Store {
       changed += this._writeSide(db, t);
       rows.owners.forEach(o => { if (have.get(o.id) !== o.hash) { st.upO.run({...o, t}); changed++; } });
       rows.forests.forEach(f => { this._ghiGoi(f.id, f.goi); if (haveF.get(f.id) !== f.hash + '|' + f.owner_id) { const {goi: _g, ...r} = f; st.upF.run({...r, t}); changed++; } });
+      // Mốc khôi phục đi cùng giao dịch, kể cả khi nội dung lô trùng từng byte.
+      for (const fid of opts.restoredForestIds || []) {
+        if (keepF.has(fid)) st.putMeta.run(DRAFT_RESTORE + fid, JSON.stringify(crypto.randomUUID()));
+      }
       goneO.forEach(id => { st.delO.run(id); changed++; });
       goneF.forEach(id => { if (haveF.has(id)) { st.delF.run(id); changed++; } });
       if (this._coBangGoi() && (goneO.length || goneF.length || !keepF.size)) this.db.prepare('DELETE FROM chot_goi WHERE forest_id NOT IN (SELECT id FROM forests)').run();
@@ -760,11 +769,14 @@ class Store {
     }
     let goiLichSu = opts && opts.goiLichSu;
     if (!goiLichSu && lsFile) goiLichSu = lsFile.filter(g => !nhan || nhan.has(String(g.forest_id))).map(g => Object.assign({}, g, {forest_id: nhan ? nhan.get(String(g.forest_id)) : String(g.forest_id)}));
-    if (strategy !== 'replace' && (!goiLichSu || !goiLichSu.length) && JSON.stringify(next) === JSON.stringify(cur)) {
+    const restoredForestIds = strategy === 'replace'
+      ? Object.values(next.rs || {}).flatMap(o => Object.keys(o.forests || {}))
+      : strategy === 'overwrite' ? [...new Set(nhan.values())] : [];
+    if (strategy !== 'replace' && !restoredForestIds.length && (!goiLichSu || !goiLichSu.length) && JSON.stringify(next) === JSON.stringify(cur)) {
       return {backup: null, counts: Store.counts(cur), goiCu: 0, goiBoQua: lsBoQua, ...(rieng && {dich})};
     }
     const backup = this.snapshotFile('truoc-khoi-phuc', {keep: 20});   // giữ 20 bản gần nhất (như truoc-xoa): mỗi bản là cả cơ sở dữ liệu, không để thư mục sao lưu lớn mãi
-    const kq = this.save(next, {allowBulkDelete: strategy === 'replace', boQuaKhoa: strategy === 'replace', preserveMissingOwners: strategy !== 'replace', goiLichSu});   // khôi phục THAY TOÀN BỘ là thao tác chủ động; overwrite chỉ thay lô trùng nên vẫn bị khóa chỉ đọc chặn
+    const kq = this.save(next, {allowBulkDelete: strategy === 'replace', boQuaKhoa: strategy === 'replace', preserveMissingOwners: strategy !== 'replace', goiLichSu, restoredForestIds});   // khôi phục THAY TOÀN BỘ là thao tác chủ động; overwrite chỉ thay lô trùng nên vẫn bị khóa chỉ đọc chặn
     return {backup, counts: Store.counts(this.load()), goiCu: kq.goiCu || 0, goiBoQua: lsBoQua, ...(rieng && {dich})};
   }
 
@@ -781,7 +793,7 @@ class Store {
     LK.chuanLo(forest);
     LK.noiDanhMuc(forest, r.next);
     const backup = this.snapshotFile('truoc-khoi-phuc-lo', {keep: 20});
-    this.save(r.next, {preserveMissingOwners: true});
+    this.save(r.next, {preserveMissingOwners: true, restoredForestIds: [r.forestId]});
     return {backup, plan: r.plan, doi: true, ownerId: r.ownerId, forestId: r.forestId};
   }
 

@@ -26,7 +26,7 @@ test('drafts are isolated by product, company, database and account', t => {
   assert.equal(access(dir, binding, owner, 'read'), '{"lots":{}}');
 });
 
-test('archiving a conflict moves exactly the observed draft within its original scope', t => {
+test('archiving a conflict copies exactly the observed draft and keeps the active file within its original scope', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-draft-conflict-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const binding = {productId: 'fsc', marker: '4001234567', databaseId: 'database'};
@@ -36,5 +36,6 @@ test('archiving a conflict moves exactly the observed draft within its original 
   assert.throws(() => access(dir, binding, principal, 'archive', '{}'), /đã thay đổi/);
   const copy = access(dir, binding, principal, 'archive', payload);
   assert.equal(fs.readFileSync(copy, 'utf8'), payload);
-  assert.equal(access(dir, binding, principal, 'read'), null);
+  assert.equal(access(dir, binding, principal, 'read'), payload);
+  assert.equal(access(dir, binding, principal, 'archive', payload), copy);
 });

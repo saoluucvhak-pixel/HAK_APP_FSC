@@ -100,7 +100,7 @@ contextBridge.exposeInMainWorld('hak', {
   backupTo: () => ipcRenderer.invoke('backup:to'),
   backupSaveAs: () => ipcRenderer.invoke('backup:saveAs'),
   lotRemove: (oid, fid) => ipcRenderer.invoke('lot:remove', oid, fid),
-  lotSave: pkg => ipcRenderer.invoke('lot:save', pkg),
+  lotSave: (oid, fid) => ipcRenderer.invoke('lot:save', oid, fid),
   lotOpen: p => ipcRenderer.invoke('lot:open', p),
   lotApply: (pkg, action) => ipcRenderer.invoke('lot:apply', pkg, action),
   settings: {

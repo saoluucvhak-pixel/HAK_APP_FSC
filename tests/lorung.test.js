@@ -295,3 +295,26 @@ test('Lô 3b (T-05): applyImport skip/overwrite/both nối danh mục giữa hai
     assert.strictEqual(fb.hdvc[0].benKy.nguoiId, ngB.id);
   }
 });
+
+test('mốc bản nháp đổi theo đúng lô được thay kể cả khi nội dung trùng, và sống qua lần mở lại', t => {
+  const d = tmp();
+  const s = open(d);
+  t.after(() => { if (s.db.open) s.db.close(); fs.rmSync(d, {recursive: true, force: true}); });
+  s.save(base());
+  const pkg = L.seal(L.exportLot(s.load(), 'o1', 'fa'), sha);
+  s.applyLot(pkg, 'thay');
+  const keys = [['o1|fa', false], ['o1|fb', false]];
+  const before = s.draftBases(keys, s.rev), data = s.load();
+  assert.equal(s.applyLot(pkg, 'thay').doi, true);
+  assert.deepStrictEqual(s.load(), data);
+  const after = s.draftBases(keys, s.rev);
+  assert.deepStrictEqual(after['o1|fa'][0].slice(0, 2), before['o1|fa'][0].slice(0, 2));
+  assert.notDeepStrictEqual(after['o1|fa'], before['o1|fa']);
+  assert.deepStrictEqual(after['o1|fb'], before['o1|fb']);
+  s.save(data);
+  assert.deepStrictEqual(s.draftBases(keys, s.rev), after);
+  s.db.close();
+  const reopened = open(d);
+  try { assert.deepStrictEqual(reopened.draftBases(keys, reopened.rev), after); }
+  finally { reopened.db.close(); }
+});
