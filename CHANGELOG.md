@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.9.19 — Vá thư viện công cụ dựng bộ cài
+- Nâng semver trong công cụ dựng bộ cài (app-builder-lib) lên 7.8.6, vá lỗi ReDoS GHSA-rfgr-cjwv-66j6. Chức năng và dữ liệu không đổi so với 3.9.18.
+
 ## 3.9.18 — Khôi phục từng lô, sao lưu SQLite và xuất ZIP Chỉ xem
 - Ghi mốc khôi phục riêng cho lô đích, kể cả khi khôi phục dữ liệu giống bản đã lưu.
 - Giữ bản nháp hợp lệ của lô khác nếu ứng dụng dừng khi đang xử lý bản nháp xung đột.
