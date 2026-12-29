@@ -63,7 +63,8 @@ function readVc(form) {
     vanChuyen: {
       ...old,   // giữ dữ liệu bậc cũ (không dùng nữa) để không mất dữ liệu
       mode: ['tanKm', 'coDinh'].includes(fd.get('vcMode')) ? fd.get('vcMode') : 'tanKm',   // tanDoan chỉ còn khi hồ sơ cũ chưa chọn lại
-      donGiaKm: toDec(fd.get('vcKm')), coDinh: toDec(fd.get('vcCoDinh')), tuNgay: trim(fd.get('vcTu'))
+      donGiaKm: readInputNumber(fd.get('vcKm')), coDinh: readInputNumber(fd.get('vcCoDinh')),   // theo Cài đặt → Hiển thị số (kiểu quốc tế: 180,000 = 180000)
+      tuNgay: trim(fd.get('vcTu'))
     }
   };
 }
@@ -142,7 +143,7 @@ function xoaDoi() {
 }
 function saveDoi(form, nhap) {
   const f = curForest(), t = f && curTeam(f); if (!t) return;
-  const dt = trim(form.elements.dienTich.value), v = dt ? toDec(dt) : null;
+  const dt = trim(form.elements.dienTich.value), v = dt ? readInputNumber(dt) : null;   // theo Cài đặt → Hiển thị số như các ô diện tích khác
   if (dt && !(typeof v === 'number' && v > 0)) return formMsg(form, chuaLuu(nhap) + 'diện tích của đội phải là số lớn hơn 0 (ha) hoặc để trống');
   const patch = {ten: trim(form.elements.ten.value), dienTich: v}; if (form.elements.benNK) { patch.benNhanKhoan = benTuGiaTri(form.elements.benNK.value);
   const daCo = t.benNhanKhoan && patch.benNhanKhoan && t.benNhanKhoan.doiTuongId === patch.benNhanKhoan.doiTuongId && (t.benNhanKhoan.nguoiId || '') === (patch.benNhanKhoan.nguoiId || '') && t.benNhanKhoanBan; patch.benNhanKhoanBan = daCo ? t.benNhanKhoanBan : benNhanKhoanChup(patch.benNhanKhoan); }   // chụp khi chọn bên mới; giữ bản chụp khi không đổi   // 3.0: liên kết bên nhận khoán
@@ -175,7 +176,7 @@ function saveHd(form, nhap) {
   const fd = new FormData(form), g = k => trim(fd.get(k)), e = [];
   let cuoc = null;
   if (fd.get('rieng')) {
-    cuoc = {mode: ['tanKm', 'coDinh'].includes(fd.get('vcMode')) ? fd.get('vcMode') : 'tanKm', coDinh: toDec(g('vcCoDinh')), donGiaKm: toDec(g('vcKm')), tuNgay: g('vcTu')};
+    cuoc = {mode: ['tanKm', 'coDinh'].includes(fd.get('vcMode')) ? fd.get('vcMode') : 'tanKm', coDinh: readInputNumber(g('vcCoDinh')), donGiaKm: readInputNumber(g('vcKm')), tuNgay: g('vcTu')};
     if (cuoc.coDinh === 'x' || cuoc.donGiaKm === 'x') e.push('đơn giá vận chuyển phải là số');
     if (cuoc.tuNgay && !parseVN(cuoc.tuNgay)) e.push('ngày vận chuyển phải đúng dd/mm/yyyy');
     if (cuoc.mode === 'coDinh' && !(cuoc.coDinh > 0)) e.push('chưa nhập đơn giá cố định');
