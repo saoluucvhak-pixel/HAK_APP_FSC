@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.20 — Sửa ô khối lượng khi sửa phiếu cân và kiểu số quốc tế ở ô cước
+- Hộp thoại Sửa phiếu điền ô Khối lượng (tấn) bằng dấu chấm thập phân, phiếu cân có khối lượng chính xác đến kg không còn bị báo "Khối lượng không hợp lệ" khi lưu.
+- Đơn giá vận chuyển (cố định, tấn/km của lô và của đội xe) và diện tích đội đọc, hiển thị theo Cài đặt → Hiển thị số. Kiểu Việt Nam (mặc định) đọc như cũ.
+
 ## 3.9.19 — Vá thư viện công cụ dựng bộ cài
 - Nâng semver trong công cụ dựng bộ cài (app-builder-lib) lên 7.8.6, vá lỗi ReDoS GHSA-rfgr-cjwv-66j6. Chức năng và dữ liệu không đổi so với 3.9.18.
 
