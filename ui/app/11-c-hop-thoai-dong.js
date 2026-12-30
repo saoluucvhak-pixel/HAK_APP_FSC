@@ -13,6 +13,8 @@ const ST_FIELDS = {
 const ST_NORM = {nc: normNC, dx: normDX, pc: normPC};
 const stm = {kind: '', id: null, vals: {}, parent: null, errs: [], kyKhac: '', kyKhacMo: false};   // trạng thái hộp thoại đang mở (parent: hộp thoại phiếu cân chờ quay lại sau khi thêm xe)
 const stStr = v => v == null ? '' : typeof v === 'number' ? String(v).replace('.', ',') : String(v);
+/* ô Khối lượng (tấn) của phiếu cân: điền dấu chấm thập phân (25.345), dạng mà bộ đọc tấn (HAKSo.parseKl, don 'tan') đọc lại được; "25,345" bị coi là mơ hồ và chặn Lưu */
+const stStrO = (kind, k, v) => kind === 'pc' && k === 'kl' && typeof v === 'number' ? String(v) : stStr(v);
 function stAct(act, el) {
   const kind = el.dataset.kind, i = el.dataset.i != null ? +el.dataset.i : null;
   if (act !== 'stSave' && act !== 'stClose') pcGanBao = null;   // 3.0: khung xem trước phiếu nạp chỉ hiện ngay sau lượt nạp; thao tác khác trên bản nháp thì ẩn (bấm Lưu bị chặn vẫn giữ để xử lý)
@@ -35,7 +37,7 @@ function stOpen(kind, idx, vals, parent) {
   const st = stGet(true); if (!st) return;
   const row = idx != null ? st.cur[kind][idx] : null;
   stm.kind = kind; stm.id = row ? row._id : null; stm.parent = parent || null; stm.errs = []; stm.kyKhac = ''; stm.kyKhacMo = false;
-  stm.vals = vals || Object.fromEntries(ST_FIELDS[kind].map(([k]) => [k, row ? stStr(row[k]) : (k === 'nguoiKy' ? 'Chủ xe' : k === 'vaiTro' ? 'Công nhân' : k === 'danhXung' ? 'Ông' : '')]));
+  stm.vals = vals || Object.fromEntries(ST_FIELDS[kind].map(([k]) => [k, row ? stStrO(kind, k, row[k]) : (k === 'nguoiKy' ? 'Chủ xe' : k === 'vaiTro' ? 'Công nhân' : k === 'danhXung' ? 'Ông' : '')]));
   if (!row && !vals && kind === 'pc') stm.vals.trangThai = 'OK';
   stRender();
 }
