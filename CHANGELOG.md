@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.9.21 — Hợp đồng chỉ in vị trí đang có người
+- Hợp đồng giao khoán (BM-01), Biên bản nghiệm thu thanh lý (BM-14) và Giấy ủy quyền (BM-20) chỉ in đơn giá của vị trí đang có người trong đội. Vị trí đã có đơn giá nhưng không có người không còn in ra kèm chữ "chưa có người ở vị trí này". Số tiền, đơn giá bình quân và dữ liệu đã lưu không đổi.
+
 ## 3.9.20 — Sửa ô khối lượng khi sửa phiếu cân và kiểu số quốc tế ở ô cước
 - Hộp thoại Sửa phiếu điền ô Khối lượng (tấn) bằng dấu chấm thập phân, phiếu cân có khối lượng chính xác đến kg không còn bị báo "Khối lượng không hợp lệ" khi lưu.
 - Đơn giá vận chuyển (cố định, tấn/km của lô và của đội xe) và diện tích đội đọc, hiển thị theo Cài đặt → Hiển thị số. Kiểu Việt Nam (mặc định) đọc như cũ.
