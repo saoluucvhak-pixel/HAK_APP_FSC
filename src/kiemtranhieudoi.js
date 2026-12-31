@@ -334,13 +334,13 @@
     const khoanSuyRa = rec => {
       const rs = rec.info; if (isDirect(rs)) return null;
       const pr = payRows(rec, {}); if (pr.plan.ngc || !pr.khoan.ok) return null;
-      const bs = basisOf(rs), pos = ctx.chucDanhAll().map(cd => { const n = rec.nc.filter(r => r.chucDanh === cd).length; return {cd, n, rate: rateOf(rs, {chucDanh: cd})}; }).filter(x => x.n > 0 || x.rate > 0);   // vị trí của danh mục đang có người hoặc đã có đơn giá
-      const used = pos.filter(x => x.n > 0), k = pr.khoan;
-      const formula = '(' + used.map(x => x.n + ' × ' + ctx.fmt(x.rate)).join(' + ') + ') ÷ ' + k.N + ' người = ' + ctx.HAKKhoan.fmtPrice(k.sumRates) + ' ÷ ' + k.N + ' = ' + ctx.HAKKhoan.fmtPrice(k.price) + ' ' + bs.unit;
-      return {pr, k, bs, pos, used, formula, price: ctx.HAKKhoan.fmtPrice(k.price), qty: bs.qty === 'ha' ? 'diện tích' : 'sản lượng'};
+      const bs = basisOf(rs), pos = ctx.chucDanhAll().map(cd => { const n = rec.nc.filter(r => r.chucDanh === cd).length; return {cd, n, rate: rateOf(rs, {chucDanh: cd})}; }).filter(x => x.n > 0);   // chỉ vị trí đang có người trong đội; vị trí chỉ có đơn giá không in ra hợp đồng
+      const k = pr.khoan;
+      const formula = '(' + pos.map(x => x.n + ' × ' + ctx.fmt(x.rate)).join(' + ') + ') ÷ ' + k.N + ' người = ' + ctx.HAKKhoan.fmtPrice(k.sumRates) + ' ÷ ' + k.N + ' = ' + ctx.HAKKhoan.fmtPrice(k.price) + ' ' + bs.unit;
+      return {pr, k, bs, pos, formula, price: ctx.HAKKhoan.fmtPrice(k.price), qty: bs.qty === 'ha' ? 'diện tích' : 'sản lượng'};
     };
-    /* Đơn giá khoán theo TỪNG vị trí: luôn liệt kê đủ cả ba vị trí (Tổ trưởng, Công nhân khai thác, Công nhân cưa), kể cả khi chưa có người ở vị trí đó */
-    const roleRates = rec => ctx.chucDanhAll().filter(cd => rec.nc.some(r => r.chucDanh === cd) || rateOf(rec.info, {chucDanh: cd}) > 0).map(cd => { const n = rec.nc.filter(r => r.chucDanh === cd).length; const rate = rateOf(rec.info, {chucDanh: cd}); return cd + ': ' + (rate ? ctx.fmt(rate) : '………') + ' ' + basisOf(rec.info).unit + (n ? ' (' + n + ' người)' : ' (hiện chưa có người ở vị trí này)'); });
+    /* Đơn giá khoán theo TỪNG vị trí đang có người trong đội. Vị trí không có người thì không in, kể cả khi đã có đơn giá */
+    const roleRates = rec => ctx.chucDanhAll().filter(cd => rec.nc.some(r => r.chucDanh === cd)).map(cd => { const n = rec.nc.filter(r => r.chucDanh === cd).length; const rate = rateOf(rec.info, {chucDanh: cd}); return cd + ': ' + (rate ? ctx.fmt(rate) : '………') + ' ' + basisOf(rec.info).unit + ' (' + n + ' người)'; });
     /* Ngày tham chiếu để chọn bản định mức BHLĐ có hiệu lực: danh sách cấp phát BM-02 theo ngày cấp phát (hoặc ngày bắt đầu khai thác); hợp đồng lao động BM-03 theo ngày bắt đầu hợp đồng, ngày ký, hoặc ngày bắt đầu khai thác */
     const normRefCapPhat = (rec, ex) => { const e = ex || rec.exp || {}; return ctx.HAKDates.isValid(e.capNgay) ? e.capNgay : (rec.info.tuNgay || ''); };
     const normRefHDLD = (rec, ex) => { const e = ex || rec.exp || {}; return [rec.info.ngayBDLD, e.ngayKy, rec.info.ngayKyHopDong, rec.info.tuNgay].find(x => ctx.HAKDates.isValid(x)) || ''; };
