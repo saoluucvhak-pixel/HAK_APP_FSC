@@ -3,7 +3,7 @@
  * bằng chính ô chọn file Excel của công cụ (tạo một bảng tính có đúng các cột công cụ yêu cầu), nên cách đọc dữ liệu, xem trước, in và tải PDF giống hệt bản gốc.
  * Hàm thuần: dùng ở giao diện (tạo bảng) và ở tiến trình chính (tạo mã nạp dữ liệu). */
 (function (root) {
-  /* 3.9.22: cột cuối 'Ghi chú' là ghi chú riêng của từng phiếu (file nhập, hộp thoại sửa phiếu). Công cụ gốc không đọc cột này; chỉ bản nhúng in ra khi người dùng chọn. */
+  /* 3.9.23: cột cuối 'Ghi chú' gồm nguồn khối lượng xe (3.9.22, ghiChuXe) và ghi chú riêng của phiếu (file nhập, hộp thoại sửa phiếu). Công cụ gốc không đọc cột này; bản nhúng chỉ in khi người dùng chọn. */
   const HEAD = ['Số phiếu', 'Ngày cân 1', 'Giờ cân 1', 'Ngày cân 2', 'Giờ cân 2', 'Biển số 1', 'Cân 1', 'Cân 2', 'KL', 'Khách hàng', 'Địa chỉ', 'ĐG_AD', 'Thành tiền', 'Trạng thái', 'Ghi chú'];
   /* ===== Ngày cân 2 =====
    * Nguồn nhập (Excel, Google Sheets) thường chỉ có ngày cân 1 cùng giờ cân 1, giờ cân 2. Ngày cân 2 được SUY RA: giờ cân 2 sớm hơn giờ cân 1 nghĩa là cân qua nửa đêm
@@ -45,13 +45,15 @@
     return w;
   }
   const kgOf = p => (typeof p.klKg === 'number' && p.klKg > 0) ? p.klKg : (typeof p.kl === 'number' && p.kl > 0 ? Math.round(p.kl * 1000) : '');
+  const nguonXe = p => !p || !p.canDm ? '' : p.canDm.phieu ? 'phiếu ' + p.canDm.phieu.so + ' ngày ' + p.canDm.phieu.ngay : 'danh mục';
+  const ghiChuXe = p => nguonXe(p) ? 'Khối lượng xe theo ' + nguonXe(p) : '';   // in ở dòng “Ghi chú” của phiếu có cân lần 1, cân lần 2 tính từ khối lượng xe (HAKStage.canTheoXe)
   /* Bảng dữ liệu: dòng tiêu đề + mỗi phiếu cân một dòng. KL tính bằng kg; Địa chỉ = địa điểm rừng (in ở dòng “Địa chỉ rừng”); khách hàng trống thì lấy chủ rừng.
    * Đơn giá (đồng/tấn; dưới 100.000 là đồng/kg) và Thành tiền lấy từ phiếu cân (file nhập hoặc Google Sheets); thiếu thành tiền thì công cụ tự tính = khối lượng × đơn giá làm tròn xuống nghìn đồng; thiếu giá thì in 0. */
   function aoa(rec) {
     const info = rec.info || {}, owner = String(info.ten || '').trim();
+    const ghiChuIn = p => [ghiChuXe(p), String(p.ghiChu == null ? '' : p.ghiChu).replace(/\s+/g, ' ').trim()].filter(Boolean).join('; ');
     return [HEAD.slice()].concat((rec.pc || []).map(p => [String(p.soPhieu || ''), p.ngay || '', p.gioCan1 || '', ngay2Of(p).ngay, p.gioCan2 || '', p.bienSo || '', typeof p.can1 === 'number' ? p.can1 : '', typeof p.can2 === 'number' ? p.can2 : '', kgOf(p),
-      p.khachHang || owner, p.diaChi || info.diaDiem || '', typeof p.donGia === 'number' && p.donGia > 0 ? p.donGia : '', typeof p.thanhTien === 'number' && p.thanhTien > 0 ? p.thanhTien : '', p.trangThai || '',
-      String(p.ghiChu == null ? '' : p.ghiChu).replace(/\s+/g, ' ').trim()]));
+      p.khachHang || owner, p.diaChi || info.diaDiem || '', typeof p.donGia === 'number' && p.donGia > 0 ? p.donGia : '', typeof p.thanhTien === 'number' && p.thanhTien > 0 ? p.thanhTien : '', p.trangThai || '', ghiChuIn(p)]));
   }
   /* Một khung nhìn chuẩn của phiếu cân để in, DÙNG CHUNG cho mọi nguồn (nhập file ở rừng, đưa từ Google Sheets, cập nhật biển số): chỉ đọc các trường chuẩn
    * soPhieu, ngay, gioCan1/2, bienSo, can1/2, klKg (hoặc kl tấn), khachHang. Phiếu thiếu trường nào vẫn in được (phần đó để trống) nhưng được báo để bổ sung. */
@@ -103,7 +105,7 @@
             kh: String(r[9]).trim(), dc: String(r[10]).trim(), ag: num(r[11]), tc: null, tn: num(r[12]), tt: String(r[13]).trim(), ct: '', gc: String(r[14] == null ? '' : r[14]).trim()}];
         });
         rows.forEach((r, id) => { r.id = id; });
-        /* 3.9.22: in chi tiết ghi chú của từng phiếu khi được chọn (mặc định không in). Dòng “Ghi chú” của phiếu gốc chỉ in ghi chú chung;
+        /* 3.9.23: in chi tiết ghi chú của từng phiếu khi được chọn (mặc định không in). Dòng “Ghi chú” của phiếu gốc chỉ in ghi chú chung;
          * khi chọn, dòng đó in ghi chú chung và ghi chú riêng của phiếu, nối bằng “; ”, chữ tự thu nhỏ cho vừa dòng. Bỏ chọn thì phiếu in y như công cụ gốc. */
         const slipGoc = window.hakSlipGoc || (window.hakSlipGoc = slipHTML);
         slipHTML = !input.ghiChu ? slipGoc : (it, o, top, low) => {
@@ -131,6 +133,6 @@
     const payload = JSON.stringify({data, co, dark, ghiChu: !!(opts && opts.ghiChu === true)}).replace(/\u2028|\u2029/g, '');
     return 'window.hakNapPhieuDaLuu(' + payload + ',' + JSON.stringify(SIMPLE_CSS + '#theme{display:none!important}') + ')';
   }
-  const api = {HEAD, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};
+  const api = {nguonXe, ghiChuXe, HEAD, kgOf, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKPhieuCan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

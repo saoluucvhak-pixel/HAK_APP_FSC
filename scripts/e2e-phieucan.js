@@ -58,7 +58,7 @@ const P = (stt, so, bien, c1, c2, kg, kh, g1, g2, gia, tien) => ({donGia: gia ==
   clearOut();
   await frame.locator('#pdf').evaluate(button => button.click());
   const pdfNhung = await choPdf();
-  // 3.9.22: lựa chọn in chi tiết ghi chú của từng phiếu, mặc định không in
+  // 3.9.23: lựa chọn in chi tiết ghi chú của từng phiếu, mặc định không in
   ok('mặc định không in ghi chú riêng của phiếu', !(await w.isChecked('#pcInLoc [name=gc]')) && !nhung.includes('Chuyến bổ sung đợt 2'));
   await w.check('#pcInLoc [name=gc]');
   await frame.locator('[data-hak-ghichu]').first().waitFor({timeout: 15000});

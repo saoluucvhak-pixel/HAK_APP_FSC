@@ -82,7 +82,7 @@ function qtMarkAct(codes, on) {
 /* In phiếu cân theo rừng (giống xuất hồ sơ): dùng đúng phiếu cân của rừng đang mở, bất kể phiếu đến từ file nhập ở rừng, Dữ liệu Google Sheets hay cập nhật biển số */
 /* 3.9.9: bộ lọc gắn với lô (fid): đổi lô thì bỏ bộ lọc của lô trước (không lọc nhầm hợp đồng / xe của lô khác).
  * Bản đã lưu của lô đọc từ SQLite (HB.loadSync, đồng bộ, đọc cả cơ sở dữ liệu) MỘT lần cho mỗi (lô, lần lưu thành công, lần thay dữ liệu): vẽ lại khi đổi bộ lọc không đọc lại đĩa. */
-let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null, pcInGhiChu = false;   // 3.9.22: pcInGhiChu: in chi tiết ghi chú của từng phiếu (mặc định không in)
+let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null, pcInGhiChu = false;   // 3.9.23: pcInGhiChu: in chi tiết ghi chú của từng phiếu (mặc định không in)
 const pcInBoLoc = () => { if (pcInLoc && pcInLoc.fid !== NAV.curF) pcInLoc = null; return pcInLoc || {}; };
 function pcInBanDaLuu() {
   const k = [NAV.cur, NAV.curF, daLuuLan, dbEpoch].join('|');
@@ -251,7 +251,7 @@ function panelXuat(rec) {
       '<div class="docrow"><div><b>Đợt 2 – sau khi xong rừng (.zip)</b><div class="mut">Chỉ BM-08 bảng thanh toán tiền công, BM-09, BM-10 (cần phiếu cân hợp lệ) và BM-14 nghiệm thu, thanh lý.' + (g.canPC ? '' : ' <b>Hiện chưa đủ phiếu cân hợp lệ nên BM-09 và BM-10 chưa có trong đợt này.</b>') +
       '</div></div>' + btn('Tải đợt 2',
       'cuoi', null, g.ok('cuoi')) + '</div></div>' +
-    qtPanel(rec) + d2Panel(rec) + '</details>' + panelDoiChieuPcVC(rec, groups) + pcPrintCard(rec) +
+    qtPanel(rec) + d2Panel(rec) + '</details>' + panelDoiChieuPcVC(rec, groups) + pcPrintCard(rec) + bangKeCard(rec) +
     draftCard +
     '<div class="tabs" style="margin-top:6px">' + TABS.map(([k, l]) => '<button class="' + (cur === k ? 'on' : '') + '" data-xtab="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<p class="mut" style="margin:0 0 10px">' + INTRO[cur] + '</p>' +

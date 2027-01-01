@@ -179,6 +179,7 @@ document.addEventListener('click', async e => {
     }
   }
   if (/^st(Add|AddXe|Edit|Del|Restore|Pend|Save|Discard|Close|Go)$/.test(act)) return stAct(act, el);
+  if (act === 'bangKe') return bangKeTai(el.dataset.loai);
   if (act === 'pcPrint') {
     if (!curRec() || stBlockNote()) return;
     pcInLoc = {fid: NAV.curF, hd: el.dataset.hd || ''};   // 3.9.9: bộ lọc gắn với lô đang mở
@@ -475,6 +476,7 @@ document.addEventListener('change', e => {
   if (t.id === 'xeDm' && t.value) { const x = dmNguonXe().find(z => HAKStage.bienKey(z.bienSo) === t.value); if (x) { stRead(); dmDienXe(x); stRender(); } return; }
   if (t.dataset && t.dataset.ncdoi) { const f = curForest(); if (!f) return; const i = Number(t.dataset.ncdoi); if (!(f.nc || [])[i]) return; const r = HAKModel.moveMembers(f, [i], t.value); if (r.error) return note(r.error, 'err'); f.nc = r.f.nc; persistLo(); render(); return; }
   if (t.name === 'bienSo' && t.form && t.form.id === 'stForm' && t.value === '__new') { stRead(); stOpen('dx', null, null, {kind: stm.kind, id: stm.id, vals: Object.assign({}, stm.vals, {bienSo: ''})}); return; }   // thêm xe ngay trong lượt sửa phiếu: giữ nguyên các ô đã nhập
+  if (t.name === 'bienSo' && t.form && t.form.id === 'stForm' && t.tagName === 'SELECT') return pcDoiBienForm(t.form);
   if (t.name === 'vcMode' && t.form && t.form.id === 'vcForm') {
     t.form.querySelectorAll('[data-vcgrp]').forEach(g => { g.style.display = g.dataset.vcgrp === t.value ? '' : 'none'; });
     return;

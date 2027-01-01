@@ -2,6 +2,7 @@
  * db.dmXe = [{id: 'xe<N>', bks, ngayCapNhat, hanKiemDinh, hanBaoHiem, loaiXe, chuXeId, taiXeId?, ngung}]
  *  - chuXeId: id NGƯỜI có chức vụ Chủ xe (bảng con của thể nhân) hoặc id PHÁP NHÂN đứng tên xe (src/doituong.js). Lưu liên kết bằng ID.
  *  - taiXeId (TÙY CHỌN, bản 3.3.1): id NGƯỜI có chức vụ Tài xế, tài xế thường chạy của xe. CHỈ ghi khóa này khi có giá trị: xe chưa gắn tài xế cho JSON y hệt bản cũ. Khi thêm xe vào lô, thông tin tài xế được CHỤP vào dòng lô (sửa ở lô không đổi danh mục).
+ *  - klXe (TÙY CHỌN, bản 3.9.22): khối lượng bản thân xe (kg, số nguyên). CHỈ ghi khóa khi có giá trị (như taiXeId).
  *  - BKS so khớp theo khóa chuẩn hóa (src/bks.js): mỗi xe một dòng; BKS nguồn giữ nguyên cách viết.
  *  - Nhập Excel: Chọn file → Xem trước (mới / trùng / thay đổi / lỗi; thay đổi chủ xe hiện cả hai) → Sửa hoặc bỏ dòng → Lưu danh mục. */
 (function (root) {
@@ -15,7 +16,10 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const ngayOk = v => !s(v) || !!D().parse(s(v));
   const TRUONG = ['bks', 'ngayCapNhat', 'hanKiemDinh', 'hanBaoHiem', 'loaiXe', 'chuXeId'];
-  const chuan = x => { const o = {id: s(x && x.id)}; TRUONG.forEach(k => { o[k] = s(x && x[k]); }); o.bks = o.bks.toUpperCase(); if (s(x && x.taiXeId)) o.taiXeId = s(x.taiXeId); o.ngung = !!(x && x.ngung); return o; };
+  const KL_MIN = 500, KL_MAX = 40000;   // kg
+  /* khối lượng xe: số nguyên kg; “4.460” và “4,460” là 4460; trống → ''; không đọc được → giữ nguyên chữ để kiem() báo lỗi */
+  const docKl = v => { const t = s(v); if (!t) return ''; return /^\d+$/.test(t) || /^\d{1,3}([.,]\d{3})+$/.test(t) ? Number(so(t)) : t; };
+  const chuan = x => { const o = {id: s(x && x.id)}; TRUONG.forEach(k => { o[k] = s(x && x[k]); }); o.bks = o.bks.toUpperCase(); if (s(x && x.taiXeId)) o.taiXeId = s(x.taiXeId); { const k = docKl(x && x.klXe); if (k !== '') o.klXe = k; } o.ngung = !!(x && x.ngung); return o; };
   const tim = (dm, id) => (dm || []).find(x => x.id === id) || null;
   const timBks = (dm, bks) => { const k = B().khoa(bks); return k ? (dm || []).find(x => B().khoa(x.bks) === k) || null : null; };
   const idMoi = dm => { const used = new Set((dm || []).map(x => x.id)); let k = used.size + 1; while (used.has('xe' + k)) k++; return 'xe' + k; };
@@ -47,6 +51,7 @@
     if (!o.bks) e.push('Thiếu BKS');
     const t = timBks(dm, o.bks); if (t && t.id !== o.id) e.push('BKS ' + o.bks + ' đã có trong danh mục (' + t.bks + ')');
     [['ngayCapNhat', 'ngày cập nhật'], ['hanKiemDinh', 'hạn kiểm định'], ['hanBaoHiem', 'hạn bảo hiểm']].forEach(([k, n]) => { if (!ngayOk(o[k])) e.push(n + ' “' + o[k] + '” không phải ngày có thật (dd/mm/yyyy)'); });
+    if (o.klXe != null && !(typeof o.klXe === 'number' && o.klXe >= KL_MIN && o.klXe <= KL_MAX)) e.push('Khối lượng xe “' + o.klXe + '” phải là số kg từ ' + KL_MIN + ' đến ' + KL_MAX);
     if (o.chuXeId) { const c = chuXe(dmDT, o.chuXeId); if (!c) e.push('Chủ xe không còn trong Danh mục đối tượng'); else if (c.loai === 'nguoi' && !(c.ng.vaiTro && c.ng.vaiTro.chuXe)) e.push(c.ten + ' chưa có chức vụ Chủ xe'); }
     if (o.taiXeId) { const c = taiXe(dmDT, o.taiXeId); if (!c) e.push('Tài xế không còn trong Danh mục đối tượng'); else if (!(c.ng.vaiTro && c.ng.vaiTro.taiXe)) e.push(c.ten + ' chưa có chức vụ Tài xế'); }
     return e;
@@ -62,7 +67,7 @@
 
   /* ---------- nhập Excel ---------- */
   const COT = {'Ngày cập nhật': 'ngayCapNhat', 'Số BKS': 'bks', 'BKS': 'bks', 'Biển số xe': 'bks', 'Ngày hết hạn kiểm định': 'hanKiemDinh', 'Hạn kiểm định': 'hanKiemDinh',
-    'Ngày hết hạn bảo hiểm': 'hanBaoHiem', 'Hạn bảo hiểm': 'hanBaoHiem', 'Loại xe': 'loaiXe', 'Chủ xe': 'chuXe', 'CCCD / MST chủ xe': 'chuXeSo'};
+    'Ngày hết hạn bảo hiểm': 'hanBaoHiem', 'Hạn bảo hiểm': 'hanBaoHiem', 'Loại xe': 'loaiXe', 'Khối lượng xe (kg)': 'klXe', 'Khối lượng xe': 'klXe', 'Chủ xe': 'chuXe', 'CCCD / MST chủ xe': 'chuXeSo'};
   /* chủ xe từ ô Excel: theo CCCD (người có chức vụ Chủ xe) hoặc MST (pháp nhân); không có số thì theo tên, chỉ khi DUY NHẤT */
   function timChuXe(dmDT, ten, soDinhDanh) {
     const k = so(soDinhDanh), ds = chonChuXe(dmDT);
@@ -83,7 +88,7 @@
       const r = {}; Object.entries(r0 || {}).forEach(([h, v]) => { const k = COT[s(h)]; if (k) r[k] = s(v); });
       if (!Object.values(r).some(Boolean)) return;
       const loi = [], c = timChuXe(dmDT, r.chuXe, r.chuXeSo); if (c.loi) loi.push(c.loi);
-      const cu = timBks(dm, r.bks), x = chuan({id: cu ? cu.id : '', bks: r.bks, ngayCapNhat: r.ngayCapNhat, hanKiemDinh: r.hanKiemDinh, hanBaoHiem: r.hanBaoHiem, loaiXe: r.loaiXe, chuXeId: c.id || (cu && !s(r.chuXe) && !s(r.chuXeSo) ? cu.chuXeId : ''), taiXeId: cu ? cu.taiXeId : ''});   // Excel không có cột tài xế: giữ tài xế đã gắn trong danh mục
+      const cu = timBks(dm, r.bks), x = chuan({id: cu ? cu.id : '', bks: r.bks, ngayCapNhat: r.ngayCapNhat, hanKiemDinh: r.hanKiemDinh, hanBaoHiem: r.hanBaoHiem, loaiXe: r.loaiXe, chuXeId: c.id || (cu && !s(r.chuXe) && !s(r.chuXeSo) ? cu.chuXeId : ''), taiXeId: cu ? cu.taiXeId : '', klXe: s(r.klXe) || (cu ? cu.klXe : '')});   // Excel không có cột tài xế: giữ tài xế đã gắn trong danh mục
       kiem((dm || []).filter(y => !cu || y.id !== cu.id), x, dmDT).filter(e => !/Chủ xe/.test(e) || !c.loi).forEach(e => loi.push(e));
       const kb = B().khoa(x.bks); if (kb && daThay.has(kb)) loi.push('BKS trùng với dòng ' + daThay.get(kb) + ' trong cùng file'); if (kb) daThay.set(kb, i + 2);
       const tt = loi.length ? 'loi' : !cu ? 'moi' : JSON.stringify(chuan(cu)) === JSON.stringify(x) ? 'trung' : 'doi';
@@ -113,6 +118,22 @@
     });
     return {dm, canDoiChieu: can};
   }
-  const api = {COT, chuan, tim, timBks, idMoi, chuXe, chonChuXe, taiXe, chonTaiXe, dienTaiXeLo, kiem, luu, hetHan, timChuXe, docExcel, apDungExcel, tuDanhMucCu};
+  /* KHỐI LƯỢNG XE cho một phiếu đổi sang xe `bien`: cân lần 2 của LẦN CÂN THẬT gần ngày phiếu nhất của chính xe đó, trong phiếu đã lưu của mọi lô; không có thì khối lượng trong Danh mục xe.
+   * Không lấy: chính phiếu đang sửa; phiếu có số cân không phải số cân thật (canDm); phiếu từng đổi biển số (số cân có thể là của xe khác). Cách đều hai phía thì lấy lần cân trước.
+   * Trả {kl, phieu: {so, ngay}} | {kl} (theo danh mục) | null. */
+  function canCuaXe(db, bien, p) {
+    const k = B().khoa(bien); if (!k) return null;
+    const D = typeof HAKDates !== 'undefined' ? HAKDates : (typeof require === 'function' ? require('./dates.js') : root.HAKDates), nay = v => { const d = D.parse(s(v)); return d ? Math.round(Date.UTC(d.y, d.m - 1, d.d) / 864e5) : null; };
+    const n0 = nay(p && p.ngay), chinh = B().khoaPhieu(p || {}); let tot = null;
+    if (n0 != null) Object.values((db && db.rs) || {}).forEach(o => Object.values((o && o.forests) || {}).forEach(f => {
+      const daDoi = new Set(((f && f.bienLog) || []).map(x => B().khoaPhieu(x)).filter(Boolean));
+      ((f && f.pc) || []).forEach(x => {
+        if (x.canDm || B().khoa(x.bienSo) !== k || typeof x.can2 !== 'number' || !(x.can2 > 0)) return;
+        const kp = B().khoaPhieu(x), n = nay(x.ngay); if (n == null || !kp || kp === chinh || daDoi.has(kp)) return;
+        const c = {xa: Math.abs(n - n0), n, so: s(x.soPhieu), x}; if (!tot || c.xa < tot.xa || (c.xa === tot.xa && (c.n < tot.n || (c.n === tot.n && c.so < tot.so)))) tot = c; }); }));
+    if (tot) return {kl: tot.x.can2, phieu: {so: tot.so, ngay: s(tot.x.ngay)}};
+    const x = timBks((db && db.dmXe) || [], bien); return x && typeof x.klXe === 'number' ? {kl: x.klXe} : null;
+  }
+  const api = {canCuaXe, COT, chuan, tim, timBks, idMoi, chuXe, chonChuXe, taiXe, chonTaiXe, dienTaiXeLo, kiem, luu, hetHan, timChuXe, docExcel, apDungExcel, tuDanhMucCu};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKXeDM = api;
 })(typeof self !== 'undefined' ? self : this);
