@@ -187,7 +187,7 @@ document.addEventListener('click', e => {
   const el = e.target && e.target.closest && e.target.closest('[data-act=gisTam],[data-act=gisGeoLo],[data-act=gisGeoAll]');
   if (!el) return;
   const act = el.dataset.act;
-  if (act === 'gisTam') { const form = document.getElementById('forestForm'); if (form) gisDienTam(form, true); return; }
+  if (act === 'gisTam') { if (kiemKhoa()) return; const form = document.getElementById('forestForm'); if (form) gisDienTam(form, true); return; }   // 3.9.26: lô đã chốt/dừng không điền được
   if (act === 'gisGeoLo') {
     const o = curOwner(), f = curForest(); if (!f) return;
     return gisTaiGeo([gisLoGeo(o, f)], 'GeoJSON_' + slug((f.info || {}).maRung || (f.info || {}).tenRung || 'lo') + '.geojson');

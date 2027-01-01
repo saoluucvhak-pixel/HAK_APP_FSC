@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.26 — Phiếu nhập kho theo từng phiếu cân
+- Trang Xuất hồ sơ, thẻ Bảng kê thu mua và nhập kho, có nút “Tải phiếu nhập kho”: tạo file Word, mỗi phiếu cân đã lưu của rừng là một phiếu nhập kho, hai phiếu trên một trang dọc như phiếu cân (có đường cắt giữa trang), xếp theo ngày cân. Khổ giấy chọn như công cụ in phiếu cân: giấy lỗ 240 × 279 mm (mặc định) hoặc A4.
+- Bố cục theo phiếu nhập kho công ty đang dùng: tên, địa chỉ công ty; PHIẾU NHẬP KHO, ngày (là ngày cân), số, Nợ/Có; người giao, phiếu cân số/ngày/xe, nhập tại kho, địa điểm, người bán (khách vãng lai); bảng STT, Hàng hóa, Mã số, ĐVT, Số lượng (chứng từ, thực nhập), Đơn giá, Thành tiền; tổng tiền bằng chữ; ký Người lập phiếu, Người giao hàng, Thủ kho, Giám đốc.
+- Số lượng, đơn giá, thành tiền lấy từ phiếu cân như Bảng kê 02/TNDN. Số phiếu nhập tăng dần từ số nhập ở ô “Số phiếu nhập đầu tiên” (VD 1/012027/KL → 2/012027/KL). Ô để trống hoặc phiếu thiếu số thì in chấm để ghi tay và được nêu tên.
+- Người lập phiếu và Giám đốc lấy từ Cài đặt → Công ty; Người giao hàng, Thủ kho, Nhập tại kho nhập ở thẻ (không lưu vào lô). Dữ liệu đã lưu không đổi.
+- Hộp thoại Sửa phiếu cân: xóa trống ô Khối lượng (tấn) mà không đổi ô kg thì giữ số kg, tấn tự tính lại theo kg (trước đây mất cả kg và phiếu bị báo thiếu khối lượng).
+- Lô đã chốt hoặc đã dừng: nút “Điền điểm tâm từ ranh giới” bị khóa như các thao tác ghi khác.
+- Thẻ Bảng kê: ô Khổ giấy nhận lựa chọn ở mọi trình duyệt; ô Tên hàng, Nhập tại kho không tràn khung khi cửa sổ hẹp.
+- Kèm các bản sửa từ đợt rà mã ngày 01/01/2027 (PR #172, chưa phát hành riêng): phiếu cân lệch giữa kg và tấn là lỗi phải sửa cho khớp (trước chỉ cảnh báo); sửa một trong hai ô kg hoặc tấn ở hộp thoại Sửa phiếu thì ô kia theo ô vừa sửa; chủ rừng còn lô đã chốt hoặc dừng không xóa hay dọn được ở Dọn dẹp hồ sơ (cần mở khóa lô trước); ô “In chi tiết ghi chú” đếm đúng số phiếu có ghi chú, kể cả phiếu có số cân tính theo khối lượng xe; bước đóng gói bộ cài dừng khi một kiểm tra gói báo lỗi.
+
 ## 3.9.25 — Lựa chọn in chi tiết ghi chú trên phiếu cân; bỏ ghi chú ở bảng tổng hợp nhập kho, báo cáo và phiếu thẩm định
 - Màn In phiếu cân có ô “In chi tiết ghi chú của từng phiếu”, mặc định không chọn. Không chọn: dòng Ghi chú chỉ có ghi chú chung của công cụ in, như trước 3.9.22.
 - Khi chọn, dòng Ghi chú của mỗi phiếu in thêm chi tiết của phiếu đó: nguồn khối lượng xe (phiếu có số cân tính lại, từ 3.9.22) và ghi chú riêng của phiếu (file nhập hoặc hộp thoại sửa phiếu), nối sau ghi chú chung. Ghi chú dài tự thu nhỏ chữ cho vừa dòng.
