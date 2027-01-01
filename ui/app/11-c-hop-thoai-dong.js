@@ -39,6 +39,7 @@ function stOpen(kind, idx, vals, parent) {
   stm.kind = kind; stm.id = row ? row._id : null; stm.parent = parent || null; stm.errs = []; stm.kyKhac = ''; stm.kyKhacMo = false; stm.canDien = '';
   stm.vals = vals || Object.fromEntries(ST_FIELDS[kind].map(([k]) => [k, row ? stStrO(kind, k, row[k]) : (k === 'nguoiKy' ? 'Chủ xe' : k === 'vaiTro' ? 'Công nhân' : k === 'danhXung' ? 'Ông' : '')]));
   if (!row && !vals && kind === 'pc') stm.vals.trangThai = 'OK';
+  stm.goc = kind === 'pc' ? {klKg: row ? stStrO(kind, 'klKg', row.klKg) : '', kl: row ? stStrO(kind, 'kl', row.kl) : ''} : null;   // kg/tấn của dòng trước khi sửa (cả khi mở lại sau lượt thêm xe)
   stRender();
 }
 function stRender() {
@@ -151,6 +152,11 @@ function stFinishRow() {
   const kind = stm.kind, st = stCur(), rec = curRec(); if (!st || !rec) return;
   const vals = stRead(), o = Object.assign({}, vals, {maRung: rec.info.maRung}); if (o.bienSo === '__new') o.bienSo = '';
   if (kind === 'pc' && stm.id && stm.canDien && stm.canDien === o.can1 + '|' + o.can2) { const g = st.cur.pc.find(r => r._id === stm.id); if (g) { o.can1 = g.can1; o.can2 = g.can2; } }   // số do phần mềm điền, người dùng chưa gõ gì: tính lại theo ngày, khối lượng hàng lúc ghi
+  if (kind === 'pc' && stm.goc) {   // rà mã 01/01/2027: chỉ sửa một trong hai ô kg / tấn thì ô kia theo ô vừa sửa (kg lệch tấn nay là lỗi chặn)
+    const doiKg = trim(o.klKg) !== trim(stm.goc.klKg), doiTan = trim(o.kl) !== trim(stm.goc.kl);
+    if (doiTan && !doiKg && trim(o.klKg)) { const t = HAKSo.toDec(o.kl, {don: 'tan'}); o.klKg = typeof t === 'number' && t > 0 ? String(Math.round(t * 1000)) : ''; }
+    else if (doiKg && !doiTan && trim(o.kl)) o.kl = '';   // tấn để trống: normPC tự tính = kg ÷ 1000
+  }
   const row = ST_NORM[kind](o); const idx = stm.id ? st.cur[kind].findIndex(r => r._id === stm.id) : -1;
   const old = idx >= 0 ? st.cur[kind][idx] : null; if (kind === 'pc') HAKPhieuCan.chuanHoaNgay2(row, old);   // ngày cân 2 trống thì suy ra từ ngày cân 1 và giờ cân
    row._row = old ? old._row : st.cur[kind].reduce((m, r) => Math.max(m, +r._row || 0), 1) + 1; if (old) row._id = old._id;

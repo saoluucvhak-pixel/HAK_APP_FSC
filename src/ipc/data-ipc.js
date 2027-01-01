@@ -87,7 +87,7 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
   ipcChung.handle('owners:get', (e, id) => chinh.wrap(() => ({ok: true, owner: chinh.store.docChuRong(id)}))());
   ipcChung.handle('owners:remove', afterBackup((e, id) => chinh.wrap(() => chinh.store.xoaChuRong(id))()));
   ipcChung.handle('lot:remove', afterBackup((e, oid, fid) => chinh.wrap(() => chinh.store.xoaLoRung(String(oid), String(fid)))()));
-  ipcChung.handle('owners:purgeUnlisted', (e, ids) => chinh.wrap(() => ({ok: true, ...chinh.store.donDepChuRong(ids)}))());
+  ipcChung.handle('owners:purgeUnlisted', afterBackup((e, ids) => chinh.wrap(() => ({ok: true, ...chinh.store.donDepChuRong(ids)}))()));
   /* Lưu theo phần thay đổi (src/delta.js, Store.saveDelta): chỉ các chủ rừng / lô đã đổi; lệch phiên bản thì giao diện tự lưu toàn bộ */
   const saveDelta = (e, d) => {
     if (fakeSaveFailure()) return saveFailure();

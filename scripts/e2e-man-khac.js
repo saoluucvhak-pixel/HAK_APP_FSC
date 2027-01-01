@@ -27,7 +27,7 @@ const moLo = async (w, fid, ftab) => { await w.click('[data-open=own1]'); await 
 (async () => {
   // ===== 1366×768, 150 %: cảnh báo gập, Cài đặt, bảng danh mục rỗng =====
   const pc = Array.from({length: 8}, (_, i) => P(i + 1, String(5 + i).padStart(2, '0') + '/10/2026', '92C-12345', 'PA' + (i + 1), 10 + i));
-  pc[0].klKg = 5000; pc[1].klKg = 6000;   // khối lượng kg khác tấn → cảnh báo (không chặn)
+  pc.slice(0, 2).forEach(p => Object.assign(p, {klKg: Math.round(p.kl * 1000), can1: 30000, can2: 15000}));   // KL kg không bằng Cân 1 − Cân 2 → cảnh báo (không chặn); kg lệch tấn nay là lỗi chặn nên không dùng để tạo cảnh báo
   await chay(1.5, 1366, 768, seed([lot('fa', 'R-A', {exp: EXP1, pc, kl: 108})]), async (w, errs) => {
     await moLo(w, 'fa', 'dx'); const r = await w.$('#dsHdVcTbl tbody tr[data-act]'); if (r) await r.click(); await w.waitForTimeout(200);
     await w.evaluate(() => window.__hak.mucLo('dx', 'phieu')); await w.waitForTimeout(300); await w.evaluate(() => window.scrollTo(0, 0));
@@ -40,7 +40,7 @@ const moLo = async (w, fid, ftab) => { await w.click('[data-open=own1]'); await 
     ok('1366×768 150 % có cảnh báo: vẫn thấy trọn ít nhất 3 dòng bảng phiếu cân khi mở (thấy ' + thay + '/8)', thay >= 3, 'thấy ' + thay);
     await w.click('#issWarn button'); await w.waitForTimeout(200);
     const m = await w.evaluate(() => { const b = document.getElementById('issWarn'); return {li: b.querySelectorAll('li').length, nut: b.querySelector('button').innerText, txt: b.innerText}; });
-    ok('bấm “Xem”: hiện đủ các cảnh báo (không mất cảnh báo nào), nút đổi thành “Ẩn”', m.li >= 2 && m.nut === 'Ẩn' && /không khớp/.test(m.txt), JSON.stringify(m));
+    ok('bấm “Xem”: hiện đủ các cảnh báo (không mất cảnh báo nào), nút đổi thành “Ẩn”', m.li >= 2 && m.nut === 'Ẩn' && /không bằng chênh lệch/.test(m.txt), JSON.stringify(m));
     await w.click('[data-act=stAdd][data-kind=pc]').catch(() => {}); await w.waitForTimeout(150); await w.keyboard.press('Escape').catch(() => {});
     await w.evaluate(() => document.getElementById('stBox') && document.getElementById('stBox').classList.remove('on'));
     ok('lựa chọn mở / gập giữ qua lần vẽ lại', await w.evaluate(() => { const b = document.getElementById('issWarn'); return !b || b.querySelectorAll('li').length >= 2; }));
@@ -64,7 +64,7 @@ const moLo = async (w, fid, ftab) => { await w.click('[data-open=own1]'); await 
   });
 
   // ===== 1920×1080, 100 %: tab Xuất hồ sơ, nút bị khóa =====
-  await chay(1, 1920, 1080, seed([lot('fa', 'R-A', {exp: EXP1, pc: pc.map(p => ({...p, klKg: undefined})), kl: 108})]), async (w, errs) => {
+  await chay(1, 1920, 1080, seed([lot('fa', 'R-A', {exp: EXP1, pc: pc.map(p => ({...p, klKg: undefined, can1: undefined, can2: undefined})), kl: 108})]), async (w, errs) => {
     await moLo(w, 'fa', 'xuat'); await w.waitForSelector('#chotBox');
     const x = await w.evaluate(() => { const nut = [...document.querySelectorAll('[data-act=dl]')].filter(b => !b.disabled)[0], b = nut && nut.getBoundingClientRect(); return {chot: document.getElementById('chotBox').open, sovb: (document.getElementById('soVanBan') || {open: false}).open, nutTop: b ? Math.round(b.top) : null, nutBottom: b ? Math.round(b.bottom) : null, H: window.innerHeight}; });
     ok('khung Vòng đời và Sổ văn bản gập mặc định (lô đang lập)', x.chot === false && x.sovb === false, JSON.stringify(x));

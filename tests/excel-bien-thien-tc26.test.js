@@ -78,8 +78,9 @@ test('TC-26 pc: đơn vị khối lượng — kg/tấn lẫn lộn không bị 
   // KL (kg) có dấu ngăn nghìn không rõ nghĩa ("25,400") → lỗi, không đoán; "25.400" = 25400 kg
   x = await lay([[...H1, 'KL'], ['A', '05/10/2026', '92C-1', '25.400']]); assert.strictEqual(x.r.klKg, 25400);
   x = await lay([[...H1, 'KL'], ['A', '05/10/2026', '92C-1', '25,400']]); assert.strictEqual(x.r.klKg, 'x'); assert.ok(x.c.errs.length > 0);
-  // kg ≠ tấn trong cùng dòng; KL ≠ Cân1 − Cân2: cảnh báo
-  x = await lay([[...H1, 'KL', 'Khối lượng (tấn)'], ['A', '05/10/2026', '92C-1', 25400, 99]]); assert.ok(x.c.warns.some(m => /không khớp nhau/.test(m)));
+  // kg ≠ tấn trong cùng dòng: lỗi chặn (phiếu in/bảng kê dùng kg, tổng và cước dùng tấn); KL ≠ Cân1 − Cân2: cảnh báo
+  x = await lay([[...H1, 'KL', 'Khối lượng (tấn)'], ['A', '05/10/2026', '92C-1', 25400, 99]]); assert.ok(x.c.errs.some(m => /không khớp nhau/.test(m)), JSON.stringify(x.c.errs));
+  x = await lay([[...H1, 'KL', 'Khối lượng (tấn)'], ['A', '05/10/2026', '92C-1', 25400, 25.4]]); assert.ok(!x.c.errs.some(m => /không khớp nhau/.test(m)) && !x.c.warns.some(m => /không khớp nhau/.test(m)));
   x = await lay([[...H1, 'Cân 1', 'Cân 2', 'KL'], ['A', '05/10/2026', '92C-1', 40400, 15000, 99999]]); assert.ok(x.c.warns.some(m => /không bằng chênh lệch/.test(m)));
   // chỉ có Cân 1/Cân 2: tự tính; Cân 1 ≤ Cân 2: lỗi
   x = await lay([[...H1, 'Cân 1', 'Cân 2'], ['A', '05/10/2026', '92C-1', 40400, 15000]]); assert.strictEqual(x.r.klKg, 25400); assert.strictEqual(x.r.kl, 25.4);

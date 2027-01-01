@@ -158,7 +158,7 @@
         else if (typeof r.kl === 'number' && r.kl > 0 && r.kl < 0.5) mark(r, 'warn', 'Khối lượng ' + ctx.fmt(r.kl) + ' tấn/chuyến (dưới 500 kg) quá nhỏ đối với chuyến xe chở gỗ: kiểm tra lại đơn vị');
         (r.giaLoi || []).forEach(m => mark(r, 'err', m + ' (sửa hoặc để trống ô này rồi nạp lại; giá trị đã lưu không bị đổi)'));
         [['can1', 'Cân lần 1'], ['can2', 'Cân lần 2'], ['klKg', 'Khối lượng (kg)']].forEach(([k, label]) => { if (r[k] === 'x' || (typeof r[k] === 'number' && r[k] < 0)) mark(r, 'err', label + ' phải là số không âm'); });
-        if (typeof r.klKg === 'number' && typeof r.kl === 'number' && r.klKg > 0 && Math.abs(r.klKg / 1000 - r.kl) > 0.0005) mark(r, 'warn', 'Khối lượng kg (' + ctx.fmt(r.klKg) + ') và tấn (' + fmtT(Math.round(r.kl * 1000)) + ') không khớp nhau');
+        if (typeof r.klKg === 'number' && typeof r.kl === 'number' && r.klKg > 0 && Math.abs(r.klKg / 1000 - r.kl) > 0.0005) mark(r, 'err', 'Khối lượng kg (' + ctx.fmt(r.klKg) + ') và tấn (' + fmtT(Math.round(r.kl * 1000)) + ') không khớp nhau: phiếu in và bảng kê dùng kg, còn tổng lô và tiền vận chuyển dùng tấn. Sửa một trong hai ô cho khớp, hoặc để trống ô tấn để tự tính từ kg');   // rà mã 01/01/2027: trước đây chỉ cảnh báo
         if (typeof r.can1 === 'number' && typeof r.can2 === 'number' && typeof r.klKg === 'number' && r.klKg > 0 && !canDao && Math.abs((r.can1 - r.can2) - r.klKg) > 1) mark(r, 'warn', 'Khối lượng kg không bằng chênh lệch cân lần 1 và cân lần 2');
       });
       /* Nghiệp vụ nâng cấp: Phát hiện bất thường phiếu cân & phòng ngừa gian lận (tần suất quay đầu phi thực tế, quá nhiều chuyến trong ngày, bất thường xác xe/bì) */
