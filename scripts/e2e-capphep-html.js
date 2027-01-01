@@ -49,7 +49,10 @@ const openAccount = async (w, setup) => {
   const maMayDung = await maMayThamChieu();   // trước khi mở trình duyệt và app (máy còn rảnh)
   let html;
   try { html = await HtmlQuanTri.khoiTao(); }
-  catch (e) { console.log('BỎ QUA  không khởi động được trình duyệt có WebCrypto Ed25519/X25519 để chạy HTML quản trị HAK: ' + String(e.message).split('\n')[0]); process.exit(0); }
+  catch (e) {
+    if (e.code !== 'NO_BROWSER') { console.log('LỖI  HTML quản trị HAK không khởi tạo được khóa cấp phép thử: ' + String(e.message).split('\n')[0]); process.exit(1); }
+    console.log('BỎ QUA  không khởi động được trình duyệt có WebCrypto Ed25519/X25519 để chạy HTML quản trị HAK: ' + String(e.message).split('\n')[0]); process.exit(0);
+  }
   const launch = () => electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'],
     env: {...process.env, HAKQN_USERDATA: ud, HAKQN_CLOSE: 'discard', HAKQN_LICENSE_ENFORCE: '1', HAKQN_LICENSE_ISSUER: html.publicKey, HAKQN_LICENSE_PLAIN: '1', HAKQN_LICENSE_MACHINE: ''}});
   const errs = [];

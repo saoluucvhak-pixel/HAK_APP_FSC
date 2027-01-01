@@ -137,7 +137,10 @@ const xacMinhRoiChoForm = async (w, timeout = 15000) => {
 
   // ---- vòng 2: CHÍNH HTML quản trị của HAK cấp phép ----
   let html = null;
-  try { html = await HtmlQuanTri.khoiTao(); } catch (e) { console.log('BỎ QUA  không khởi động được trình trình duyệt để chạy HTML quản trị HAK: ' + String(e.message).split('\n')[0]); }
+  try { html = await HtmlQuanTri.khoiTao(); } catch (e) {
+    if (e.code !== 'NO_BROWSER') ok('HTML quản trị của HAK khởi tạo được khóa cấp phép thử', false, String(e.message).split('\n')[0]);
+    else console.log('BỎ QUA  không khởi động được trình duyệt để chạy HTML quản trị HAK: ' + String(e.message).split('\n')[0]);
+  }
   if (html) {
     app = await launch(html.publicKey); w = await app.firstWindow(); await w.waitForSelector('#accountForm:not([hidden])');
     await w.click('#forgotBtn'); const wire = await wireDatLai(w);

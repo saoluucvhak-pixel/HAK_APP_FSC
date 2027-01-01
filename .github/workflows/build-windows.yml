@@ -165,7 +165,9 @@ jobs:
         # scripts/license-policy.js asar trước khi tải lên.
         run: |
           node scripts/license-policy.js qa
+          if ($LASTEXITCODE -ne 0) { throw 'license-policy.js qa thất bại' }
           npm run dist
+          if ($LASTEXITCODE -ne 0) { throw 'npm run dist (bản QA) thất bại' }
       - name: Kiểm tra có file .exe và ghi thông tin bản dựng
         shell: pwsh
         run: |
@@ -493,11 +495,17 @@ jobs:
         run: |
           Copy-Item dist/win-unpacked/resources "$env:RUNNER_TEMP/qa-resources" -Recurse   # gói QA đã cài thử (kèm app.asar.unpacked), để so với bản phát hành
           node scripts/license-policy.js official
+          if ($LASTEXITCODE -ne 0) { throw 'license-policy.js official thất bại' }
           node scripts/license-policy.js check
+          if ($LASTEXITCODE -ne 0) { throw 'license-policy.js check thất bại: khóa cấp phép chưa đúng bản chính thức' }
           npm run dist
+          if ($LASTEXITCODE -ne 0) { throw 'npm run dist (bản phát hành) thất bại' }
           node scripts/license-policy.js asar dist/win-unpacked/resources/app.asar   # chặn nếu gói mang khóa thử hoặc qa=true
+          if ($LASTEXITCODE -ne 0) { throw 'Gói phát hành mang khóa thử hoặc qa=true' }
           node scripts/ci-kiem-goi-san-xuat.js dist/win-unpacked/resources/app.asar   # chặn nếu gói chứa tests/máy Google giả/bộ phát hành thử, bật recovery hoặc thiếu cổng !isPackaged
+          if ($LASTEXITCODE -ne 0) { throw 'Gói phát hành chứa phần kiểm thử hoặc thiếu cổng !isPackaged' }
           node scripts/ci-compare-asar.js "$env:RUNNER_TEMP/qa-resources/app.asar" dist/win-unpacked/resources/app.asar   # chặn nếu khác bản đã cài thử ngoài src/license-policy.json
+          if ($LASTEXITCODE -ne 0) { throw 'Gói phát hành khác gói QA đã cài thử ngoài src/license-policy.json' }
           $appExe = Get-ChildItem dist/win-unpacked -Filter '*.exe' | Where-Object { $_.Name -notmatch 'Uninstall|elevate' } | Select-Object -First 1
           node scripts/ci-kiem-fuse.js $appExe.FullName   # chặn nếu bản phát hành còn bật RunAsNode / NODE_OPTIONS / --inspect (nạp mã vào ứng dụng đã cấp phép)
           if ($LASTEXITCODE -ne 0) { throw 'Electron fuses của bản phát hành chưa tắt RunAsNode / NODE_OPTIONS / --inspect' }

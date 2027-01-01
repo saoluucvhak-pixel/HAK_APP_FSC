@@ -4,8 +4,10 @@
  * Gói phát hành KHÔNG được chứa: thư mục tests/, fixtures, máy Google giả, bộ phát hành thử (hak-issuer), file *.test.js;
  * chính sách giấy phép phải là khóa chính thức, qa=false, không bật HAKR1/HAKRA1 (recovery production OFF);
  * mã chỉ cho phép hook thử Google/thử nghiệm khi chạy từ mã nguồn: phải có cổng !app.isPackaged và TEST_ONLY_ENV bị xóa khi đóng gói. */
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const asar = require('@electron/asar');
+/* asar.extractFile tách thư mục theo path.sep: trên Windows phải đưa đường dẫn dạng \\ (dạng / chỉ đúng cho file nằm ngay dưới src/) */
+const docFile = (pkg, f) => asar.extractFile(pkg, f.split('/').join(path.sep));
 const CAM = [/(^|\/)tests?\//, /fixtures?\//, /google-gia-lap/i, /hak-issuer/i, /hak-html-issuer/i, /\.test\.js$/, /(^|\/)scripts\/e2e-/];
 /* Phần thuần (không đọc asar): danh sách file, chính sách, mã main.js. Có test đơn vị; việc đọc asar thật chạy ở CI Windows. */
 function kiemNoiDung(ds, p, main) {
@@ -26,11 +28,11 @@ function kiemNoiDung(ds, p, main) {
 function kiem(pkg) {
   if (!pkg || !fs.existsSync(pkg)) return ['Không thấy app.asar: ' + pkg];
   const ds = asar.listPackage(pkg).map(f => f.replace(/\\/g, '/').replace(/^\//, ''));
-  let p; try { p = JSON.parse(asar.extractFile(pkg, 'src/license-policy.json').toString('utf8')); } catch (e) { return ['Không đọc được src/license-policy.json: ' + e.message]; }
+  let p; try { p = JSON.parse(docFile(pkg, 'src/license-policy.json').toString('utf8')); } catch (e) { return ['Không đọc được src/license-policy.json: ' + e.message]; }
   /* mã tiến trình chính: main.js và các module tách từ nó (src/main-*.js, src/ipc/*.js) — hook kiểm thử chuyển file vẫn bị kiểm */
   if (!ds.includes('src/main.js')) return ['Gói thiếu src/main.js'];
   const nguon = ['src/main.js'].concat(ds.filter(f => /^src\/main-[\w-]+\.js$/.test(f) || /^src\/ipc\/[\w-]+\.js$/.test(f)).sort());
-  return kiemNoiDung(ds, p, nguon.map(f => asar.extractFile(pkg, f).toString('utf8')).join('\n').replace(/\b(?:chinh|ipcChung)\./g, ''));
+  return kiemNoiDung(ds, p, nguon.map(f => docFile(pkg, f).toString('utf8')).join('\n').replace(/\b(?:chinh|ipcChung)\./g, ''));
 }
 module.exports = {kiem, kiemNoiDung};
 if (require.main === module) {
