@@ -1,8 +1,8 @@
 # HAKQN Desktop 3.9.23
 
-Bộ cài Windows x64 `HAKQN-HoSoKhaiThac-Setup-3.9.23.exe` cập nhật từ v3.9.21 (bản phát hành gần nhất), gồm cả các thay đổi của 3.9.22.
+Bộ cài Windows x64 `HAKQN-HoSoKhaiThac-Setup-3.9.23.exe` cập nhật từ v3.9.22.
 
-- Màn In phiếu cân có thêm ô “In chi tiết ghi chú của từng phiếu”. Mặc định không chọn: dòng Ghi chú trên phiếu chỉ có ghi chú chung, như trước.
+- Màn In phiếu cân có thêm ô “In chi tiết ghi chú của từng phiếu”. Mặc định không chọn: dòng Ghi chú trên phiếu chỉ có ghi chú chung. Ghi chú “Khối lượng xe theo …” của bản 3.9.22 cũng chỉ in khi chọn ô này.
 - Khi chọn, dòng Ghi chú trên mỗi phiếu in thêm chi tiết của phiếu đó: nguồn khối lượng xe (phiếu có số cân tính lại) và ghi chú riêng của phiếu, nối sau ghi chú chung. Ghi chú dài tự thu nhỏ chữ cho vừa dòng.
 - Mỗi lần mở màn In phiếu cân, ô này trở về không chọn.
 - Bảng tổng hợp nhập kho không in dòng ghi chú về nguồn khối lượng xe. Số liệu trong bảng không đổi.
