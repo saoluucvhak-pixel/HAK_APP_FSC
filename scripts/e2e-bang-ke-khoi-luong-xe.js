@@ -33,12 +33,12 @@ let fail = 0; const ok = (t, c, x) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ')
   ok('02/TNDN: tên tệp, người bán, 3 dòng, tổng 29,75 tấn và 50.575.000 đồng', a.f === 'Bang_ke_02_TNDN_R-A.xlsx' && v(a.ws, 'B12') === 'NGUYỄN VĂN MỘT' && v(a.ws, 'D12') === '049067005459' && v(a.ws, 'G15') === 29.75 && v(a.ws, 'I15') === 50575000, JSON.stringify([a.f, v(a.ws, 'G15'), v(a.ws, 'I15')]));
   ok('02/TNDN: tổng tiền bằng chữ', v(a.ws, 'E16') === 'Năm mươi triệu năm trăm bảy mươi lăm nghìn đồng.', v(a.ws, 'E16'));
   const b = await tai('nhapkho'); ok('bảng nhập kho: số bảng, số cân đúng như phiếu', v(b.ws, 'J3') === 'Số: 021/NK' && v(b.ws, 'G7') === 17050 && v(b.ws, 'H9') === 6400 && v(b.ws, 'I10') === 29750, JSON.stringify([v(b.ws, 'J3'), v(b.ws, 'G7'), v(b.ws, 'H9')]));
-  /* 2b. Phiếu nhập kho theo từng phiếu cân (3.9.26): file Word, mỗi phiếu cân một trang, số tăng dần theo ngày cân */
+  /* 2b. Phiếu nhập kho theo từng phiếu cân (3.9.26): file Word, hai phiếu một trang A4, số tăng dần theo ngày cân */
   await w.fill('#pnkSo', '1/102026/KL'); await w.fill('#pnkGiao', 'Nguyễn Thị Giao'); await w.fill('#pnkThuKho', 'Lê Văn Kho'); await chup('phieu-nhap-kho', '#bangKeCard');
   for (const f of fs.readdirSync(out)) fs.unlinkSync(path.join(out, f)); await w.click('#bangKeCard [data-loai=pnk]');
   let fw; for (let i = 0; i < 60 && !fw; i++) { await w.waitForTimeout(150); fw = fs.readdirSync(out).find(x => x.endsWith('.docx')); } await w.waitForTimeout(200);
   const xw = fw ? await (await require('jszip').loadAsync(fs.readFileSync(path.join(out, fw)))).file('word/document.xml').async('string') : '', cw = xw.replace(/<[^>]+>/g, '');
-  ok('phiếu nhập kho: tên tệp, 3 phiếu (3 trang), số 1→3/102026/KL, người giao, thủ kho', fw === 'Phieu_nhap_kho_R-A.docx' && (cw.match(/PHIẾU NHẬP KHO/g) || []).length === 3 && (xw.match(/<w:pageBreakBefore\/>/g) || []).length === 2 &&
+  ok('phiếu nhập kho: tên tệp, 3 phiếu (mỗi phiếu một khung nửa trang), số 1→3/102026/KL, người giao, thủ kho', fw === 'Phieu_nhap_kho_R-A.docx' && (cw.match(/PHIẾU NHẬP KHO/g) || []).length === 3 && (xw.match(/w:hRule="exact"/g) || []).length === 3 &&
     /Số: 1\/102026\/KL/.test(cw) && /Số: 3\/102026\/KL/.test(cw) && /Họ và tên người giao: Nguyễn Thị Giao/.test(cw) && /Lê Văn Kho/.test(cw), fw + ' ' + cw.slice(0, 300));
   ok('phiếu nhập kho: người bán, phiếu cân, khối lượng 12,500 tấn và thành tiền 21.250.000 như phiếu', /Người bán \(khách vãng lai\): NGUYỄN VĂN MỘT/.test(cw) && /Theo phiếu cân số: PA1/.test(cw) && /12,500/.test(cw) && /21\.250\.000/.test(cw), cw.slice(0, 600));
   const sau = await w.evaluate(() => window.hak.loadSync().db.rs.own1.forests.fa.pc.map(p => [p.can1, p.can2])); ok('số cân trong hồ sơ không bị đổi', JSON.stringify(sau) === JSON.stringify(so), JSON.stringify(sau));

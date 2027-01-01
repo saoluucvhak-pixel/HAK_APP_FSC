@@ -29,15 +29,23 @@ test('còn thiếu: nêu đúng phần thiếu để bổ sung', () => {
   assert.deepEqual(PNK.thieu(rec, cty), ['đơn giá (1 phiếu)', 'thành tiền (1 phiếu)']);
   assert.deepEqual(PNK.thieu({info: {}, pc: [{}]}, {}).slice(0, 4), ['tên công ty (Cài đặt → Công ty)', 'địa chỉ công ty', 'tên người bán (chủ rừng)', 'số phiếu cân (1 phiếu)']);
 });
-test('file Word: A4 dọc, mỗi phiếu từ trang thứ hai bắt đầu trang mới, đủ các phần của mẫu, ký tự đặc biệt được thoát', async () => {
+test('file Word: A4 dọc, hai phiếu một trang (mỗi phiếu một hàng cao đúng nửa trang, không tách trang), đủ các phần của mẫu, ký tự đặc biệt được thoát', async () => {
   const z = await JSZip.loadAsync(await PNK.docx(rec, opt, JSZip)), x = await z.file('word/document.xml').async('string');
-  assert.match(x, /<w:pgSz w:w="11906" w:h="16838"\/>/); assert.equal((x.match(/<w:pageBreakBefore\/>/g) || []).length, 2);
+  assert.match(x, /<w:pgSz w:w="11906" w:h="16838"\/>/); assert.ok(!/pageBreakBefore/.test(x));
+  const cao = [...x.matchAll(/<w:trHeight w:val="(\d+)" w:hRule="exact"\/>/g)].map(m => +m[1]), m = /<w:pgMar w:top="(\d+)"[^>]* w:bottom="(\d+)"/.exec(x);
+  assert.equal(cao.length, 3); assert.ok(2 * cao[0] < 16838 - +m[1] - +m[2] - 60, 'hai phiếu vừa một trang A4'); assert.ok(cao[0] > 7000);
+  assert.match(x, /<w:cantSplit\/><w:trHeight w:val="\d+" w:hRule="exact"\/>/); assert.match(x, /<w:insideH w:val="dashed"/);
   assert.equal((x.match(/PHIẾU NHẬP KHO/g) || []).length, 3);
   const chu = x.replace(/<[^>]+>/g, '');
   for (const s of ['Nợ: ', 'Có: ', 'Số: 1/102026/KL', 'Họ và tên người giao: Nguyễn Thị Giao', 'Theo phiếu cân số: PA1 ngày 05/10/2026, xe 92C-12345', 'Nhập tại kho: Kho nguyên liệu CÔNG TY THỬ &amp; CON;', 'Người bán (khách vãng lai): NGUYỄN VĂN MỘT',
     'Chứng từ', 'Thực nhập', 'Tổng số tiền (viết bằng chữ): chữ 21250000', 'Người lập phiếu', 'Người giao hàng', 'Thủ kho', 'Giám đốc', '(Ký, họ tên, đóng dấu)']) assert.ok(chu.includes(s), s);
   assert.ok(!/Ghi chú/.test(chu), 'phiếu nhập kho không in ghi chú (như các bản in từ 3.9.25)');
   assert.ok(z.file('word/styles.xml') && z.file('[Content_Types].xml') && z.file('word/_rels/document.xml.rels'));
+});
+test('tên hàng dài: bớt chỗ ký tay, quá dài thì thu nhỏ chữ, để khung nửa trang không cắt dòng tên người ký', () => {
+  const gap = ten => +/<w:trHeight w:val="(\d+)"\/><\/w:trPr>(?:<w:tc>(?:(?!<\/w:tc>)[^])*<\/w:tc>){4}<\/w:tr><w:tr><w:trPr><w:cantSplit\/><\/w:trPr>(?:(?!<\/w:tr>)[^])*Trần Thị Lập/.exec(PNK.documentXml(PNK.trang(rec, {...opt, tenHang: ten})))[1];
+  assert.equal(gap(''), 800); assert.equal(gap('x'.repeat(84)), 540); assert.equal(gap('x'.repeat(200)), 300);
+  assert.match(PNK.documentXml(PNK.trang(rec, {...opt, tenHang: 'x'.repeat(200)})), /<w:sz w:val="16"\/>[^]{0,120}x{200}/);
 });
 test('thiếu số thì để chấm ghi tay, không tự điền', async () => {
   const x = PNK.documentXml(PNK.trang({info: {}, pc: [{ngay: '05/10/2026', kl: 8}]}, {})).replace(/<[^>]+>/g, '');

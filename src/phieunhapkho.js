@@ -1,5 +1,5 @@
 'use strict';
-/* 3.9.26: PHIẾU NHẬP KHO theo TỪNG PHIẾU CÂN của một rừng, ghi ra Word (.docx), mỗi phiếu cân một trang A4.
+/* 3.9.26: PHIẾU NHẬP KHO theo TỪNG PHIẾU CÂN của một rừng, ghi ra Word (.docx), HAI phiếu trên một trang A4 dọc như phiếu cân.
  * Bố cục theo phiếu nhập kho công ty đang dùng (khách vãng lai): tên và địa chỉ công ty; PHIẾU NHẬP KHO, ngày, số, Nợ/Có;
  * người giao, nhập tại kho, địa điểm, người bán; bảng STT, Hàng hóa, Mã số, ĐVT, Số lượng (Chứng từ, Thực nhập), Đơn giá, Thành tiền;
  * tổng tiền bằng chữ; ký Người lập phiếu, Người giao hàng, Thủ kho, Giám đốc.
@@ -51,7 +51,7 @@
   }
   /* ===== OOXML ===== */
   const R = (t, o = {}) => '<w:r><w:rPr>' + (o.b ? '<w:b/>' : '') + (o.i ? '<w:i/>' : '') + (o.sz ? '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>' : '') + '</w:rPr><w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>';
-  const Pr = (runs, o = {}) => '<w:p><w:pPr>' + (o.br ? '<w:pageBreakBefore/>' : '') + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 60 : o.after) + '" w:line="264" w:lineRule="auto"/>' +
+  const Pr = (runs, o = {}) => '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 60 : o.after) + '" w:line="264" w:lineRule="auto"/>' +
     (o.ind ? '<w:ind w:left="' + o.ind + '"/>' : '') + '<w:jc w:val="' + (o.jc || 'left') + '"/></w:pPr>' + (Array.isArray(runs) ? runs.join('') : runs || '') + '</w:p>';
   const VIEN = b => '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => b ? '<w:' + k + ' w:val="single" w:sz="4" w:space="0" w:color="000000"/>' : '<w:' + k + ' w:val="nil"/>').join('') + '</w:tblBorders>';
   /* ô: {w, p: [đoạn], span, vm: 'restart'|'cont', va} */
@@ -59,37 +59,48 @@
     '<w:vAlign w:val="' + (c.va || 'center') + '"/></w:tcPr>' + ((c.p && c.p.length) ? c.p.join('') : Pr('', {after: 0})) + '</w:tc>';
   const B = (widths, rows, vien) => '<w:tbl><w:tblPr><w:tblW w:w="' + widths.reduce((a, b) => a + b, 0) + '" w:type="dxa"/><w:jc w:val="center"/>' + VIEN(vien) + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
     widths.map(w => '<w:gridCol w:w="' + w + '"/>').join('') + '</w:tblGrid>' + rows.map(r => '<w:tr><w:trPr><w:cantSplit/>' + (r.h ? '<w:trHeight w:val="' + r.h + '"/>' : '') + '</w:trPr>' + r.o.join('') + '</w:tr>').join('') + '</w:tbl>';
-  const W = [650, 2456, 850, 700, 1200, 1200, 1300, 1550];   // tổng 9906 = A4 trừ lề 1000 mỗi bên
+  /* Hai phiếu trên một trang A4 dọc (như phiếu cân): mỗi phiếu nằm trong một hàng bảng cao CỐ ĐỊNH nửa trang, nên phiếu thứ hai luôn bắt đầu ở giữa trang,
+   * giữa hai phiếu có đường cắt nét đứt. Lề trên/dưới 567 (1 cm): vùng in 16838 − 1134 = 15704; hai hàng 7800 = 15600, còn chỗ cho đoạn cuối bắt buộc của Word. */
+  const LE_TD = 567, LE_TP = 1000, CAO = 7800, RONG = 11906 - 2 * LE_TP;   // RONG = 9906
+  const W = [600, 2506, 800, 650, 1200, 1200, 1350, 1600];   // tổng 9906
   const giua = (t, o) => Pr(R(t, o), {jc: 'center', after: 0}), phai = (t, o) => Pr(R(t, o), {jc: 'right', after: 0}), trai = (t, o) => Pr(R(t, o), {after: 0});
-  function trangXml(t, dau) {
+  function phieuXml(t) {
     const out = [];
-    out.push(Pr(R(t.cty || CHAM + CHAM, {b: true, sz: 26}), {br: !dau, after: 0}), Pr(R(t.diaChiCty || CHAM + CHAM, {sz: 20}), {after: 160}));
-    const ben = [trai('Nợ: ' + '.'.repeat(30), {sz: 20}), trai('Có: ' + '.'.repeat(30), {sz: 20})];
+    out.push(Pr(R(t.cty || CHAM + CHAM, {b: true, sz: 24}), {after: 0}), Pr(R(t.diaChiCty || CHAM + CHAM, {sz: 19}), {after: 60}));
+    const ben = [trai('Nợ: ' + '.'.repeat(30), {sz: 19}), trai('Có: ' + '.'.repeat(30), {sz: 19})];
     out.push(B([2600, 4706, 2600], [{o: [O({w: 2600, p: []}), O({w: 4706, p: [giua('PHIẾU NHẬP KHO', {b: true, sz: 28}), giua('Ngày ' + (t.ngay || CHAM_NGAN), {b: true}), giua('Số: ' + (t.so || CHAM), {b: true})]}), O({w: 2600, p: ben})]}], false));
-    const dong = (nhan, gt, o = {}) => Pr([R(nhan, {i: o.i}), R(gt, {i: o.i, b: o.b})], {after: 40});
-    out.push(Pr('', {after: 60}), dong('Họ và tên người giao: ', t.nguoiGiao || CHAM + CHAM),
+    const dong = (nhan, gt, o = {}) => Pr([R(nhan, {i: o.i}), R(gt, {i: o.i, b: o.b})], {after: 0});
+    out.push(Pr('', {after: 40}), dong('Họ và tên người giao: ', t.nguoiGiao || CHAM + CHAM),
       dong('Theo phiếu cân số: ', (t.soPhieuCan || CHAM_NGAN) + ' ngày ' + (t.ngay || CHAM_NGAN) + (t.bienSo ? ', xe ' + t.bienSo : '')),
-      dong('Nhập tại kho: ', (t.kho || CHAM + CHAM) + ';'), dong('Địa điểm: ', t.diaDiem || CHAM + CHAM), dong('Người bán (khách vãng lai): ', t.nguoiBan || CHAM + CHAM, {i: true}));
+      dong('Nhập tại kho: ', (t.kho || CHAM + CHAM) + ';'), dong('Địa điểm: ', t.diaDiem || CHAM + CHAM), Pr([R('Người bán (khách vãng lai): ', {i: true}), R(t.nguoiBan || CHAM + CHAM, {i: true})], {after: 40}));
     const h = (txt, w, x) => O({w, ...x, p: [giua(txt, {b: true})]}), n = (txt, w) => O({w, p: [giua(txt)]});
+    /* khung phiếu cao cố định: tên hàng dài (quá 2 dòng trong cột, khoảng 28 ký tự một dòng) thì bớt chỗ ký tay, quá 5 dòng thì thu nhỏ chữ, để dòng tên người ký không bị cắt */
+    const dongHang = Math.ceil((t.tenHang || '').length / 28), nho = dongHang > 5, khoangKy = nho ? 300 : Math.max(300, 800 - Math.max(0, dongHang - 2) * 260);
     out.push(B(W, [
-      {h: 360, o: [h('STT', W[0], {vm: 'restart'}), h('Hàng hóa', W[1], {vm: 'restart'}), h('Mã số', W[2], {vm: 'restart'}), h('ĐVT', W[3], {vm: 'restart'}), h('Số lượng', W[4] + W[5], {span: 2}), h('Đơn giá', W[6], {vm: 'restart'}), h('Thành tiền', W[7], {vm: 'restart'})]},
-      {h: 360, o: [O({w: W[0], vm: 'cont'}), O({w: W[1], vm: 'cont'}), O({w: W[2], vm: 'cont'}), O({w: W[3], vm: 'cont'}), h('Chứng từ', W[4]), h('Thực nhập', W[5]), O({w: W[6], vm: 'cont'}), O({w: W[7], vm: 'cont'})]},
+      {h: 300, o: [h('STT', W[0], {vm: 'restart'}), h('Hàng hóa', W[1], {vm: 'restart'}), h('Mã số', W[2], {vm: 'restart'}), h('ĐVT', W[3], {vm: 'restart'}), h('Số lượng', W[4] + W[5], {span: 2}), h('Đơn giá', W[6], {vm: 'restart'}), h('Thành tiền', W[7], {vm: 'restart'})]},
+      {h: 300, o: [O({w: W[0], vm: 'cont'}), O({w: W[1], vm: 'cont'}), O({w: W[2], vm: 'cont'}), O({w: W[3], vm: 'cont'}), h('Chứng từ', W[4]), h('Thực nhập', W[5]), O({w: W[6], vm: 'cont'}), O({w: W[7], vm: 'cont'})]},
       {o: ['A', 'B', 'C', 'D', '1', '2', '3', '4'].map((x, k) => n(x, W[k]))},
-      {h: 400, o: [n('01', W[0]), O({w: W[1], p: [trai(t.tenHang)]}), n('', W[2]), n('Tấn', W[3]), O({w: W[4], p: [phai(t.tan)]}), O({w: W[5], p: [phai(t.tan)]}), O({w: W[6], p: [phai(t.gia)]}), O({w: W[7], p: [phai(t.tien)]})]},
-      {h: 400, o: [O({w: W[0] + W[1] + W[2] + W[3], span: 4, p: [phai('Cộng', {b: true})]}), O({w: W[4]}), O({w: W[5]}), O({w: W[6]}), O({w: W[7], p: [phai(t.tien, {b: true})]})]}
+      {h: 340, o: [n('01', W[0]), O({w: W[1], p: [trai(t.tenHang, {sz: nho ? 16 : 0})]}), n('', W[2]), n('Tấn', W[3]), O({w: W[4], p: [phai(t.tan)]}), O({w: W[5], p: [phai(t.tan)]}), O({w: W[6], p: [phai(t.gia)]}), O({w: W[7], p: [phai(t.tien)]})]},
+      {h: 320, o: [O({w: W[0] + W[1] + W[2] + W[3], span: 4, p: [phai('Cộng', {b: true})]}), O({w: W[4]}), O({w: W[5]}), O({w: W[6]}), O({w: W[7], p: [phai(t.tien, {b: true})]})]}
     ], true));
-    out.push(Pr([R('Tổng số tiền (viết bằng chữ): '), R(t.chu || CHAM + CHAM + CHAM)], {before: 80, after: 160}));
+    out.push(Pr([R('Tổng số tiền (viết bằng chữ): '), R(t.chu || CHAM + CHAM + CHAM)], {before: 40, after: 80}));
     const K = [2476, 2477, 2476, 2477], ky = ['Người lập phiếu', 'Người giao hàng', 'Thủ kho', 'Giám đốc'], kd = ['(Ký, họ tên)', '(Ký, họ tên)', '(Ký, họ tên)', '(Ký, họ tên, đóng dấu)'];
-    out.push(B(K, [{o: K.map((w, k) => O({w, p: [giua(ky[k], {b: true}), giua(kd[k], {i: true})], va: 'top'}))}, {h: 1300, o: K.map(w => O({w}))}, {o: K.map((w, k) => O({w, p: [giua(t.ky[k], {b: true})]}))}], false));
+    out.push(B(K, [{o: K.map((w, k) => O({w, p: [giua(ky[k], {b: true}), giua(kd[k], {i: true})], va: 'top'}))}, {h: khoangKy, o: K.map(w => O({w}))}, {o: K.map((w, k) => O({w, p: [giua(t.ky[k], {b: true})]}))}], false));
     return out.join('');
   }
+  /* bảng ngoài: mỗi phiếu một hàng cao đúng CAO, không tách trang; đường nét đứt giữa các hàng là chỗ cắt */
+  function khungXml(ds) {
+    const bd = '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="dashed" w:sz="6" w:space="0" w:color="808080"/><w:insideV w:val="nil"/></w:tblBorders>';
+    return '<w:tbl><w:tblPr><w:tblW w:w="' + RONG + '" w:type="dxa"/><w:jc w:val="center"/>' + bd + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="170" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="' + RONG + '"/></w:tblGrid>' + ds.map(t => '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="' + CAO + '" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="' + RONG + '" w:type="dxa"/><w:vAlign w:val="top"/></w:tcPr>' + phieuXml(t) + Pr('', {after: 0}) + '</w:tc></w:tr>').join('') + '</w:tbl>';
+  }
   const DAU = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-  const STYLES = DAU + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault>' +
+  const STYLES = DAU + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault>' +
     '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
     '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
   function documentXml(ds) {
-    const body = ds.length ? ds.map((t, k) => trangXml(t, k === 0)).join('') : Pr(R('Rừng này chưa có phiếu cân.'));
-    return DAU + '<w:document ' + NS + '><w:body>' + body + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
+    const body = ds.length ? khungXml(ds) + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>' : Pr(R('Rừng này chưa có phiếu cân.'));
+    return DAU + '<w:document ' + NS + '><w:body>' + body + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="' + LE_TD + '" w:right="' + LE_TP + '" w:bottom="' + LE_TD + '" w:left="' + LE_TP + '" w:header="284" w:footer="284" w:gutter="0"/></w:sectPr></w:body></w:document>';
   }
   /* opt: {cty, soDau, nguoiGiao, thuKho, kho, tenHang, docTien(n), fmt: {tan(kg), tien(n)}} → Uint8Array (.docx) */
   async function docx(rec, opt, JSZip) {
