@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.9.26 — Phiếu nhập kho theo từng phiếu cân
+- Trang Xuất hồ sơ, thẻ Bảng kê thu mua và nhập kho, có nút “Tải phiếu nhập kho”: tạo file Word, mỗi phiếu cân đã lưu của rừng là một phiếu nhập kho trên một trang A4, xếp theo ngày cân.
+- Bố cục theo phiếu nhập kho công ty đang dùng: tên, địa chỉ công ty; PHIẾU NHẬP KHO, ngày (là ngày cân), số, Nợ/Có; người giao, phiếu cân số/ngày/xe, nhập tại kho, địa điểm, người bán (khách vãng lai); bảng STT, Hàng hóa, Mã số, ĐVT, Số lượng (chứng từ, thực nhập), Đơn giá, Thành tiền; tổng tiền bằng chữ; ký Người lập phiếu, Người giao hàng, Thủ kho, Giám đốc.
+- Số lượng, đơn giá, thành tiền lấy từ phiếu cân như Bảng kê 02/TNDN. Số phiếu nhập tăng dần từ số nhập ở ô “Số phiếu nhập đầu tiên” (VD 1/012027/KL → 2/012027/KL). Ô để trống hoặc phiếu thiếu số thì in chấm để ghi tay và được nêu tên.
+- Người lập phiếu và Giám đốc lấy từ Cài đặt → Công ty; Người giao hàng, Thủ kho, Nhập tại kho nhập ở thẻ (không lưu vào lô). Dữ liệu đã lưu không đổi.
+
 ## 3.9.25 — Lựa chọn in chi tiết ghi chú trên phiếu cân; bỏ ghi chú ở bảng tổng hợp nhập kho, báo cáo và phiếu thẩm định
 - Màn In phiếu cân có ô “In chi tiết ghi chú của từng phiếu”, mặc định không chọn. Không chọn: dòng Ghi chú chỉ có ghi chú chung của công cụ in, như trước 3.9.22.
 - Khi chọn, dòng Ghi chú của mỗi phiếu in thêm chi tiết của phiếu đó: nguồn khối lượng xe (phiếu có số cân tính lại, từ 3.9.22) và ghi chú riêng của phiếu (file nhập hoặc hộp thoại sửa phiếu), nối sau ghi chú chung. Ghi chú dài tự thu nhỏ chữ cho vừa dòng.
