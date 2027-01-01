@@ -1,6 +1,6 @@
 'use strict';
 /* File Excel mẫu phiếu cân có thêm giờ cân 1/2, cân lần 1/2, khối lượng kg, khách hàng (Electron thật): nạp đúng, giờ dạng ô giờ,
- * chỉ có kg thì tấn = kg ÷ 1000, cảnh báo kg/tấn lệch, file cũ không có các cột mới vẫn nạp được.
+ * chỉ có kg thì tấn = kg ÷ 1000, kg/tấn khớp nhau thì nạp bình thường (lệch nhau là lỗi chặn, xem tests/excel-bien-thien-tc26.test.js), file cũ không có các cột mới vẫn nạp được.
  * Chạy: xvfb-run -a node scripts/e2e-pcmau.js */
 const {_electron: electron} = require('playwright-core');
 const {saveStage: stSave, addXe, xacNhanHopDongPhieu} = require('./lib-stage');
@@ -18,13 +18,13 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   const tpl = await M.build('pc', JSZip, {version: '9'}); const wbT = XLSX.read(tpl, {type: 'buffer'});
   const heads = XLSX.utils.sheet_to_json(wbT.Sheets.PHIEU_CAN, {header: 1})[0];
   ok('file mẫu phiếu cân có đủ cột để in phiếu cân (cùng tên cột với công cụ PhieuCan): Giờ cân 1/2, Cân 1/2, KL, Khách hàng, Địa chỉ, ĐG_AD, Thành tiền, Trạng thái…', ['Số phiếu', 'Ngày cân 1', 'Giờ cân 1', 'Ngày cân 2', 'Giờ cân 2', 'Biển số 1', 'Cân 1', 'Cân 2', 'KL', 'Khách hàng', 'Địa chỉ', 'ĐG_AD', 'So_CT', 'Đơn giá_TC', 'Trạng thái', 'Thành tiền'].every(h => heads.includes(h)), heads.join('|'));
-  // 2. file điền dữ liệu (giờ dạng ô giờ Excel; dòng 3 chỉ có kg; dòng 4 kg và tấn lệch; dòng 5 chỉ có Cân 1 và Cân 2)
+  // 2. file điền dữ liệu (giờ dạng ô giờ Excel; dòng 3 chỉ có kg; dòng 4 có cả kg và tấn khớp nhau; dòng 5 chỉ có Cân 1 và Cân 2)
   const R = o => heads.map(h => o[h] ?? '');
   const rows = [heads,
     R({'STT': 1, 'Ngày cân 1': '05/10/2026', 'Giờ cân 1': 8 / 24 + 15 / 1440, 'Giờ cân 2': 9 / 24 + 40 / 1440, 'Biển số 1': '92C-12345', 'Số phiếu': 'PC001', 'Cân 1': 40400, 'Cân 2': 15000, 'KL': 25400, 'Khối lượng (tấn)': 25.4, 'Khách hàng': 'NGUYỄN VĂN AN', 'Địa chỉ': 'Thôn A, xã B', 'ĐG_AD': 1250000, 'Thành tiền': 31750000, 'Trạng thái': 'OK', 'Nơi giao (nhà máy)': 'KCN Điện Nam, Quảng Nam'}),
     R({'STT': 2, 'Ngày cân 1': '06/10/2026', 'Giờ cân 1': '08:30', 'Giờ cân 2': '10:05', 'Biển số 1': '92C-67890', 'Số phiếu': 'PC002', 'Cân 1': 39600, 'Cân 2': 15000, 'KL': 24600, 'Khối lượng (tấn)': 24.6, 'Khách hàng': 'NGUYỄN VĂN AN', 'ĐG_AD': '1.250.000', 'Nơi giao (nhà máy)': 'KCN Điện Nam, Quảng Nam'}),
     R({'STT': 3, 'Ngày cân 1': '07/10/2026', 'Biển số 1': '92C-12345', 'Số phiếu': 'PC003', 'KL': 20000, 'Khách hàng': 'TRẦN THỊ BÌNH', 'Ghi chú': 'chỉ có kg'}),
-    R({'STT': 4, 'Ngày cân 1': '08/10/2026', 'Biển số 1': '92C-67890', 'Số phiếu': 'PC004', 'KL': 30000, 'Khối lượng (tấn)': 31, 'Ghi chú': 'kg lệch tấn'}),
+    R({'STT': 4, 'Ngày cân 1': '08/10/2026', 'Biển số 1': '92C-67890', 'Số phiếu': 'PC004', 'KL': 30000, 'Khối lượng (tấn)': 30, 'Ghi chú': 'kg và tấn'}),
     R({'STT': 5, 'Ngày cân 1': '09/10/2026', 'Biển số 1': '92C-12345', 'Số phiếu': 'PC005', 'Cân 1': 36000, 'Cân 2': 15500, 'Đơn giá_TC': 1300000, 'Trạng thái': 'HỦY'})];
   const f1 = path.join(dir, 'pc_moi.xlsx'), wb1 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb1, XLSX.utils.aoa_to_sheet(rows), 'PHIEU_CAN'); XLSX.writeFile(wb1, f1);
   // file cũ: chỉ các cột cũ
@@ -43,7 +43,7 @@ let fail = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  '
   ok('PC002: giờ dạng chữ giữ nguyên', !!by('PC002') && by('PC002').gioCan1 === '08:30' && by('PC002').gioCan2 === '10:05');
   ok('PC003: chỉ có kg (20.000) → tấn = 20', !!by('PC003') && by('PC003').kl === 20 && by('PC003').klKg === 20000, JSON.stringify(by('PC003')));
   await xemCb(w); const txt = await w.innerText('#main');
-  ok('PC004: kg (30.000) và tấn (31) lệch nhau → cảnh báo, vẫn nạp', !!by('PC004') && /không khớp nhau/.test(txt));
+  ok('PC004: có cả kg (30.000) và tấn (30) khớp nhau → nạp, không báo lệch', !!by('PC004') && by('PC004').kl === 30 && by('PC004').klKg === 30000 && !/không khớp nhau/.test(txt), JSON.stringify(by('PC004')));
   ok('danh sách phiếu cân hiện các cột mới', ['Ngày cân 1', 'Ngày cân 2', 'Cân 1 (kg)', 'Cân 2 (kg)', 'KL (kg)', 'Khách hàng']   /* phiếu #06: tiêu đề ngắn một dòng; rà soát 21/11: cột ngày là “Ngày cân 1/2” (trước “Cân lần 1/2”, dễ nhầm với cột kg) */.every(h => txt.includes(h)) && /08:15:00/.test(txt));
   ok('PC005: chỉ có Cân 1 và Cân 2 → KL tự tính 20.500 kg (20,5 tấn); Đơn giá_TC dùng khi ĐG_AD trống; Trạng thái HỦY được giữ', by('PC005').klKg === 20500 && by('PC005').kl === 20.5 && by('PC005').donGia === 1300000 && by('PC005').trangThai === 'HỦY', JSON.stringify(by('PC005')));
   ok('PC002: đơn giá dạng chữ “1.250.000” đọc thành số', by('PC002').donGia === 1250000, JSON.stringify(by('PC002')));

@@ -7,7 +7,7 @@ param([string]$Exe, [string]$ExpectedSha256, [string]$Profile, [string]$Out = 'p
 $ErrorActionPreference = 'Stop'
 if (-not $Exe -or -not $ExpectedSha256 -or -not $Profile) { Write-Host 'Thiếu -Exe / -ExpectedSha256 / -Profile'; exit 2 }
 $kq = [ordered]@{}; $loi = 0
-function Muc($ten, $dat, $chiTiet) { $script:kq[$ten] = [ordered]@{dat = [bool]$dat; chiTiet = "$chiTiet"}; if (-not $dat) { $script:loi++ }; Write-Host ((if ($dat) { 'ĐẠT  ' } else { 'LỖI  ' }) + $ten + ' — ' + $chiTiet) }
+function Muc($ten, $dat, $chiTiet) { $script:kq[$ten] = [ordered]@{dat = [bool]$dat; chiTiet = "$chiTiet"}; if (-not $dat) { $script:loi++ }; Write-Host ($(if ($dat) { 'ĐẠT  ' } else { 'LỖI  ' }) + $ten + ' — ' + $chiTiet) }
 $hash = if (Test-Path $Exe) { (Get-FileHash $Exe -Algorithm SHA256).Hash } else { '' }
 Muc 'EXE đúng SHA-256 của run CI' ($hash -and $hash -ieq $ExpectedSha256) "thực tế=$hash"
 $sig = if (Test-Path $Exe) { (Get-AuthenticodeSignature $Exe).Status } else { 'NotFound' }

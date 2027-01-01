@@ -25,13 +25,24 @@ class HtmlQuanTri {
   static async khoiTao() {
     const h = new HtmlQuanTri();
     const trang = HTML;
-    h.browser = await moTrinhDuyet();
-    const context = await h.browser.newContext({acceptDownloads: true});
-    h.page = await context.newPage();
-    h.loi = [];
-    h.page.on('pageerror', e => h.loi.push(e.message));
-    await h.page.goto(require('node:url').pathToFileURL(trang).href);
-    await h.page.evaluate(() => crypto.subtle.generateKey('Ed25519', false, ['sign']).then(() => true));   // Chromium phải có WebCrypto Ed25519
+    /* Chỉ lỗi MÔI TRƯỜNG (không mở được trình duyệt, trình duyệt thiếu WebCrypto Ed25519) mang mã NO_BROWSER để bên gọi được BỎ QUA.
+     * Mọi lỗi sau đó (trang không tải, nút/ô của HTML đổi tên, chờ quá giờ…) là lỗi thật của HTML quản trị và phải làm bộ kiểm thử thất bại. */
+    const moiTruong = e => Object.assign(e instanceof Error ? e : new Error(String(e)), {code: 'NO_BROWSER'});
+    try { h.browser = await moTrinhDuyet(); } catch (e) { throw moiTruong(e); }
+    try {
+      const context = await h.browser.newContext({acceptDownloads: true});
+      h.page = await context.newPage();
+      h.loi = [];
+      h.page.on('pageerror', e => h.loi.push(e.message));
+      await h.page.goto(require('node:url').pathToFileURL(trang).href);
+      try { await h.page.evaluate(() => crypto.subtle.generateKey('Ed25519', false, ['sign']).then(() => true)); }   // Chromium phải có WebCrypto Ed25519
+      catch (e) { throw moiTruong(e); }
+      await HtmlQuanTri._taoKhoa(h);
+    } catch (e) { await h.browser.close().catch(() => {}); throw e; }
+    return h;
+  }
+
+  static async _taoKhoa(h) {
     await h.page.click('#issuerDetails > summary');
     await h.page.fill('#newIssuerPassword', PASSWORD);
     await h.page.fill('#repeatIssuerPassword', PASSWORD);
@@ -42,7 +53,6 @@ class HtmlQuanTri {
     await h.page.waitForFunction(() => !!localStorage.getItem('hak-ed25519-issuer-v1'), null, {timeout: 20000});
     { const k = await taiKhoa; if (k) await k.cancel().catch(() => {}); }
     h.publicKey = await h.page.evaluate(() => JSON.parse(localStorage.getItem('hak-ed25519-issuer-v1')).publicKey.x);
-    return h;
   }
 
   /* Cấp phản hồi cho mã HAK4.; expiry dạng yyyy-mm-dd (mặc định của HTML: +90 ngày). Trả {summary, reply, file (Buffer), status}.

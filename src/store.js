@@ -837,6 +837,7 @@ class Store {
   }
 
   xoaChuRong(id) {
+    this._kiemKhoa([], [], [id]);   // lô đang chốt / dừng của chủ rừng này phải mở khóa trước khi xóa (như xoaLoRung)
     if (this.db.prepare('SELECT 1 FROM owners WHERE id=?').get(id) && !this._chuRong(id)) this._saoLuuTruocXoa();
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM forests WHERE owner_id=?').run(id);
@@ -850,6 +851,7 @@ class Store {
 
   donDepChuRong(ids) {
     if (!Array.isArray(ids) || !ids.length) return {rev: this.rev, deleted: 0};
+    this._kiemKhoa([], [], ids);   // không dọn chủ rừng còn lô đang chốt / dừng
     this._saoLuuTruocXoa();
     let deleted = 0;
     this.db.transaction(() => {

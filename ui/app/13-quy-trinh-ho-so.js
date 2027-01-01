@@ -103,7 +103,8 @@ function panelInPhieuCan() {
   });
   pcInDuLieu = HAKPhieuCan.aoa({...rec, pc});
   pcInGhiChu = loc.gc === '1';
-  const coGhiChu = pc.filter(p => String(p.ghiChu == null ? '' : p.ghiChu).trim()).length;
+  // Đếm theo đúng nội dung sẽ in (HAKPhieuCan.aoa → ghiChuIn): ghi chú riêng của phiếu HOẶC dòng “Khối lượng xe theo …” của phiếu có số cân tính lại (canDm)
+  const coGhiChu = pc.filter(p => p.canDm || String(p.ghiChu == null ? '' : p.ghiChu).trim()).length, canXe = pc.filter(p => p.canDm).length;
   const opt = (value, label, current) => '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
   const xe = new Map((rec.pc || []).filter(p => p.bienSo && (!loc.hd || p.hdvcId === loc.hd)).map(p => [HAKStage.bienKey(p.bienSo), p.bienSo]));
   return '<div class="card"><h3>In phiếu cân</h3><form id="pcInLoc" class="row pcInLoc">' +
@@ -112,7 +113,7 @@ function panelInPhieuCan() {
     '<label>Từ ngày <input type="date" name="tu" value="' + esc(loc.tu || '') + '"></label>' +
     '<label>Đến ngày <input type="date" name="den" value="' + esc(loc.den || '') + '"></label>' +
     '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="gc" value="1"' + (pcInGhiChu ? ' checked' : '') + '> In chi tiết ghi chú của từng phiếu <span class="mut">(' +
-    (coGhiChu ? coGhiChu + ' phiếu có ghi chú' : 'chưa phiếu nào có ghi chú') + ')</span></label></form>' +
+    (coGhiChu ? coGhiChu + ' phiếu có ghi chú' + (canXe ? ', trong đó ' + canXe + ' phiếu có số cân tính theo khối lượng xe' : '') : 'chưa phiếu nào có ghi chú') + ')</span></label></form>' +
     '<p class="mut">' + pc.length + ' phiếu đã lưu. Chọn phiếu trong bản xem trước để in.</p>' +
     '<button class="btn ghost sm" data-act="ktGo" data-go="' + esc(JSON.stringify({ftab: 'dx', focus: 'pc', hdId: loc.hd})) + '">Mở bảng phiếu cân</button></div>' +
     (pc.length ? '<iframe id="pcInFrame" name="phieuCanNhung" class="pcInFrame" title="Xem trước phiếu cân" src="PhieuCan.html?nhung=1"></iframe>' : '<div class="empty">Không có phiếu cân trong phạm vi đã chọn.</div>');
