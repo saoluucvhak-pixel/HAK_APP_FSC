@@ -1,5 +1,5 @@
 'use strict';
-/* 3.9.23: In phiếu cân có lựa chọn in chi tiết ghi chú của từng phiếu, mặc định không in.
+/* 3.9.25: In phiếu cân có lựa chọn in chi tiết ghi chú của từng phiếu, mặc định không in.
  * Chạy đúng mã của công cụ renderer/PhieuCan.html (bản nhúng, src/phieucan.js embeddedHtml) trong vm với DOM giả tối thiểu,
  * nạp phiếu như màn In phiếu cân rồi đọc dòng “Ghi chú” của từng phiếu trong bản xem trước. */
 const test = require('node:test'), assert = require('node:assert/strict');

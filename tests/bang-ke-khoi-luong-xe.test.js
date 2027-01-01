@@ -44,7 +44,7 @@ test('nạp lại file mang số cân thật: bỏ dấu “theo danh mục”',
   const st = nhap(); doi(st, {bienSo: '92C-2'}); const s2 = ST.create(ST.commit(st).lists); ST.merge(s2, 'pc', [Object.assign(phieu1(), {_id: undefined, bienSo: '92C-2', can1: 10880, can2: 5050})], {source: 'Excel: a.xlsx'});
   assert.deepEqual([s2.cur.pc[0].can1, s2.cur.pc[0].can2, s2.cur.pc[0].canDm], [10880, 5050, undefined]);
 });
-test('bản nạp phiếu cân mang nguồn khối lượng xe ở cột Ghi chú (chỉ in khi chọn); bảng nhập kho không in ghi chú (3.9.23)', async () => {
+test('bản nạp phiếu cân mang nguồn khối lượng xe ở cột Ghi chú (chỉ in khi chọn); bảng nhập kho không in ghi chú (3.9.25)', async () => {
   const st = nhap(); assert.deepEqual(PC.aoa({pc: st.cur.pc})[0], PC.HEAD); doi(st, {bienSo: '92C-2'});
   const a = PC.aoa({pc: st.cur.pc.concat(Object.assign(phieu1(), {soPhieu: 'A2'}))}); assert.equal(a[0].at(-1), 'Ghi chú'); assert.deepEqual(a.slice(1).map(r => r.at(-1)), ['Khối lượng xe theo danh mục', '']);
   const b = await BK.xlsx('nhapkho', {info: {ten: 'A'}, pc: st.cur.pc}, {cty: {}}, JSZip), wb = XLSX.read(b, {type: 'array'}), t = JSON.stringify(wb.Sheets[wb.SheetNames[0]]);

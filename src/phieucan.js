@@ -3,7 +3,7 @@
  * bằng chính ô chọn file Excel của công cụ (tạo một bảng tính có đúng các cột công cụ yêu cầu), nên cách đọc dữ liệu, xem trước, in và tải PDF giống hệt bản gốc.
  * Hàm thuần: dùng ở giao diện (tạo bảng) và ở tiến trình chính (tạo mã nạp dữ liệu). */
 (function (root) {
-  /* 3.9.23: cột cuối 'Ghi chú' gồm nguồn khối lượng xe (3.9.22, ghiChuXe) và ghi chú riêng của phiếu (file nhập, hộp thoại sửa phiếu). Công cụ gốc không đọc cột này; bản nhúng chỉ in khi người dùng chọn. */
+  /* 3.9.25: cột cuối 'Ghi chú' gồm nguồn khối lượng xe (3.9.22, ghiChuXe) và ghi chú riêng của phiếu (file nhập, hộp thoại sửa phiếu). Công cụ gốc không đọc cột này; bản nhúng chỉ in khi người dùng chọn. */
   const HEAD = ['Số phiếu', 'Ngày cân 1', 'Giờ cân 1', 'Ngày cân 2', 'Giờ cân 2', 'Biển số 1', 'Cân 1', 'Cân 2', 'KL', 'Khách hàng', 'Địa chỉ', 'ĐG_AD', 'Thành tiền', 'Trạng thái', 'Ghi chú'];
   /* ===== Ngày cân 2 =====
    * Nguồn nhập (Excel, Google Sheets) thường chỉ có ngày cân 1 cùng giờ cân 1, giờ cân 2. Ngày cân 2 được SUY RA: giờ cân 2 sớm hơn giờ cân 1 nghĩa là cân qua nửa đêm
@@ -105,7 +105,7 @@
             kh: String(r[9]).trim(), dc: String(r[10]).trim(), ag: num(r[11]), tc: null, tn: num(r[12]), tt: String(r[13]).trim(), ct: '', gc: String(r[14] == null ? '' : r[14]).trim()}];
         });
         rows.forEach((r, id) => { r.id = id; });
-        /* 3.9.23: in chi tiết ghi chú của từng phiếu khi được chọn (mặc định không in). Dòng “Ghi chú” của phiếu gốc chỉ in ghi chú chung;
+        /* 3.9.25: in chi tiết ghi chú của từng phiếu khi được chọn (mặc định không in). Dòng “Ghi chú” của phiếu gốc chỉ in ghi chú chung;
          * khi chọn, dòng đó in ghi chú chung và ghi chú riêng của phiếu, nối bằng “; ”, chữ tự thu nhỏ cho vừa dòng. Bỏ chọn thì phiếu in y như công cụ gốc. */
         const slipGoc = window.hakSlipGoc || (window.hakSlipGoc = slipHTML);
         slipHTML = !input.ghiChu ? slipGoc : (it, o, top, low) => {

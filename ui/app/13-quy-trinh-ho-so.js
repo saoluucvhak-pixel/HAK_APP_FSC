@@ -82,7 +82,7 @@ function qtMarkAct(codes, on) {
 /* In phiếu cân theo rừng (giống xuất hồ sơ): dùng đúng phiếu cân của rừng đang mở, bất kể phiếu đến từ file nhập ở rừng, Dữ liệu Google Sheets hay cập nhật biển số */
 /* 3.9.9: bộ lọc gắn với lô (fid): đổi lô thì bỏ bộ lọc của lô trước (không lọc nhầm hợp đồng / xe của lô khác).
  * Bản đã lưu của lô đọc từ SQLite (HB.loadSync, đồng bộ, đọc cả cơ sở dữ liệu) MỘT lần cho mỗi (lô, lần lưu thành công, lần thay dữ liệu): vẽ lại khi đổi bộ lọc không đọc lại đĩa. */
-let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null, pcInGhiChu = false;   // 3.9.23: pcInGhiChu: in chi tiết ghi chú của từng phiếu (mặc định không in)
+let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null, pcInGhiChu = false;   // 3.9.25: pcInGhiChu: in chi tiết ghi chú của từng phiếu (mặc định không in)
 const pcInBoLoc = () => { if (pcInLoc && pcInLoc.fid !== NAV.curF) pcInLoc = null; return pcInLoc || {}; };
 function pcInBanDaLuu() {
   const k = [NAV.cur, NAV.curF, daLuuLan, dbEpoch].join('|');

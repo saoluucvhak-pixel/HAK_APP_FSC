@@ -59,7 +59,7 @@ const tomTat = db => { const f = db.rs.own1.forests.fa, i = f.info; return {chuc
   const tien = x => new Set((x.replace(/<[^>]+>/g, ' ').match(/\b\d{1,3}(?:\.\d{3})+(?:,\d+)?\b|\b\d+,\d+\b/g) || []));
   // Bỏ “Mã rừng” khỏi mọi mẫu in (yêu cầu 28/11/2026): file chỉ được khác ở chỗ mã rừng và dấu phân cách đi kèm; số tiền, số công, số hợp đồng vẫn phải còn nguyên (kiểm ở `mat` bên dưới)
   const chiBoMaRung = n => { const t = x => x.replace(/<[^>]+>/g, '').replace(/Mã rừng:?\s*R-A/g, '').replace(/Khai thác rừng|Rừng|Lô/g, '').replace(/R-A/g, '').replace(/[\s·.,:;…()-]+/g, ''); return t(cu[n]) === t(moi[n]); };
-  // BM-17 (3.9.23, theo yêu cầu người dùng): cột Ghi chú của phiếu thẩm định để trống, không in dữ liệu app (giấy tờ, CCCD, tọa độ, diện tích) nên được phép MẤT chữ và số ở cột đó.
+  // BM-17 (3.9.25, theo yêu cầu người dùng): cột Ghi chú của phiếu thẩm định để trống, không in dữ liệu app (giấy tờ, CCCD, tọa độ, diện tích) nên được phép MẤT chữ và số ở cột đó.
   // Kiểm riêng: mọi đoạn chữ của bản mới đều có trong bản cũ (chỉ bớt, không thêm, không đổi), trừ tiêu đề cột đổi thành “GHI CHÚ”.
   const bm17 = ten.find(n => n.startsWith('17_Phieu_tham_dinh_chu_rung_')), wt = x => (x.match(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).filter(t => t.trim());
   // so sau khi bỏ mã rừng và dấu phân cách, như chiBoMaRung bên dưới (v1.4.33 còn in mã rừng, độ dài dòng chấm khác): mỗi đoạn chữ mới phải nằm trong toàn văn cũ

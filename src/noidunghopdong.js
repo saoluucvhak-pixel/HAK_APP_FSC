@@ -239,7 +239,7 @@
 
     function docThamDinh(rec, ex) {
       const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), box = '☐ Đạt   ☐ Không đạt';
-      // 3.9.23: cột GHI CHÚ để trống cho người thẩm định ghi tay; không in dữ liệu trong app (giấy tờ, CCCD, tọa độ, diện tích) vào cột này
+      // 3.9.25: cột GHI CHÚ để trống cho người thẩm định ghi tay; không in dữ liệu trong app (giấy tờ, CCCD, tọa độ, diện tích) vào cột này
       const items = [
         'Có giấy chứng nhận quyền sử dụng đất hoặc giấy xác nhận đất, rừng hợp pháp',
         'Mục đích sử dụng đất là rừng sản xuất, đất lâm nghiệp; không phải rừng phòng hộ, rừng tự nhiên, rừng đặc dụng, khu vực khoanh nuôi bảo vệ (chú ý ký hiệu viết tắt)',
