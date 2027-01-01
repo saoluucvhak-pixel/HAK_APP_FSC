@@ -158,7 +158,7 @@
     const inf = f.info = f.info || {};
     f.id = o.id; inf.maRung = ma; inf.tenRung = trim(o.tenRung) || ma;
     ['tuNgay', 'denNgay'].forEach(k => { inf[k] = ''; });
-    ['dienTich', 'lat', 'lng', 'cuLy', 'dinhMucTanHa', 'dinhMucNgayHa', 'khoiLuong', 'klHoSoCu', '_klPC'].forEach(k => { if (k in inf) inf[k] = null; });
+    ['dienTich', 'lat', 'lng', 'ranhGioi', 'cuLy', 'dinhMucTanHa', 'dinhMucNgayHa', 'khoiLuong', 'klHoSoCu', '_klPC'].forEach(k => { if (k in inf) inf[k] = null; });
     inf.diaDiem = ''; inf.giayTo = []; if (inf.muaHang) inf.muaHang = Object.assign({}, inf.muaHang, {xacNhan: ''});
     f.pc = []; f.exp = {};
     (f.doi || []).forEach(d => { d.exp = {}; delete d.stt; d.dienTich = null; if (d.hinhThuc) d.hinhThuc.ngayBDLD = ''; });

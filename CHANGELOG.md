@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.24 — Ranh giới lô rừng nhiều điểm tọa độ và xuất GeoJSON
+- Mục Tọa độ và cự ly của thông tin rừng có ô Ranh giới lô: mỗi dòng một điểm vĩ độ, kinh độ (WGS84), dán được từ Excel (hai cột, cả cột X, Y ghi kinh độ trước), từ Google Maps, có cột số thứ tự hoặc dòng tiêu đề, dấu phẩy thập phân và độ-phút-giây. Cần ít nhất 3 điểm khác nhau, không thẳng hàng, các cạnh không cắt nhau; nhập sai thì chưa lưu và nêu dòng sai.
+- Sơ đồ Mini GIS vẽ đúng hình lô theo các điểm ranh giới (hướng Bắc ở trên, thước tỷ lệ theo mét), nêu diện tích và chu vi theo ranh giới, cảnh báo khi lệch từ 5% so với diện tích khai báo hoặc khi điểm tâm nằm ngoài lô. Lô chỉ có điểm tâm vẽ sơ đồ minh họa như trước.
+- Lô chưa có điểm tâm: dán ranh giới thì ô Vĩ độ, Kinh độ tự điền tâm hình học của lô; nút "Điền điểm tâm từ ranh giới" khi điểm tâm nằm ngoài lô. Các biểu mẫu in và cự ly tự tính vẫn dùng điểm tâm.
+- Tải GeoJSON của lô đang mở hoặc của tất cả lô, theo cách của công cụ Excel to GeoJSON (IWC VN): mỗi lô một Feature, có ranh giới là Polygon khép kín, chỉ có điểm tâm là Point; tọa độ [kinh độ, vĩ độ] theo chuẩn GeoJSON.
+- Lô cũ không đổi dữ liệu; tạo lô từ lô cũ không chép ranh giới.
+
 ## 3.9.22 — Khối lượng xe, bảng kê 02/TNDN và bảng tổng hợp nhập kho theo rừng
 - Danh mục xe có Khối lượng xe (kg), nhập tay hoặc nhập Excel.
 - Trang Xuất hồ sơ tải được Bảng kê thu mua 02/TNDN và Bảng tổng hợp nhập kho (Excel) cho từng rừng, số liệu lấy từ phiếu cân đã lưu. Thông tin thiếu để trống và được nêu tên.

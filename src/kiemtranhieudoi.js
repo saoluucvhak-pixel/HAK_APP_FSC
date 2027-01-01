@@ -36,6 +36,7 @@
       if (!info.diaDiem) e.push('Thiếu Địa điểm khai thác');
       if (info.lat === 'x') e.push('Vĩ độ không phải là số');
       if (info.lng === 'x') e.push('Kinh độ không phải là số');
+      if (info.ranhGioi && !Array.isArray(info.ranhGioi)) e.push('Ranh giới lô: ' + ((info.ranhGioi.loi || []).join('; ') || 'không đọc được các điểm tọa độ'));   // 3.9.24 (src/ranhgioi.js)
       if (info.dienTich === 'x') e.push('Diện tích không phải là số');
       if (info.dinhMucTanHa === 'x') e.push('Định mức không phải là số');
       if (info.dinhMucNgayHa === 'x') e.push('Định mức thời gian khai thác (ngày/ha) không phải là số');
