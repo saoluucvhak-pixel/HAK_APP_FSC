@@ -1,5 +1,34 @@
 # HAK_APP_FSC — Hồ sơ nghiệm thu theo HAK MASTER V4.0
 
+## Bàn giao V3.9.11 – V3.9.25
+
+Các bản phát hành trên GitHub Releases sau V3.9.10, số liệu lấy từ từng Release (commit đích của tag, giờ đăng theo giờ Việt Nam, kích thước EXE, SHA-256 ghi trong `SHA256SUMS.txt` của Release). Không có bản 3.9.23: số này chỉ dùng trên nhánh PR #169 rồi đổi thành 3.9.25 khi hòa main. Bản 3.9.24 và 3.9.25 đã tải EXE về tính lại SHA-256, khớp `SHA256SUMS.txt` và `BUILD_INFO.json`; các bản còn lại đối chiếu theo `SHA256SUMS.txt`. Nội dung từng bản ở `CHANGELOG.md`.
+
+| Bản | Đăng (giờ VN) | Commit | PR | Kích thước EXE (byte) | SHA-256 bộ cài |
+|---|---|---|---|---|---|
+| 3.9.11 | 16/12/2026 11:49 | `4365a55ad194` | #152 | 133.248.994 | `9f5a1a67ab522ca57c434a7f994a4424715b3e1b6bfa98ca703d3f57cee6a569` |
+| 3.9.12 | 17/12/2026 00:18 | `9688ebbb2897` | #154 | 133.248.783 | `600cdbbb1dc18625d2c5d82c082d9e36675744dcb3fdd80a77848a9e53077649` |
+| 3.9.13 | 17/12/2026 08:13 | `1de1a8781e1b` | #155 | 133.250.698 | `4249d150cfefde92268b332fd58926d1cf0b20f6acca36344188a6eedb2284f7` |
+| 3.9.14 | 17/12/2026 12:00 | `e25c38dd8cda` | #156 | 133.254.538 | `1f62883e492af2ba903cd8c7382b5ac4e20ed05d3a44d0e15f2f632010a2b3ba` |
+| 3.9.15 | 17/12/2026 17:25 | `70e6cb09fb88` | #157 | 133.255.570 | `cb87f506b9c99a48f1f493e0b09b8652922b5642abbdd414605619ded8cc7e22` |
+| 3.9.16 | 18/12/2026 04:23 | `2086d213a882` | #158 | 133.256.216 | `e206eca23e96363d03d4f61c79b8ea1d0f6059ea2eef1a4da39025d151f0e98c` |
+| 3.9.17 | 21/12/2026 05:09 | `17c1b1ca6f31` | #162 | 133.360.107 | `ef7f612fe5fe4b13e165892d2dfde137287c5558a3c18923b76b43ae32b65e56` |
+| 3.9.18 | 22/12/2026 11:21 | `a64c124814d4` | #163 | 133.360.490 | `e8dec491caceb3d9d3c27c93149cab63bee8c90fb71a4d5f529bcc6a6117d09e` |
+| 3.9.19 | 27/12/2026 22:55 | `37e20ee3db23` | #165 | 133.360.500 | `f10ca03461d9e040a17c3bc1ff5635a1f17aeabc5e6c3ce06e565329d559315b` |
+| 3.9.20 | 30/12/2026 13:05 | `880560029f58` | #167 | 133.360.707 | `5b1377ba76cb809e6f22787cd664edb76bd49ee6a92e279e4614584595c1d1fa` |
+| 3.9.21 | 31/12/2026 16:17 | `d3f93ab23c53` | #168 | 133.360.648 | `0aa0bc1f04cae3da884f1e45de5aa99331236b61cd80ae2c988e7b70cfc8011d` |
+| 3.9.22 | 01/01/2027 12:48 | `6fda3dfa96e4` | #170 | 133.374.223 | `b394d3df4dbd8bbe7ad5be75e072e4a8dbfcc30aa2e78176e926741c2ebcc728` |
+| 3.9.24 | 01/01/2027 16:16 | `3021b90b9de6` | #171 | 133.383.882 | `3c6e48a63bb035d890cad6a19114a5019e8a05502e823e5eaebefbaf015506de` |
+| 3.9.25 | 01/01/2027 17:34 | `11370a0477b1` | #169 | 133.384.286 | `4c3eadd38927f3f2a0ea4a1e1d1692fc81b3adce0b74dc225f69ae2e35be5e7a` |
+
+## Nhánh và PR nháp cũ chờ chủ repo chốt
+
+Ba PR nháp đã đóng (không gộp) nhưng nhánh vẫn còn trên GitHub. Chưa xóa nhánh nào; chủ repo quyết định giữ hay xóa.
+
+- PR #124 “Tích hợp adapter Lương cho License Center RC2 QA”, nhánh `qa/luong-rc2-interop` (đầu `6acc4e914444`), đóng 14/12/2026.
+- PR #125 “Hoàn tất kiểm định kho khóa và gói quản trị RC2 QA”, nhánh `qa/luong-rc2-vault-controls` (đầu `b229c15972ea`), đóng 14/12/2026.
+- PR #129 “Gemini synthetic task runner V1 — GM-03/04/05/06 candidate”, nhánh `gemini/synthetic-task-runner-v1` (đầu `3ac64c67b967`), đóng 27/12/2026.
+
 ## Bàn giao V3.9.10
 
 Release `v3.9.10` phát hành ngày 14/12/2026 lúc 13:20 (giờ Việt Nam) từ commit `f3687a19768fc1403eb770ecd3789c2d1229f919` trên main, sau khi gộp PR #149 (đầu nhánh `45c628f47417e868821727b4b8c385949580f71b`). Tag `v3.9.10` trỏ đúng commit này. Tag được tạo bởi run phát hành chạy tay (`workflow_dispatch`, `release_tag=v3.9.10`) theo phê duyệt của chủ sở hữu, vì môi trường phiên làm việc không cho đẩy tag trực tiếp. [Release v3.9.10](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/releases/tag/v3.9.10) · [PR #149](https://github.com/saoluucvhak-pixel/HAK_APP_FSC/pull/149)
