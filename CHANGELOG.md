@@ -1,9 +1,11 @@
 # Changelog
 
-## 3.9.23 — Lựa chọn in chi tiết ghi chú trên phiếu cân; bảng tổng hợp nhập kho không in ghi chú
+## 3.9.23 — Lựa chọn in chi tiết ghi chú trên phiếu cân; bỏ ghi chú ở bảng tổng hợp nhập kho, báo cáo và phiếu thẩm định
 - Màn In phiếu cân có ô “In chi tiết ghi chú của từng phiếu”, mặc định không chọn. Không chọn: dòng Ghi chú chỉ có ghi chú chung của công cụ in, như trước 3.9.22.
 - Khi chọn, dòng Ghi chú của mỗi phiếu in thêm chi tiết của phiếu đó: nguồn khối lượng xe (phiếu có số cân tính lại, từ 3.9.22) và ghi chú riêng của phiếu (file nhập hoặc hộp thoại sửa phiếu), nối sau ghi chú chung. Ghi chú dài tự thu nhỏ chữ cho vừa dòng.
 - Bảng tổng hợp nhập kho không còn dòng ghi chú về nguồn khối lượng xe. Số liệu trong bảng không đổi.
+- Báo cáo xuất Word, Excel và bản in không còn phần “Ghi chú” cuối báo cáo. Các cảnh báo đó vẫn hiện ở màn xem trước báo cáo.
+- Phiếu thẩm định chủ rừng (BM-17): cột “Ghi chú, dữ liệu trong app” đổi thành cột “Ghi chú” để trống cho người thẩm định ghi tay; không in giấy tờ, CCCD, tọa độ, diện tích vào cột này.
 
 ## 3.9.22 — Khối lượng xe, bảng kê 02/TNDN và bảng tổng hợp nhập kho theo rừng
 - Danh mục xe có Khối lượng xe (kg), nhập tay hoặc nhập Excel.

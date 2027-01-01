@@ -56,12 +56,12 @@ test('nhóm mới: loại rừng bị loại chặn mọi biểu mẫu; phòng h
   assert.match(kt, /HAKNhapLieu\.laCmnd\(i\.cccd\)\) add\('doi', 'CMND chủ rừng'/);
 });
 
-test('ô mục đích sử dụng đất được vẽ, được lưu, và in vào phiếu thẩm định', () => {
+test('ô mục đích sử dụng đất được vẽ và được lưu; phiếu thẩm định không in vào cột ghi chú (3.9.23)', () => {
   const ctx = {GIAY_LOAI: ['Giấy chứng nhận QSDĐ', 'Giấy xác nhận', 'Khác'], esc: s => String(s)};
   vm.createContext(ctx); vm.runInContext(fnSrc(rd('ui/app/10-c-o-thong-tin-rung.js'), 'giayRowHtml') + ';this.giayRowHtml = giayRowHtml;', ctx);
   assert.match(ctx.giayRowHtml({mucDich: 'RSX'}), /name="g_mucDich" value="RSX"/);
   assert.match(rd('ui/app/14-thao-tac.js'), /mucDich: v\('g_mucDich'\)/);
-  assert.match(rd('src/noidunghopdong.js'), /'Ghi trên giấy: ' \+ String\(x\.mucDich\)/);
+  assert.doesNotMatch(rd('src/noidunghopdong.js'), /Ghi trên giấy|DỮ LIỆU TRONG APP/);
 });
 
 test('checklist “Giấy tờ pháp lý đất/rừng” dùng giayToDat().coGiay', () => {

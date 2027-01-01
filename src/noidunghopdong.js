@@ -238,20 +238,19 @@
     }
 
     function docThamDinh(rec, ex) {
-      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), vol = ctx.forecastVol(rs), box = '☐ Đạt   ☐ Không đạt';   // thẩm định trước khai thác: chỉ dùng khối lượng dự kiến
-      const giay = (rs.giayTo || []).map(x => (x.loai === 'Khác' && x.ten ? x.ten : x.loai) + (x.so ? ' số ' + x.so : '') + (x.ngayCap ? ', ngày cấp ' + x.ngayCap : '') + (x.coQuan ? ', ' + x.coQuan : '')).join('; ');
-      const yieldMax = ctx.forestYield(rs);
+      const rs = rec.info, rsName = ctx.personName(rs.danhXung, rs.ten), box = '☐ Đạt   ☐ Không đạt';
+      // 3.9.23: cột GHI CHÚ để trống cho người thẩm định ghi tay; không in dữ liệu trong app (giấy tờ, CCCD, tọa độ, diện tích) vào cột này
       const items = [
-        ['Có giấy chứng nhận quyền sử dụng đất hoặc giấy xác nhận đất, rừng hợp pháp', giay || 'Chưa khai giấy tờ trong app'],
-        ['Mục đích sử dụng đất là rừng sản xuất, đất lâm nghiệp; không phải rừng phòng hộ, rừng tự nhiên, rừng đặc dụng, khu vực khoanh nuôi bảo vệ (chú ý ký hiệu viết tắt)', (rs.giayTo || []).filter(x => x && String(x.mucDich || '').trim()).map(x => 'Ghi trên giấy: ' + String(x.mucDich).trim()).join('; ')],   // 3.9.14: mục đích sử dụng đất đã khai
-        ['Giấy tờ đất còn trong chu kỳ khai thác; tuổi rừng phù hợp', ''],
-        ['CCCD chủ rừng còn hiệu lực (không chấp nhận CMND), họ tên khớp giấy tờ đất', 'CCCD: ' + (rs.cccd || '…………')],
-        ['Đất, rừng không có tranh chấp, khiếu kiện', ''],
-        ['Không chuyển đổi từ rừng tự nhiên sau ngày 31/12/2020', ''],
-        ['Có tọa độ, ranh giới lô khai thác rõ ràng', rs.lat != null && rs.lng != null ? 'Tọa độ: ' + rs.lat + ', ' + rs.lng : 'Chưa có tọa độ trong app'],
-        ['Khối lượng dự kiến phù hợp khả năng cung ứng theo diện tích, định mức', (rs.dienTich ? 'Diện tích ' + rs.dienTich + ' ha' : 'Diện tích …… ha') + '; ' + (yieldMax ? 'dự kiến theo định mức ' + ctx.fmtT(Math.round(yieldMax * 1000)) + ' tấn' : 'chưa có định mức') + (vol ? '; khối lượng dùng: ' + ctx.fmtT(Math.round(vol.v * 1000)) + ' tấn' : '')],
-        ['Vùng cung ứng không thuộc khu vực rủi ro đáng kể theo CNRA (hoặc đã có biện pháp giảm thiểu)', ''],
-        ['Đã có Cam kết nguồn gốc gỗ (BM-11) và Cam kết sử dụng lao động (BM-12)', '']
+        'Có giấy chứng nhận quyền sử dụng đất hoặc giấy xác nhận đất, rừng hợp pháp',
+        'Mục đích sử dụng đất là rừng sản xuất, đất lâm nghiệp; không phải rừng phòng hộ, rừng tự nhiên, rừng đặc dụng, khu vực khoanh nuôi bảo vệ (chú ý ký hiệu viết tắt)',
+        'Giấy tờ đất còn trong chu kỳ khai thác; tuổi rừng phù hợp',
+        'CCCD chủ rừng còn hiệu lực (không chấp nhận CMND), họ tên khớp giấy tờ đất',
+        'Đất, rừng không có tranh chấp, khiếu kiện',
+        'Không chuyển đổi từ rừng tự nhiên sau ngày 31/12/2020',
+        'Có tọa độ, ranh giới lô khai thác rõ ràng',
+        'Khối lượng dự kiến phù hợp khả năng cung ứng theo diện tích, định mức',
+        'Vùng cung ứng không thuộc khu vực rủi ro đáng kể theo CNRA (hoặc đã có biện pháp giảm thiểu)',
+        'Đã có Cam kết nguồn gốc gỗ (BM-11) và Cam kết sử dụng lao động (BM-12)'
       ];
       return [
         ...TITLE_HEAD(),
@@ -263,7 +262,7 @@
         ctx.P('Thời gian dự kiến khai thác: ' + (rs.tuNgay || '…/…/……') + ' – ' + (rs.denNgay || '…/…/……') + '.', {al: 'left', ind: 360, after: 100}),
         ctx.P('**C. Nội dung thẩm định**', {al: 'left', after: 60, keep: true}),
         ctx.T([650, 4500, 1750, 2455],
-          [['STT', 'NỘI DUNG THẨM ĐỊNH', 'KẾT QUẢ', 'GHI CHÚ, DỮ LIỆU TRONG APP'], ...items.map((x, i) => [String(i + 1), x[0], box, x[1]])],
+          [['STT', 'NỘI DUNG THẨM ĐỊNH', 'KẾT QUẢ', 'GHI CHÚ'], ...items.map((x, i) => [String(i + 1), x, box, ''])],
           {head: true, borders: true, sz: 17, rowH: 300, pad: 10, alignCols: ['center', 'left', 'center', 'left']}),
         ctx.P('**D. Kết luận:**  ☐ Đạt   ☐ Đạt có điều kiện   ☐ Không đạt (kiến nghị tạm dừng thu mua, khai thác)', {al: 'left', before: 60, after: 30, keep: true}),
         ctx.P('Điều kiện, yêu cầu khắc phục, thời hạn: …………………………………………………………………………………………', {al: 'left', after: 40, keep: true}),
@@ -681,6 +680,6 @@
     }
     return {ttOf, ttFirst, ttNamesOf, noiLap, benVCDong, kyBenVC, DT_NOIDUNG, LAW_BLDS, LAW_LD, TITLE_HEAD, ageAt, benBGiaoKhoan, benKhoanIn, buyerName, docBHLD, docCamKetLaoDong, docCamKetNguonGoc, docGiaoKhoan, docHDLD, docHDVC, docKiemTraHienTruong, docKiemTraThietBi, docNghiemThu, docNhatKy, docPhoBienFSC, docSoTaiNan, docTTVC, docThamDinh, docXNKLVC, dot, hdRef, kyBenB, listDays, minorsOf, ngayLine, partyBlock, rungRef, sign3, signTable, todayStr};
   }
-  const api = {create, TEN_NGOAI: ["BHLD_ITEMS","HAKCuLy","HAKDinhMuc","HAKHopDong","HAKModel","P","SO_TRANG","S_NGAY","S_TUDEN","T","V","VP","basisOf","bl","dateKey","db","fmt","fmtCong","fmtT","fmtTan","forecastVol","forestYield","groupsDX","isDirect","isTT","keyName","khoanSuyRa","moneyWords","ngayV","normOf","normRefCapPhat","normRefHDLD","pad2","payRows","payVC","personName","rateOf","roleRates","rungText","theCompany","toNum","totalKg","transportPrice","trim","tripsOf","tuDen","upper","vcCtx","volumeOf","noiLapHienTai"]};
+  const api = {create, TEN_NGOAI: ["BHLD_ITEMS","HAKCuLy","HAKDinhMuc","HAKHopDong","HAKModel","P","SO_TRANG","S_NGAY","S_TUDEN","T","V","VP","basisOf","bl","dateKey","db","fmt","fmtCong","fmtT","fmtTan","forecastVol","groupsDX","isDirect","isTT","keyName","khoanSuyRa","moneyWords","ngayV","normOf","normRefCapPhat","normRefHDLD","pad2","payRows","payVC","personName","rateOf","roleRates","rungText","theCompany","toNum","totalKg","transportPrice","trim","tripsOf","tuDen","upper","vcCtx","volumeOf","noiLapHienTai"]};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKNoiDungHopDong = api;
 })(typeof self !== 'undefined' ? self : this);
