@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.22 — Lựa chọn in chi tiết ghi chú trên phiếu cân
+- Màn In phiếu cân có ô “In chi tiết ghi chú của từng phiếu”, mặc định không chọn. Khi không chọn, phiếu in như trước: dòng Ghi chú chỉ có ghi chú chung của công cụ in.
+- Khi chọn, dòng Ghi chú của mỗi phiếu in thêm ghi chú riêng của phiếu đó (từ file nhập phiếu cân hoặc hộp thoại sửa phiếu), nối sau ghi chú chung. Ghi chú dài tự thu nhỏ chữ cho vừa dòng. Phiếu không có ghi chú riêng in như cũ.
+- Dữ liệu đã lưu và bố cục phiếu không đổi.
+
 ## 3.9.21 — Hợp đồng chỉ in vị trí đang có người
 - Hợp đồng giao khoán (BM-01), Biên bản nghiệm thu thanh lý (BM-14) và Giấy ủy quyền (BM-20) chỉ in đơn giá của vị trí đang có người trong đội. Vị trí đã có đơn giá nhưng không có người không còn in ra kèm chữ "chưa có người ở vị trí này". Số tiền, đơn giá bình quân và dữ liệu đã lưu không đổi.
 
