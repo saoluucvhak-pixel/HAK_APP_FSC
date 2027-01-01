@@ -1,9 +1,8 @@
 'use strict';
-/* Khối lượng xe ở Danh mục xe (src/xedm.js, đối chiếu cân lần 2 ở src/docphieucan.js) và hai bảng kê Excel theo rừng (src/bangke.js). Dữ liệu giả. */
+/* Khối lượng xe ở Danh mục xe (src/xedm.js) và hai bảng kê Excel theo rừng (src/bangke.js). Dữ liệu giả. */
 const test = require('node:test'), assert = require('node:assert/strict');
 const JSZip = require('jszip'), XLSX = require('xlsx');
-const XE = require('../src/xedm'), BK = require('../src/bangke'), K = require('../src/docphieucan');
-const trim = v => String(v == null ? '' : v).trim();
+const XE = require('../src/xedm'), BK = require('../src/bangke');
 
 test('khối lượng xe: đọc 4460, 4.460, 4,460; không có thì không thêm khóa; sai thì báo', () => {
   for (const v of ['4460', '4.460', '4,460', 4460]) { const r = XE.luu([], {bks: '92C-1', klXe: v}, []); assert.ok(r.ok, String(v)); assert.equal(r.xe.klXe, 4460); }
@@ -15,20 +14,6 @@ test('nhập Excel danh mục xe: có cột thì nhận, cột trống hoặc kh
   assert.equal(XE.docExcel([{'Số BKS': '92C-1', 'Khối lượng xe (kg)': '4.500'}], dm, []).dong[0].xe.klXe, 4500);
   assert.equal(XE.docExcel([{'Số BKS': '92C-1', 'Khối lượng xe (kg)': ''}], dm, []).dong[0].trangThai, 'trung');
   assert.equal(XE.docExcel([{'Số BKS': '92C-1', 'Loại xe': 'Tải'}], dm, []).dong[0].xe.klXe, 4460);
-});
-test('phiếu cân: cân lần 2 lệch quá 500 kg so với danh mục thì cảnh báo; số cân trên phiếu không bị đổi', () => {
-  const Dates = require('../src/dates'), PC = require('../src/phieucan');
-  const api = K.create({trim, pad2: n => String(n).padStart(2, '0'), numSwap: s => s, fmtRaw: String, fmt: String, HAKDates: Dates, HAKPhieuCan: PC, HAKCheoLo: {phieuTrung: () => []}, cheoCtx: () => ({}), curForest: () => null, volumeOf: () => null,
-    db: {dmXe: [{id: 'xe1', bks: '92C-12345', klXe: 4460}, {id: 'xe2', bks: '92C-2'}]}});
-  const p = (so, bien, can2) => ({_row: +so, soPhieu: so, ngay: '0' + so + '/10/2026', bienSo: bien, can1: can2 + 5000, can2, klKg: 5000, kl: 5});
-  const pc = [p('1', '92C12345', 4960), p('2', '92C-123.45', 4961), p('3', '92C-2', 9000)], truoc = JSON.stringify(pc);
-  const w = api.checkPC({pc, dx: [{bienSo: '92C-12345'}, {bienSo: '92C-2'}], info: {}, exp: {}}).warns.filter(x => /Danh mục xe/.test(x));
-  assert.equal(w.length, 1); assert.match(w[0], /Phiếu 2: cân lần 2 \(4961 kg\) lệch 501 kg/); assert.equal(JSON.stringify(pc), truoc);
-});
-test('biến động cân lần 2: gộp mọi lô theo biển số, bỏ phiếu không có số cân, không đổi dữ liệu', () => {
-  const f = pc => ({forests: {a: {pc}}}), db = {dmXe: [{id: 'xe1', bks: '92C-12345', klXe: 4460}], rs: {o1: f([{bienSo: '92C-12345', can2: 4310}, {bienSo: '92C-9', can2: 6000}]), o2: f([{bienSo: '92C12345', can2: 5000}, {bienSo: '92C-12345'}])}}, truoc = JSON.stringify(db);
-  assert.deepEqual(XE.bienDongCan(db), [{bks: '92C-12345', klXe: 4460, n: 2, min: 4310, max: 5000, tb: 4655, rong: 690, lech: 1}, {bks: '92C-9', klXe: null, n: 1, min: 6000, max: 6000, tb: 6000, rong: 0, lech: 0}]);
-  assert.equal(JSON.stringify(db), truoc); assert.deepEqual(XE.bienDongCan({}), []);
 });
 
 const rec = {info: {ten: 'Nguyễn Văn Một', cccd: '049067005459', diaChi: 'Đà Nẵng', diaDiem: 'Thôn A & B', maRung: 'R-1'}, pc: [

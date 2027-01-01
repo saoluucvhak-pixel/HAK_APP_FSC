@@ -24,17 +24,8 @@ let fail = 0; const ok = (t, c, x) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ')
   await w.fill('#xeForm [name=klXe]', '4.460'); await chup('danh-muc-xe', '#xeForm'); await w.click('#xeLuu'); await w.waitForTimeout(500);
   const luu = (await w.evaluate(() => window.hak.loadSync().db.dmXe)).find(x => /12345/.test(x.bks)); ok('lưu khối lượng xe 4460 kg vào SQLite', luu && luu.klXe === 4460, JSON.stringify(luu));
   ok('bảng danh mục xe có cột Khối lượng xe', /Khối lượng xe/i.test(await w.innerText('#xeBang')) && /4\.460/.test(await w.innerText('#xeBang')));
-  ok('bảng biến động cân lần 2: xe 92C-12345 có 2 phiếu, 4.500 đến 6.400, dao động 1.900', /92C-12345\s+4\.460\s+2\s+4\.500\s+6\.400\s+5\.450\s+1\.900\s+1/.test(await w.innerText('#bienDongCan')), await w.innerText('#bienDongCan')); await chup('bien-dong', '#bienDongCan');
-  /* 2. Phiếu cân: cảnh báo lệch, số cân giữ nguyên */
-  await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.click('[data-forest=fa]'); await w.click('[data-ftab=dx]'); await w.click('[data-act=pcTatCa]').catch(() => {}); await w.waitForTimeout(300);
-  if (await w.$('[data-act=issWarn][aria-expanded=false]')) await w.click('[data-act=issWarn]');   // khung cảnh báo gập sẵn: bấm Xem
-  const t = await w.evaluate(() => document.querySelector('#main').textContent); ok('phiếu PA3 (cân lần 2 là 6.400 kg) được cảnh báo lệch 1.940 kg; PA1 thì không', /Phiếu PA3: cân lần 2 \(6\.400 kg\) lệch 1\.940 kg/.test(t) && !/Phiếu PA1: cân lần 2/.test(t));
-  /* đổi xe trong hộp thoại: số cân giữ nguyên, hiện đối chiếu ngay */
-  await w.evaluate(() => { const tr = [...document.querySelectorAll('#stTbl_pc tbody tr')].find(x => /PA2/.test(x.textContent)); tr.querySelector('[data-act=stEdit]').click(); }); await w.waitForSelector('#stForm [name=can2]');
-  const c0 = await w.$eval('#stForm', f => [f.elements.can1.value, f.elements.can2.value]); await w.selectOption('#stForm [name=bienSo]', '92C-12345');
-  ok('đổi xe trong hộp thoại phiếu: báo so với khối lượng xe mới, hai số cân giữ nguyên', /nặng 4\.460 kg \(danh mục\), cân lần 2 trên phiếu 4\.500 kg, lệch 40 kg/.test(await w.innerText('#pcSoCan')) && JSON.stringify(await w.$eval('#stForm', f => [f.elements.can1.value, f.elements.can2.value])) === JSON.stringify(c0), await w.innerText('#pcSoCan'));
-  await w.fill('#stForm [name=can2]', '6400'); ok('số cân lệch nhiều: cảnh báo ngay', /lệch 1\.940 kg.*Kiểm tra lại biển số/s.test(await w.innerText('#pcSoCan')) && /khác khối lượng hàng/.test(await w.innerText('#pcSoCan')), await w.innerText('#pcSoCan')); await chup('sua-phieu', '#stBody'); await w.click('[data-act=stClose]');
-  /* 3. Hai bảng kê */
+  /* 2. Hai bảng kê */
+  await w.click('[data-open=own1]'); await w.click('[data-tab=rung]'); await w.click('[data-forest=fa]');
   await w.click('[data-ftab=xuat]'); await w.waitForSelector('#bangKeCard'); await w.fill('#bkNgay', '20/11/2026'); await w.fill('#bkSo', '021/NK'); await chup('bang-ke', '#bangKeCard');
   const tai = async loai => { for (const f of fs.readdirSync(out)) fs.unlinkSync(path.join(out, f)); await w.click('#bangKeCard [data-loai=' + loai + ']'); let f; for (let i = 0; i < 60 && !f; i++) { await w.waitForTimeout(150); f = fs.readdirSync(out).find(x => x.endsWith('.xlsx')); } await w.waitForTimeout(200);
     const wb = XLSX.read(fs.readFileSync(path.join(out, f))); return {f, ws: wb.Sheets[wb.SheetNames[0]]}; };

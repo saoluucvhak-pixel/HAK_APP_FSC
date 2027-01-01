@@ -5,7 +5,6 @@
 (function (root) {
   const BKS = () => (typeof require === 'function' ? require('./bks.js') : root.HAKBks);   // một quy tắc chuẩn hóa BKS (src/bks.js)
   const SO = () => (typeof require === 'function' ? require('./so.js') : root.HAKSo);     // bộ đọc khối lượng dùng chung (src/so.js, lô 1)
-  const XEDM = () => (typeof require === 'function' ? require('./xedm.js') : root.HAKXeDM);
   function create(ctx) {
     /* ========== Đọc Excel ========== */
     function parseSheet(file, sheetName, map, req, norm, alias) {
@@ -175,9 +174,7 @@
         const m = s.match(/(\d{1,2}):(\d{2})/);
         return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
       };
-      const klXeDm = new Map(((ctx.db && ctx.db.dmXe) || []).filter(x => x && typeof x.klXe === 'number').map(x => [bienKey(x.bks), x.klXe]));
       xePhieuMap.forEach((trips, bk) => {
-        if (klXeDm.has(bk)) trips.forEach(t => { const kx = klXeDm.get(bk); if (typeof t.can2 === 'number' && t.can2 > 0 && Math.abs(t.can2 - kx) > XEDM().LECH_CAN2) mark(t, 'warn', 'Phiếu ' + (t.soPhieu || '(không số)') + ': cân lần 2 (' + ctx.fmt(t.can2) + ' kg) lệch ' + ctx.fmt(Math.abs(t.can2 - kx)) + ' kg so với khối lượng xe ' + t.bienSo + ' trong Danh mục xe (' + ctx.fmt(kx) + ' kg): kiểm tra lại biển số và số cân trên phiếu gốc'); });
         const byDate = new Map();
         trips.forEach(t => {
           const d = t.ngay || '';

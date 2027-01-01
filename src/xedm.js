@@ -2,7 +2,7 @@
  * db.dmXe = [{id: 'xe<N>', bks, ngayCapNhat, hanKiemDinh, hanBaoHiem, loaiXe, chuXeId, taiXeId?, ngung}]
  *  - chuXeId: id NGƯỜI có chức vụ Chủ xe (bảng con của thể nhân) hoặc id PHÁP NHÂN đứng tên xe (src/doituong.js). Lưu liên kết bằng ID.
  *  - taiXeId (TÙY CHỌN, bản 3.3.1): id NGƯỜI có chức vụ Tài xế, tài xế thường chạy của xe. CHỈ ghi khóa này khi có giá trị: xe chưa gắn tài xế cho JSON y hệt bản cũ. Khi thêm xe vào lô, thông tin tài xế được CHỤP vào dòng lô (sửa ở lô không đổi danh mục).
- *  - klXe (TÙY CHỌN, bản 3.9.22): khối lượng bản thân xe (kg, số nguyên). CHỈ ghi khóa khi có giá trị (như taiXeId). Dùng để ĐỐI CHIẾU với cân lần 2 của phiếu cân (src/docphieucan.js checkPC); không tự ghi vào phiếu cân.
+ *  - klXe (TÙY CHỌN, bản 3.9.22): khối lượng bản thân xe (kg, số nguyên). CHỈ ghi khóa khi có giá trị (như taiXeId).
  *  - BKS so khớp theo khóa chuẩn hóa (src/bks.js): mỗi xe một dòng; BKS nguồn giữ nguyên cách viết.
  *  - Nhập Excel: Chọn file → Xem trước (mới / trùng / thay đổi / lỗi; thay đổi chủ xe hiện cả hai) → Sửa hoặc bỏ dòng → Lưu danh mục. */
 (function (root) {
@@ -17,7 +17,6 @@
   const ngayOk = v => !s(v) || !!D().parse(s(v));
   const TRUONG = ['bks', 'ngayCapNhat', 'hanKiemDinh', 'hanBaoHiem', 'loaiXe', 'chuXeId'];
   const KL_MIN = 500, KL_MAX = 40000;   // kg
-  const LECH_CAN2 = 500;   // kg: cân lần 2 lệch khối lượng xe quá mức này thì cảnh báo (nhiên liệu, người, dụng cụ trên xe thường chỉ vài trăm kg)
   /* khối lượng xe: số nguyên kg; “4.460” và “4,460” là 4460; trống → ''; không đọc được → giữ nguyên chữ để kiem() báo lỗi */
   const docKl = v => { const t = s(v); if (!t) return ''; return /^\d+$/.test(t) || /^\d{1,3}([.,]\d{3})+$/.test(t) ? Number(so(t)) : t; };
   const chuan = x => { const o = {id: s(x && x.id)}; TRUONG.forEach(k => { o[k] = s(x && x[k]); }); o.bks = o.bks.toUpperCase(); if (s(x && x.taiXeId)) o.taiXeId = s(x.taiXeId); { const k = docKl(x && x.klXe); if (k !== '') o.klXe = k; } o.ngung = !!(x && x.ngung); return o; };
@@ -119,17 +118,6 @@
     });
     return {dm, canDoiChieu: can};
   }
-  /* BIẾN ĐỘNG CÂN LẦN 2 của từng xe, tính từ phiếu cân đã lưu của mọi lô (chỉ đọc): xe cân không hàng mỗi chuyến nặng khác nhau bao nhiêu.
-   * Trả [{bks, klXe|null, n, min, max, tb, rong: max - min, lech: số phiếu lệch quá LECH_CAN2 so với danh mục}], xe dao động nhiều đứng trước. */
-  function bienDongCan(db) {
-    const m = new Map();
-    Object.values((db && db.rs) || {}).forEach(o => Object.values((o && o.forests) || {}).forEach(f => ((f && f.pc) || []).forEach(p => {
-      const k = B().khoa(p && p.bienSo); if (!k || typeof p.can2 !== 'number' || !(p.can2 > 0)) return;
-      if (!m.has(k)) m.set(k, {bks: s(p.bienSo), v: []}); m.get(k).v.push(p.can2); })));
-    return [...m.values()].map(({bks, v}) => { const x = timBks(db.dmXe, bks), kx = x && typeof x.klXe === 'number' ? x.klXe : null, min = Math.min(...v), max = Math.max(...v);
-      return {bks: x ? x.bks : bks, klXe: kx, n: v.length, min, max, tb: Math.round(v.reduce((a, b) => a + b, 0) / v.length), rong: max - min, lech: kx == null ? 0 : v.filter(y => Math.abs(y - kx) > LECH_CAN2).length}; })
-      .sort((a, b) => b.rong - a.rong || a.bks.localeCompare(b.bks));
-  }
-  const api = {LECH_CAN2, bienDongCan, COT, chuan, tim, timBks, idMoi, chuXe, chonChuXe, taiXe, chonTaiXe, dienTaiXeLo, kiem, luu, hetHan, timChuXe, docExcel, apDungExcel, tuDanhMucCu};
+  const api = {COT, chuan, tim, timBks, idMoi, chuXe, chonChuXe, taiXe, chonTaiXe, dienTaiXeLo, kiem, luu, hetHan, timChuXe, docExcel, apDungExcel, tuDanhMucCu};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKXeDM = api;
 })(typeof self !== 'undefined' ? self : this);

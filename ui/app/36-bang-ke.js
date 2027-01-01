@@ -21,25 +21,3 @@ async function bangKeTai(loai) {
     note('Đã tạo ' + ten + '.' + (t.length ? ' Còn để trống: ' + t.join('; ') + '.' : ''), t.length ? 'warn' : 'ok');
   } catch (e) { note('Lỗi khi tạo bảng kê: ' + e.message, 'err'); }
 }
-
-/* ========== Khối lượng xe: đối chiếu ngay trong hộp thoại phiếu cân, và bảng biến động cân lần 2 theo xe (Danh mục xe) ==========
- * Đổi xe của phiếu chỉ đổi biển số: số cân là số của phiếu gốc nên phần mềm không tự sửa, chỉ so và báo. */
-function pcSoCanHtml(v) {
-  const so = x => { const n = HAKSo.toDec(x, {don: 'kg'}); return typeof n === 'number' && n > 0 ? n : null; }, c1 = so(v.can1), c2 = so(v.can2), kl = so(v.klKg), bien = trim(v.bienSo), dong = [];
-  const x = bien && bien !== '__new' ? HAKXeDM.timBks(dmXE(), bien) : null, kx = x && typeof x.klXe === 'number' ? x.klXe : null;
-  if (bien && bien !== '__new') {
-    if (kx == null) dong.push(['mut', 'Danh mục xe chưa có khối lượng của xe ' + bien + '.']);
-    else if (c2 == null) dong.push(['mut', 'Khối lượng xe ' + bien + ' trong danh mục: ' + fmt(kx) + ' kg. Phiếu chưa có cân lần 2: nhập theo phiếu gốc.']);
-    else { const l = Math.abs(c2 - kx), qua = l > HAKXeDM.LECH_CAN2; dong.push([qua ? 'msg warn' : 'msg ok', 'Xe ' + bien + ' nặng ' + fmt(kx) + ' kg (danh mục), cân lần 2 trên phiếu ' + fmt(c2) + ' kg, lệch ' + fmt(l) + ' kg.' + (qua ? ' Kiểm tra lại biển số, hoặc sửa hai số cân theo phiếu gốc của xe này.' : '')]); }
-  }
-  if (c1 != null && c2 != null && kl != null && Math.abs(c1 - c2 - kl) > 1) dong.push(['msg warn', 'Cân lần 1 − cân lần 2 = ' + fmt(c1 - c2) + ' kg, khác khối lượng hàng ' + fmt(kl) + ' kg.']);
-  return dong.map(([c, t]) => '<div class="' + c + '" style="margin-top:4px">' + esc(t) + '</div>').join('');
-}
-['input', 'change'].forEach(k => document.addEventListener(k, e => { const f = e.target.form, o = document.getElementById('pcSoCan'); if (o && f && f.id === 'stForm') o.innerHTML = pcSoCanHtml(Object.fromEntries(new FormData(f))); }));
-function bienDongCanCard() {
-  const ds = HAKXeDM.bienDongCan(db); if (!ds.length) return '';
-  const so = n => '<td style="text-align:right">' + (n == null ? '<span class="mut">chưa có</span>' : fmt(n)) + '</td>', th = t => '<th style="text-align:right">' + t + '</th>';
-  return '<div class="card" id="bienDongCan"><h3 style="margin-top:0">Biến động cân lần 2 theo xe <span class="mut" style="font-weight:400">tính từ phiếu cân đã lưu của mọi rừng (kg)</span></h3>' +
-    '<div class="wrap" style="max-height:min(50vh,420px)"><table style="min-width:760px"><thead><tr><th>Số BKS</th>' + ['Khối lượng xe (danh mục)', 'Số phiếu', 'Nhẹ nhất', 'Nặng nhất', 'Trung bình', 'Dao động', 'Phiếu lệch quá ' + HAKXeDM.LECH_CAN2].map(th).join('') + '</tr></thead><tbody>' +
-    ds.map(x => '<tr><td><b>' + esc(x.bks) + '</b></td>' + [x.klXe, x.n, x.min, x.max, x.tb, x.rong].map(so).join('') + '<td style="text-align:right">' + (x.klXe == null ? '<span class="mut">—</span>' : x.lech ? '<span class="pill warn">' + x.lech + '</span>' : '0') + '</td></tr>').join('') + '</tbody></table></div></div>';
-}
