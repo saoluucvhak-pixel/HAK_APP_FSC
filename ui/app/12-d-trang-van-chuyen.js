@@ -122,7 +122,7 @@ function panelPhieuCan(rec) {
     'Khách hàng', R + 'Đơn giá</span>', R + 'Thành tiền</span>', 'Nơi giao'],
     r => dCell(r) + '<td><b>' + esc(r.soPhieu) + '</b>' + soCuHtml(r) + '</td><td>' + (HAKDates.isValid(r.ngay) ? esc(r.ngay) : esc(r.ngay) + '<br><small style="color:var(--err)">' + esc(HAKDates.why(r.ngay)) + ' (bấm Sửa)</small>') + '<br><span class="mut">' + esc(r.gioCan1 || '') + '</span></td><td>' + ngay2Cell(r) +
     '<br><span class="mut">' + esc(r.gioCan2 || '') + '</span></td><td>' + esc(r.bienSo) + xCell(r) + '</td>' + (hMo ? pcCotHd(rec, r, hMo) : '') +
-      '<td style="text-align:right">' + num(r.can1) + '</td><td style="text-align:right">' + num(r.can2) + (r.canDm ? '<br><small class="mut">theo danh mục xe</small>' : '') +
+      '<td style="text-align:right">' + num(r.can1) + '</td><td style="text-align:right">' + num(r.can2) + (r.canDm ? '<br><small class="mut">theo ' + esc(HAKPhieuCan.nguonXe(r)) + '</small>' : '') +
       '</td><td style="text-align:right">' + kgCell(r) + '</td><td style="text-align:right">' + (typeof r.kl === 'number' ? fmtT(Math.round(r.kl * 1000)) : esc(r.kl)) +
       '</td><td>' + esc(r.khachHang || '') + '</td><td style="text-align:right">' + num(r.donGia) + '</td><td style="text-align:right">' + num(r.thanhTien) + '</td><td>' + esc(r.noiGiao) + '</td>', c, null, rowFilter);
   return head + gan + issuesBox(c.errs, c.warns) + t.replace('</tbody></table></div>', '</tbody><tfoot><tr><td colspan="' + (9 + (nhieu ? 1 : 0) + (hMo ? 1 : 0)) + '"><b>Tổng ' + sfRes.rows.length + ' chuyến' + (sfRes.rows.length < pc.length ? ' đang xem' : '') + ' (bản ' + (stCur() ? 'nháp' :

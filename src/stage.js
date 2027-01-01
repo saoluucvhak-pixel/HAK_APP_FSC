@@ -235,17 +235,18 @@
     return {ok: true, entry: clone(entry)};
   }
   function addRow(st, kind, row) { const r = clone(row); r._id = newId(st); r._row = nextRow(st.cur[kind]); st.cur[kind].push(r); return r._id; }
-  /* KHỐI LƯỢNG XE THEO DANH MỤC khi phiếu đổi biển số: giữ nguyên khối lượng hàng; cân lần 2 = khối lượng xe mới (kl, kg); cân lần 1 = hàng + cân lần 2.
-   * Hai số này không phải số đọc ở trạm cân nên phiếu mang dấu canDm {klXe, goc: {bienSo, can1, can2}}: bản in và bảng nhập kho ghi chú theo dấu đó, số cân gốc không mất.
-   * Trả {can1, can2, canDm}; về lại biển số gốc, hoặc xe mới chưa có khối lượng, thì trả số cân gốc (canDm null). null: không có gì để đổi. */
-  function canTheoXe(p, bien, kl) {
+  /* SỐ CÂN KHI PHIẾU ĐỔI BIỂN SỐ: giữ nguyên khối lượng hàng; cân lần 2 = khối lượng xe mới (nguon {kl, phieu?}: HAKXeDM.canCuaXe); cân lần 1 = hàng + cân lần 2.
+   * Hai số này không phải số đọc của chuyến này nên phiếu mang dấu canDm {klXe, phieu? (lần cân làm nguồn; không có = theo danh mục), goc: {bienSo, can1, can2}}: bản in và bảng nhập kho ghi chú theo dấu đó, số cân gốc không mất.
+   * Trả {can1, can2, canDm}; về lại biển số gốc, hoặc xe mới không có nguồn khối lượng, thì trả số cân gốc (canDm null). null: không có gì để đổi. */
+  function canTheoXe(p, bien, nguon) {
+    const kl = nguon ? nguon.kl : null;
     const goc = p.canDm ? p.canDm.goc : {bienSo: p.bienSo || '', can1: p.can1 == null ? null : p.can1, can2: p.can2 == null ? null : p.can2}, duong = v => typeof v === 'number' && v > 0;
     const hang = duong(p.klKg) ? p.klKg : duong(p.can1) && duong(p.can2) && p.can1 > p.can2 ? p.can1 - p.can2 : duong(p.kl) ? Math.round(p.kl * 1000) : 0;
     if (!duong(kl) || !hang || bienKey(bien) === bienKey(goc.bienSo)) return p.canDm ? {can1: goc.can1, can2: goc.can2, canDm: null} : null;
-    return {can1: hang + kl, can2: kl, canDm: {klXe: kl, goc: clone(goc)}};
+    return {can1: hang + kl, can2: kl, canDm: Object.assign({klXe: kl}, nguon.phieu ? {phieu: clone(nguon.phieu)} : {}, {goc: clone(goc)})};
   }
   const datCan = (p, t) => { p.can1 = t.can1; p.can2 = t.can2; if (t.canDm) p.canDm = t.canDm; else delete p.canDm; };
-  /* klXe(biển số) → kg trong Danh mục xe hoặc null; không truyền thì đổi biển số không đụng tới số cân */
+  /* klXe(biển số, phiếu) → nguồn khối lượng xe hoặc null; không truyền thì đổi biển số không đụng tới số cân */
   function updateRow(st, kind, id, row, klXe) {
     const i = st.cur[kind].findIndex(x => x._id === id); if (i < 0) return {ok: false, error: 'Không tìm thấy dòng.'};
     const old = st.cur[kind][i], next = Object.assign({}, clone(row), {_id: id}); if (old._row != null && next._row == null) next._row = old._row;
@@ -253,14 +254,14 @@
     if (old.soCu !== undefined && next.soCu === undefined) next.soCu = clone(old.soCu);   // sửa một ô khác của phiếu đã đổi số không làm mất vết đổi số (biểu mẫu không mang soCu)
     if (kind === 'pc') {
       if (old.canDm && next.canDm === undefined) next.canDm = clone(old.canDm);
-      const t = klXe && bienKey(old.bienSo) !== bienKey(next.bienSo) ? canTheoXe(Object.assign({}, old, {klKg: next.klKg, kl: next.kl}), next.bienSo, klXe(next.bienSo)) : null;
+      const t = klXe && bienKey(old.bienSo) !== bienKey(next.bienSo) ? canTheoXe(Object.assign({}, old, {klKg: next.klKg, kl: next.kl}), next.bienSo, klXe(next.bienSo, next)) : null;
       if (t && (next.can2 === t.can2 || (same(next.can1, old.can1) && same(next.can2, old.can2)))) datCan(next, t);
       else if (next.canDm && next.can2 !== next.canDm.klXe) delete next.canDm;   // người dùng gõ số cân khác: số nhập tay, không còn là số theo danh mục
     }
     const tay = new Set(old._tay || []); Object.keys(next).forEach(f => { if (f[0] !== '_' && f !== 'giaLoi' && f !== 'canDm' && !same(old[f], next[f])) tay.add(f); }); if (tay.size) next._tay = [...tay];   // trường sửa tay: nhập file sau đó không ghi đè
     if (kind === 'dx' && bienKey(old.bienSo) !== bienKey(next.bienSo)) {   // đổi biển số xe: các phiếu cân liên kết đổi theo, số chuyến và khối lượng không đổi
       const linked = linkedPc(st, old.bienSo); linked.forEach(p => { p.bienSo = next.bienSo; p._plateSrc = 'Sửa biển số xe'; });
-      if (klXe) linked.forEach(p => { const t = canTheoXe(Object.assign({}, p, {bienSo: old.bienSo}), next.bienSo, klXe(next.bienSo)); if (t) { datCan(p, t); p._tay = [...new Set((p._tay || []).concat('can1', 'can2'))]; } });
+      if (klXe) linked.forEach(p => { const t = canTheoXe(Object.assign({}, p, {bienSo: old.bienSo}), next.bienSo, klXe(next.bienSo, p)); if (t) { datCan(p, t); p._tay = [...new Set((p._tay || []).concat('can1', 'can2'))]; } });
       next._renamedFrom = old._renamedFrom || old.bienSo; st.cur.dx[i] = next; return {ok: true, linked: linked.map(p => p.soPhieu)};
     }
     if (kind === 'pc' && bienKey(old.bienSo) !== bienKey(next.bienSo)) next._plateSrc = 'Sửa tay';
@@ -293,7 +294,7 @@
   function commit(st, fixPc) {
     const out = {}, bienLog = [], at = new Date().toISOString(), baseById = new Map(st.base.pc.map(r => [r._id, r]));
     KINDS.forEach(k => { out[k] = st.cur[k].map(r => { const c = clone(r); if (k === 'pc' && fixPc) fixPc(c); delete c._plateSrc; delete c._renamedFrom; delete c._nguon; delete c._tay; return c; }); });
-    st.cur.pc.forEach(r => { const b = baseById.get(r._id); if (b && bienKey(b.bienSo) !== bienKey(r.bienSo)) bienLog.push(Object.assign({soPhieu: r.soPhieu, ngay: r.ngay, kl: typeof r.kl === 'number' ? r.kl : 0, cu: b.bienSo || '', moi: r.bienSo, at, nguon: r._plateSrc || 'Sửa tay'}, same(b.can1, r.can1) && same(b.can2, r.can2) ? {} : {can: {cu1: b.can1, cu2: b.can2, moi1: r.can1, moi2: r.can2, theoDm: !!r.canDm}})); });
+    st.cur.pc.forEach(r => { const b = baseById.get(r._id); if (b && bienKey(b.bienSo) !== bienKey(r.bienSo)) bienLog.push(Object.assign({soPhieu: r.soPhieu, ngay: r.ngay, kl: typeof r.kl === 'number' ? r.kl : 0, cu: b.bienSo || '', moi: r.bienSo, at, nguon: r._plateSrc || 'Sửa tay'}, same(b.can1, r.can1) && same(b.can2, r.can2) ? {} : {can: {cu1: b.can1, cu2: b.can2, moi1: r.can1, moi2: r.can2, theo: r.canDm ? (r.canDm.phieu ? clone(r.canDm.phieu) : 'danhmuc') : ''}})); });
     /* nhật ký đổi số: mục soCu của dòng ĐÃ LƯU mà bản đã lưu chưa có (so theo so + at, nên vẫn đúng khi soCu bị cắt ở 20 mục) */
     const soLog = [], eKey = e => (e && e.so) + '|' + (e && e.at);
     st.cur.pc.forEach(r => { const b = baseById.get(r._id); if (!b || !(r.soCu || []).length) return; const had = new Set((b.soCu || []).map(eKey));

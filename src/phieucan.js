@@ -44,14 +44,15 @@
     return w;
   }
   const kgOf = p => (typeof p.klKg === 'number' && p.klKg > 0) ? p.klKg : (typeof p.kl === 'number' && p.kl > 0 ? Math.round(p.kl * 1000) : '');
-  const GHI_CHU_DM = 'Khối lượng xe theo danh mục';   // in ở dòng “Ghi chú” của phiếu có cân lần 1, cân lần 2 tính từ khối lượng xe (HAKStage.canTheoXe)
+  const nguonXe = p => !p || !p.canDm ? '' : p.canDm.phieu ? 'phiếu ' + p.canDm.phieu.so + ' ngày ' + p.canDm.phieu.ngay : 'danh mục';
+  const ghiChuXe = p => nguonXe(p) ? 'Khối lượng xe theo ' + nguonXe(p) : '';   // in ở dòng “Ghi chú” của phiếu có cân lần 1, cân lần 2 tính từ khối lượng xe (HAKStage.canTheoXe)
   /* Bảng dữ liệu: dòng tiêu đề + mỗi phiếu cân một dòng. KL tính bằng kg; Địa chỉ = địa điểm rừng (in ở dòng “Địa chỉ rừng”); khách hàng trống thì lấy chủ rừng.
    * Đơn giá (đồng/tấn; dưới 100.000 là đồng/kg) và Thành tiền lấy từ phiếu cân (file nhập hoặc Google Sheets); thiếu thành tiền thì công cụ tự tính = khối lượng × đơn giá làm tròn xuống nghìn đồng; thiếu giá thì in 0. */
   function aoa(rec) {
     const info = rec.info || {}, owner = String(info.ten || '').trim();
-    const pc = rec.pc || [], coDm = pc.some(p => p.canDm);   // cột Ghi chú chỉ có khi có phiếu mang khối lượng xe theo danh mục
+    const pc = rec.pc || [], coDm = pc.some(p => p.canDm);   // cột Ghi chú chỉ có khi có phiếu lấy khối lượng xe từ lần cân khác hoặc từ danh mục
     return [HEAD.concat(coDm ? ['Ghi chú'] : [])].concat(pc.map(p => [String(p.soPhieu || ''), p.ngay || '', p.gioCan1 || '', ngay2Of(p).ngay, p.gioCan2 || '', p.bienSo || '', typeof p.can1 === 'number' ? p.can1 : '', typeof p.can2 === 'number' ? p.can2 : '', kgOf(p),
-      p.khachHang || owner, p.diaChi || info.diaDiem || '', typeof p.donGia === 'number' && p.donGia > 0 ? p.donGia : '', typeof p.thanhTien === 'number' && p.thanhTien > 0 ? p.thanhTien : '', p.trangThai || ''].concat(coDm ? [p.canDm ? GHI_CHU_DM : ''] : [])));
+      p.khachHang || owner, p.diaChi || info.diaDiem || '', typeof p.donGia === 'number' && p.donGia > 0 ? p.donGia : '', typeof p.thanhTien === 'number' && p.thanhTien > 0 ? p.thanhTien : '', p.trangThai || ''].concat(coDm ? [ghiChuXe(p)] : [])));
   }
   /* Một khung nhìn chuẩn của phiếu cân để in, DÙNG CHUNG cho mọi nguồn (nhập file ở rừng, đưa từ Google Sheets, cập nhật biển số): chỉ đọc các trường chuẩn
    * soPhieu, ngay, gioCan1/2, bienSo, can1/2, klKg (hoặc kl tấn), khachHang. Phiếu thiếu trường nào vẫn in được (phần đó để trống) nhưng được báo để bổ sung. */
@@ -124,6 +125,6 @@
     const payload = JSON.stringify({data, co, dark}).replace(/\u2028|\u2029/g, '');
     return 'window.hakNapPhieuDaLuu(' + payload + ',' + JSON.stringify(SIMPLE_CSS + '#theme{display:none!important}') + ')';
   }
-  const api = {GHI_CHU_DM, HEAD, kgOf, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};
+  const api = {nguonXe, ghiChuXe, HEAD, kgOf, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKPhieuCan = api;
 })(typeof window !== 'undefined' ? window : globalThis);
