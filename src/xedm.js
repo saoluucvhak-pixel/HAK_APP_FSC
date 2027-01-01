@@ -118,22 +118,6 @@
     });
     return {dm, canDoiChieu: can};
   }
-  /* KHỐI LƯỢNG XE cho một phiếu đổi sang xe `bien`: cân lần 2 của LẦN CÂN THẬT gần ngày phiếu nhất của chính xe đó, trong phiếu đã lưu của mọi lô; không có thì khối lượng trong Danh mục xe.
-   * Không lấy: chính phiếu đang sửa; phiếu có số cân không phải số cân thật (canDm); phiếu từng đổi biển số (số cân có thể là của xe khác). Cách đều hai phía thì lấy lần cân trước.
-   * Trả {kl, phieu: {so, ngay}} | {kl} (theo danh mục) | null. */
-  function canCuaXe(db, bien, p) {
-    const k = B().khoa(bien); if (!k) return null;
-    const D = typeof HAKDates !== 'undefined' ? HAKDates : (typeof require === 'function' ? require('./dates.js') : root.HAKDates), nay = v => { const d = D.parse(s(v)); return d ? Math.round(Date.UTC(d.y, d.m - 1, d.d) / 864e5) : null; };
-    const n0 = nay(p && p.ngay), chinh = B().khoaPhieu(p || {}); let tot = null;
-    if (n0 != null) Object.values((db && db.rs) || {}).forEach(o => Object.values((o && o.forests) || {}).forEach(f => {
-      const daDoi = new Set(((f && f.bienLog) || []).map(x => B().khoaPhieu(x)).filter(Boolean));
-      ((f && f.pc) || []).forEach(x => {
-        if (x.canDm || B().khoa(x.bienSo) !== k || typeof x.can2 !== 'number' || !(x.can2 > 0)) return;
-        const kp = B().khoaPhieu(x), n = nay(x.ngay); if (n == null || !kp || kp === chinh || daDoi.has(kp)) return;
-        const c = {xa: Math.abs(n - n0), n, so: s(x.soPhieu), x}; if (!tot || c.xa < tot.xa || (c.xa === tot.xa && (c.n < tot.n || (c.n === tot.n && c.so < tot.so)))) tot = c; }); }));
-    if (tot) return {kl: tot.x.can2, phieu: {so: tot.so, ngay: s(tot.x.ngay)}};
-    const x = timBks((db && db.dmXe) || [], bien); return x && typeof x.klXe === 'number' ? {kl: x.klXe} : null;
-  }
-  const api = {canCuaXe, COT, chuan, tim, timBks, idMoi, chuXe, chonChuXe, taiXe, chonTaiXe, dienTaiXeLo, kiem, luu, hetHan, timChuXe, docExcel, apDungExcel, tuDanhMucCu};
+  const api = {COT, chuan, tim, timBks, idMoi, chuXe, chonChuXe, taiXe, chonTaiXe, dienTaiXeLo, kiem, luu, hetHan, timChuXe, docExcel, apDungExcel, tuDanhMucCu};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKXeDM = api;
 })(typeof self !== 'undefined' ? self : this);
