@@ -154,7 +154,7 @@ function stFinishRow() {
   if (kind === 'pc' && stm.id && stm.canDien && stm.canDien === o.can1 + '|' + o.can2) { const g = st.cur.pc.find(r => r._id === stm.id); if (g) { o.can1 = g.can1; o.can2 = g.can2; } }   // số do phần mềm điền, người dùng chưa gõ gì: tính lại theo ngày, khối lượng hàng lúc ghi
   if (kind === 'pc' && stm.goc) {   // rà mã 01/01/2027: chỉ sửa một trong hai ô kg / tấn thì ô kia theo ô vừa sửa (kg lệch tấn nay là lỗi chặn)
     const doiKg = trim(o.klKg) !== trim(stm.goc.klKg), doiTan = trim(o.kl) !== trim(stm.goc.kl);
-    if (doiTan && !doiKg && trim(o.klKg)) { const t = HAKSo.toDec(o.kl, {don: 'tan'}); o.klKg = typeof t === 'number' && t > 0 ? String(Math.round(t * 1000)) : ''; }
+    if (doiTan && !doiKg && trim(o.klKg) && trim(o.kl)) { const t = HAKSo.toDec(o.kl, {don: 'tan'}); o.klKg = typeof t === 'number' && t > 0 ? String(Math.round(t * 1000)) : ''; }   // 3.9.26: xóa trống ô tấn mà giữ ô kg thì giữ kg, normPC tự tính tấn = kg ÷ 1000
     else if (doiKg && !doiTan && trim(o.kl)) o.kl = '';   // tấn để trống: normPC tự tính = kg ÷ 1000
   }
   const row = ST_NORM[kind](o); const idx = stm.id ? st.cur[kind].findIndex(r => r._id === stm.id) : -1;

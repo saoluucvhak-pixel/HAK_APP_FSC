@@ -3,7 +3,7 @@ const bangKe = {fid: '', ngay: '', so: '', tenHang: '', pnkSo: '', pnkGiao: '', 
 function bangKeCard(rec) {
   if (bangKe.fid !== rec.fid) Object.assign(bangKe, {fid: rec.fid, ngay: todayStr(), so: '', pnkSo: ''});   // người giao, thủ kho, kho nhập giữ qua các rừng trong phiên
   const n = (rec.pc || []).length, co = theCompany(), nut = (loai, nhan) => '<button class="btn" data-act="bangKe" data-loai="' + loai + '"' + (n ? '' : ' disabled') + '>' + nhan + '</button>';
-  const o = (id, nhan, v, rong, ph) => '<label>' + nhan + ' <input id="' + id + '" value="' + esc(v) + '" style="width:' + rong + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>';
+  const o = (id, nhan, v, rong, ph) => '<label style="max-width:100%">' + nhan + ' <input id="' + id + '" value="' + esc(v) + '" style="width:' + rong + ';max-width:100%;box-sizing:border-box"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>';
   const dong = loai => { const t = loai === 'pnk' ? HAKPhieuNhapKho.thieu(rec, co) : HAKBangKe.thieu(loai, rec, co); return n && t.length ? '<div class="mut" data-bkthieu="' + loai + '">' + (loai === 'pnk' ? 'Phiếu nhập kho' : HAKBangKe.LOAI[loai].ten) + ' còn thiếu: ' + t.map(esc).join('; ') + '. Vẫn tải được, phần thiếu để chấm ghi tay.</div>' : ''; };
   return '<div class="card" id="bangKeCard"><h3 style="margin-top:0">Bảng kê thu mua và nhập kho <span class="mut" style="font-weight:400">file Excel, số liệu từ phiếu cân đã lưu</span></h3>' +
     '<div class="row" style="flex-wrap:wrap;gap:8px 14px;margin-bottom:8px">' + o('bkNgay', 'Ngày lập', bangKe.ngay, '120px', 'dd/mm/yyyy') + o('bkSo', 'Số bảng nhập kho', bangKe.so, '120px', 'VD: 021/NK') + o('bkTenHang', 'Tên hàng', bangKe.tenHang || HAKBangKe.TEN_HANG, '380px') + '</div>' +
@@ -14,7 +14,8 @@ function bangKeCard(rec) {
     '<label>Khổ giấy <select id="pnkGiay">' + Object.entries(HAKPhieuNhapKho.GIAY).map(([k, g]) => '<option value="' + k + '"' + (k === bangKe.pnkGiay ? ' selected' : '') + '>' + esc(g.ten) + '</option>').join('') + '</select></label></div>' +
     '<div class="row" style="flex-wrap:wrap;gap:8px">' + nut('pnk', 'Tải phiếu nhập kho') + '<span class="mut">Số phiếu nhập tăng dần theo thứ tự ngày cân; để trống thì ghi tay. Tên hàng lấy ở ô Tên hàng phía trên.</span></div>' + dong('pnk') + '</div>';
 }
-document.addEventListener('input', e => { const k = {bkNgay: 'ngay', bkSo: 'so', bkTenHang: 'tenHang', pnkSo: 'pnkSo', pnkGiao: 'pnkGiao', pnkThuKho: 'pnkThuKho', pnkKho: 'pnkKho', pnkGiay: 'pnkGiay'}[e.target.id]; if (k) bangKe[k] = trim(e.target.value); });
+const BK_O = {bkNgay: 'ngay', bkSo: 'so', bkTenHang: 'tenHang', pnkSo: 'pnkSo', pnkGiao: 'pnkGiao', pnkThuKho: 'pnkThuKho', pnkKho: 'pnkKho', pnkGiay: 'pnkGiay'};
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => { const k = BK_O[e.target && e.target.id]; if (k) bangKe[k] = trim(e.target.value); }));   // 3.9.26: ô chọn (khổ giấy) có trình duyệt chỉ báo change
 async function bangKeTai(loai) {
   const rec = curRec(); if (!rec || stBlockNote()) return;
   if (loai === 'pnk') return phieuNhapKhoTai(rec);
