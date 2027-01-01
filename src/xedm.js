@@ -118,8 +118,8 @@
     });
     return {dm, canDoiChieu: can};
   }
-  /* KHỐI LƯỢNG XE cho một phiếu đổi sang xe `bien`: cân lần 2 của LẦN CÂN THẬT gần ngày phiếu nhất của chính xe đó, trong phiếu đã lưu của mọi lô; không có thì khối lượng trong Danh mục xe.
-   * Không lấy: chính phiếu đang sửa; phiếu có số cân không phải số cân thật (canDm); phiếu từng đổi biển số (số cân có thể là của xe khác). Cách đều hai phía thì lấy lần cân trước.
+  /* KHỐI LƯỢNG XE cho một phiếu đổi sang xe `bien`: cân lần 2 của LƯỢT CÂN gần ngày phiếu nhất của chính xe đó, trong phiếu đã lưu của mọi lô; không có thì khối lượng trong Danh mục xe.
+   * Không lấy: chính phiếu đang sửa; phiếu từng đổi biển số (số cân có thể là của xe khác). Cách đều hai phía thì lấy lần cân trước.
    * Trả {kl, phieu: {so, ngay}} | {kl} (theo danh mục) | null. */
   function canCuaXe(db, bien, p) {
     const k = B().khoa(bien); if (!k) return null;
@@ -128,7 +128,7 @@
     if (n0 != null) Object.values((db && db.rs) || {}).forEach(o => Object.values((o && o.forests) || {}).forEach(f => {
       const daDoi = new Set(((f && f.bienLog) || []).map(x => B().khoaPhieu(x)).filter(Boolean));
       ((f && f.pc) || []).forEach(x => {
-        if (x.canDm || B().khoa(x.bienSo) !== k || typeof x.can2 !== 'number' || !(x.can2 > 0)) return;
+        if (B().khoa(x.bienSo) !== k || typeof x.can2 !== 'number' || !(x.can2 > 0)) return;
         const kp = B().khoaPhieu(x), n = nay(x.ngay); if (n == null || !kp || kp === chinh || daDoi.has(kp)) return;
         const c = {xa: Math.abs(n - n0), n, so: s(x.soPhieu), x}; if (!tot || c.xa < tot.xa || (c.xa === tot.xa && (c.n < tot.n || (c.n === tot.n && c.so < tot.so)))) tot = c; }); }));
     if (tot) return {kl: tot.x.can2, phieu: {so: tot.so, ngay: s(tot.x.ngay)}};

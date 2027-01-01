@@ -16,49 +16,30 @@ test('nhập Excel danh mục xe: có cột thì nhận, cột trống hoặc kh
   assert.equal(XE.docExcel([{'Số BKS': '92C-1', 'Loại xe': 'Tải'}], dm, []).dong[0].xe.klXe, 4460);
 });
 
-/* ===== Đổi biển số: giữ khối lượng hàng, cân lần 2 theo Danh mục xe ===== */
-const ST = require('../src/stage'), PC = require('../src/phieucan'), NK = require('../src/nhatkytruyxuat');
-const kl = b => ({'92C-2': {kl: 5000}, '92C-3': {kl: 6000, phieu: {so: 'B7', ngay: '30/09/2026'}}})[b] || null, phieu1 = () => ({_id: 'p1', soPhieu: 'A1', ngay: '01/10/2026', bienSo: '92C-1', can1: 10290, can2: 4460, klKg: 5830, kl: 5.83, donGia: 1700000, thanhTien: 9911000});
-const nhap = () => ST.create({pc: [phieu1()], dx: [{_id: 'x1', bienSo: '92C-1'}]}), doi = (st, o) => { const r = Object.assign({}, st.cur.pc[0], o); delete r.canDm; delete r._tay; ST.updateRow(st, 'pc', 'p1', r, kl); return st.cur.pc[0]; };
-test('đổi biển số phiếu: hàng giữ nguyên, cân lần 2 = khối lượng xe danh mục, cân lần 1 tính lại; có dấu, nhật ký và số gốc', () => {
-  const st = nhap(); let p = doi(st, {bienSo: '92C-2'});
-  assert.deepEqual([p.can1, p.can2, p.klKg, p.kl, p.thanhTien], [10830, 5000, 5830, 5.83, 9911000]);
-  assert.deepEqual(p.canDm, {klXe: 5000, goc: {bienSo: '92C-1', can1: 10290, can2: 4460}});
-  const c = ST.commit(st); assert.deepEqual(c.bienLog[0].can, {cu1: 10290, cu2: 4460, moi1: 10830, moi2: 5000, theo: 'danhmuc'}); assert.ok(c.lists.pc[0].canDm);
-  assert.match(NK.build({info: {}, bienLog: c.bienLog}).map(x => x.text).join(), /92C-1 → 92C-2 · cân lần 1: 10\.290 kg → 10\.830 kg, cân lần 2: 4\.460 kg → 5\.000 kg \(khối lượng xe theo danh mục\)/);
-  p = doi(st, {bienSo: '92C-3'}); assert.deepEqual([p.can1, p.can2, p.canDm.goc.can2, p.canDm.phieu.so], [11830, 6000, 4460, 'B7']);   // đổi tiếp: số gốc vẫn là số ban đầu
-  p = doi(st, {ghiChu: 'x'}); assert.equal(p.canDm.klXe, 6000);   // sửa ô khác: dấu còn
-  p = doi(st, {bienSo: '92C-9'}); assert.deepEqual([p.can1, p.can2, p.canDm], [10290, 4460, undefined]);   // xe chưa có khối lượng: số cân gốc
-  doi(st, {bienSo: '92C-2'}); p = doi(st, {bienSo: '92C-1'}); assert.deepEqual([p.can1, p.can2, p.canDm], [10290, 4460, undefined]); assert.equal(ST.commit(st).bienLog.length, 0);
+/* ===== Đổi biển số: số cân của phiếu giữ nguyên, có bộ số tính theo xe mới để so sánh ===== */
+const ST = require('../src/stage'), PC = require('../src/phieucan');
+const nguon = b => ({'92C-2': {kl: 5000}, '92C-3': {kl: 6000, phieu: {so: 'B7', ngay: '30/09/2026'}}})[b] || null, phieu1 = () => ({_id: 'p1', soPhieu: 'A1', ngay: '01/10/2026', bienSo: '92C-1', can1: 10290, can2: 4460, klKg: 5830, kl: 5.83});
+const nhap = () => ST.create({pc: [phieu1()], dx: [{_id: 'x1', bienSo: '92C-1'}]}), doi = (st, o) => { const r = Object.assign({}, st.cur.pc[0], o); delete r.xeTinh; delete r._tay; ST.updateRow(st, 'pc', 'p1', r, nguon); return st.cur.pc[0]; };
+test('đổi biển số: số cân trên phiếu không đổi, bộ số so sánh giữ khối lượng hàng; bản in chỉ khác biển số', () => {
+  const st = nhap(), in0 = PC.aoa({pc: st.cur.pc}); let p = doi(st, {bienSo: '92C-2'});
+  assert.deepEqual([p.can1, p.can2, p.klKg], [10290, 4460, 5830]); assert.deepEqual(p.xeTinh, {kl: 5000, bienCu: '92C-1'}); assert.deepEqual(ST.canTinh(p), {can1: 10830, can2: 5000, hang: 5830});
+  const in1 = PC.aoa({pc: st.cur.pc}); assert.deepEqual(in1[0], in0[0]); assert.deepEqual(in1[1], in0[1].map(x => x === '92C-1' ? '92C-2' : x));
+  p = doi(st, {bienSo: '92C-3'}); assert.deepEqual(p.xeTinh, {kl: 6000, phieu: {so: 'B7', ngay: '30/09/2026'}, bienCu: '92C-1'}); assert.ok(ST.commit(st).lists.pc[0].xeTinh);
+  p = doi(st, {can1: 11000, can2: 5170}); assert.deepEqual([p.can1, p.can2, ST.canTinh(p).can2], [11000, 5170, 6000]);   // số người dùng nhập được giữ
+  p = doi(st, {bienSo: '92C-9'}); assert.equal(p.xeTinh, undefined); assert.equal(ST.canTinh(p), null);
+  const s2 = nhap(); doi(s2, {bienSo: '92C-2'}); assert.equal(doi(s2, {bienSo: '92C-1'}).xeTinh, undefined);
 });
-test('gõ số cân khác thì giữ số gõ và bỏ dấu; biểu mẫu đã điền sẵn số theo danh mục thì vẫn có dấu', () => {
-  const st = nhap(); let p = doi(st, {bienSo: '92C-2', can1: 10900, can2: 5070}); assert.deepEqual([p.can1, p.can2, p.canDm], [10900, 5070, undefined]);
-  const s2 = nhap(); p = doi(s2, {bienSo: '92C-2', can1: 10830, can2: 5000}); assert.equal(p.canDm.klXe, 5000);
-  p = doi(s2, {can1: 10900, can2: 5070}); assert.equal(p.canDm, undefined);
+test('đổi biển số ở dòng xe: phiếu liên kết giữ số cân, có so sánh', () => {
+  const st = nhap(); ST.updateRow(st, 'dx', 'x1', {bienSo: '92C-2'}, nguon); const p = st.cur.pc[0]; assert.deepEqual([p.bienSo, p.can1, p.can2, ST.canTinh(p).can1, p.xeTinh.bienCu], ['92C-2', 10290, 4460, 10830, '92C-1']);
 });
-test('đổi biển số ở dòng xe: phiếu liên kết tính lại như nhau; không truyền danh mục thì số cân giữ nguyên', () => {
-  const st = nhap(); ST.updateRow(st, 'dx', 'x1', {bienSo: '92C-2'}, kl); assert.deepEqual([st.cur.pc[0].bienSo, st.cur.pc[0].can1, st.cur.pc[0].can2], ['92C-2', 10830, 5000]); assert.equal(st.cur.pc[0].canDm.goc.bienSo, '92C-1');
-  const s2 = nhap(); ST.updateRow(s2, 'dx', 'x1', {bienSo: '92C-2'}); assert.deepEqual([s2.cur.pc[0].can1, s2.cur.pc[0].can2, s2.cur.pc[0].canDm], [10290, 4460, undefined]);
-});
-test('nạp lại file mang số cân thật: bỏ dấu “theo danh mục”', () => {
-  const st = nhap(); doi(st, {bienSo: '92C-2'}); const s2 = ST.create(ST.commit(st).lists); ST.merge(s2, 'pc', [Object.assign(phieu1(), {_id: undefined, bienSo: '92C-2', can1: 10880, can2: 5050})], {source: 'Excel: a.xlsx'});
-  assert.deepEqual([s2.cur.pc[0].can1, s2.cur.pc[0].can2, s2.cur.pc[0].canDm], [10880, 5050, undefined]);
-});
-test('bản in và bảng nhập kho ghi chú phiếu có khối lượng xe theo danh mục; không có phiếu nào thì như cũ', async () => {
-  const st = nhap(); assert.deepEqual(PC.aoa({pc: st.cur.pc})[0], PC.HEAD); doi(st, {bienSo: '92C-2'});
-  const a = PC.aoa({pc: st.cur.pc.concat(Object.assign(phieu1(), {soPhieu: 'A2'}))}); assert.equal(a[0].at(-1), 'Ghi chú'); assert.deepEqual(a.slice(1).map(r => r.at(-1)), ['Khối lượng xe theo danh mục', '']);
-  const b = await BK.xlsx('nhapkho', {info: {ten: 'A'}, pc: st.cur.pc}, {cty: {}}, JSZip), wb = XLSX.read(b, {type: 'array'}), t = JSON.stringify(wb.Sheets[wb.SheetNames[0]]);
-  assert.match(t, /hàng \+ trọng lượng xe: A1 \(theo danh mục\)\./);
-});
-test('nguồn khối lượng xe: lần cân thật gần ngày nhất của chính xe đó, ở mọi lô; không có thì danh mục xe', () => {
+test('nguồn khối lượng xe: lượt cân gần ngày nhất của chính xe đó, ở mọi lô; không có thì danh mục xe', () => {
   const P = (soPhieu, ngay, bienSo, can2, them) => Object.assign({soPhieu, ngay, bienSo, can2}, them), p = {soPhieu: 'X', ngay: '10/10/2026', bienSo: '92C-1'};
   const db = {dmXe: [{id: 'xe1', bks: '92C-2', klXe: 5000}, {id: 'xe2', bks: '92C-3', klXe: 6000}], rs: {
     o1: {forests: {a: {pc: [P('A1', '01/10/2026', '92C-2', 4900), P('A2', '12/10/2026', '92C2', 5120), P('X', '10/10/2026', '92C-2', 1)]}}},
-    o2: {forests: {b: {pc: [P('B1', '08/10/2026', '92C-2', 5080), P('B2', '10/10/2026', '92C-2', 7000, {canDm: {klXe: 7000}}), P('B3', '10/10/2026', '92C-2', 7100), P('B4', '10/10/2026', '92C-2', null)], bienLog: [{soPhieu: 'B3', ngay: '10/10/2026', cu: '92C-9', moi: '92C-2'}]}}}}};
+    o2: {forests: {b: {pc: [P('B1', '08/10/2026', '92C-2', 5080), P('B3', '10/10/2026', '92C-2', 7100), P('B4', '10/10/2026', '92C-2', null)], bienLog: [{soPhieu: 'B3', ngay: '10/10/2026', cu: '92C-9', moi: '92C-2'}]}}}}};
   assert.deepEqual(XE.canCuaXe(db, '92C-2', p), {kl: 5080, phieu: {so: 'B1', ngay: '08/10/2026'}});   // cách đều 2 ngày: lấy lần trước
   assert.equal(XE.canCuaXe(db, '92C-2', Object.assign({}, p, {ngay: '13/10/2026'})).phieu.so, 'A2'); assert.equal(XE.canCuaXe(db, '92C-2', Object.assign({}, p, {ngay: '02/10/2026'})).kl, 4900);
   assert.deepEqual(XE.canCuaXe(db, '92C-3', p), {kl: 6000}); assert.equal(XE.canCuaXe(db, '92C-8', p), null); assert.equal(XE.canCuaXe({}, '92C-2', p), null);
-  const st = nhap(); Object.assign(st.cur.pc[0], {canDm: {klXe: 5080, phieu: {so: 'B1', ngay: '08/10/2026'}, goc: {}}}); assert.equal(PC.aoa({pc: st.cur.pc})[1].at(-1), 'Khối lượng xe theo phiếu B1 ngày 08/10/2026');
 });
 
 const rec = {info: {ten: 'Nguyễn Văn Một', cccd: '049067005459', diaChi: 'Đà Nẵng', diaDiem: 'Thôn A & B', maRung: 'R-1'}, pc: [
