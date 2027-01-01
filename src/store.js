@@ -484,6 +484,9 @@ class Store {
    * Bảo vệ chống mất dữ liệu: db phải có rs là đối tượng (không nhận {} / null); xóa từ 2 chủ rừng trở lên trong MỘT lần lưu bị từ chối
    * trừ khi opts.allowBulkDelete (khôi phục 'replace'); lần lưu nào có xóa chủ rừng hoặc lô rừng đều sao lưu file trước khi ghi. */
   save(db, opts = {}) {
+    /* 3.9.27: giao diện gửi opts.expectRev = phiên bản mà bản làm việc của nó dựa vào. Lệch (đã ghi từ nơi khác: cửa sổ khác, khôi phục, đổi thư mục...)
+     * thì từ chối STALE, KHÔNG ghi gì: lưu toàn bộ bằng bản chụp cũ sẽ đè mất thay đổi mới hơn. Chỗ gọi nội bộ (nhập, khôi phục) không gửi expectRev. */
+    if (opts.expectRev != null && opts.expectRev !== this.rev) throw Object.assign(new Error('Dữ liệu trên máy đã đổi từ nơi khác sau lần đọc gần nhất: chưa ghi để không đè bản mới hơn.'), {code: 'STALE'});
     if (!db || typeof db !== 'object' || !db.rs || typeof db.rs !== 'object' || Array.isArray(db.rs)) throw new Error('Dữ liệu lưu không hợp lệ (thiếu danh sách chủ rừng). Không ghi gì để tránh mất dữ liệu.');
     const rows = this.explode(db, {kiemQuanHe: !opts.preserveMissingOwners});
     const have = new Map(this.db.prepare('SELECT id, hash FROM owners').all().map(r => [r.id, r.hash]));
@@ -548,7 +551,7 @@ class Store {
    * - d.rev phải khớp phiên bản hiện tại (STALE nếu không): ảnh chụp của giao diện ứng đúng trạng thái đang có trong cơ sở dữ liệu;
    * - cùng các bảo vệ như lưu toàn bộ (chặn xóa hàng loạt, sao lưu trước khi xóa); JSON từng dòng phải đọc được và đúng mã;
    * - sau khi ghi, số chủ rừng và lô rừng phải bằng đúng số giao diện đang có (MISMATCH nếu lệch) — lệch thì hoàn tác cả giao dịch.
-   * Giao diện gặp STALE / MISMATCH thì tự lưu toàn bộ, nên không mất thay đổi nào. */
+   * Giao diện gặp MISMATCH thì lưu toàn bộ; gặp STALE thì lưu toàn bộ có kiểm phiên bản (expectRev), lệch nữa thì đọc lại và đối chiếu ba phía (src/delta.js doiChieu). */
   saveDelta(d, opts = {}) {
     if (!d || typeof d !== 'object' || typeof d.rev !== 'string') throw Object.assign(new Error('Dữ liệu lưu theo phần thay đổi không hợp lệ.'), {code: 'MISMATCH'});
     if (d.rev !== this.rev) throw Object.assign(new Error('Dữ liệu trên máy đã đổi từ nơi khác (khôi phục, đổi thư mục...): cần lưu toàn bộ.'), {code: 'STALE'});

@@ -8,7 +8,8 @@
  *  - B6: ảnh chụp có thêm `side`: Map khóa → JSON của từng mục ngoài hồ sơ — 'm:<khóa meta>', 'c:<id công ty>', và danh mục (DM_BANG) THEO DÒNG:
  *    'd:<danh mục>' = '#<số dòng>', 'd:<danh mục>:<thứ tự>' = JSON một dòng. diffSide(prev, next) = {set: {khóa: json}, del: [khóa]}: lưu theo phần thay đổi
  *    chỉ gửi các dòng danh mục đã đổi (Store.saveDelta ghi bảng danh_muc theo dòng).
- * Ảnh chụp chỉ hợp lệ khi `rev` còn khớp; mọi chỗ ghi khác (khôi phục, khôi phục lô, đổi thư mục dữ liệu) đổi `rev` → giao diện tự lưu toàn bộ. */
+ * Ảnh chụp chỉ hợp lệ khi `rev` còn khớp; mọi chỗ ghi khác (khôi phục, khôi phục lô, đổi thư mục dữ liệu) đổi `rev` → giao diện lưu toàn bộ có kiểm phiên bản;
+ * phiên bản lệch cả khi lưu toàn bộ (ghi từ nơi giao diện không biết) thì đọc lại và đối chiếu ba phía (doiChieu), không đè bản mới hơn. */
 (function (root) {
   'use strict';
   const ownerJson = (id, o) => { const {forests: _f, ...rest} = o; rest.id = rest.id || id; return [rest.id, JSON.stringify(rest)]; };
@@ -60,6 +61,80 @@
   const side = db => { const out = {}; Object.keys(db || {}).forEach(k => { if (k !== 'rs' && k !== 'v') out[k] = db[k]; }); return out; };
   const size = d => Object.keys(d.upO).length + Object.keys(d.upF).length + d.delO.length + d.delF.length;
 
-  const api = {snapshot, diff, side, size, ownerJson, forestJson, sideSnap, diffSide, DM_BANG};
+  /* 3.9.27 — ĐỐI CHIẾU BA PHÍA khi lưu bị từ chối vì dữ liệu trên máy đã đổi từ nơi khác (STALE):
+   *  goc = ảnh chụp bản ĐÃ LƯU mà bản làm việc dựa vào; cuaBan = ảnh chụp bản định ghi; banMay = ảnh chụp bản vừa đọc lại từ SQLite.
+   * Từng chủ rừng, từng lô, từng mục ngoài hồ sơ (khóa meta, công ty, CẢ MỘT danh mục): chỉ bên nào đổi so với gốc thì lấy bên đó; cả hai cùng đổi
+   * và khác nhau là XUNG ĐỘT: giữ bản trên máy (không đè thay đổi mới hơn), bản của người dùng trả về trong xungDot để cất và khôi phục sau.
+   * Phạm vi chủ rừng là các chủ có trong gốc hoặc bản định ghi: chủ rừng chỉ có trên máy (chưa nạp ra màn hình) không kéo vào, lưu toàn bộ
+   * với preserveMissingOwners giữ nguyên chúng. Lô mới trên máy của chủ rừng đang làm việc thì lấy vào (nếu không lưu toàn bộ sẽ xóa nhầm).
+   * Trả về {owners, forests, side (Map đơn vị → JSON, null nếu một bên không chụp được phần ngoài hồ sơ), xungDot: [{loai, id, cuaBan, banMay}],
+   *  layMay: số dòng lấy từ máy, xoaChu: [id chủ rừng bỏ đi mà trên máy còn]}. Không sửa đầu vào. */
+  const khoaLo = v => v ? v.owner + '\n' + v.json : undefined;
+  function chon(b, m, t) {
+    if (m === b) return {v: t, may: t !== m};
+    if (t === b || t === m) return {v: m, may: false};
+    return {v: t, may: true, xd: true};
+  }
+  function donViSide(sd) {
+    const out = new Map(), bang = new Map();
+    sd.forEach((j, k) => {
+      const x = /^d:([^:]+)(?::(\d+))?$/.exec(k);
+      if (!x) { out.set(k, j); return; }
+      if (!bang.has(x[1])) bang.set(x[1], []);
+      if (x[2] != null) bang.get(x[1])[+x[2]] = j;
+    });
+    bang.forEach((rows, t) => out.set('d:' + t, '[' + rows.join(',') + ']'));
+    return out;
+  }
+  function doiChieu(goc, cuaBan, banMay) {
+    const kq = {owners: new Map(), forests: new Map(), side: null, xungDot: [], layMay: 0, xoaChu: []};
+    const idsO = new Set([...goc.owners.keys(), ...cuaBan.owners.keys()]);
+    idsO.forEach(id => {
+      const b = goc.owners.get(id), m = cuaBan.owners.get(id), t = banMay.owners.get(id), c = chon(b, m, t);
+      if (c.xd) kq.xungDot.push({loai: 'chu', id, cuaBan: m === undefined ? null : m, banMay: t === undefined ? null : t});
+      if (c.may) kq.layMay++;
+      if (c.v !== undefined) kq.owners.set(id, c.v); else if (t !== undefined) kq.xoaChu.push(id);
+    });
+    const idsF = new Set([...goc.forests.keys(), ...cuaBan.forests.keys()]);
+    banMay.forests.forEach((v, id) => { if (kq.owners.has(v.owner)) idsF.add(id); });
+    idsF.forEach(id => {
+      const b = goc.forests.get(id), m = cuaBan.forests.get(id), t = banMay.forests.get(id);
+      const c = chon(khoaLo(b), khoaLo(m), khoaLo(t));
+      let v = c.v === undefined ? undefined : c.v === khoaLo(t) ? t : m, xd = !!c.xd;
+      if (v && !kq.owners.has(v.owner)) {   // lô của chủ rừng không còn (một bên xóa chủ, bên kia sửa lô): giữ bản trên máy nếu còn chủ, nếu không bỏ lô; bản người dùng vào xung đột
+        xd = xd || v === m; v = t && kq.owners.has(t.owner) ? t : undefined;
+      }
+      if (xd) kq.xungDot.push({loai: 'lo', id, cuaBan: m ? {owner: m.owner, json: m.json} : null, banMay: t ? {owner: t.owner, json: t.json} : null});
+      if (c.may) kq.layMay++;
+      if (v) kq.forests.set(id, v);
+    });
+    if (goc.side && cuaBan.side && banMay.side) {
+      const B = donViSide(goc.side), M = donViSide(cuaBan.side), T = donViSide(banMay.side);
+      kq.side = new Map();
+      new Set([...B.keys(), ...M.keys(), ...T.keys()]).forEach(k => {
+        const b = B.get(k), m = M.get(k), t = T.get(k), c = chon(b, m, t);
+        if (c.xd) kq.xungDot.push({loai: 'muc', id: k, cuaBan: m === undefined ? null : m, banMay: t === undefined ? null : t});
+        if (c.may) kq.layMay++;
+        if (c.v !== undefined) kq.side.set(k, c.v);
+      });
+    }
+    return kq;
+  }
+  /* dựng đối tượng db để ghi từ kết quả đối chiếu; phần ngoài hồ sơ không đối chiếu được (side null) thì lấy nguyên của bản trên máy (dbMay) */
+  function dungDb(kq, dbMay) {
+    const out = {v: dbMay && dbMay.v != null ? dbMay.v : 2, rs: {}};
+    kq.owners.forEach((j, id) => { out.rs[id] = Object.assign(JSON.parse(j), {forests: {}}); });
+    kq.forests.forEach((v, id) => { const o = out.rs[v.owner]; if (o) o.forests[id] = JSON.parse(v.json); });
+    if (kq.side) {
+      out.congTy = {};
+      kq.side.forEach((j, k) => {
+        if (j === undefined) return;
+        if (k.startsWith('c:')) out.congTy[k.slice(2)] = JSON.parse(j); else if (k.startsWith('m:') || k.startsWith('d:')) out[k.slice(2)] = JSON.parse(j);
+      });
+    } else Object.keys(dbMay || {}).forEach(k => { if (k !== 'rs' && k !== 'v') out[k] = JSON.parse(JSON.stringify(dbMay[k])); });
+    return out;
+  }
+
+  const api = {snapshot, diff, side, size, ownerJson, forestJson, sideSnap, diffSide, DM_BANG, doiChieu, dungDb, donViSide};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKDelta = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -208,6 +208,7 @@ function renderSide() {
 
 function renderMsgs() {
   const parts = [];
+  { const xd = xdThongBaoHtml(); if (xd) parts.push(xd); }   // 3.9.27: bản của người dùng cất lại khi lưu trùng với thay đổi mới hơn trên máy (ui/app/02-m)
   if (window.__hakPreservedOwners && window.__hakPreservedOwners.length) {
     parts.push('<div class="msg warn" id="preservedOwnersNotice"><b>Hồ sơ lưu trên máy:</b> Phát hiện có ' + window.__hakPreservedOwners.length + ' hồ sơ khác trong cơ sở dữ liệu trên máy chưa nạp vào danh sách làm việc. Việc lưu hồ sơ hiện tại vẫn an toàn và không bị chặn. <button type="button" class="btn sm" data-act="openSetDon">Xem &amp; Dọn dẹp hồ sơ</button></div>');
   }
@@ -245,7 +246,7 @@ function renderMain() {
   if (NAV.view === 'norm') { $('#main').innerHTML = renderMsgs() + panelNorm(); return; }
   if (NAV.view === 'settings') { $('#main').innerHTML = renderMsgs() + settingsFrame('settings', panelSettings()); settingsLoad(); return; }
   if (NAV.view === 'setbk') { $('#main').innerHTML = renderMsgs() + settingsFrame('setbk', panelKhoSaoLuu()); kslLoad(); return; }
-  if (NAV.view === 'setdon') { $('#main').innerHTML = renderMsgs() + settingsFrame('setdon', panelSetDon()); setDonLoad(); return; }
+  if (NAV.view === 'setdon') { $('#main').innerHTML = renderMsgs() + settingsFrame('setdon', panelSetDon()); if (setdon.owners === null) setDonLoad(); return; }   // 3.9.27: chỉ đọc SQLite khi mở lần đầu; mở màn, Làm mới, sau thay đổi tự gọi setDonLoad
   if (NAV.view === 'setgs') { $('#main').innerHTML = renderMsgs() + settingsFrame('setgs', panelSetGs()); return; }
   if (NAV.view === 'setfmt') { $('#main').innerHTML = renderMsgs() + settingsFrame('setfmt', panelSetFmt()); return; }
   const own = curOwner();
