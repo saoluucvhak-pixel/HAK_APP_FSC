@@ -79,7 +79,7 @@ function stRender() {
       esc(HAKModel.cccdSo(r.cccd)) + '">' + esc((r._nhan || r.ten) + ' · CCCD ' + HAKModel.cccdSo(r.cccd) + doiKhac(HAKModel.cccdSo(r.cccd))) + '</option>').join('') +
       '</select><small class="mut">Điền sẵn họ tên, ngày sinh, CCCD, ngày cấp, nơi cấp, địa chỉ; chức vụ, vị trí và đội chọn cho lô này. Thông tin được chụp lại trong lô, sửa ở lô này không đổi lô khác.</small></label>' : '';
       })() : '') +
-    '<form id="stForm" class="grid">' + (kind === 'dx' ? dxFormHtml(fld) : ST_FIELDS[kind].map(fld).join('')) + '<div style="grid-column:1/-1" class="row"><button class="btn" type="submit">' + (stm.id ? 'Cập nhật vào bản nháp' : 'Thêm vào bản nháp') + '</button><button class="btn ghost" type="button" data-act="stClose">Hủy</button></div></form>';
+    '<form id="stForm" class="grid">' + (kind === 'dx' ? dxFormHtml(fld) : ST_FIELDS[kind].map(fld).join('')) + (kind === 'pc' ? '<div id="pcSoCan" style="grid-column:1/-1" aria-live="polite">' + pcSoCanHtml(stm.vals) + '</div>' : '') + '<div style="grid-column:1/-1" class="row"><button class="btn" type="submit">' + (stm.id ? 'Cập nhật vào bản nháp' : 'Thêm vào bản nháp') + '</button><button class="btn ghost" type="button" data-act="stClose">Hủy</button></div></form>';
   $('#stBox').classList.add('on');
 }
 /* 3.5.1: FORM THÊM XE theo khối — Phương tiện / Chủ xe / Tài xế / Người ký. Chủ xe và tài xế CHỌN từ Danh mục đối tượng; CCCD, ngày sinh, địa chỉ, GPLX tự điền (chụp vào dòng xe của lô,

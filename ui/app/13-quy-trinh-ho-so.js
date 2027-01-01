@@ -247,7 +247,7 @@ function panelXuat(rec) {
       '<div class="docrow"><div><b>Đợt 2 – sau khi xong rừng (.zip)</b><div class="mut">Chỉ BM-08 bảng thanh toán tiền công, BM-09, BM-10 (cần phiếu cân hợp lệ) và BM-14 nghiệm thu, thanh lý.' + (g.canPC ? '' : ' <b>Hiện chưa đủ phiếu cân hợp lệ nên BM-09 và BM-10 chưa có trong đợt này.</b>') +
       '</div></div>' + btn('Tải đợt 2',
       'cuoi', null, g.ok('cuoi')) + '</div></div>' +
-    qtPanel(rec) + d2Panel(rec) + '</details>' + panelDoiChieuPcVC(rec, groups) + pcPrintCard(rec) +
+    qtPanel(rec) + d2Panel(rec) + '</details>' + panelDoiChieuPcVC(rec, groups) + pcPrintCard(rec) + bangKeCard(rec) +
     draftCard +
     '<div class="tabs" style="margin-top:6px">' + TABS.map(([k, l]) => '<button class="' + (cur === k ? 'on' : '') + '" data-xtab="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<p class="mut" style="margin:0 0 10px">' + INTRO[cur] + '</p>' +

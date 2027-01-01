@@ -118,6 +118,6 @@
     const payload = JSON.stringify({data, co, dark}).replace(/\u2028|\u2029/g, '');
     return 'window.hakNapPhieuDaLuu(' + payload + ',' + JSON.stringify(SIMPLE_CSS + '#theme{display:none!important}') + ')';
   }
-  const api = {HEAD, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};
+  const api = {HEAD, kgOf, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HAKPhieuCan = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -179,6 +179,7 @@ document.addEventListener('click', async e => {
     }
   }
   if (/^st(Add|AddXe|Edit|Del|Restore|Pend|Save|Discard|Close|Go)$/.test(act)) return stAct(act, el);
+  if (act === 'bangKe') return bangKeTai(el.dataset.loai);
   if (act === 'pcPrint') {
     if (!curRec() || stBlockNote()) return;
     pcInLoc = {fid: NAV.curF, hd: el.dataset.hd || ''};   // 3.9.9: bộ lọc gắn với lô đang mở
