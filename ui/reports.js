@@ -494,7 +494,7 @@ const HAKReports = (function () {
       if (s.foot) a.push(s.foot.map(safeText));
       a.push([]);
     });
-    m.notes.forEach(n => a.push([safeText('Ghi chú: ' + n)]));
+    // 3.9.25: Excel không in các dòng “Ghi chú: …” cuối báo cáo (cảnh báo vẫn ở m.notes, hiện ở màn xem trước)
     a.push([], ['Lập ngày ' + (meta.today || '')]);
     Object.defineProperty(a, 'tables', {value: tables, enumerable: false});
     return a;
@@ -547,7 +547,7 @@ const HAKReports = (function () {
     return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo</title><style>body{font:13px/1.45 "Segoe UI",Arial,sans-serif;color:#111;margin:18px}h3{font-size:18px;margin:0 0 4px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #999;padding:3px 5px;text-align:left}thead{display:table-header-group}thead th{background:#eee}.kpi{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0}.kpi div{font-size:12px}.kpi b{display:block;font-size:15px}.mut{color:#555}tr{break-inside:avoid}</style></head><body>' +
       '<h3>' + esc(m.title) + '</h3><p class="mut">' + esc(m.period + (meta.scope ? ' · ' + meta.scope : '')) + (m.unit ? '<br>' + esc(m.unit) : '') + '</p>' +
       '<div class="kpi">' + (m.kpis || []).map(k => '<div><b>' + esc(fmtCell(k.value, k.f, meta)) + '</b>' + esc(k.label) + '</div>').join('') + '</div>' +
-      secs + ((m.notes || []).length ? '<p class="mut">' + m.notes.map(esc).join('<br>') + '</p>' : '') + '</body></html>';
+      secs + '</body></html>';   // 3.9.25: bản in không in ghi chú cuối báo cáo
   }
 
   return {REPORTS, sanLuongDoi, vanChuyenDoiXe, chaCon, safeText, finalize, dateKey, fmtNum, fmtCell, displayDate, toAoa, toSheet, toPrintHtml, sanLuong, soPhieuCan, tienDo, dieuHanh, inRange, periodText};

@@ -44,8 +44,11 @@ let fail = 0; const ok = (t, c, x) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ')
   await w.click('#loDirtyBar [data-act=stSave]'); await w.waitForTimeout(600);
   const f2 = await w.evaluate(() => window.hak.loadSync().db.rs.own1.forests.fa), p2 = f2.pc.find(p => p.soPhieu === 'PA2');
   ok('đã lưu: số mới, dấu, số gốc và nhật ký đổi biển số', p2.can1 === 13800 && p2.can2 === 4550 && p2.klKg === 9250 && p2.canDm.goc.can1 === 13750 && f2.bienLog.at(-1).can.theo.so === 'PA1', JSON.stringify([p2, f2.bienLog]));
-  await w.click('[data-ftab=xuat]'); await w.waitForSelector('#bangKeCard'); const c = await tai('nhapkho'); ok('bảng nhập kho có dòng ghi chú nêu PA2', /PA2 \(theo phiếu PA1 ngày 05\/10\/2026\)\./.test(JSON.stringify(c.ws)));
+  await w.click('[data-ftab=xuat]'); await w.waitForSelector('#bangKeCard'); const c = await tai('nhapkho'); ok('bảng nhập kho không in ghi chú (3.9.25)', !/Ghi chú|theo phiếu PA1/.test(JSON.stringify(c.ws)));
   await w.click('#pcPrintCard [data-act=pcPrint]');
+  await w.frameLocator('#pcInFrame').locator('#tb tr.row').first().waitFor({timeout: 15000});
+  ok('bản in phiếu cân mặc định không in ghi chú (3.9.25)', !(await w.isChecked('#pcInLoc [name=gc]')) && !/Khối lượng xe theo/.test(await w.frameLocator('#pcInFrame').locator('#pvBox').innerText()));
+  await w.check('#pcInLoc [name=gc]');
   let khung; for (let i = 0; i < 40 && !khung; i++) { await w.waitForTimeout(250); for (const fr of w.frames()) if (/PhieuCan/.test(fr.url()) && /Khối lượng xe theo/.test(await fr.evaluate(() => (document.getElementById('pvBox') || {}).textContent || ''))) khung = fr; }
   const inRa = khung ? await khung.evaluate(() => document.getElementById('pvBox').textContent) : '';
   ok('bản in phiếu cân: dòng Ghi chú của đúng một phiếu ghi “Khối lượng xe theo phiếu PA1…”', (inRa.match(/Khối lượng xe theo phiếu PA1 ngày 05\/10\/2026/g) || []).length >= 1 && /13\.800/.test(inRa), inRa.slice(0, 300)); if (khung && process.env.CHUP) await (await khung.$('#pvBox')).screenshot({path: path.join(process.env.CHUP, 'phieu-in.png')});

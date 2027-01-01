@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.25 — Lựa chọn in chi tiết ghi chú trên phiếu cân; bỏ ghi chú ở bảng tổng hợp nhập kho, báo cáo và phiếu thẩm định
+- Màn In phiếu cân có ô “In chi tiết ghi chú của từng phiếu”, mặc định không chọn. Không chọn: dòng Ghi chú chỉ có ghi chú chung của công cụ in, như trước 3.9.22.
+- Khi chọn, dòng Ghi chú của mỗi phiếu in thêm chi tiết của phiếu đó: nguồn khối lượng xe (phiếu có số cân tính lại, từ 3.9.22) và ghi chú riêng của phiếu (file nhập hoặc hộp thoại sửa phiếu), nối sau ghi chú chung. Ghi chú dài tự thu nhỏ chữ cho vừa dòng.
+- Bảng tổng hợp nhập kho không còn dòng ghi chú về nguồn khối lượng xe. Số liệu trong bảng không đổi.
+- Báo cáo xuất Word, Excel và bản in không còn phần “Ghi chú” cuối báo cáo. Các cảnh báo đó vẫn hiện ở màn xem trước báo cáo.
+- Phiếu thẩm định chủ rừng (BM-17): cột “Ghi chú, dữ liệu trong app” đổi thành cột “Ghi chú” để trống cho người thẩm định ghi tay; không in giấy tờ, CCCD, tọa độ, diện tích vào cột này.
+
 ## 3.9.24 — Ranh giới lô rừng nhiều điểm tọa độ và xuất GeoJSON
 - Mục Tọa độ và cự ly của thông tin rừng có ô Ranh giới lô: mỗi dòng một điểm vĩ độ, kinh độ (WGS84), dán được từ Excel (hai cột, cả cột X, Y ghi kinh độ trước), từ Google Maps, có cột số thứ tự hoặc dòng tiêu đề, dấu phẩy thập phân và độ-phút-giây. Cần ít nhất 3 điểm khác nhau, không thẳng hàng, các cạnh không cắt nhau; nhập sai thì chưa lưu và nêu dòng sai.
 - Sơ đồ Mini GIS vẽ đúng hình lô theo các điểm ranh giới (hướng Bắc ở trên, thước tỷ lệ theo mét), nêu diện tích và chu vi theo ranh giới, cảnh báo khi lệch từ 5% so với diện tích khai báo hoặc khi điểm tâm nằm ngoài lô. Lô chỉ có điểm tâm vẽ sơ đồ minh họa như trước.

@@ -64,12 +64,12 @@ module.exports = function dangKyPrintIpc(chinh, ipcChung) {
   });
 
   ipcChung.handle('phieucan:open', async (e, rows, company) => { try { await chinh.openPhieuCan(rows, company); return {ok: true}; } catch (err) { chinh.log('ERROR', 'phieucan: ' + err.message); return {ok: false, error: err.message}; } });
-  ipcChung.handle('phieucan:nhung', async (e, rows, company, dark) => {
+  ipcChung.handle('phieucan:nhung', async (e, rows, company, dark, opts) => {
     try {
       const frame = e.sender.mainFrame.frames.find(f => f.name === 'phieuCanNhung' && f.url === chinh.PC_FRAME_URL);
       if (!frame) throw new Error('Chưa tải công cụ in phiếu cân');
       const {injectEmbedded} = require('../phieucan');
-      const result = await frame.executeJavaScript(injectEmbedded(chinh.pcRows(rows), chinh.pcCompany(company), dark === true));
+      const result = await frame.executeJavaScript(injectEmbedded(chinh.pcRows(rows), chinh.pcCompany(company), dark === true, {ghiChu: !!(opts && opts.ghiChu === true)}));
       if (result !== true) throw new Error(String(result));
       return {ok: true};
     } catch (err) { return {ok: false, error: err.message}; }

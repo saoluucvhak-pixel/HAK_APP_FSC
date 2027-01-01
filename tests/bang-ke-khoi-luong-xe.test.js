@@ -44,11 +44,11 @@ test('nạp lại file mang số cân thật: bỏ dấu “theo danh mục”',
   const st = nhap(); doi(st, {bienSo: '92C-2'}); const s2 = ST.create(ST.commit(st).lists); ST.merge(s2, 'pc', [Object.assign(phieu1(), {_id: undefined, bienSo: '92C-2', can1: 10880, can2: 5050})], {source: 'Excel: a.xlsx'});
   assert.deepEqual([s2.cur.pc[0].can1, s2.cur.pc[0].can2, s2.cur.pc[0].canDm], [10880, 5050, undefined]);
 });
-test('bản in và bảng nhập kho ghi chú phiếu có khối lượng xe theo danh mục; không có phiếu nào thì như cũ', async () => {
+test('bản nạp phiếu cân mang nguồn khối lượng xe ở cột Ghi chú (chỉ in khi chọn); bảng nhập kho không in ghi chú (3.9.25)', async () => {
   const st = nhap(); assert.deepEqual(PC.aoa({pc: st.cur.pc})[0], PC.HEAD); doi(st, {bienSo: '92C-2'});
   const a = PC.aoa({pc: st.cur.pc.concat(Object.assign(phieu1(), {soPhieu: 'A2'}))}); assert.equal(a[0].at(-1), 'Ghi chú'); assert.deepEqual(a.slice(1).map(r => r.at(-1)), ['Khối lượng xe theo danh mục', '']);
   const b = await BK.xlsx('nhapkho', {info: {ten: 'A'}, pc: st.cur.pc}, {cty: {}}, JSZip), wb = XLSX.read(b, {type: 'array'}), t = JSON.stringify(wb.Sheets[wb.SheetNames[0]]);
-  assert.match(t, /hàng \+ trọng lượng xe: A1 \(theo danh mục\)\./);
+  assert.doesNotMatch(t, /Ghi chú|theo danh mục|trọng lượng hàng \+ trọng lượng xe/);
 });
 test('nguồn khối lượng xe: lần cân thật gần ngày nhất của chính xe đó, ở mọi lô; không có thì danh mục xe', () => {
   const P = (soPhieu, ngay, bienSo, can2, them) => Object.assign({soPhieu, ngay, bienSo, can2}, them), p = {soPhieu: 'X', ngay: '10/10/2026', bienSo: '92C-1'};
@@ -59,6 +59,7 @@ test('nguồn khối lượng xe: lần cân thật gần ngày nhất của ch�
   assert.equal(XE.canCuaXe(db, '92C-2', Object.assign({}, p, {ngay: '13/10/2026'})).phieu.so, 'A2'); assert.equal(XE.canCuaXe(db, '92C-2', Object.assign({}, p, {ngay: '02/10/2026'})).kl, 4900);
   assert.deepEqual(XE.canCuaXe(db, '92C-3', p), {kl: 6000}); assert.equal(XE.canCuaXe(db, '92C-8', p), null); assert.equal(XE.canCuaXe({}, '92C-2', p), null);
   const st = nhap(); Object.assign(st.cur.pc[0], {canDm: {klXe: 5080, phieu: {so: 'B1', ngay: '08/10/2026'}, goc: {}}}); assert.equal(PC.aoa({pc: st.cur.pc})[1].at(-1), 'Khối lượng xe theo phiếu B1 ngày 08/10/2026');
+  st.cur.pc[0].ghiChu = 'Xe quay đầu'; assert.equal(PC.aoa({pc: st.cur.pc})[1].at(-1), 'Khối lượng xe theo phiếu B1 ngày 08/10/2026; Xe quay đầu');   // cùng ghi chú riêng của phiếu
 });
 
 const rec = {info: {ten: 'Nguyễn Văn Một', cccd: '049067005459', diaChi: 'Đà Nẵng', diaDiem: 'Thôn A & B', maRung: 'R-1'}, pc: [

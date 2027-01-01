@@ -3,7 +3,8 @@
  * bằng chính ô chọn file Excel của công cụ (tạo một bảng tính có đúng các cột công cụ yêu cầu), nên cách đọc dữ liệu, xem trước, in và tải PDF giống hệt bản gốc.
  * Hàm thuần: dùng ở giao diện (tạo bảng) và ở tiến trình chính (tạo mã nạp dữ liệu). */
 (function (root) {
-  const HEAD = ['Số phiếu', 'Ngày cân 1', 'Giờ cân 1', 'Ngày cân 2', 'Giờ cân 2', 'Biển số 1', 'Cân 1', 'Cân 2', 'KL', 'Khách hàng', 'Địa chỉ', 'ĐG_AD', 'Thành tiền', 'Trạng thái'];
+  /* 3.9.25: cột cuối 'Ghi chú' gồm nguồn khối lượng xe (3.9.22, ghiChuXe) và ghi chú riêng của phiếu (file nhập, hộp thoại sửa phiếu). Công cụ gốc không đọc cột này; bản nhúng chỉ in khi người dùng chọn. */
+  const HEAD = ['Số phiếu', 'Ngày cân 1', 'Giờ cân 1', 'Ngày cân 2', 'Giờ cân 2', 'Biển số 1', 'Cân 1', 'Cân 2', 'KL', 'Khách hàng', 'Địa chỉ', 'ĐG_AD', 'Thành tiền', 'Trạng thái', 'Ghi chú'];
   /* ===== Ngày cân 2 =====
    * Nguồn nhập (Excel, Google Sheets) thường chỉ có ngày cân 1 cùng giờ cân 1, giờ cân 2. Ngày cân 2 được SUY RA: giờ cân 2 sớm hơn giờ cân 1 nghĩa là cân qua nửa đêm
    * (ngày cân 2 = ngày cân 1 + 1), ngược lại cùng ngày. Có ngày cân 2 nhập thật thì dùng đúng số đã nhập. Thiếu giờ thì không suy ra được: lấy theo ngày cân 1 (như trước). */
@@ -50,9 +51,9 @@
    * Đơn giá (đồng/tấn; dưới 100.000 là đồng/kg) và Thành tiền lấy từ phiếu cân (file nhập hoặc Google Sheets); thiếu thành tiền thì công cụ tự tính = khối lượng × đơn giá làm tròn xuống nghìn đồng; thiếu giá thì in 0. */
   function aoa(rec) {
     const info = rec.info || {}, owner = String(info.ten || '').trim();
-    const pc = rec.pc || [], coDm = pc.some(p => p.canDm);   // cột Ghi chú chỉ có khi có phiếu lấy khối lượng xe từ lần cân khác hoặc từ danh mục
-    return [HEAD.concat(coDm ? ['Ghi chú'] : [])].concat(pc.map(p => [String(p.soPhieu || ''), p.ngay || '', p.gioCan1 || '', ngay2Of(p).ngay, p.gioCan2 || '', p.bienSo || '', typeof p.can1 === 'number' ? p.can1 : '', typeof p.can2 === 'number' ? p.can2 : '', kgOf(p),
-      p.khachHang || owner, p.diaChi || info.diaDiem || '', typeof p.donGia === 'number' && p.donGia > 0 ? p.donGia : '', typeof p.thanhTien === 'number' && p.thanhTien > 0 ? p.thanhTien : '', p.trangThai || ''].concat(coDm ? [ghiChuXe(p)] : [])));
+    const ghiChuIn = p => [ghiChuXe(p), String(p.ghiChu == null ? '' : p.ghiChu).replace(/\s+/g, ' ').trim()].filter(Boolean).join('; ');
+    return [HEAD.slice()].concat((rec.pc || []).map(p => [String(p.soPhieu || ''), p.ngay || '', p.gioCan1 || '', ngay2Of(p).ngay, p.gioCan2 || '', p.bienSo || '', typeof p.can1 === 'number' ? p.can1 : '', typeof p.can2 === 'number' ? p.can2 : '', kgOf(p),
+      p.khachHang || owner, p.diaChi || info.diaDiem || '', typeof p.donGia === 'number' && p.donGia > 0 ? p.donGia : '', typeof p.thanhTien === 'number' && p.thanhTien > 0 ? p.thanhTien : '', p.trangThai || '', ghiChuIn(p)]));
   }
   /* Một khung nhìn chuẩn của phiếu cân để in, DÙNG CHUNG cho mọi nguồn (nhập file ở rừng, đưa từ Google Sheets, cập nhật biển số): chỉ đọc các trường chuẩn
    * soPhieu, ngay, gioCan1/2, bienSo, can1/2, klKg (hoặc kl tấn), khachHang. Phiếu thiếu trường nào vẫn in được (phần đó để trống) nhưng được báo để bổ sung. */
@@ -101,13 +102,20 @@
           const c1 = num(r[6]), c2 = num(r[7]);
           return [{raw: r, so: String(r[0]).trim(), d1: toDate(r[1]), t1: toTime(r[2]), d2: toDate(r[3]), t2: toTime(r[4]),
             bs: String(r[5]).trim(), c1, c2, kl: num(r[8]) ?? (c1 != null && c2 != null ? c1 - c2 : null),
-            kh: String(r[9]).trim(), dc: String(r[10]).trim(), ag: num(r[11]), tc: null, tn: num(r[12]), tt: String(r[13]).trim(), ct: '', gc: String(r[14] || '').trim()}];
+            kh: String(r[9]).trim(), dc: String(r[10]).trim(), ag: num(r[11]), tc: null, tn: num(r[12]), tt: String(r[13]).trim(), ct: '', gc: String(r[14] == null ? '' : r[14]).trim()}];
         });
-        if (!window.hakGhiChuPhieu) {
-          const goc = slipHTML; window.hakGhiChuPhieu = true;
-          slipHTML = (it, o, top, low) => goc(it, it.r.gc ? {...o, note: [o.note, it.r.gc].filter(Boolean).join('; ')} : o, top, low);
-        }
         rows.forEach((r, id) => { r.id = id; });
+        /* 3.9.25: in chi tiết ghi chú của từng phiếu khi được chọn (mặc định không in). Dòng “Ghi chú” của phiếu gốc chỉ in ghi chú chung;
+         * khi chọn, dòng đó in ghi chú chung và ghi chú riêng của phiếu, nối bằng “; ”, chữ tự thu nhỏ cho vừa dòng. Bỏ chọn thì phiếu in y như công cụ gốc. */
+        const slipGoc = window.hakSlipGoc || (window.hakSlipGoc = slipHTML);
+        slipHTML = !input.ghiChu ? slipGoc : (it, o, top, low) => {
+          const rieng = String(it && it.r && it.r.gc || '').trim();
+          const html = slipGoc(it, o, top, low);
+          if (!rieng) return html;
+          const chung = String(o.note || '').trim(), gop = [chung, rieng].filter(Boolean).join('; ');
+          return html.replace('>Ghi chú</span><span>: ' + esc(o.note) + '</span>',
+            '>Ghi chú</span><span class="fit" data-hak-ghichu="1" style="width:140mm;overflow:hidden;text-overflow:ellipsis">: ' + esc(gop) + '</span>');
+        };
         fillKh(9);
         sel = new Set(rows.filter(r => !r.tt || r.tt.toUpperCase() === 'OK').map(r => r.id));
         curId = rows[0]?.id ?? null;
@@ -121,8 +129,8 @@
     if (end < 0) throw new Error('Không tìm thấy điểm nối của công cụ in phiếu cân');
     return html.slice(0, end) + 'window.hakNapPhieuDaLuu = ' + bridge.toString() + ';\n' + html.slice(end);
   }
-  function injectEmbedded(data, co, dark) {
-    const payload = JSON.stringify({data, co, dark}).replace(/\u2028|\u2029/g, '');
+  function injectEmbedded(data, co, dark, opts) {
+    const payload = JSON.stringify({data, co, dark, ghiChu: !!(opts && opts.ghiChu === true)}).replace(/\u2028|\u2029/g, '');
     return 'window.hakNapPhieuDaLuu(' + payload + ',' + JSON.stringify(SIMPLE_CSS + '#theme{display:none!important}') + ')';
   }
   const api = {nguonXe, ghiChuXe, HEAD, kgOf, aoa, inject, injectEmbedded, embeddedHtml, company, gaps, FIELDS, SIMPLE_CSS, suyNgay2, ngay2Of, ngay2Warn, chuanHoaNgay2};

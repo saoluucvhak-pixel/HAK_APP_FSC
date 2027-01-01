@@ -82,7 +82,7 @@ function qtMarkAct(codes, on) {
 /* In phiếu cân theo rừng (giống xuất hồ sơ): dùng đúng phiếu cân của rừng đang mở, bất kể phiếu đến từ file nhập ở rừng, Dữ liệu Google Sheets hay cập nhật biển số */
 /* 3.9.9: bộ lọc gắn với lô (fid): đổi lô thì bỏ bộ lọc của lô trước (không lọc nhầm hợp đồng / xe của lô khác).
  * Bản đã lưu của lô đọc từ SQLite (HB.loadSync, đồng bộ, đọc cả cơ sở dữ liệu) MỘT lần cho mỗi (lô, lần lưu thành công, lần thay dữ liệu): vẽ lại khi đổi bộ lọc không đọc lại đĩa. */
-let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null;
+let pcInLoc = null, pcInDuLieu = null, pcInDaLuu = null, pcInGhiChu = false;   // 3.9.25: pcInGhiChu: in chi tiết ghi chú của từng phiếu (mặc định không in)
 const pcInBoLoc = () => { if (pcInLoc && pcInLoc.fid !== NAV.curF) pcInLoc = null; return pcInLoc || {}; };
 function pcInBanDaLuu() {
   const k = [NAV.cur, NAV.curF, daLuuLan, dbEpoch].join('|');
@@ -102,13 +102,17 @@ function panelInPhieuCan() {
       ((!loc.tu && !loc.den) || (day && day >= from && day <= to));
   });
   pcInDuLieu = HAKPhieuCan.aoa({...rec, pc});
+  pcInGhiChu = loc.gc === '1';
+  const coGhiChu = pc.filter(p => String(p.ghiChu == null ? '' : p.ghiChu).trim()).length;
   const opt = (value, label, current) => '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
   const xe = new Map((rec.pc || []).filter(p => p.bienSo && (!loc.hd || p.hdvcId === loc.hd)).map(p => [HAKStage.bienKey(p.bienSo), p.bienSo]));
   return '<div class="card"><h3>In phiếu cân</h3><form id="pcInLoc" class="row pcInLoc">' +
     '<label>Hợp đồng <select name="hd">' + opt('', 'Cả rừng', loc.hd) + (rec.hdvc || []).map(h => opt(h.id, tenDoiVc(rec, h), loc.hd)).join('') + '</select></label>' +
     '<label>Xe <select name="xe">' + opt('', 'Tất cả xe', loc.xe) + [...xe].map(([id, bks]) => opt(id, bks, loc.xe)).join('') + '</select></label>' +
     '<label>Từ ngày <input type="date" name="tu" value="' + esc(loc.tu || '') + '"></label>' +
-    '<label>Đến ngày <input type="date" name="den" value="' + esc(loc.den || '') + '"></label></form>' +
+    '<label>Đến ngày <input type="date" name="den" value="' + esc(loc.den || '') + '"></label>' +
+    '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="gc" value="1"' + (pcInGhiChu ? ' checked' : '') + '> In chi tiết ghi chú của từng phiếu <span class="mut">(' +
+    (coGhiChu ? coGhiChu + ' phiếu có ghi chú' : 'chưa phiếu nào có ghi chú') + ')</span></label></form>' +
     '<p class="mut">' + pc.length + ' phiếu đã lưu. Chọn phiếu trong bản xem trước để in.</p>' +
     '<button class="btn ghost sm" data-act="ktGo" data-go="' + esc(JSON.stringify({ftab: 'dx', focus: 'pc', hdId: loc.hd})) + '">Mở bảng phiếu cân</button></div>' +
     (pc.length ? '<iframe id="pcInFrame" name="phieuCanNhung" class="pcInFrame" title="Xem trước phiếu cân" src="PhieuCan.html?nhung=1"></iframe>' : '<div class="empty">Không có phiếu cân trong phạm vi đã chọn.</div>');
@@ -281,7 +285,7 @@ function render() {
   if (frame) frame.addEventListener('load', async () => {
     const payload = pcInDuLieu;
     if (!payload || !frame.isConnected) return;
-    const r = await HB.phieuCanNhung(payload, HAKPhieuCan.company(theCompany()), document.documentElement.dataset.theme === 'dark');
+    const r = await HB.phieuCanNhung(payload, HAKPhieuCan.company(theCompany()), document.documentElement.dataset.theme === 'dark', {ghiChu: pcInGhiChu});
     if (!r?.ok && frame.isConnected) {
       const msg = document.createElement('div');
       msg.className = 'msg err';

@@ -168,7 +168,7 @@ function rpDocx(m) {
     if (s.foot) rows.push(s.foot.map((v, i) => ({v: '**' + F(v, s.cols[i].f) + '**'})));
     B.push(T(widths(s.cols), rows, {head: true, sz: land ? 18 : 20, alignCols: s.cols.map(c => c.al || 'left')}));
   });
-  if (m.notes.length) { B.push(P('**Ghi chú**', {al: 'left', before: 140, after: 60, keep: true})); m.notes.forEach(n => B.push(bl(n))); }
+  // 3.9.25: bản in Word không in phần “Ghi chú” cuối báo cáo (cảnh báo của app vẫn hiện ở màn xem trước)
   B.push(P('Lập ngày ' + rpDate(todayStr()), {al: 'right', i: true, before: 160, after: 80}),
     T([Math.floor(W / 2), W - Math.floor(W / 2)], [['**NGƯỜI LẬP BIỂU**', '**GIÁM ĐỐC**'], [{v: '(Ký, ghi rõ họ tên)', i: true}, {v: '(Ký, đóng dấu)', i: true}], ['', ''], ['', '']], {borders: false, al: 'center', keep: true}));
   return makeDocx(B, {landscape: land, footer: m.title.slice(0, 1) + m.title.slice(1).toLowerCase() + ' · ' + tenCt + ' · Phiên bản 1.0'});

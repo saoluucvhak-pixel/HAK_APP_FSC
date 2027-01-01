@@ -23,7 +23,6 @@ const KT_NOIDUNGHOPDONG = HAKNoiDungHopDong.create({
   get fmtT() { return fmtT; },
   get fmtTan() { return fmtTan; },
   get forecastVol() { return forecastVol; },
-  get forestYield() { return forestYield; },
   get groupsDX() { return groupsDX; },
   get isDirect() { return isDirect; },
   get isTT() { return isTT; },

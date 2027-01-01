@@ -33,7 +33,7 @@ const P = (stt, so, bien, c1, c2, kg, kh, g1, g2, gia, tien) => ({donGia: gia ==
   const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 'p.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: out, ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
   const csp = []; app.on('window', p => p.on('console', m => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text().slice(0, 200)); }));   // vi phạm CSP ở mọi cửa sổ (kể cả công cụ in)
   const w = await app.firstWindow(); const errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept()); await w.waitForSelector('#side');
-  const L = lot('fa', 'R-A', {exp: {}, pc: [P(1, 'PA1', '92C-12345', 40400, 15000, 25400, 'NGUYỄN VĂN AN', '08:15:00', '09:40:00'), P(2, 'PA2', '92C-67890', 39600, 15000, 24600, 'NGUYỄN VĂN AN', '10:05:00', '11:20:00'), P(3, 'PA3', '92C-12345', 35000, 15000, 20000, '', '13:00:00', '14:10:00')]});
+  const L = lot('fa', 'R-A', {exp: {}, pc: [P(1, 'PA1', '92C-12345', 40400, 15000, 25400, 'NGUYỄN VĂN AN', '08:15:00', '09:40:00'), {...P(2, 'PA2', '92C-67890', 39600, 15000, 24600, 'NGUYỄN VĂN AN', '10:05:00', '11:20:00'), ghiChu: 'Chuyến bổ sung đợt 2'}, P(3, 'PA3', '92C-12345', 35000, 15000, 20000, '', '13:00:00', '14:10:00')]});
   const D = seed([L]); D.congTy = {c1: {id: 'c1', ten: 'CÔNG TY TNHH MẪU PHÁT', mst: '', diaChi: '12 Đường Số 3, KCN Điện Nam, Quảng Nam', nguoiDaiDien: '', chucVu: '', sdt: '0235 3811 222', fax: '0235 3811 333', noiLap: 'Điện Bàn', email: '', diaChiGiao: [], ghiChu: ''}};
   await w.evaluate(d => window.hak.save(d), D); await w.reload(); await w.waitForSelector('#side');
   const tool = async fn => { const [pw] = await Promise.all([app.waitForEvent('window'), fn()]); await pw.waitForLoadState('domcontentloaded'); return pw; };
@@ -58,6 +58,16 @@ const P = (stt, so, bien, c1, c2, kg, kh, g1, g2, gia, tien) => ({donGia: gia ==
   clearOut();
   await frame.locator('#pdf').evaluate(button => button.click());
   const pdfNhung = await choPdf();
+  // 3.9.25: lựa chọn in chi tiết ghi chú của từng phiếu, mặc định không in
+  ok('mặc định không in ghi chú riêng của phiếu', !(await w.isChecked('#pcInLoc [name=gc]')) && !nhung.includes('Chuyến bổ sung đợt 2'));
+  await w.check('#pcInLoc [name=gc]');
+  await frame.locator('[data-hak-ghichu]').first().waitFor({timeout: 15000});
+  ok('chọn in ghi chú: phiếu PA2 in ghi chú của phiếu, các phiếu khác giữ nguyên', (await frame.locator('#render [data-hak-ghichu]').count()) === 1 && /Chuyến bổ sung đợt 2/.test(await frame.locator('#render').innerText()));
+  await w.uncheck('#pcInLoc [name=gc]');
+  await frame.locator('#tb tr.row').first().waitFor({timeout: 15000});
+  let boChon = '';
+  for (let i = 0; i < 60 && (boChon = await frame.locator('#render').innerText()) !== nhung; i++) await w.waitForTimeout(250);
+  ok('bỏ chọn lại: bản xem trước giống hệt lúc đầu', boChon === nhung && (await frame.locator('[data-hak-ghichu]').count()) === 0);
   await w.selectOption('#pcInLoc [name=xe]', {label: '92C-12345'});
   await frame.locator('#tb tr.row').first().waitFor({timeout: 15000});
   ok('lọc biển kiểm soát trong màn in', await frame.locator('#tb tr.row').count() === 2);

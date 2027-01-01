@@ -75,8 +75,7 @@
       o(9, up(i.ten), S.chu), o(10, s(i.diaDiem), S.chu), o(11, opt.tenHang || TEN_HANG, S.chu)]));
     const b = H.length;
     dong(24, [o(0, '', S.tong), o(1, 'TỔNG CỘNG', S.tong), ...trong(2, 7, S.tong), b >= a ? o(8, Math.round(tt * 1000), S.tongKg, 'SUBTOTAL(109,I' + a + ':I' + b + ')') : o(8, 0, S.tongKg), ...trong(9, 11, S.tong)]);
-    const dm = ds.filter(x => x.p.canDm).map(x => s(x.p.soPhieu) + ' (theo ' + PC().nguonXe(x.p) + ')');
-    if (dm.length) { const t = 'Ghi chú: các phiếu sau lấy trọng lượng xe từ lần cân khác của xe hoặc từ danh mục xe, trọng lượng xe & hàng = trọng lượng hàng + trọng lượng xe: ' + dm.join(', ') + '.', q = dong(18 * Math.ceil(t.length / 170), [o(0, t, S.chuTrai)]); M.push('A' + q + ':L' + q); }
+    // 3.9.25: bảng tổng hợp nhập kho không in ghi chú (nguồn khối lượng xe vẫn lưu trên phiếu và xem được ở bảng phiếu cân)
     const ky = (h, x, y, st) => { const q = dong(h, [o(1, x, st), o(10, y, st)]); M.push('B' + q + ':E' + q, 'K' + q + ':L' + q); };
     ky(24, '', n ? 'Ngày ' + pad(n.d) + ' tháng ' + pad(n.m) + ' năm ' + n.y : 'Ngày …… tháng …… năm ………', S.giuaNghieng); ky(18, 'Người duyệt', 'Người kiểm tra', S.giuaDam);
     dong(22, []); dong(22, []); dong(22, []); ky(18, up(c.nguoiDaiDien), up(c.nguoiLap), S.giuaDam);

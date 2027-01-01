@@ -139,7 +139,7 @@ contextBridge.exposeInMainWorld('hak', {
   },
   openDataFolder: () => ipcRenderer.invoke('app:openData'),
   phieuCan: (rows, company) => ipcRenderer.invoke('phieucan:open', rows, company),
-  phieuCanNhung: (rows, company, dark) => ipcRenderer.invoke('phieucan:nhung', rows, company, dark),
+  phieuCanNhung: (rows, company, dark, opts) => ipcRenderer.invoke('phieucan:nhung', rows, company, dark, {ghiChu: !!(opts && opts.ghiChu === true)}),
   google: {
     status: () => ipcRenderer.invoke('google:status'),
     login: () => ipcRenderer.invoke('google:login'),
