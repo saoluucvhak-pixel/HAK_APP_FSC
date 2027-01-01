@@ -138,6 +138,15 @@ function xeDanhMuc() {
   return [...by.values()].map(x => x.r).sort((a, b) => String(a.bienSo).localeCompare(String(b.bienSo)));
 }
 function stRead() { const f = $('#stForm'); if (!f) return stm.vals; const fd = new FormData(f); ST_FIELDS[stm.kind].forEach(([k]) => { if (fd.has(k)) stm.vals[k] = (fd.get(k) ?? '').toString(); }); return stm.vals; }
+/* khối lượng xe (kg) trong Danh mục xe; chưa có → null */
+function klXeDm(bien) { const x = trim(bien) ? HAKXeDM.timBks(dmXE(), bien) : null; return x && typeof x.klXe === 'number' ? x.klXe : null; }
+/* chọn xe khác trong hộp thoại sửa phiếu: điền ngay cân lần 1, cân lần 2 theo xe (cùng quy tắc khi ghi: HAKStage.canTheoXe) */
+function pcDoiBienForm(form) {
+  const st = stCur(), old = st && stm.kind === 'pc' && stm.id ? st.cur.pc.find(r => r._id === stm.id) : null, e = form.elements; if (!old) return;
+  const so = (k, don) => { const n = HAKSo.toDec(e[k].value, {don}); return typeof n === 'number' ? n : null; }, doi = HAKStage.bienKey(e.bienSo.value) !== HAKStage.bienKey(old.bienSo);
+  const t = doi ? HAKStage.canTheoXe(Object.assign({}, old, {klKg: so('klKg', 'kg'), kl: so('kl', 'tan')}), e.bienSo.value, klXeDm(e.bienSo.value)) : null, v = t || old;
+  e.can1.value = v.can1 == null ? '' : v.can1; e.can2.value = v.can2 == null ? '' : v.can2;
+}
 function stFinishRow() {
   const kind = stm.kind, st = stCur(), rec = curRec(); if (!st || !rec) return;
   const vals = stRead(), o = Object.assign({}, vals, {maRung: rec.info.maRung}); if (o.bienSo === '__new') o.bienSo = '';
@@ -152,7 +161,7 @@ function stFinishRow() {
   if (kind === 'dx' && old && HAKStage.bienKey(old.bienSo) !== HAKStage.bienKey(row.bienSo)) {
     const lk = HAKStage.linkedPc(st, old.bienSo);
     if (lk.length && !confirm('Đổi biển số xe ' + old.bienSo + ' → ' + row.bienSo + ' sẽ đổi biển số của ' + lk.length + ' phiếu cân liên kết:\n' + lk.slice(0, 12).map(p => '• ' + p.soPhieu + ' (' + p.ngay + ', ' + fmtT(Math.round((+p.kl || 0) * 1000)) + ' tấn)').join('\n') + (lk.length > 12 ?
-    '\n• … và ' + (lk.length - 12) + ' phiếu khác' : '') + '\n\nSố chuyến, khối lượng và tiền không đổi. Tiếp tục?')) return;
+    '\n• … và ' + (lk.length - 12) + ' phiếu khác' : '') + '\n\nSố chuyến, khối lượng hàng và tiền không đổi. ' + (klXeDm(row.bienSo) ? 'Cân lần 2 lấy theo khối lượng xe trong danh mục (' + fmt(klXeDm(row.bienSo)) + ' kg), cân lần 1 tính lại.' : 'Danh mục xe chưa có khối lượng của xe ' + row.bienSo + ' nên số cân giữ nguyên.') + ' Tiếp tục?')) return;
   }
   row._nguon = old && old._nguon ? old._nguon : 'Nhập tay';
   if (old && old.id && !row.id) row.id = old.id;
@@ -163,7 +172,7 @@ function stFinishRow() {
   { const dmN = vals._dmNgay != null ? vals._dmNgay : old && old._dmNgay; if (dmN != null && (kind === 'nc' || kind === 'dx')) row._dmNgay = dmN; }   // ngày chụp danh mục: giữ khi sửa tay, mới khi chọn từ danh mục
   if (!old && kind === 'dx') pgSauThemXe(st, row);   // 3.0: xe thêm ở hợp đồng đang mở vào đúng hợp đồng, có ID dòng; phiếu chờ xe nhận xe này
   if (!old) skGhi(st, kind, 'Nhập tay', 1);
-  if (old) HAKStage.updateRow(st, kind, old._id, row); else { const nid = HAKStage.addRow(st, kind, row); if (kind === 'pc' && hdMo('dx')) pcGanThem(nid); }   // 3.0: phiếu nhập tay cũng hiện ở khung xem trước (cùng quy tắc hợp đồng đích)
+  if (old) HAKStage.updateRow(st, kind, old._id, row, klXeDm); else { const nid = HAKStage.addRow(st, kind, row); if (kind === 'pc' && hdMo('dx')) pcGanThem(nid); }   // 3.0: phiếu nhập tay cũng hiện ở khung xem trước (cùng quy tắc hợp đồng đích)
   st.src[kind] = st.src[kind] || 'Nhập tay';
   if (kind === 'dx' && stm.kyKhac && hdMo('dx')) { const er = kyDatHd(hdMo('dx'), stm.kyKhac); if (er) pushNote('Chưa đổi được người ký của đội xe: ' + er, 'err'); }   // “Chỉ định người khác…”
   stm.kyKhac = ''; stm.kyKhacMo = false;

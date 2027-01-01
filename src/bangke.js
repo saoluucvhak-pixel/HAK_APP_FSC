@@ -35,7 +35,7 @@
     return out;
   }
   /* kiểu ô: chỉ số trong cellXfs của STYLES */
-  const S = {thuong: 0, phai: 1, tieuDe: 2, nghiengGiua: 3, trai: 4, dau: 5, chu: 6, ngay: 7, tan: 8, kg: 9, giua: 10, tong: 11, tongTan: 12, tongKg: 13, giuaDam: 14, giuaNghieng: 15, traiDam: 16};
+  const S = {thuong: 0, phai: 1, tieuDe: 2, nghiengGiua: 3, trai: 4, dau: 5, chu: 6, ngay: 7, tan: 8, kg: 9, giua: 10, tong: 11, tongTan: 12, tongKg: 13, giuaDam: 14, giuaNghieng: 15, traiDam: 16, chuTrai: 17};
   const o = (c, v, st, f) => ({c, v, st, f});
   const trong = (a, b, st) => Array.from({length: b - a + 1}, (_, k) => o(a + k, '', st));
   const ngayO = (c, x) => x.d ? o(c, serial(x.d), S.ngay) : o(c, s(x.p.ngay), S.giua);
@@ -75,6 +75,8 @@
       o(9, up(i.ten), S.chu), o(10, s(i.diaDiem), S.chu), o(11, opt.tenHang || TEN_HANG, S.chu)]));
     const b = H.length;
     dong(24, [o(0, '', S.tong), o(1, 'TỔNG CỘNG', S.tong), ...trong(2, 7, S.tong), b >= a ? o(8, Math.round(tt * 1000), S.tongKg, 'SUBTOTAL(109,I' + a + ':I' + b + ')') : o(8, 0, S.tongKg), ...trong(9, 11, S.tong)]);
+    const dm = ds.filter(x => x.p.canDm).map(x => s(x.p.soPhieu));
+    if (dm.length) { const t = 'Ghi chú: trọng lượng xe lấy theo danh mục xe, trọng lượng xe & hàng = trọng lượng hàng + trọng lượng xe, ở các phiếu: ' + dm.join(', ') + '.', q = dong(18 * Math.ceil(t.length / 170), [o(0, t, S.chuTrai)]); M.push('A' + q + ':L' + q); }
     const ky = (h, x, y, st) => { const q = dong(h, [o(1, x, st), o(10, y, st)]); M.push('B' + q + ':E' + q, 'K' + q + ':L' + q); };
     ky(24, '', n ? 'Ngày ' + pad(n.d) + ' tháng ' + pad(n.m) + ' năm ' + n.y : 'Ngày …… tháng …… năm ………', S.giuaNghieng); ky(18, 'Người duyệt', 'Người kiểm tra', S.giuaDam);
     dong(22, []); dong(22, []); dong(22, []); ky(18, up(c.nguoiDaiDien), up(c.nguoiLap), S.giuaDam);
@@ -82,7 +84,7 @@
   }
   const X = (font, num, border, h, wrap) => '<xf numFmtId="' + num + '" fontId="' + font + '" fillId="0" borderId="' + border + '" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment' + (h ? ' horizontal="' + h + '"' : '') + ' vertical="center"' + (wrap ? ' wrapText="1"' : '') + '/></xf>';
   const XFS = [X(0, 0, 0), X(2, 0, 0, 'right', 1), X(3, 0, 0, 'center'), X(2, 0, 0, 'center'), X(0, 0, 0, 'left'), X(1, 0, 1, 'center', 1), X(0, 0, 1, 'left', 1), X(0, 166, 1, 'center'), X(0, 164, 1, 'right'), X(0, 3, 1, 'right'), X(0, 49, 1, 'center', 1),
-    X(1, 0, 1, 'left'), X(1, 164, 1, 'right'), X(1, 3, 1, 'right'), X(1, 0, 0, 'center', 1), X(2, 0, 0, 'center'), X(1, 0, 0, 'left')];
+    X(1, 0, 1, 'left'), X(1, 164, 1, 'right'), X(1, 3, 1, 'right'), X(1, 0, 0, 'center', 1), X(2, 0, 0, 'center'), X(1, 0, 0, 'left'), X(0, 0, 0, 'left', 1)];
   const canh = k => '<' + k + ' style="thin"><color auto="1"/></' + k + '>', F = (t, z) => '<font>' + t + '<sz val="' + z + '"/><name val="Times New Roman"/><family val="1"/></font>';
   const DAU = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', RN = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
   const STYLES = DAU + '<styleSheet xmlns="' + NS + '"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.000"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/></numFmts><fonts count="4">' + F('', 12) + F('<b/>', 12) + F('<i/>', 12) + F('<b/>', 14) +

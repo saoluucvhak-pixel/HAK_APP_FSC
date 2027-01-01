@@ -34,6 +34,21 @@ let fail = 0; const ok = (t, c, x) => { console.log((c ? 'ĐẠT  ' : 'LỖI  ')
   ok('02/TNDN: tổng tiền bằng chữ', v(a.ws, 'E16') === 'Năm mươi triệu năm trăm bảy mươi lăm nghìn đồng.', v(a.ws, 'E16'));
   const b = await tai('nhapkho'); ok('bảng nhập kho: số bảng, số cân đúng như phiếu', v(b.ws, 'J3') === 'Số: 021/NK' && v(b.ws, 'G7') === 17000 && v(b.ws, 'H9') === 6400 && v(b.ws, 'I10') === 29750, JSON.stringify([v(b.ws, 'J3'), v(b.ws, 'G7'), v(b.ws, 'H9')]));
   const sau = await w.evaluate(() => window.hak.loadSync().db.rs.own1.forests.fa.pc.map(p => [p.can1, p.can2])); ok('số cân trong hồ sơ không bị đổi', JSON.stringify(sau) === JSON.stringify(so), JSON.stringify(sau));
+  /* 3. Đổi xe của phiếu PA2 sang 92C-12345 (4.460 kg): hàng giữ nguyên, số cân theo danh mục, có ghi chú ở bảng, bản in, bảng nhập kho */
+  await w.click('[data-ftab=dx]'); await w.click('[data-act=pcTatCa]').catch(() => {}); await w.waitForTimeout(300);
+  await w.evaluate(() => { [...document.querySelectorAll('#stTbl_pc tbody tr')].find(x => /PA2/.test(x.textContent)).querySelector('[data-act=stEdit]').click(); }); await w.waitForSelector('#stForm [name=can2]');
+  const o2 = () => w.$eval('#stForm', f => ['can1', 'can2', 'klKg'].map(k => f.elements[k].value).join()), truoc = await o2();
+  await w.selectOption('#stForm [name=bienSo]', '92C-12345'); const giua = await o2(); await w.selectOption('#stForm [name=bienSo]', '92C-67890'); const ve = await o2(); await w.selectOption('#stForm [name=bienSo]', '92C-12345'); await chup('doi-xe', '#stBody');
+  ok('chọn xe khác: ô cân điền ngay 13.710 và 4.460, hàng 9.250 giữ nguyên; chọn lại xe cũ thì về số cũ', truoc === '13750,4500,9250' && giua === '13710,4460,9250' && ve === truoc, [truoc, giua, ve].join(' | '));
+  await w.click('#stForm button[type=submit]'); await w.waitForTimeout(300); ok('bảng phiếu cân ghi “theo danh mục xe” ở phiếu đó', /theo danh mục xe/.test(await w.innerText('#stTbl_pc')));
+  await w.click('#loDirtyBar [data-act=stSave]'); await w.waitForTimeout(600);
+  const f2 = await w.evaluate(() => window.hak.loadSync().db.rs.own1.forests.fa), p2 = f2.pc.find(p => p.soPhieu === 'PA2');
+  ok('đã lưu: số mới, dấu, số gốc và nhật ký đổi biển số', p2.can1 === 13710 && p2.can2 === 4460 && p2.klKg === 9250 && p2.canDm.goc.can1 === 13750 && f2.bienLog.at(-1).can.theoDm === true, JSON.stringify([p2, f2.bienLog]));
+  await w.click('[data-ftab=xuat]'); await w.waitForSelector('#bangKeCard'); const c = await tai('nhapkho'); ok('bảng nhập kho có dòng ghi chú nêu PA2', /theo danh mục xe.*ở các phiếu: PA2\./.test(JSON.stringify(c.ws)));
+  await w.click('#pcPrintCard [data-act=pcPrint]');
+  let khung; for (let i = 0; i < 40 && !khung; i++) { await w.waitForTimeout(250); for (const fr of w.frames()) if (/PhieuCan/.test(fr.url()) && /theo danh mục/.test(await fr.evaluate(() => (document.getElementById('pvBox') || {}).textContent || ''))) khung = fr; }
+  const inRa = khung ? await khung.evaluate(() => document.getElementById('pvBox').textContent) : '';
+  ok('bản in phiếu cân: dòng Ghi chú của đúng một phiếu ghi “Khối lượng xe theo danh mục”', (inRa.match(/Khối lượng xe theo danh mục/g) || []).length >= 1 && /13\.710/.test(inRa), inRa.slice(0, 300)); if (khung && process.env.CHUP) await (await khung.$('#pvBox')).screenshot({path: path.join(process.env.CHUP, 'phieu-in.png')});
   ok('không có lỗi JavaScript', !errs.length, errs.join('|'));
   await app.close(); console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

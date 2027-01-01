@@ -14,6 +14,7 @@
   const DOI_TUONG = {nc: 'nhân công', dx: 'xe', pc: 'phiếu cân'};
   const HANH_VD = {chot: 'Chốt lô', mokhoa: 'Mở khóa lô', luutru: 'Lưu trữ lô', boluutru: 'Bỏ lưu trữ lô', dung: 'Dừng lô', molai: 'Mở lại lô'};
   const ok = at => { const t = Date.parse(at); return isFinite(t) ? t : null; };
+  const kgTxt = v => typeof v === 'number' ? String(v).replace(/\B(?=(\d{3})+$)/g, '.') + ' kg' : 'trống';
   const nguonTxt = n => { if (!n) return ''; if (typeof n === 'string') return n; return [n.tab, n.row != null ? 'dòng ' + n.row : '', n.col].filter(Boolean).join(' · '); };
   function build(f, opt) {
     const o = opt || {}, tenBM = o.tenBM || (m => m), ev = [], add = (at, loai, text, nguoi) => ev.push({at: s(at), loai, text: s(text), nguoi: s(nguoi)});
@@ -25,7 +26,7 @@
       add(x.at, 'nap', 'Nạp ' + kind + (x.nguon ? ' từ ' + s(x.nguon) : '') + (kq ? ': ' + kq : ''));
     });
     (f.soLog || []).forEach(x => add(x.at, 'doiSo', 'Đổi số phiếu ' + s(x.soCu) + ' → ' + s(x.soMoi) + (x.ngay ? ' (ngày cân ' + s(x.ngay) + ')' : '') + (x.lyDo ? ' — lý do: ' + s(x.lyDo) : '') + (nguonTxt(x.nguon) ? ' · nguồn: ' + nguonTxt(x.nguon) : ''), x.nguoi));
-    (f.bienLog || []).forEach(x => add(x.at, 'doiBien', 'Phiếu ' + s(x.soPhieu) + (x.ngay ? ' (' + s(x.ngay) + ')' : '') + ': biển số ' + s(x.cu) + ' → ' + s(x.moi) + (nguonTxt(x.nguon) ? ' · nguồn: ' + nguonTxt(x.nguon) : '')));
+    (f.bienLog || []).forEach(x => add(x.at, 'doiBien', 'Phiếu ' + s(x.soPhieu) + (x.ngay ? ' (' + s(x.ngay) + ')' : '') + ': biển số ' + s(x.cu) + ' → ' + s(x.moi) + (x.can ? ' · cân lần 1: ' + kgTxt(x.can.cu1) + ' → ' + kgTxt(x.can.moi1) + ', cân lần 2: ' + kgTxt(x.can.cu2) + ' → ' + kgTxt(x.can.moi2) + (x.can.theoDm ? ' (khối lượng xe theo danh mục)' : '') : '') + (nguonTxt(x.nguon) ? ' · nguồn: ' + nguonTxt(x.nguon) : '')));
     [f.inAn, f.inDot2].forEach(st => ((st && st.soIn) || []).forEach(x => {
       const ten = tenBM(s(x.ma)), loai = x.hanh === 'ky' ? 'ky' : x.hanh === 'in' ? 'in' : 'hoan';
       const viec = {in: 'In', ky: 'Ký', huyky: 'Bỏ ký', huyin: 'Bỏ xác nhận in'}[x.hanh] || s(x.hanh);
