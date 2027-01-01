@@ -62,7 +62,9 @@ const tomTat = db => { const f = db.rs.own1.forests.fa, i = f.info; return {chuc
   // BM-17 (3.9.23, theo yêu cầu người dùng): cột Ghi chú của phiếu thẩm định để trống, không in dữ liệu app (giấy tờ, CCCD, tọa độ, diện tích) nên được phép MẤT chữ và số ở cột đó.
   // Kiểm riêng: mọi đoạn chữ của bản mới đều có trong bản cũ (chỉ bớt, không thêm, không đổi), trừ tiêu đề cột đổi thành “GHI CHÚ”.
   const bm17 = ten.find(n => n.startsWith('17_Phieu_tham_dinh_chu_rung_')), wt = x => (x.match(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).filter(t => t.trim());
-  if (bm17 && moi[bm17]) { const cuT = new Set(wt(cu[bm17])), them = wt(moi[bm17]).filter(t => !cuT.has(t) && t !== 'GHI CHÚ');
+  // so sau khi bỏ mã rừng và dấu phân cách, như chiBoMaRung bên dưới (v1.4.33 còn in mã rừng, độ dài dòng chấm khác): mỗi đoạn chữ mới phải nằm trong toàn văn cũ
+  const chuan17 = x => x.replace(/Mã rừng:?\s*R-A/g, '').replace(/R-A/g, '').replace(/[\s·.,:;…()-]+/g, '');
+  if (bm17 && moi[bm17]) { const cuT = chuan17(wt(cu[bm17]).join('')), them = wt(moi[bm17]).filter(t => t !== 'GHI CHÚ' && !cuT.includes(chuan17(t)));
     ok('BM-17: cột Ghi chú để trống, phần còn lại của phiếu thẩm định chỉ bớt chữ ở cột đó, không thêm hay đổi chữ', them.length === 0 && !/DỮ LIỆU TRONG APP/.test(moi[bm17]), JSON.stringify(them.slice(0, 10))); }
   const mat = khac.filter(n => n !== bm17 && [...tien(cu[n])].some(v => !tien(moi[n]).has(v)));
   ok('NỘI DUNG file Word: ' + (ten.length - khac.length) + '/' + ten.length + ' file khớp sau khi đối chiếu riêng BM-14; ' + khac.length + ' file khác (' + khac.join(', ') + ') chỉ BỔ SUNG diễn giải đơn giá khoán bình quân từ định biên (tính năng 2.0) hoặc chỉ bỏ mã rừng: mọi số tiền, số công, số hợp đồng của bản cũ còn nguyên trong bản mới', mat.length === 0 && khac.every(n => n === bm17 || /^(01_|08_|20_)/.test(n) || chiBoMaRung(n)), JSON.stringify({khac, matSo: mat, khacNgoaiLe: khac.filter(n => n !== bm17 && !/^(01_|08_|20_)/.test(n) && !chiBoMaRung(n))}));
