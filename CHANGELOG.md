@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.9.22 — Khối lượng xe, bảng kê 02/TNDN và bảng tổng hợp nhập kho theo rừng
+- Danh mục xe có Khối lượng xe (kg), nhập tay hoặc nhập Excel.
+- Trang Xuất hồ sơ tải được Bảng kê thu mua 02/TNDN và Bảng tổng hợp nhập kho (Excel) cho từng rừng, số liệu lấy từ phiếu cân đã lưu. Thông tin thiếu để trống và được nêu tên.
+- Đổi biển số trên phiếu cân: khối lượng hàng và tiền giữ nguyên; cân lần 2 lấy theo phiếu gần ngày nhất của xe mới, không có thì theo Danh mục xe; cân lần 1 = khối lượng hàng + cân lần 2. Xe chưa có số nào thì chỉ đổi biển số. Chọn lại xe cũ thì về số cân cũ.
+- Phiếu có số cân tính lại ghi nguồn khối lượng xe ở dòng Ghi chú của bản in và dưới Bảng tổng hợp nhập kho. Phiếu khác in như trước.
+
 ## 3.9.21 — Hợp đồng chỉ in vị trí đang có người
 - Hợp đồng giao khoán (BM-01), Biên bản nghiệm thu thanh lý (BM-14) và Giấy ủy quyền (BM-20) chỉ in đơn giá của vị trí đang có người trong đội. Vị trí đã có đơn giá nhưng không có người không còn in ra kèm chữ "chưa có người ở vị trí này". Số tiền, đơn giá bình quân và dữ liệu đã lưu không đổi.
 

@@ -313,7 +313,8 @@ banNhapUI.push({
   luu: () => vtLuu(),
   bo: () => { if (cd.vt) { cd.vt.sua = null; cd.vt.loi = []; } }
 });
-function xeDocForm() { const fm = document.getElementById('xeForm'); if (!fm || !cd.xe.sua) return cd.xe.sua; const x = Object.assign({}, cd.xe.sua); ['bks', 'ngayCapNhat', 'hanKiemDinh', 'hanBaoHiem', 'loaiXe', 'chuXeId', 'taiXeId'].forEach(k => { if (fm.elements[k]) x[k] = trim(fm.elements[k].value); });
+function xeDocForm() { const fm = document.getElementById('xeForm'); if (!fm || !cd.xe.sua) return cd.xe.sua; const x = Object.assign({}, cd.xe.sua); ['bks', 'ngayCapNhat', 'hanKiemDinh', 'hanBaoHiem', 'loaiXe', 'klXe', 'chuXeId', 'taiXeId'].forEach(k => { if (fm.elements[k]) x[k] = trim(fm.elements[k].value); });
+if (!x.klXe && !('klXe' in cd.xe.sua)) delete x.klXe; else if (String(cd.xe.sua.klXe) === x.klXe) x.klXe = cd.xe.sua.klXe;   // như tài xế: không thêm khóa rỗng, số không đổi giữ kiểu số
 if (!x.taiXeId && !('taiXeId' in cd.xe.sua)) delete x.taiXeId;   // xe chưa có tài xế: không thêm khóa rỗng (không làm “đang sửa dở” giả)
 return x; }
 const chonChuXeHtml = (v, name) => '<select name="' + (name || 'chuXeId') + '"><option value="">— chưa chọn —</option>' + HAKXeDM.chonChuXe(dmDT()).map(c => '<option value="' + esc(c.id) + '"' + (c.id === v ? ' selected' : '') + '>' + esc(c.nhan) + '</option>').join('') + '</select>';
@@ -339,7 +340,7 @@ function panelSetXe() {
   const x = C.sua;
   const form = !x ? '' : '<div class="dmModalBack" id="dmModal"><div class="dmModal" role="dialog" aria-modal="true" aria-label="' + (x.id ? 'Sửa xe' : 'Thêm xe') + '"><form id="xeForm" style="margin:0"><h3 style="margin:0 0 8px">' + (x.id ? 'Sửa xe ' + esc(x.bks) : 'Thêm xe') + '</h3>' + (C.loi.length ? '<div class="msg err" id="xeLoi">' + C.loi.map(esc).join('<br>') + '</div>' : '') +
     '<div class="grid">' + fld30('ngayCapNhat', 'Ngày cập nhật', x.ngayCapNhat || hom) + fld30('bks', 'Số BKS', x.bks, {req: true, ph: '92C-123.45'}) + fld30('hanKiemDinh', 'Ngày hết hạn kiểm định', x.hanKiemDinh) + fld30('hanBaoHiem', 'Ngày hết hạn bảo hiểm', x.hanBaoHiem) + fld30('loaiXe',
-    'Loại xe', x.loaiXe) +
+    'Loại xe', x.loaiXe) + fld30('klXe', 'Khối lượng xe (kg)', x.klXe == null ? '' : String(x.klXe), {ph: 'VD: 4460, xe không chở hàng'}) +
     '<label><span>Chủ xe (người có chức vụ Chủ xe hoặc pháp nhân)</span>' + chonChuXeHtml(x.chuXeId) + '</label>' +
     '<label><span>Tài xế thường chạy (người có chức vụ Tài xế)</span>' + chonTaiXeHtml(x.taiXeId) + '</label></div>' +
     '<p class="mut" style="margin:6px 0 0">Tài xế là chức vụ của người trong Danh mục đối tượng.</p>' +
@@ -349,11 +350,11 @@ function panelSetXe() {
     '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><button class="btn" data-act="xeThem" id="xeThem">+ Thêm xe</button>' +
     '<label class="btn ghost" style="cursor:pointer">Nhập Excel<input type="file" accept=".xlsx,.xls" data-xefile="1" hidden></label><button class="btn ghost" data-act="xeMau">Tải file mẫu</button></div>' +
     hakSfBarHtml('dm_xe', sfRes.total, sfRes.kept) + form +
-    '<div class="wrap" style="max-height:min(60vh,520px);margin-top:10px"><table id="xeBang"' + (ds.length ? ' style="min-width:860px"' : '') + '><thead><tr><th>Ngày cập nhật</th><th>Số BKS</th><th>Hạn kiểm định</th><th>Hạn bảo hiểm</th><th>Loại xe</th><th>Chủ xe</th><th>Tài xế</th><th></th></tr></thead><tbody>' +
+    '<div class="wrap" style="max-height:min(60vh,520px);margin-top:10px"><table id="xeBang"' + (ds.length ? ' style="min-width:940px"' : '') + '><thead><tr><th>Ngày cập nhật</th><th>Số BKS</th><th>Hạn kiểm định</th><th>Hạn bảo hiểm</th><th>Loại xe</th><th style="text-align:right">Khối lượng xe (kg)</th><th>Chủ xe</th><th>Tài xế</th><th></th></tr></thead><tbody>' +
     (ds.length ? ds.map(v => { const c = HAKXeDM.chuXe(dmDT(), v.chuXeId), tx = HAKXeDM.taiXe(dmDT(), v.taiXeId), het = HAKXeDM.hetHan(v, hom);
       return '<tr data-xe="' + esc(v.id) + '"><td>' + esc(v.ngayCapNhat) + '</td><td><b>' + esc(v.bks) + '</b></td><td>' + esc(v.hanKiemDinh) + (het.includes('kiểm định') ? ' <span class="pill err">hết hạn</span>' : '') + '</td><td>' + esc(v.hanBaoHiem) + (het.includes('bảo hiểm') ?
-      ' <span class="pill err">hết hạn</span>' : '') + '</td><td>' + esc(v.loaiXe) + '</td><td>' + (c ? esc(c.nhan) : '<span class="mut">chưa chọn</span>') + '</td><td>' + (tx ? esc(tx.nhan) : '<span class="mut">chưa chọn</span>') + '</td>' +
-        '<td><button class="btn ghost sm" data-xesua="' + esc(v.id) + '">Sửa</button></td></tr>'; }).join('') : '<tr><td colspan="8" class="mut" id="xeTrong">' + (sfXeOn ? 'Không có xe nào khớp bộ lọc.' : 'Chưa có xe nào.') + '</td></tr>') + '</tbody></table></div><p class="mut" style="margin:6px 0 0">' + ds.length + ' xe</p></div>';
+      ' <span class="pill err">hết hạn</span>' : '') + '</td><td>' + esc(v.loaiXe) + '</td><td style="text-align:right">' + (typeof v.klXe === 'number' ? fmt(v.klXe) : '') + '</td><td>' + (c ? esc(c.nhan) : '<span class="mut">chưa chọn</span>') + '</td><td>' + (tx ? esc(tx.nhan) : '<span class="mut">chưa chọn</span>') + '</td>' +
+        '<td><button class="btn ghost sm" data-xesua="' + esc(v.id) + '">Sửa</button></td></tr>'; }).join('') : '<tr><td colspan="9" class="mut" id="xeTrong">' + (sfXeOn ? 'Không có xe nào khớp bộ lọc.' : 'Chưa có xe nào.') + '</td></tr>') + '</tbody></table></div><p class="mut" style="margin:6px 0 0">' + ds.length + ' xe</p></div>';
 }
 function xeMo(id) { const v = id ? HAKXeDM.tim(dmXE(), id) : null; cd.xe.sua = v ? Object.assign({}, v) : {id: '', bks: '', ngayCapNhat: todayStr(), hanKiemDinh: '', hanBaoHiem: '', loaiXe: '', chuXeId: '', taiXeId: ''}; cd.xe.goc = JSON.stringify(cd.xe.sua); cd.xe.loi = []; cd.msg = null; render(); }
 async function xeLuu() {
@@ -377,9 +378,9 @@ function xeXemKiemLai(i) {
 function xemExcelXe() {
   const m = cd.xe.xem || [], dem = k => m.filter(x => x.trangThai === k).length, inp = (i, k, v) => '<input data-xex="' + i + '" data-k="' + k + '" value="' + esc(v) + '" style="width:100%;min-width:90px">';
   $('#impBody').innerHTML = '<h2>Nhập Excel — Danh mục xe</h2><p>Mới: <b>' + dem('moi') + '</b> · Thay đổi: <b>' + dem('doi') + '</b> · Trùng: <b>' + dem('trung') + '</b> · Lỗi: <b>' + dem('loi') + '</b>. Sửa ngay trong bảng hoặc bỏ chọn dòng không lưu.</p>' +
-    '<div class="wrap" style="max-height:50vh"><table id="xeXemTbl" style="min-width:880px"><tr><th></th><th>Dòng</th><th>Số BKS</th><th>Hạn kiểm định</th><th>Hạn bảo hiểm</th><th>Loại xe</th><th>Chủ xe</th><th>Trạng thái</th></tr>' +
+    '<div class="wrap" style="max-height:50vh"><table id="xeXemTbl" style="min-width:960px"><tr><th></th><th>Dòng</th><th>Số BKS</th><th>Hạn kiểm định</th><th>Hạn bảo hiểm</th><th>Loại xe</th><th>Khối lượng xe (kg)</th><th>Chủ xe</th><th>Trạng thái</th></tr>' +
     m.map((d, i) => '<tr data-tt="' + d.trangThai + '"><td><input type="checkbox" data-xechon="' + i + '"' + (d.chon ? ' checked' : '') + (d.trangThai === 'loi' || d.trangThai === 'trung' ? ' disabled' : '') + '></td><td>' + d.so + '</td><td>' + inp(i, 'bks', d.xe.bks) + '</td><td>' + inp(i,
-    'hanKiemDinh', d.xe.hanKiemDinh) + '</td><td>' + inp(i, 'hanBaoHiem', d.xe.hanBaoHiem) + '</td><td>' + inp(i, 'loaiXe', d.xe.loaiXe) + '</td><td>' +
+    'hanKiemDinh', d.xe.hanKiemDinh) + '</td><td>' + inp(i, 'hanBaoHiem', d.xe.hanBaoHiem) + '</td><td>' + inp(i, 'loaiXe', d.xe.loaiXe) + '</td><td>' + inp(i, 'klXe', d.xe.klXe == null ? '' : String(d.xe.klXe)) + '</td><td>' +
       chonChuXeHtml(d.xe.chuXeId, 'xechu' + i).replace('<select ', '<select data-xex="' + i + '" data-k="chuXeId" ') + (d.khacChuXe ? '<div class="msg warn" style="margin:4px 0 0;padding:4px 8px">Khác chủ xe trong danh mục:<br>đang có: <b>' + esc(d.chuXeCu) + '</b><br>trong file: <b>' +
       esc(d.chuXeMoi) + '</b></div>' : '') + '</td>' +
       '<td><span class="pill ' + TT_XEM[d.trangThai][0] + '">' + TT_XEM[d.trangThai][1] + '</span>' + (d.loi.length ? '<br><small>' + d.loi.map(esc).join('<br>') + '</small>' : '') + '</td></tr>').join('') + '</table></div>' +
@@ -393,7 +394,7 @@ function xeExcelLuu() {
   cd.msg = ['Đã lưu danh mục xe từ Excel: thêm ' + r.them + ', cập nhật ' + r.sua + '.' + (r.loi.length ? ' Chưa lưu: ' + r.loi.join('; ') : ''), r.loi.length ? 'warn' : 'ok']; render();
 }
 function xeMau() {
-  const h = ['Ngày cập nhật', 'Số BKS', 'Ngày hết hạn kiểm định', 'Ngày hết hạn bảo hiểm', 'Loại xe', 'Chủ xe', 'CCCD / MST chủ xe'], wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([h, [todayStr(), '92C-123.45', '31/12/2027', '30/06/2027', 'Xe tải', 'LÊ VĂN XE', '049000000077']]);
+  const h = ['Ngày cập nhật', 'Số BKS', 'Ngày hết hạn kiểm định', 'Ngày hết hạn bảo hiểm', 'Loại xe', 'Khối lượng xe (kg)', 'Chủ xe', 'CCCD / MST chủ xe'], wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([h, [todayStr(), '92C-123.45', '31/12/2027', '30/06/2027', 'Xe tải', '4460', 'LÊ VĂN XE', '049000000077']]);
   Object.keys(ws).filter(k => /^[A-Z]+\d+$/.test(k)).forEach(k => { ws[k].t = 's'; ws[k].z = '@'; }); ws['!cols'] = h.map(x => ({wch: x.length + 4}));
   XLSX.utils.book_append_sheet(wb, ws, 'Xe'); download(new Blob([XLSX.write(wb, {type: 'array', bookType: 'xlsx'})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), 'Mau_DanhMuc_Xe.xlsx');
 }
