@@ -29,8 +29,19 @@ test('còn thiếu: nêu đúng phần thiếu để bổ sung', () => {
   assert.deepEqual(PNK.thieu(rec, cty), ['đơn giá (1 phiếu)', 'thành tiền (1 phiếu)']);
   assert.deepEqual(PNK.thieu({info: {}, pc: [{}]}, {}).slice(0, 4), ['tên công ty (Cài đặt → Công ty)', 'địa chỉ công ty', 'tên người bán (chủ rừng)', 'số phiếu cân (1 phiếu)']);
 });
-test('file Word: A4 dọc, hai phiếu một trang (mỗi phiếu một hàng cao đúng nửa trang, không tách trang), đủ các phần của mẫu, ký tự đặc biệt được thoát', async () => {
-  const z = await JSZip.loadAsync(await PNK.docx(rec, opt, JSZip)), x = await z.file('word/document.xml').async('string');
+test('khổ giấy như phiếu cân: mặc định giấy lỗ 240 × 279 mm, chọn được A4; hai phiếu một trang vừa vùng in của khổ đó', () => {
+  assert.deepEqual(Object.keys(PNK.GIAY), ['240x279', '210x297']);
+  for (const [giay, w, h] of [[undefined, 13606, 15817], ['240x279', 13606, 15817], ['210x297', 11906, 16838], ['khác', 13606, 15817]]) {
+    const x = PNK.documentXml(PNK.trang(rec, opt), giay), m = /<w:pgSz w:w="(\d+)" w:h="(\d+)"\/><w:pgMar w:top="(\d+)" w:right="(\d+)" w:bottom="(\d+)" w:left="(\d+)"/.exec(x);
+    assert.deepEqual([+m[1], +m[2]], [w, h], String(giay));
+    const cao = [...x.matchAll(/<w:trHeight w:val="(\d+)" w:hRule="exact"\/>/g)].map(k => +k[1]), rong = w - +m[4] - +m[6];
+    assert.ok(2 * cao[0] <= h - +m[3] - +m[5] - 60, 'hai phiếu vừa một trang ' + giay); assert.ok(+m[4] >= 1000 && +m[6] >= 1000, 'lề ngoài dải lỗ');
+    assert.ok(x.includes('<w:tblW w:w="' + rong + '" w:type="dxa"/>'), 'bảng rộng đúng vùng in ' + giay);
+  }
+  assert.equal(13606 - 2 * 1488, 10630, 'giấy lỗ: vùng in 187,5 mm như phiếu cân');
+});
+test('file Word: hai phiếu một trang (mỗi phiếu một hàng cao đúng nửa trang, không tách trang), đủ các phần của mẫu, ký tự đặc biệt được thoát', async () => {
+  const z = await JSZip.loadAsync(await PNK.docx(rec, {...opt, giay: '210x297'}, JSZip)), x = await z.file('word/document.xml').async('string');
   assert.match(x, /<w:pgSz w:w="11906" w:h="16838"\/>/); assert.ok(!/pageBreakBefore/.test(x));
   const cao = [...x.matchAll(/<w:trHeight w:val="(\d+)" w:hRule="exact"\/>/g)].map(m => +m[1]), m = /<w:pgMar w:top="(\d+)"[^>]* w:bottom="(\d+)"/.exec(x);
   assert.equal(cao.length, 3); assert.ok(2 * cao[0] < 16838 - +m[1] - +m[2] - 60, 'hai phiếu vừa một trang A4'); assert.ok(cao[0] > 7000);
@@ -43,9 +54,9 @@ test('file Word: A4 dọc, hai phiếu một trang (mỗi phiếu một hàng ca
   assert.ok(z.file('word/styles.xml') && z.file('[Content_Types].xml') && z.file('word/_rels/document.xml.rels'));
 });
 test('tên hàng dài: bớt chỗ ký tay, quá dài thì thu nhỏ chữ, để khung nửa trang không cắt dòng tên người ký', () => {
-  const gap = ten => +/<w:trHeight w:val="(\d+)"\/><\/w:trPr>(?:<w:tc>(?:(?!<\/w:tc>)[^])*<\/w:tc>){4}<\/w:tr><w:tr><w:trPr><w:cantSplit\/><\/w:trPr>(?:(?!<\/w:tr>)[^])*Trần Thị Lập/.exec(PNK.documentXml(PNK.trang(rec, {...opt, tenHang: ten})))[1];
+  const gap = ten => +/<w:trHeight w:val="(\d+)"\/><\/w:trPr>(?:<w:tc>(?:(?!<\/w:tc>)[^])*<\/w:tc>){4}<\/w:tr><w:tr><w:trPr><w:cantSplit\/><\/w:trPr>(?:(?!<\/w:tr>)[^])*Trần Thị Lập/.exec(PNK.documentXml(PNK.trang(rec, {...opt, tenHang: ten}), '210x297'))[1];
   assert.equal(gap(''), 800); assert.equal(gap('x'.repeat(84)), 540); assert.equal(gap('x'.repeat(200)), 300);
-  assert.match(PNK.documentXml(PNK.trang(rec, {...opt, tenHang: 'x'.repeat(200)})), /<w:sz w:val="16"\/>[^]{0,120}x{200}/);
+  assert.match(PNK.documentXml(PNK.trang(rec, {...opt, tenHang: 'x'.repeat(200)}), '210x297'), /<w:sz w:val="16"\/>[^]{0,120}x{200}/);
 });
 test('thiếu số thì để chấm ghi tay, không tự điền', async () => {
   const x = PNK.documentXml(PNK.trang({info: {}, pc: [{ngay: '05/10/2026', kl: 8}]}, {})).replace(/<[^>]+>/g, '');
@@ -53,6 +64,6 @@ test('thiếu số thì để chấm ghi tay, không tự điền', async () => 
 });
 test('giao diện: thẻ Bảng kê có nút tải phiếu nhập kho; module được nhúng vào index.html', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'ui', 'app', '36-bang-ke.js'), 'utf8');
-  assert.match(ui, /nut\('pnk', 'Tải phiếu nhập kho'\)/); assert.match(ui, /HAKPhieuNhapKho\.docx\(/);
+  assert.match(ui, /nut\('pnk', 'Tải phiếu nhập kho'\)/); assert.match(ui, /id="pnkGiay"/); assert.match(ui, /giay: bangKe\.pnkGiay/); assert.match(ui, /pnkGiay: '240x279'/); assert.match(ui, /HAKPhieuNhapKho\.docx\(/);
   assert.ok(fs.readFileSync(path.join(__dirname, '..', 'ui', 'app.src.html'), 'utf8').includes('/*@@SRC:phieunhapkho@@*/'));
 });

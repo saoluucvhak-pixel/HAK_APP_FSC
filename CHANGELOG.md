@@ -1,7 +1,7 @@
 # Changelog
 
 ## 3.9.26 — Phiếu nhập kho theo từng phiếu cân
-- Trang Xuất hồ sơ, thẻ Bảng kê thu mua và nhập kho, có nút “Tải phiếu nhập kho”: tạo file Word, mỗi phiếu cân đã lưu của rừng là một phiếu nhập kho, hai phiếu trên một trang A4 dọc như phiếu cân (có đường cắt giữa trang), xếp theo ngày cân.
+- Trang Xuất hồ sơ, thẻ Bảng kê thu mua và nhập kho, có nút “Tải phiếu nhập kho”: tạo file Word, mỗi phiếu cân đã lưu của rừng là một phiếu nhập kho, hai phiếu trên một trang dọc như phiếu cân (có đường cắt giữa trang), xếp theo ngày cân. Khổ giấy chọn như công cụ in phiếu cân: giấy lỗ 240 × 279 mm (mặc định) hoặc A4.
 - Bố cục theo phiếu nhập kho công ty đang dùng: tên, địa chỉ công ty; PHIẾU NHẬP KHO, ngày (là ngày cân), số, Nợ/Có; người giao, phiếu cân số/ngày/xe, nhập tại kho, địa điểm, người bán (khách vãng lai); bảng STT, Hàng hóa, Mã số, ĐVT, Số lượng (chứng từ, thực nhập), Đơn giá, Thành tiền; tổng tiền bằng chữ; ký Người lập phiếu, Người giao hàng, Thủ kho, Giám đốc.
 - Số lượng, đơn giá, thành tiền lấy từ phiếu cân như Bảng kê 02/TNDN. Số phiếu nhập tăng dần từ số nhập ở ô “Số phiếu nhập đầu tiên” (VD 1/012027/KL → 2/012027/KL). Ô để trống hoặc phiếu thiếu số thì in chấm để ghi tay và được nêu tên.
 - Người lập phiếu và Giám đốc lấy từ Cài đặt → Công ty; Người giao hàng, Thủ kho, Nhập tại kho nhập ở thẻ (không lưu vào lô). Dữ liệu đã lưu không đổi.

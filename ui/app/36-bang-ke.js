@@ -1,5 +1,5 @@
 /* ========== Bảng kê thu mua 02/TNDN và Bảng tổng hợp nhập kho của rừng đang mở (src/bangke.js); phiếu nhập kho theo từng phiếu cân (src/phieunhapkho.js, 3.9.26) ========== */
-const bangKe = {fid: '', ngay: '', so: '', tenHang: '', pnkSo: '', pnkGiao: '', pnkThuKho: '', pnkKho: ''};   // ô nhập của thẻ: chỉ dùng khi tải file, không lưu vào lô
+const bangKe = {fid: '', ngay: '', so: '', tenHang: '', pnkSo: '', pnkGiao: '', pnkThuKho: '', pnkKho: '', pnkGiay: '240x279'};   // pnkGiay: khổ giấy như công cụ in phiếu cân   // ô nhập của thẻ: chỉ dùng khi tải file, không lưu vào lô
 function bangKeCard(rec) {
   if (bangKe.fid !== rec.fid) Object.assign(bangKe, {fid: rec.fid, ngay: todayStr(), so: '', pnkSo: ''});   // người giao, thủ kho, kho nhập giữ qua các rừng trong phiên
   const n = (rec.pc || []).length, co = theCompany(), nut = (loai, nhan) => '<button class="btn" data-act="bangKe" data-loai="' + loai + '"' + (n ? '' : ' disabled') + '>' + nhan + '</button>';
@@ -8,12 +8,13 @@ function bangKeCard(rec) {
   return '<div class="card" id="bangKeCard"><h3 style="margin-top:0">Bảng kê thu mua và nhập kho <span class="mut" style="font-weight:400">file Excel, số liệu từ phiếu cân đã lưu</span></h3>' +
     '<div class="row" style="flex-wrap:wrap;gap:8px 14px;margin-bottom:8px">' + o('bkNgay', 'Ngày lập', bangKe.ngay, '120px', 'dd/mm/yyyy') + o('bkSo', 'Số bảng nhập kho', bangKe.so, '120px', 'VD: 021/NK') + o('bkTenHang', 'Tên hàng', bangKe.tenHang || HAKBangKe.TEN_HANG, '380px') + '</div>' +
     '<div class="row" style="flex-wrap:wrap;gap:8px">' + nut('tndn', 'Tải bảng kê 02/TNDN') + nut('nhapkho', 'Tải bảng tổng hợp nhập kho') + '<span class="mut">' + (n ? n + ' phiếu cân' : 'Rừng này chưa có phiếu cân') + '</span></div>' + dong('tndn') + dong('nhapkho') +
-    '<h4 style="margin:14px 0 6px">Phiếu nhập kho theo từng phiếu cân <span class="mut" style="font-weight:400">file Word, hai phiếu trên một trang A4 như phiếu cân, ngày phiếu nhập là ngày cân</span></h4>' +
+    '<h4 style="margin:14px 0 6px">Phiếu nhập kho theo từng phiếu cân <span class="mut" style="font-weight:400">file Word, hai phiếu trên một trang như phiếu cân, ngày phiếu nhập là ngày cân</span></h4>' +
     '<div class="row" style="flex-wrap:wrap;gap:8px 14px;margin-bottom:8px">' + o('pnkSo', 'Số phiếu nhập đầu tiên', bangKe.pnkSo, '140px', 'VD: 1/012027/KL') + o('pnkGiao', 'Người giao hàng', bangKe.pnkGiao, '180px', 'trống = ghi tay') +
-    o('pnkThuKho', 'Thủ kho', bangKe.pnkThuKho, '180px', 'trống = ký tay') + o('pnkKho', 'Nhập tại kho', bangKe.pnkKho, '300px', 'Kho nguyên liệu ' + upper(co && co.ten || 'công ty')) + '</div>' +
+    o('pnkThuKho', 'Thủ kho', bangKe.pnkThuKho, '180px', 'trống = ký tay') + o('pnkKho', 'Nhập tại kho', bangKe.pnkKho, '300px', 'Kho nguyên liệu ' + upper(co && co.ten || 'công ty')) +
+    '<label>Khổ giấy <select id="pnkGiay">' + Object.entries(HAKPhieuNhapKho.GIAY).map(([k, g]) => '<option value="' + k + '"' + (k === bangKe.pnkGiay ? ' selected' : '') + '>' + esc(g.ten) + '</option>').join('') + '</select></label></div>' +
     '<div class="row" style="flex-wrap:wrap;gap:8px">' + nut('pnk', 'Tải phiếu nhập kho') + '<span class="mut">Số phiếu nhập tăng dần theo thứ tự ngày cân; để trống thì ghi tay. Tên hàng lấy ở ô Tên hàng phía trên.</span></div>' + dong('pnk') + '</div>';
 }
-document.addEventListener('input', e => { const k = {bkNgay: 'ngay', bkSo: 'so', bkTenHang: 'tenHang', pnkSo: 'pnkSo', pnkGiao: 'pnkGiao', pnkThuKho: 'pnkThuKho', pnkKho: 'pnkKho'}[e.target.id]; if (k) bangKe[k] = trim(e.target.value); });
+document.addEventListener('input', e => { const k = {bkNgay: 'ngay', bkSo: 'so', bkTenHang: 'tenHang', pnkSo: 'pnkSo', pnkGiao: 'pnkGiao', pnkThuKho: 'pnkThuKho', pnkKho: 'pnkKho', pnkGiay: 'pnkGiay'}[e.target.id]; if (k) bangKe[k] = trim(e.target.value); });
 async function bangKeTai(loai) {
   const rec = curRec(); if (!rec || stBlockNote()) return;
   if (loai === 'pnk') return phieuNhapKhoTai(rec);
@@ -30,7 +31,7 @@ async function bangKeTai(loai) {
 async function phieuNhapKhoTai(rec) {
   try {
     const co = theCompany(), t = HAKPhieuNhapKho.thieu(rec, co);
-    const bytes = await HAKPhieuNhapKho.docx(rec, {cty: co, soDau: bangKe.pnkSo, nguoiGiao: bangKe.pnkGiao, thuKho: bangKe.pnkThuKho, kho: bangKe.pnkKho, tenHang: bangKe.tenHang,
+    const bytes = await HAKPhieuNhapKho.docx(rec, {cty: co, soDau: bangKe.pnkSo, nguoiGiao: bangKe.pnkGiao, thuKho: bangKe.pnkThuKho, kho: bangKe.pnkKho, tenHang: bangKe.tenHang, giay: bangKe.pnkGiay,
       docTien: n => moneyWords(n).replace(/ chẵn\.$/, '.'), fmt: {tan: fmtT, tien: n => fmt(Math.round(n))}}, JSZip);
     const ten = HAKPhieuNhapKho.FILE + '_' + trim(rec.info.maRung || rec.info.ten).replace(/[^\p{L}\p{N}-]+/gu, '_') + '.docx';
     download(new Blob([bytes], {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}), ten);
