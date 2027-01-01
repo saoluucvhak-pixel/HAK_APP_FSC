@@ -87,7 +87,8 @@ contextBridge.exposeInMainWorld('hak', {
   save: (db, opts) => ipcRenderer.invoke('db:save', db, opts && typeof opts === 'object' ? {
     allowBulkDelete: !!opts.allowBulkDelete,
     preserveMissingOwners: opts.preserveMissingOwners != null ? !!opts.preserveMissingOwners : undefined,
-    delO: Array.isArray(opts.delO) ? opts.delO : undefined
+    delO: Array.isArray(opts.delO) ? opts.delO : undefined,
+    expectRev: typeof opts.expectRev === 'string' ? opts.expectRev : undefined
   } : undefined),
   owners: {
     list: () => ipcRenderer.invoke('owners:list'),

@@ -44,6 +44,8 @@ document.addEventListener('click', async e => {
   if (act === 'addGiay') return addGiayRow();
   if (act === 'openSettings') { NAV.cur = null; NAV.curF = null; NAV.view = 'settings'; setg.msg = null; return render(); }
   if (act === 'openSetDon') { NAV.cur = null; NAV.curF = null; NAV.view = 'setdon'; if (typeof setdon !== 'undefined') setdon.msg = null; render(); if (typeof setDonLoad === 'function') setDonLoad(); return; }
+  if (act === 'xdDung') return xdDung(+el.dataset.i);   // 3.9.27: khôi phục bản đã cất khi lưu trùng (ui/app/02-m)
+  if (act === 'xdBo') return xdBo(+el.dataset.i);
   if (act === 'donHsLoad') return donHsLoad(el.dataset.id);
   if (act === 'donHsLoadAll') return donHsLoadAll();
   if (act === 'donHsDel') return donHsDel(el.dataset.id, el.dataset.ten);
@@ -302,15 +304,16 @@ document.addEventListener('click', async e => {
     if (!confirm('Xác nhận xóa vĩnh viễn ' + (delO.length ? delO.length + ' ' : '') + 'hồ sơ chủ rừng này khỏi cơ sở dữ liệu trên máy?\n\nPhần mềm sẽ tự động sao lưu an toàn trước khi xóa.')) return;
     try {
       const W = dbGhi();
-      const r = await HB.save(W, {allowBulkDelete: true, preserveMissingOwners: true, delO: delO.length ? delO : undefined});
+      const r = await HB.save(W, {allowBulkDelete: true, preserveMissingOwners: true, delO: delO.length ? delO : undefined, expectRev: (dbInfo && dbInfo.rev) || undefined});
       if (r && r.ok) {
+        if (dbInfo && r.rev) dbInfo.rev = r.rev; saveCache = null;   // 3.9.27: lần lưu kế tiếp dựa đúng phiên bản vừa ghi
         daLuuLan++;
         if (window.__hakDelO) window.__hakDelO.clear();
         bulkSaveIssue = null;
         storeOk = true;
         note('Đã xóa hồ sơ chủ rừng và lưu dữ liệu thành công.', 'ok');
       } else {
-        note('Chưa xóa được: ' + ((r && r.error) || 'lỗi không rõ'), 'err');
+        note('Chưa xóa được: ' + (r && r.code === 'STALE' ? 'dữ liệu trên máy vừa đổi từ nơi khác, không xóa theo bản cũ. Bấm lưu lại để đối chiếu rồi xóa lại.' : (r && r.error) || 'lỗi không rõ'), 'err');
       }
     } catch (e) {
       note('Lỗi khi xóa: ' + e.message, 'err');
@@ -575,11 +578,9 @@ document.addEventListener('input', e => {
     }
     if (regroup || raw !== value) t.dataset.groupedValue = value;
   }
-  if (t && t.id === 'setDonSearch') {
+  if (t && t.id === 'setDonSearch') {   // 3.9.27: chỉ vẽ lại thân bảng, ô nhập giữ nguyên (con trỏ, gõ dấu tiếng Việt); không đọc lại SQLite khi gõ
     setdon.filter = t.value;
-    render();
-    const inp = document.getElementById('setDonSearch');
-    if (inp) { inp.focus(); inp.selectionStart = inp.selectionEnd = inp.value.length; }
+    donCapNhatBang();
     return;
   }
   if (t.dataset && t.dataset.mamoi !== undefined) { impMaCheck(); return; }

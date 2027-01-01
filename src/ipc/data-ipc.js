@@ -77,7 +77,8 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
     const r = chinh.wrap(() => chinh.store.save(db, {
       allowBulkDelete: !!(opts && opts.allowBulkDelete),
       preserveMissingOwners: opts && opts.preserveMissingOwners != null ? !!opts.preserveMissingOwners : true,
-      delO: opts && Array.isArray(opts.delO) ? opts.delO : undefined
+      delO: opts && Array.isArray(opts.delO) ? opts.delO : undefined,
+      expectRev: opts && typeof opts.expectRev === 'string' ? opts.expectRev : undefined   // 3.9.27: lưu toàn bộ cũng kiểm phiên bản (STALE nếu lệch)
     }))();
     if (r.ok) chinh.checkModel('save');
     return chinh.auditKhoa(r, 'db:save');
@@ -88,7 +89,7 @@ module.exports = function dangKyDataIpc(chinh, ipcChung) {
   ipcChung.handle('owners:remove', afterBackup((e, id) => chinh.wrap(() => chinh.store.xoaChuRong(id))()));
   ipcChung.handle('lot:remove', afterBackup((e, oid, fid) => chinh.wrap(() => chinh.store.xoaLoRung(String(oid), String(fid)))()));
   ipcChung.handle('owners:purgeUnlisted', afterBackup((e, ids) => chinh.wrap(() => ({ok: true, ...chinh.store.donDepChuRong(ids)}))()));
-  /* Lưu theo phần thay đổi (src/delta.js, Store.saveDelta): chỉ các chủ rừng / lô đã đổi; lệch phiên bản thì giao diện tự lưu toàn bộ */
+  /* Lưu theo phần thay đổi (src/delta.js, Store.saveDelta): chỉ các chủ rừng / lô đã đổi; lệch phiên bản thì giao diện lưu toàn bộ có kiểm phiên bản, lệch nữa thì đọc lại và đối chiếu */
   const saveDelta = (e, d) => {
     if (fakeSaveFailure()) return saveFailure();
     const r = chinh.wrap(() => chinh.store.saveDelta(d))();

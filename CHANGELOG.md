@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.9.27 — Lưu an toàn khi dữ liệu trên máy vừa đổi từ nơi khác; sửa Dọn dẹp hồ sơ
+- Lưu không còn đè mất thay đổi mới hơn: trước đây, khi dữ liệu trên máy đã được ghi từ nơi khác (cửa sổ khác, khôi phục, xóa hồ sơ...), lần lưu kế tiếp chuyển sang lưu toàn bộ bằng bản chụp cũ và có thể đưa hồ sơ của người khác về bản cũ. Nay lưu toàn bộ cũng kiểm phiên bản dữ liệu; lệch thì không ghi.
+- Khi đó phần mềm đọc lại bản trên máy và đối chiếu từng chủ rừng, từng lô, từng danh mục: chỉ bên nào đổi thì lấy bên đó, rồi lưu phần của bạn không trùng. Mục cả hai bên cùng sửa thì giữ bản trên máy; bản của bạn được cất lại (lô rừng để ở bản nháp “Chưa lưu”), xem và khôi phục ở Tổng quan → “Thay đổi chưa ghi vì trùng” (Dùng bản của tôi / Bỏ). Không tự thử lại bằng dữ liệu cũ; đổi thư mục dữ liệu thì không ghi bản đang sửa vào cơ sở dữ liệu mới.
+- Dọn dẹp hồ sơ → Đưa tất cả vào danh sách làm việc: hồ sơ không tải được không còn bị báo là thành công. Thông báo số đã nạp trên tổng số, nêu hồ sơ lỗi, có nút Thử lại; hồ sơ đã nạp hoặc đang sửa không bị ghi đè khi thử lại; cảnh báo hồ sơ còn trên máy được dựng lại theo danh sách thật.
+- Dọn dẹp hồ sơ → Dọn tất cả: số hồ sơ đã xóa là số thật trong cơ sở dữ liệu (0 là 0); hồ sơ không còn trên máy được báo riêng và danh sách tải lại.
+- Ô lọc ở Dọn dẹp hồ sơ: gõ chỉ lọc lại bảng, không đọc lại cơ sở dữ liệu và không vẽ lại ô nhập, nên không mất con trỏ khi gõ tiếng Việt liên tục. Danh sách đọc từ SQLite khi mở màn, bấm Làm mới hoặc sau khi nạp, xóa.
+- Dữ liệu đã lưu, biểu mẫu BM-01..BM-20 và các bản in không đổi.
+
 ## 3.9.26 — Phiếu nhập kho theo từng phiếu cân
 - Trang Xuất hồ sơ, thẻ Bảng kê thu mua và nhập kho, có nút “Tải phiếu nhập kho”: tạo file Word, mỗi phiếu cân đã lưu của rừng là một phiếu nhập kho, hai phiếu trên một trang dọc như phiếu cân (có đường cắt giữa trang), xếp theo ngày cân. Khổ giấy chọn như công cụ in phiếu cân: giấy lỗ 240 × 279 mm (mặc định) hoặc A4.
 - Bố cục theo phiếu nhập kho công ty đang dùng: tên, địa chỉ công ty; PHIẾU NHẬP KHO, ngày (là ngày cân), số, Nợ/Có; người giao, phiếu cân số/ngày/xe, nhập tại kho, địa điểm, người bán (khách vãng lai); bảng STT, Hàng hóa, Mã số, ĐVT, Số lượng (chứng từ, thực nhập), Đơn giá, Thành tiền; tổng tiền bằng chữ; ký Người lập phiếu, Người giao hàng, Thủ kho, Giám đốc.

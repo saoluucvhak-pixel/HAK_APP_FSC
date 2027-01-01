@@ -233,7 +233,7 @@ async function restoreAll(file, {verified = false} = {}) {
 }
 
 /* ===== Quản lý và dọn dẹp hồ sơ chủ rừng (Cài đặt → Dọn dẹp hồ sơ) ===== */
-const setdon = {owners: null, loading: false, msg: null, filter: ''};
+const setdon = {owners: null, loading: false, msg: null, filter: '', loi: null, dangNap: false};
 
 function panelSetDon() {
   if (!HB || !HB.owners) {
@@ -241,13 +241,7 @@ function panelSetDon() {
   }
   const curIds = new Set(Object.keys(db.rs || {}));
   const list = setdon.owners || [];
-  const q = trim(setdon.filter).toLowerCase();
-  const filtered = list.filter(o => {
-    if (!q) return true;
-    return (o.ten || '').toLowerCase().includes(q) ||
-           (o.ma || '').toLowerCase().includes(q) ||
-           (o.cccd || '').toLowerCase().includes(q);
-  });
+  const filtered = donLoc(list);
   const unlisted = list.filter(o => !curIds.has(o.id));
 
   return '<div class="card" style="margin-bottom:12px">' +
@@ -281,6 +275,7 @@ function panelSetDon() {
     '<div class="row" style="gap:8px;align-items:center;margin-bottom:10px">' +
       '<input type="text" id="setDonSearch" placeholder="Lọc theo tên, mã, CCCD…" value="' + esc(setdon.filter) + '" style="max-width:280px">' +
       '<button type="button" class="btn ghost sm" data-act="setDonRefresh">Làm mới danh sách</button>' +
+      (setdon.loi && setdon.loi.length ? '<button type="button" class="btn sm" data-act="donHsLoadAll">Thử lại ' + setdon.loi.length + ' hồ sơ chưa tải được</button>' : '') +
     '</div>' +
     '<div class="wrap" style="max-height:480px">' +
       '<table>' +
@@ -292,25 +287,39 @@ function panelSetDon() {
           '<th>Trạng thái</th>' +
           '<th style="text-align:right">Thao tác</th>' +
         '</tr></thead>' +
-        '<tbody>' +
-          (filtered.length ? filtered.map(o => {
-            const inMem = curIds.has(o.id);
-            return '<tr>' +
-              '<td><b>' + esc(o.ten || '(chưa đặt tên)') + '</b> ' + (o.danhXung ? '<span class="mut">(' + esc(o.danhXung) + ')</span>' : '') + '</td>' +
-              '<td><code>' + esc(o.ma || '—') + '</code></td>' +
-              '<td>' + esc(o.cccd || '—') + '</td>' +
-              '<td style="text-align:center"><span class="pill ok">' + (o.soLo || 0) + ' lô</span></td>' +
-              '<td>' + (inMem ? '<span class="pill ok">Đang trong danh sách</span>' : '<span class="pill warn">Lưu trên máy (chưa nạp)</span>') + '</td>' +
-              '<td style="text-align:right;white-space:nowrap">' +
-                (!inMem ? '<button type="button" class="btn sm" data-act="donHsLoad" data-id="' + esc(o.id) + '" style="margin-right:6px">Đưa vào danh sách</button>' : '') +
-                '<button type="button" class="btn danger sm" data-act="donHsDel" data-id="' + esc(o.id) + '" data-ten="' + esc(o.ten || o.ma || o.id) + '">Xóa</button>' +
-              '</td>' +
-            '</tr>';
-          }).join('') : '<tr><td colspan="6" class="mut" style="text-align:center">Không có hồ sơ nào khớp.</td></tr>') +
+        '<tbody id="setDonBody">' + donHangHtml(filtered, curIds) +
         '</tbody>' +
       '</table>' +
     '</div>' +
   '</div>';
+}
+
+/* 3.9.27: lọc và thân bảng tách riêng để ô lọc chỉ vẽ lại thân bảng khi gõ (giữ con trỏ, gõ tiếng Việt liên tục); không đọc lại SQLite khi gõ */
+function donLoc(list) {
+  const q = trim(setdon.filter).toLowerCase();
+  return list.filter(o => !q || (o.ten || '').toLowerCase().includes(q) || (o.ma || '').toLowerCase().includes(q) || (o.cccd || '').toLowerCase().includes(q));
+}
+function donHangHtml(filtered, curIds) {
+  return (filtered.length ? filtered.map(o => {
+    const inMem = curIds.has(o.id);
+    return '<tr>' +
+      '<td><b>' + esc(o.ten || '(chưa đặt tên)') + '</b> ' + (o.danhXung ? '<span class="mut">(' + esc(o.danhXung) + ')</span>' : '') + '</td>' +
+      '<td><code>' + esc(o.ma || '—') + '</code></td>' +
+      '<td>' + esc(o.cccd || '—') + '</td>' +
+      '<td style="text-align:center"><span class="pill ok">' + (o.soLo || 0) + ' lô</span></td>' +
+      '<td>' + (inMem ? '<span class="pill ok">Đang trong danh sách</span>' : '<span class="pill warn">Lưu trên máy (chưa nạp)</span>') + '</td>' +
+      '<td style="text-align:right;white-space:nowrap">' +
+        (!inMem ? '<button type="button" class="btn sm" data-act="donHsLoad" data-id="' + esc(o.id) + '" style="margin-right:6px">Đưa vào danh sách</button>' : '') +
+        '<button type="button" class="btn danger sm" data-act="donHsDel" data-id="' + esc(o.id) + '" data-ten="' + esc(o.ten || o.ma || o.id) + '">Xóa</button>' +
+      '</td>' +
+    '</tr>';
+  }).join('') : '<tr><td colspan="6" class="mut" style="text-align:center">Không có hồ sơ nào khớp.</td></tr>');
+}
+/* ô lọc: chỉ thay thân bảng; không có bảng (chưa vẽ) thì vẽ cả màn */
+function donCapNhatBang() {
+  const tb = document.getElementById('setDonBody');
+  if (!tb) return render();
+  tb.innerHTML = donHangHtml(donLoc(setdon.owners || []), new Set(Object.keys(db.rs || {})));
 }
 
 async function setDonLoad() {
@@ -322,8 +331,12 @@ async function setDonLoad() {
       setdon.owners = r.owners || [];
       const curIds = new Set(Object.keys(db.rs || {}));
       const unlisted = (setdon.owners || []).filter(o => !curIds.has(o.id));
-      if (!unlisted.length) window.__hakPreservedOwners = null;
+      /* 3.9.27: dựng lại danh sách hồ sơ còn trên máy chưa nạp (trước đây chỉ xóa khi hết, nạp thiếu thì mất cảnh báo) */
+      window.__hakPreservedOwners = unlisted.length ? unlisted.map(o => ({id: o.id, name: o.ten || o.ma || '', forests: o.soLo || 0})) : null;
+      if (setdon.loi) setdon.loi = setdon.loi.filter(x => unlisted.some(o => o.id === x.id));
+      const a = document.activeElement, giu = a && a.id === 'setDonSearch' ? [a.selectionStart, a.selectionEnd] : null;
       render();
+      if (giu) { const inp = document.getElementById('setDonSearch'); if (inp) { inp.focus(); try { inp.setSelectionRange(giu[0], giu[1]); } catch (e) { /* ô không hỗ trợ chọn */ } } }
     }
   } catch (e) {
     setdon.msg = ['Lỗi tải danh sách hồ sơ: ' + e.message, 'err'];
@@ -349,23 +362,32 @@ async function donHsLoad(id) {
 }
 
 async function donHsLoadAll() {
-  if (!HB || !HB.owners) return;
+  if (!HB || !HB.owners || setdon.dangNap) return;
   const curIds = new Set(Object.keys(db.rs || {}));
   const unlisted = (setdon.owners || []).filter(o => !curIds.has(o.id));
   if (!unlisted.length) return;
-  let count = 0;
-  for (const item of unlisted) {
-    const r = await HB.owners.get(item.id);
-    if (r && r.ok && r.owner) {
-      db.rs[item.id] = r.owner;
-      count++;
+  /* 3.9.27: nạp từng hồ sơ; hồ sơ lỗi (ok=false hoặc lệnh ném lỗi) ghi vào danh sách lỗi, không dừng vòng lặp; hồ sơ đã có trong danh sách làm việc
+   * (nạp ở lượt trước, hay đang sửa) KHÔNG bị ghi đè khi thử lại. Báo số đã nạp / tổng; danh sách hồ sơ còn trên máy dựng lại ở setDonLoad. */
+  setdon.dangNap = true;
+  let count = 0; const loi = [];
+  try {
+    for (const item of unlisted) {
+      if (db.rs[item.id]) continue;
+      let r; try { r = await HB.owners.get(item.id); } catch (e) { r = {ok: false, error: e.message}; }
+      if (db.rs[item.id]) continue;
+      if (r && r.ok && r.owner) { db.rs[item.id] = r.owner; count++; }
+      else loi.push({id: item.id, ten: item.ten || item.ma || item.id, error: (r && r.error) || 'lỗi không rõ'});
     }
+  } finally {
+    setdon.dangNap = false;
+    if (count) doiDuLieu();
+    setdon.loi = loi;
+    setdon.msg = loi.length
+      ? ['Đã đưa ' + count + '/' + unlisted.length + ' hồ sơ vào danh sách làm việc. Chưa tải được ' + loi.length + ' hồ sơ (' + loi.slice(0, 5).map(x => x.ten + ': ' + x.error).join('; ') + (loi.length > 5 ? '…' : '') + '). Bấm “Thử lại” để tải tiếp, hồ sơ đã nạp giữ nguyên.', 'warn']
+      : ['Đã đưa ' + count + '/' + unlisted.length + ' hồ sơ vào danh sách làm việc.', 'ok'];
+    renderSide();
+    setDonLoad();
   }
-  doiDuLieu();
-  window.__hakPreservedOwners = null;
-  setdon.msg = ['Đã đưa ' + count + ' hồ sơ vào danh sách làm việc.', 'ok'];
-  renderSide();
-  setDonLoad();
 }
 
 async function donHsDel(id, ten) {
@@ -374,6 +396,7 @@ async function donHsDel(id, ten) {
   try {
     const r = await HB.owners.remove(id);
     if (!r || !r.ok) return note('Không xóa được: ' + (r?.error || 'lỗi không rõ'), 'err');
+    if (dbInfo && r.rev) dbInfo.rev = r.rev;   // 3.9.27: lưu toàn bộ kế tiếp kiểm phiên bản, phải dựa đúng phiên bản sau khi xóa
     if (db.rs[id]) {
       delete db.rs[id];
       if (NAV.cur === id) { NAV.cur = null; NAV.curF = null; }
@@ -399,7 +422,11 @@ async function donHsPurgeUnlisted() {
     if (r?.ok && dbInfo && r.rev) dbInfo.rev = r.rev;
     if (!r || !r.ok) return note('Không dọn dẹp được: ' + (r?.error || 'lỗi không rõ'), 'err');
     window.__hakPreservedOwners = null;
-    setdon.msg = ['Đã dọn dẹp sạch sẽ ' + (r.deleted || ids.length) + ' hồ sơ khỏi cơ sở dữ liệu.', 'ok'];
+    /* 3.9.27: số đã xóa là số dòng thật (src/store.js donDepChuRong); 0 là 0, không thay bằng số yêu cầu. Hồ sơ không còn trên máy báo riêng. */
+    const xoa = r.deleted ?? ids.length, vang = Math.max(0, ids.length - xoa);
+    setdon.msg = !xoa ? ['Không xóa hồ sơ nào: ' + ids.length + ' hồ sơ cần dọn không còn trong cơ sở dữ liệu (đã xóa hoặc đổi từ nơi khác). Danh sách đã tải lại.', 'warn']
+      : vang ? ['Đã xóa ' + xoa + '/' + ids.length + ' hồ sơ khỏi cơ sở dữ liệu; ' + vang + ' hồ sơ không còn trên máy (đã xóa hoặc đổi từ nơi khác). Danh sách đã tải lại.', 'warn']
+        : ['Đã xóa ' + xoa + ' hồ sơ khỏi cơ sở dữ liệu.', 'ok'];
     setDonLoad();
   } catch (e) {
     note('Lỗi: ' + e.message, 'err');

@@ -86,7 +86,8 @@ function showSave(text, err) { saveSt = {text, err: !!err}; const el = document.
 const hhmm = () => new Date().toLocaleTimeString('vi-VN');
 /* Lưu vào SQLite (bản desktop). Lưu theo phần thay đổi (src/delta.js): giữ ảnh chụp chuỗi JSON từng chủ rừng / lô của lần lưu thành công gần nhất
  * cùng phiên bản `rev` của cơ sở dữ liệu, chỉ gửi dòng thêm / sửa / xóa. Chưa có ảnh chụp, trùng mã nội bộ, hoặc tiến trình chính báo STALE
- * (dữ liệu đã đổi từ nơi khác: khôi phục, đổi thư mục...) / MISMATCH (lệch số chủ / lô) thì lưu TOÀN BỘ như trước — không mất thay đổi nào.
+ * (dữ liệu đã đổi từ nơi khác: khôi phục, đổi thư mục...) / MISMATCH (lệch số chủ / lô) thì lưu TOÀN BỘ, có kiểm phiên bản (3.9.27). Lưu toàn bộ cũng bị
+ * từ chối STALE thì không ghi đè: đọc lại bản trên máy và đối chiếu ba phía (ui/app/02-m-doi-chieu-khi-luu.js), bản của người dùng không mất.
  * Các lần lưu được xếp hàng (không chạy chồng); ảnh chụp lấy ngay trước khi gửi nên đúng với nội dung được ghi. */
 let saveCache = null, saveChain = Promise.resolve();
 let daLuuLan = 0;   // 3.9.9: số lần lưu thành công (khóa nhớ tạm cho phần đọc bản đã lưu từ đĩa, ví dụ In phiếu cân)
@@ -189,12 +190,22 @@ async function saveOnce() {
   if (!r) {
     const W = dbGhi(); snap = HAKDelta.snapshot(W);   // chụp lại ngay trước khi gửi: db có thể đã đổi trong lúc chờ
     const delO = window.__hakDelO && window.__hakDelO.size ? [...window.__hakDelO] : undefined;
-    r = await HB.save(W, {preserveMissingOwners: true, delO});
+    /* 3.9.27: lưu toàn bộ cũng gửi phiên bản mà bản làm việc dựa vào (dbInfo.rev: mọi chỗ ghi của giao diện đều cập nhật). Tầng lưu lệch phiên bản
+     * thì từ chối STALE, không ghi gì: trước đây lưu toàn bộ bằng bản chụp cũ đè mất thay đổi mới hơn của chủ rừng khác. */
+    const expectRev = (dbInfo && dbInfo.rev) || (saveCache && saveCache.rev) || undefined;
+    const luuToanBo = o => Promise.resolve().then(() => HB.save(W, o)).catch(e => ({ok: false, code: e && e.code, error: (e && e.message) || String(e)}));   // lỗi ném ra cũng thành kết quả lỗi
+    r = await luuToanBo({preserveMissingOwners: true, delO, expectRev});
+    if (r && !r.ok && r.code === 'STALE') {
+      CONG_KT.saveStats.stale = (CONG_KT.saveStats.stale || 0) + 1; CONG_KT.saveStats.last = 'stale';
+      /* không tự thử lại bằng dữ liệu cũ: đọc lại bản trên máy, đối chiếu ba phía, chỉ ghi phần đã đối chiếu; bản của người dùng còn nguyên trong bộ nhớ */
+      if (HB.loadSync) return await luuSauKhiLech(r, expectRev);
+      return r;
+    }
     if (r && !r.ok && r.code === 'BULK_DELETE' && delO && delO.length) {
       // Phân tách nghiệp vụ: nếu việc xóa các chủ rừng cũ bị chặn bởi BULK_DELETE,
       // KHÔNG ĐƯỢC CHẶN việc lưu các thay đổi của lô / chủ rừng hiện tại!
       // Thử lưu lại W mà KHÔNG kèm delO để bảo vệ và ghi nhận dữ liệu đang làm việc.
-      const rRetry = await HB.save(W, {preserveMissingOwners: true});
+      const rRetry = await luuToanBo({preserveMissingOwners: true, expectRev});
       if (rRetry && rRetry.ok) {
         r = rRetry;
         trackBulkSave(null);
