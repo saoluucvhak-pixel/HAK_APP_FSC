@@ -278,7 +278,7 @@ select#skinQuick{appearance:auto;background:transparent;color:var(--barInk);bord
 .pcInLoc{flex-wrap:wrap;gap:10px}
 .importActions{flex-wrap:wrap;gap:6px}
 .pcInFrame{display:block;width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
-/* Thanh điều hướng giữ một hàng. Các nút vẫn tới được bằng Tab khi cần cuộn riêng thanh này. */
+/* Thanh điều hướng một hàng khi đủ chỗ; thiếu chỗ thì ui/app/37-thanh-tren-cung.js gọn nút rồi đưa menu xuống hàng riêng (CSS cuối khối style). */
 header.top .brand{min-width:0}
 header.top .brand h1{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 header.top .nav{min-width:0;overflow-x:auto;scrollbar-width:none}
@@ -341,6 +341,16 @@ header.top .nav .nb{flex-shrink:0}
 .hbtn.pulse-bk{background:var(--ok,#1e7a3c)!important;color:#fff!important;animation:pulseBkAnim 2s infinite}
 @keyframes pulseBkAnim{0%{box-shadow:0 0 0 0 rgba(30,122,60,.7)}70%{box-shadow:0 0 0 8px rgba(30,122,60,0)}100%{box-shadow:0 0 0 0 rgba(30,122,60,0)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 3.9.28: thanh trên cùng hiện đủ mọi mục menu (ui/app/37-thanh-tren-cung.js đo và gắn lớp). Trước đây menu giữ một hàng, cuộn ngang với thanh cuộn ẩn:
+ * thiếu chỗ thì “Định mức” bị che một nửa, “Cài đặt” nằm ngoài khung, nút Tìm tràn mép phải. Bậc 1 (hdrGon): bỏ biểu tượng trước mục menu,
+ * nút Tối / Sao lưu / Tìm chỉ còn biểu tượng (ô chọn nhanh bảng màu giữ nguyên; ≤ 1320 px vẫn ẩn như trước). Bậc 2 (hdr2): menu xuống hàng riêng, tự xuống dòng. */
+header.top.hdrGon .nav .nb::before{content:none!important}
+header.top.hdrGon .hbChu{display:none}
+header.top.hdrGon .hbtn{gap:0;padding-inline:8px}
+header.top.hdr2{flex-wrap:wrap;row-gap:2px;padding-block:4px}
+header.top.hdr2 .nav{order:3;flex:1 1 100%;flex-wrap:wrap;row-gap:2px;overflow:visible;white-space:normal}
+header.top.hdr2 .nav .nb{padding-block:4px}
+header.top.hdr2 #themeBtn{margin-left:auto}
 </style>
 </head>
 <body>
@@ -358,10 +368,10 @@ header.top .nav .nb{flex-shrink:0}
     <button class="nb" data-act="openNorm" id="navNorm">Định mức</button>
     <button class="nb" data-act="openSettings" id="navSet">Cài đặt</button>
   </nav>
-  <button class="hbtn" data-act="theme" id="themeBtn" title="Đổi nhanh giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng hoặc Tối">🌙 Tối</button>
+  <button class="hbtn" data-act="theme" id="themeBtn" title="Đổi nhanh giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng hoặc Tối">🌙 <span class="hbChu">Tối</span></button>
   <select class="hbtn" id="skinQuick" title="Chọn nhanh bảng màu" aria-label="Bảng màu"></select>
-  <button class="hbtn" data-act="quickBackup" id="quickBackupBtn" title="Sao lưu nhanh toàn bộ dữ liệu (Ctrl+B)">💾 Sao lưu</button>
-  <button class="hbtn" data-act="tkOpen" id="tkBtn" title="Tìm kiếm toàn cục (Ctrl+K)">🔍 Tìm</button>
+  <button class="hbtn" data-act="quickBackup" id="quickBackupBtn" title="Sao lưu nhanh toàn bộ dữ liệu (Ctrl+B)" aria-label="Sao lưu">💾 <span class="hbChu">Sao lưu</span></button>
+  <button class="hbtn" data-act="tkOpen" id="tkBtn" title="Tìm kiếm toàn cục (Ctrl+K)" aria-label="Tìm">🔍 <span class="hbChu">Tìm</span></button>
 </header>
 <div id="ctxBar"><span id="ctxOwner"></span><span id="ctxForest"></span><span class="sp"></span><span class="pill warn" id="licenseWarning" role="status" hidden></span><button type="button" class="pill" id="bkChip" data-act="openSetBk" hidden></button><span class="pill" id="saveSt"></span></div>
 <div class="layout">
