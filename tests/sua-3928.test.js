@@ -69,3 +69,8 @@ test('module không theo dõi chính thanh trên cùng (tránh vòng lặp đổ
 test('e2e-menu-tren có trong danh sách bộ kiểm thử đầu-cuối', () => {
   assert.ok(/'e2e-menu-tren'/.test(rd('scripts/e2e-all.js')));
 });
+test('e2e-quet-man (rà bố cục mọi màn) có trong danh sách bộ kiểm thử đầu-cuối', () => {
+  assert.ok(/'e2e-quet-man'/.test(rd('scripts/e2e-all.js')));
+  const q = rd('scripts/e2e-quet-man.js');
+  for (const loai of ['cuon-ngang', 'ngoai-khung', 'bi-cat', 'chong', 'bi-che', 'chu-bi-cat']) assert.ok(q.includes("'" + loai), 'thiếu loại lỗi ' + loai);
+});
