@@ -778,7 +778,7 @@ function slipHTML(it,o,top,low){const dy=0,dx=10,ty=0;const r=it.r;
   let tn=sp?r.tn:null;
   if(sp&&tn==null&&price!=null&&r.kl!=null)tn=Math.floor(r.kl*price/1000)*1000;
   const dd=r.d2||r.d1;
-  const dateLine=o.place+', ngày '+(dd?p2(dd.d)+' tháng '+p2(dd.m)+' năm '+dd.y:'……');
+  const dateLine=esc(o.place)+', ngày '+(dd?p2(dd.d)+' tháng '+p2(dd.m)+' năm '+dd.y:'……');
   const L=(y,html,st)=>`<div class="ln" style="top:${(y-2.5).toFixed(1)}mm;${st||''}">${html}</div>`;
   const A=(y,x,w,cls,html)=>`<div class="ab ${cls}" style="top:${(y-2.5).toFixed(1)}mm;left:${x}mm;width:${w}mm;line-height:5mm">${html}</div>`;
   // cột theo mẫu (mm): nhãn 0-47.5 | ":" 47.5-52.5 | giá trị 52.5-80 | đơn vị 80-92.5 | nhãn2 92.5-117.5 | giá trị2 117.5-187.5

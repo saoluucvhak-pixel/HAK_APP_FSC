@@ -548,8 +548,10 @@ jobs:
           if-no-files-found: error
   release:
     needs: [quality, e2e-pdf, build]
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    # 3.9.29: chạy tay chỉ phát hành từ nhánh main; đẩy thẻ thì bước đầu kiểm commit của thẻ đã nằm trên main
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -559,6 +561,14 @@ jobs:
           sparse-checkout: package.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Commit phát hành phải nằm trên main (chặn phát hành từ nhánh hay commit chưa gộp)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          st=$(gh api "repos/$GH_REPO/compare/main...$TESTED_SHA" --jq .status)
+          echo "so với main: $st"
+          if [ "$st" != "identical" ] && [ "$st" != "behind" ]; then echo "::error::Commit $TESTED_SHA chưa nằm trên main ($st): không phát hành"; exit 1; fi
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131   # v7.0.0
         with:
           name: HAKQN-Setup-${{ github.sha }}

@@ -134,7 +134,7 @@ module.exports = function dangKyBackupIpc(chinh, ipcChung) {
           if(ds.loi||ds.hong||!item)throw Error('Không xác minh được hồ sơ công ty.');
           DsCongTy.kiemTraDatabaseId(item,target);
           const plan=KhoSaoLuu.prepareRecovery(current,it.file,SCHEMA_VERSION);
-          const answer=await dialog.showMessageBox(parent,{type:'warning',title:chinh.TITLE,message:'Phục hồi đặc biệt: thay toàn bộ hồ sơ nghiệp vụ?',detail:'MST: '+plan.mst+'\\nUUID nguồn: '+(plan.sourceId||'Legacy chưa có UUID')+'\\nUUID đích (giữ nguyên): '+plan.targetId+'\\nSHA-256: '+plan.sha256+'\\nNguồn legacy không có chứng thực mật mã. Chỉ tiếp tục nếu đã đối chiếu nguồn gốc. Dữ liệu hiện tại được sao lưu trước khi ghi.',buttons:['Hủy','Xác nhận nguồn và phục hồi'],defaultId:0,cancelId:0,noLink:true});
+          const answer=await dialog.showMessageBox(parent,{type:'warning',title:chinh.TITLE,message:'Phục hồi đặc biệt: thay toàn bộ hồ sơ nghiệp vụ?',detail:'MST: '+plan.mst+'\nUUID nguồn: '+(plan.sourceId||'Legacy chưa có UUID')+'\nUUID đích (giữ nguyên): '+plan.targetId+'\nSHA-256: '+plan.sha256+'\nNguồn legacy không có chứng thực mật mã. Chỉ tiếp tục nếu đã đối chiếu nguồn gốc. Dữ liệu hiện tại được sao lưu trước khi ghi.',buttons:['Hủy','Xác nhận nguồn và phục hồi'],defaultId:0,cancelId:0,noLink:true});
           if(answer.response!==1)return {ok:true,canceled:true};
           if(!valid())return ipcChung.forbidden();
           const approved=await ipcChung.authorizeRestore(e,'bk:restore');if(!approved.ok)return approved;

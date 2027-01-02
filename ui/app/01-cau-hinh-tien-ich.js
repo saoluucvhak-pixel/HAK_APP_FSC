@@ -81,6 +81,10 @@ const displayInputDate = v => dateStyle() === 'iso' ? HAKDates.toIso(v) || v : v
 const readInputDate = v => HAKDates.fromIso(v) || trim(v);
 const displayInputNumber = v => typeof v === 'number' ? HAKSo.groupInput(numSwap(String(v).replace('.', ',')), numStyle) : (v ?? '');
 const readInputNumber = (v, integer) => HAKSo.readInput(v, numStyle, integer);
+/* 3.9.29: ô tiền cước vận chuyển. Kiểu số Việt Nam (dấu phẩy là phần thập phân) mà gõ “180,000” thì không rõ là 180 hay 180.000 đồng:
+ * trước đây đọc lặng lẽ thành 180 đ/tấn. Nay coi là không hợp lệ để báo (như ô đơn giá lương); các cách gõ khác đọc như cũ. */
+const goiYTien = () => (numStyle === 'en' ? '' : ' (kiểu số Việt Nam: “180,000” không rõ nghĩa, gõ 180000 hoặc 180.000)');
+const readTienVc = v => (numStyle !== 'en' && /^\d{1,3}(?:,\d{3})+$/.test(trim(v))) ? 'x' : readInputNumber(v);
 const toNum = v => { const r = HAKSo.parseDonGia(v); return r.blank ? null : r.ok ? Math.round(r.value) : 'x'; };
 const pad2 = n => String(n).padStart(2, '0');
 const normDate = v => {

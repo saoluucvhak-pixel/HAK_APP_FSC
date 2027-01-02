@@ -113,8 +113,8 @@
           const html = slipGoc(it, o, top, low);
           if (!rieng) return html;
           const chung = String(o.note || '').trim(), gop = [chung, rieng].filter(Boolean).join('; ');
-          return html.replace('>Ghi chú</span><span>: ' + esc(o.note) + '</span>',
-            '>Ghi chú</span><span class="fit" data-hak-ghichu="1" style="width:140mm;overflow:hidden;text-overflow:ellipsis">: ' + esc(gop) + '</span>');
+          const thay = '>Ghi chú</span><span class="fit" data-hak-ghichu="1" style="width:140mm;overflow:hidden;text-overflow:ellipsis">: ' + esc(gop) + '</span>';
+          return html.replace('>Ghi chú</span><span>: ' + esc(o.note) + '</span>', () => thay);   // 3.9.29: hàm thay, để ghi chú có “$&”, “$'” không bị String.replace hiểu là mẫu
         };
         fillKh(9);
         sel = new Set(rows.filter(r => !r.tt || r.tt.toUpperCase() === 'OK').map(r => r.id));

@@ -16,7 +16,7 @@
   const giaTan = p => so(p.donGia) ? (p.donGia < 100000 ? p.donGia * 1000 : p.donGia) : null;
   const kgOf = p => PC().kgOf(p) || null;
   /* thành tiền ghi trên phiếu; phiếu không ghi thì khối lượng × đơn giá, làm tròn xuống nghìn đồng như phiếu cân */
-  const tienOf = p => { if (so(p.thanhTien)) return p.thanhTien; const g = giaTan(p), kg = kgOf(p); return g && kg ? Math.floor(Math.round(kg * g / 1000) / 1000) * 1000 : null; };
+  const tienOf = p => { if (so(p.thanhTien)) return p.thanhTien; const g = giaTan(p), kg = kgOf(p); return g && kg ? Math.floor(kg * (g / 1000) / 1000) * 1000 : null; };   // 3.9.29: đúng phép tính của PhieuCan.html (kl kg × giá/kg, làm tròn xuống nghìn), trước làm tròn đồng trước nên có thể lệch 1.000 đ
   const gio = v => { const m = /^(\d{1,2}):(\d{2})/.exec(s(v)); return m ? pad(+m[1]) + ':' + m[2] : ''; };
   /* phiếu của rừng theo ngày, rồi số phiếu (như mẫu) */
   function phieu(rec) {

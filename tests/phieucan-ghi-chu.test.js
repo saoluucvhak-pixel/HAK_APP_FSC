@@ -65,3 +65,16 @@ test('màn In phiếu cân có ô chọn, mặc định bỏ chọn; lựa chọ
   assert.ok(rd('src/preload.js').includes("ipcRenderer.invoke('phieucan:nhung', rows, company, dark, {ghiChu: !!(opts && opts.ghiChu === true)})"));
   assert.ok(rd('src/ipc/print-ipc.js').includes('dark === true, {ghiChu: !!(opts && opts.ghiChu === true)})'));
 });
+
+test('3.9.29: ghi chú có ký tự $ (“$&”, “$\'”, “$1”) in đúng nguyên văn, không bị String.replace hiểu là mẫu thay', () => {
+  const {nap} = congCuNhung();
+  const rec = {info: REC.info, pc: [Object.assign({}, REC.pc[0], {ghiChu: "Giá $& còn $' và $1 $$"})]};
+  assert.deepEqual(dongGhiChu(nap(PC.aoa(rec), {ghiChu: true})), ["Giá $&amp; còn $' và $1 $$"]);
+});
+test('3.9.29: “Nơi lập” trên phiếu thoát ký tự HTML (gõ thẻ vào ô Nơi lập không chèn được vào bản in)', () => {
+  const {nap, els} = congCuNhung();
+  els.place.value = 'Quế Sơn <b>x</b>';
+  const h = nap(PC.aoa(REC));
+  assert.ok(h.includes('Quế Sơn &lt;b&gt;x&lt;/b&gt;, ngày'), 'dòng nơi lập đã thoát ký tự');
+  assert.ok(!h.includes('<b>x</b>'));
+});
