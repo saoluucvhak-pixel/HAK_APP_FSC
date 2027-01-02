@@ -44,11 +44,11 @@ test('đo lại khi đổi cỡ cửa sổ: rộng ra thì bỏ hết lớp, h�
   r.p.co = 800; r.nghe.resize(); assert.deepEqual(r.lop(), ['hdrGon']);
   r.p.co = 600; r.T.canLai(); assert.deepEqual(r.lop(), ['hdr2', 'hdrGon']);
 });
-test('CSS: bậc gọn bỏ biểu tượng menu, ẩn ô bảng màu và chữ nút; bậc hai hàng cho menu cả hàng, xuống dòng, không cuộn ẩn', () => {
+test('CSS: bậc gọn bỏ biểu tượng menu và chữ nút, giữ ô chọn nhanh bảng màu (e2e-skins chọn ở 1366 px); bậc hai hàng cho menu cả hàng, xuống dòng, không cuộn ẩn', () => {
   const khoi = SHELL.slice(SHELL.indexOf('/* 3.9.28: thanh trên cùng'), SHELL.indexOf('</style>'));
   assert.ok(khoi.length > 0, 'thiếu khối CSS 3.9.28 ở cuối <style>');
   assert.match(khoi, /header\.top\.hdrGon \.nav \.nb::before\{content:none!important\}/);
-  assert.match(khoi, /header\.top\.hdrGon select#skinQuick\{display:none\}/);
+  assert.doesNotMatch(khoi, /skinQuick/);
   assert.match(khoi, /header\.top\.hdrGon \.hbChu\{display:none\}/);
   assert.match(khoi, /header\.top\.hdr2\{flex-wrap:wrap;/);
   assert.match(khoi, /header\.top\.hdr2 \.nav\{order:3;flex:1 1 100%;flex-wrap:wrap;[^}]*overflow:visible/);

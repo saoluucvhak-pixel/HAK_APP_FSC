@@ -2,7 +2,7 @@
 
 ## 3.9.28 — Thanh menu trên cùng hiện đủ mọi mục
 - Sửa lỗi 3.9.27: cửa sổ khoảng 1300 px (nhất là bảng màu Luxe) thì thanh menu trên cùng không đủ chỗ: “Định mức” bị nút Tối che một nửa, “Cài đặt” bị đẩy ra ngoài khung (menu cuộn ngang nhưng thanh cuộn bị ẩn), nút Tìm tràn mép phải.
-- Thanh trên cùng tự đo lại khi đổi cỡ cửa sổ, bảng màu, chế độ Sáng/Tối hoặc chữ trên menu thay đổi. Đủ chỗ thì giữ như cũ. Thiếu chỗ thì bỏ biểu tượng trước mục menu, ẩn ô chọn nhanh bảng màu (vẫn chọn được ở Cài đặt → Giao diện), nút Tối, Sao lưu, Tìm chỉ còn biểu tượng (di chuột vẫn hiện tên). Vẫn thiếu thì menu xuống hàng riêng dưới logo.
+- Thanh trên cùng tự đo lại khi đổi cỡ cửa sổ, bảng màu, chế độ Sáng/Tối hoặc chữ trên menu thay đổi. Đủ chỗ thì giữ như cũ. Thiếu chỗ thì bỏ biểu tượng trước mục menu, nút Tối, Sao lưu, Tìm chỉ còn biểu tượng (di chuột vẫn hiện tên); ô chọn nhanh bảng màu giữ nguyên. Vẫn thiếu thì menu xuống hàng riêng dưới logo.
 - Kiểm thử đầu-cuối mới e2e-menu-tren: bảng màu Luxe, Kính Sương, Classic, sáng và tối, bề rộng 1366 đến 800 px: đủ mục, không mục nào bị che, cắt hay chồng nhau, bấm chuột thật vào Định mức và Cài đặt mở đúng màn.
 - Dữ liệu đã lưu, biểu mẫu BM-01..BM-20 và các bản in không đổi.
 

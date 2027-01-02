@@ -343,9 +343,8 @@ header.top .nav .nb{flex-shrink:0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 3.9.28: thanh trên cùng hiện đủ mọi mục menu (ui/app/37-thanh-tren-cung.js đo và gắn lớp). Trước đây menu giữ một hàng, cuộn ngang với thanh cuộn ẩn:
  * thiếu chỗ thì “Định mức” bị che một nửa, “Cài đặt” nằm ngoài khung, nút Tìm tràn mép phải. Bậc 1 (hdrGon): bỏ biểu tượng trước mục menu,
- * ẩn ô chọn nhanh bảng màu (vẫn có ở Cài đặt → Giao diện), nút Tối / Sao lưu / Tìm chỉ còn biểu tượng. Bậc 2 (hdr2): menu xuống hàng riêng, tự xuống dòng. */
+ * nút Tối / Sao lưu / Tìm chỉ còn biểu tượng (ô chọn nhanh bảng màu giữ nguyên; ≤ 1320 px vẫn ẩn như trước). Bậc 2 (hdr2): menu xuống hàng riêng, tự xuống dòng. */
 header.top.hdrGon .nav .nb::before{content:none!important}
-header.top.hdrGon select#skinQuick{display:none}
 header.top.hdrGon .hbChu{display:none}
 header.top.hdrGon .hbtn{gap:0;padding-inline:8px}
 header.top.hdr2{flex-wrap:wrap;row-gap:2px;padding-block:4px}

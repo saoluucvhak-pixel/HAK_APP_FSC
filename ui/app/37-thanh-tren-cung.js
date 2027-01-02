@@ -2,7 +2,7 @@
  * (bảng màu Luxe, có biểu tượng trước mục menu) thì “Định mức” bị che một nửa, “Cài đặt” nằm ngoài khung và nút Tìm tràn mép phải.
  * Đo lại mỗi khi cửa sổ, chữ trên thanh (số việc ở Bàn làm việc, mục chỉ có ở bản cài), mục đang chọn, chế độ hoặc bảng màu đổi:
  *  - bậc 0: như cũ, nếu đủ chỗ;
- *  - bậc 1 (lớp hdrGon): bỏ biểu tượng trước mục menu, ẩn ô chọn nhanh bảng màu (vẫn có ở Cài đặt → Giao diện), nút Tối / Sao lưu / Tìm chỉ còn biểu tượng;
+ *  - bậc 1 (lớp hdrGon): bỏ biểu tượng trước mục menu, nút Tối / Sao lưu / Tìm chỉ còn biểu tượng (ô chọn nhanh bảng màu giữ nguyên);
  *  - bậc 2 (thêm lớp hdr2): menu xuống hàng riêng dưới logo, tự xuống dòng nếu vẫn chật. CSS ở cuối khối <style> của ui/app.src.html. */
 const THANH_TREN = (() => {
   const h = document.querySelector('header.top'), nav = h && h.querySelector('.nav');
