@@ -27,6 +27,10 @@ function doMan() {
   const goc = hop || document.body;
   const hien = el => {
     if (el.closest('[hidden],[aria-hidden="true"],.sro')) return false;
+    /* nội dung của <details> đang đóng không được vẽ (chỉ còn dòng <summary>) */
+    for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) {
+      const sm = d.querySelector(':scope > summary'); if (!sm || !sm.contains(el)) return false;
+    }
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 && r.width > 2 && r.height > 2;
   };
