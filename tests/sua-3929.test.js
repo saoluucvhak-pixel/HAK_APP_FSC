@@ -19,7 +19,8 @@ test('7: ô vĩ độ, kinh độ đọc 15.123 là 15,123 độ (không phải 
   assert.ok(Math.abs(toaDoO('15°48\'56.1"N') - 15.8155833) < 1e-6);
   assert.equal(toaDoO(''), null); assert.equal(toaDoO(null), null); assert.equal(toaDoO('abc'), 'x');
   assert.match(rd('ui/app/14-thao-tac.js'), /lat: toaDoO\(fd\.get\('lat'\)\), lng: toaDoO\(fd\.get\('lng'\)\)/);
-  assert.ok(rd('ui/app/34-mini-gis-ban-do.js').includes("form.elements.lat.value = (+t.lat).toFixed(6)"));
+  // điểm tâm điền từ ranh giới (đã làm tròn 6 chữ số, ví dụ 15.6005 hay 15.123) đọc lại đúng qua cùng ô
+  for (const v of [15.6005, 15.123, 108.123456]) assert.equal(toaDoO(String(v)), v);
 });
 
 test('10: ranh giới tự chạm tại một đỉnh, có đỉnh chạm cạnh khác hoặc hai cạnh kề quay ngược bị báo lỗi; lô lõm và lô thường vẫn hợp lệ', () => {

@@ -1,7 +1,7 @@
 # Changelog
 
 ## 3.9.29 — Sửa 10 lỗi nhỏ còn mở của đợt rà mã 01/01/2027
-- Tọa độ: ô Vĩ độ, Kinh độ điểm tâm đọc số có đúng 3 chữ số thập phân (ví dụ 15.123) đúng là 15,123 độ. Trước đây bị hiểu là 15123 (dấu chấm nhóm nghìn) nên không lưu được thông tin rừng. Nút điền điểm tâm từ ranh giới luôn ghi 6 chữ số thập phân.
+- Tọa độ: ô Vĩ độ, Kinh độ điểm tâm đọc số có đúng 3 chữ số thập phân (ví dụ 15.123) đúng là 15,123 độ. Trước đây bị hiểu là 15123 (dấu chấm nhóm nghìn) nên không lưu được thông tin rừng.
 - Cước vận chuyển: ở kiểu số Việt Nam, gõ “180,000” vào ô đơn giá tấn/km hoặc cố định thì báo không hợp lệ kèm gợi ý gõ 180000 hoặc 180.000. Trước đây đọc lặng lẽ thành 180 đ/tấn. Cách gõ khác và kiểu số quốc tế không đổi.
 - Bảng kê 02/TNDN: thành tiền tự tính (khi phiếu không ghi thành tiền) dùng đúng phép tính của công cụ in phiếu cân, không còn lệch 1.000 đ ở phiếu có tích khối lượng × đơn giá sát mốc nghìn đồng.
 - In phiếu cân có ghi chú chi tiết: ghi chú chứa ký tự $ (như “$&”) in đúng nguyên văn, không làm hỏng dòng Ghi chú.
