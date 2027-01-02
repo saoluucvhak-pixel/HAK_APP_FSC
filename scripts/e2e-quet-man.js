@@ -1,7 +1,7 @@
 'use strict';
 /* 3.9.28: rà bố cục MỌI màn (Electron thật): đi lần lượt các mục menu trên cùng, từng thẻ (tab) trong màn, hộp thoại Báo cáo / Dữ liệu Google Sheets,
  * hồ sơ chủ rừng, lô rừng và từng mục nhập liệu của lô; ở bảng màu Luxe và Kính Sương (mặc định), bề rộng 1366, 1100, 910 px CSS
- * (1366×768 phóng 100 %, 125 %, 150 %). Mỗi màn đo tự động các lỗi người dùng nhìn thấy được:
+ * (1366×768 phóng 100 %, 125 %, 150 %), thêm Kính Đêm (tối) và Classic ở 1366, 910 px. Mỗi màn đo tự động các lỗi người dùng nhìn thấy được:
  *  - trang cuộn ngang;
  *  - nút / ô nhập / liên kết / thẻ nằm ngoài cửa sổ mà không cuộn được tới (không có thanh cuộn nhìn thấy);
  *  - bị cắt bởi khung cha đặt overflow hidden/clip, hoặc khung cuộn ẩn thanh cuộn (lỗi menu 3.9.27);
@@ -16,8 +16,8 @@ const {nv, lot, seed, P, EXP1} = new Function(src.slice(src.indexOf('const nv ='
 const root = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakqn-quetman-'));
 const shots = process.env.SHOTS || '';
 let fail = 0, dat = 0; const ok = (name, cond, extra) => { console.log((cond ? 'ĐẠT  ' : 'LỖI  ') + name + (!cond && extra ? ' — ' + extra : '')); if (!cond) fail++; else dat++; };
-const RONG = [1366, 1100, 910];
-const MAU = ['luxe', 'glass-fog'];
+/* bảng màu × bề rộng: Luxe và Kính Sương (mặc định) ở cả ba bề rộng; Kính Đêm (tối) và Classic ở rộng nhất, hẹp nhất */
+const CAP = [['luxe', [1366, 1100, 910]], ['glass-fog', [1366, 1100, 910]], ['glass-night', [1366, 910]], ['classic', [1366, 910]]];
 const CHI = process.env.CHI || '';
 
 /* Đo lỗi bố cục trên màn hiện tại (chạy trong trang). Chỉ xét trong hộp thoại đang mở nếu có (nền phía sau bị phủ là đúng). */
@@ -109,7 +109,7 @@ function doMan() {
 
 (async () => {
   const app = await electron.launch({executablePath: require('electron'), args: [root, '--no-sandbox'], env: {...process.env, HAKQN_CLOSE: 'discard', HAKQN_DB: path.join(dir, 'd.sqlite'), HAKQN_USERDATA: path.join(dir, 'ud'), HAKQN_DOWNLOAD_DIR: path.join(dir, 'out'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
-  const w = require('./_hd30').boc(await app.firstWindow()); const errs = []; w.on('pageerror', e => errs.push(e.message)); w.on('dialog', d => d.accept()); await w.waitForSelector('#side');
+  const w = require('./_hd30').boc(await app.firstWindow()); const errs = [], bao = []; w.on('pageerror', e => errs.push(e.message)); w.on('console', m => { if (m.type() === 'error') bao.push(m.text().slice(0, 200)); }); w.on('dialog', d => d.accept()); await w.waitForSelector('#side');
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setMinimumSize(100, 100));
   const ncs = Array.from({length: 6}, (_, i) => nv(i + 1, i ? 'Công nhân' : 'Tổ trưởng', 'THÀNH VIÊN SỐ ' + (i + 1) + ' NGUYỄN VĂN', i ? 'Công nhân khai thác' : 'Tổ trưởng', '04908500' + String(1000 + i)));
   const pc = Array.from({length: 6}, (_, i) => P(i + 1, String(5 + i).padStart(2, '0') + '/10/2026', '92C-12345', 'PA' + (i + 1), 10 + i));
@@ -150,8 +150,8 @@ function doMan() {
       if (tang < 1) await diThe(ten + ' › ' + s, tag, pham, daDi, tang + 1);
     }
   };
-  for (const skin of MAU) {
-    await w.evaluate(s => { localStorage.setItem('hskt.skin', s); localStorage.setItem('hskt.theme', 'light'); }, skin); await w.reload(); await w.waitForSelector('#side'); await nghi(400);
+  for (const [skin, RONG] of CAP) {
+    await w.evaluate(s => { localStorage.setItem('hskt.skin', s); localStorage.setItem('hskt.theme', s === 'glass-night' ? 'dark' : 'light'); }, skin); await w.reload(); await w.waitForSelector('#side'); await nghi(400);
     for (const rong of RONG) {
       const tag = skin + '@' + rong;
       await app.evaluate(({BrowserWindow}, r) => BrowserWindow.getAllWindows()[0].setContentSize(r, 760), rong); await nghi(350);
@@ -182,6 +182,7 @@ function doMan() {
   for (const [k, noi] of ds) ok(k + ' @ ' + noi.join(', '), false);
   ok('đã quét ' + soMan + ' màn (đủ các mục menu, thẻ, hộp thoại, chủ rừng, lô)', soMan >= (CHI ? 1 : 60), String(soMan));
   ok('không có lỗi script khi đi các màn', errs.length === 0, errs.slice(0, 5).join(' | '));
+  ok('không có thông báo lỗi trong bảng điều khiển (console) khi đi các màn', bao.length === 0, [...new Set(bao)].slice(0, 8).join(' | '));
   if (!ds.length) ok('không màn nào có lỗi bố cục (cuộn ngang, ngoài khung, bị cắt, chồng, bị che, chữ bị cắt)', true);
   await app.close(); console.log(fail ? 'CÓ ' + fail + ' LỖI' : 'TẤT CẢ ĐẠT'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
