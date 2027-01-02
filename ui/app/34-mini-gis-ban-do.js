@@ -178,7 +178,7 @@ document.addEventListener('click', e => {
 function gisDienTam(form, thongBao) {
   const k = HAKRanhGioi.docVanBan(form.elements.ranhGioi ? form.elements.ranhGioi.value : ''), t = k.loi.length ? null : HAKRanhGioi.tam(k.diem);
   if (!t) { if (thongBao) note('Chưa điền được điểm tâm: cần ranh giới hợp lệ (ít nhất 3 điểm).', 'warn'); return false; }
-  form.elements.lat.value = String(t.lat); form.elements.lng.value = String(t.lng);
+  form.elements.lat.value = (+t.lat).toFixed(6); form.elements.lng.value = (+t.lng).toFixed(6);   // 3.9.29: luôn 6 chữ số thập phân
   form.elements.lat.dispatchEvent(new Event('change', {bubbles: true}));
   if (thongBao) note('Đã điền điểm tâm từ ranh giới (tâm hình học của lô): ' + t.lat + ', ' + t.lng + '.');
   return true;

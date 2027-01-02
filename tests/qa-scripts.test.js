@@ -167,6 +167,8 @@ test('QA Google: quetLog phát hiện bí mật bị ghi vào file văn bản c�
   fs.writeFileSync(path.join(d, 'app.log'), 'ok line\nclient_secret=GOCSPX-ro-ri-12345\n'); fs.writeFileSync(path.join(d, 'sach.log'), 'khong co gi');
   fs.writeFileSync(path.join(d, 'hakqn.sqlite'), 'GOCSPX-ro-ri-12345');
   assert.deepEqual(GG.quetLog(d, ['GOCSPX-ro-ri-12345']), ['app.log']);
+  assert.deepEqual(GG.quetLog(d, ['khong-co']), ['app.log'], '3.9.29: client secret dạng GOCSPX-… bị bắt cả khi không biết trước giá trị');
+  fs.unlinkSync(path.join(d, 'app.log'));
   assert.deepEqual(GG.quetLog(d, ['khong-co']), []);
 });
 

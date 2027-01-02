@@ -1,6 +1,9 @@
 /* ========== Thao tác ========== */
 function openRs(id) { NAV.cur = id; NAV.curF = null; NAV.tab = 'info'; NAV.view = 'owner'; render(); }
 function openForest(fid) { NAV.curF = fid; NAV.ftab = 'finfo'; NAV.tab = 'rung'; NAV.view = 'owner'; render(); }
+/* 3.9.29: ô tọa độ đọc như số thập phân (dấu chấm hoặc phẩy, hoặc độ-phút-giây), không bao giờ coi dấu chấm là dấu nhóm nghìn: 
+ * trước đây 15.123 bị đọc thành 15123 (toDec) nên không lưu được thông tin rừng. Trống: null; không đọc được: 'x' (báo lỗi như cũ). */
+const toaDoO = v => { const t = trim(v == null ? '' : v); if (!t) return null; const n = HAKRanhGioi.docSo(t); return n == null || !isFinite(n) ? 'x' : n; };
 
 function newRs() {
   const id = 'rs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -28,7 +31,7 @@ function readForest(form) {
   const fd = new FormData(form);
   return {
     maRung: trim(fd.get('maRung')), tenRung: trim(fd.get('tenRung')), diaDiem: trim(fd.get('diaDiem')),
-    lat: toDec(fd.get('lat')), lng: toDec(fd.get('lng')), dienTich: readInputNumber(fd.get('dienTich')),
+    lat: toaDoO(fd.get('lat')), lng: toaDoO(fd.get('lng')), dienTich: readInputNumber(fd.get('dienTich')),
     dinhMucTanHa: readInputNumber(fd.get('dinhMucTanHa')), dinhMucNgayHa: readInputNumber(fd.get('dinhMucNgayHa')), cuLy: readInputNumber(fd.get('cuLy')),
     tuNgay: readInputDate(fd.get('tuNgay')), denNgay: readInputDate(fd.get('denNgay')),
     ...dienTichPhu(fd), ...(typeof ranhGioiPhu === 'function' ? ranhGioiPhu(fd) : {})   // 3.9.24: ranh giới lô nhiều điểm (ui/app/34-mini-gis-ban-do.js)
@@ -63,7 +66,7 @@ function readVc(form) {
     vanChuyen: {
       ...old,   // giữ dữ liệu bậc cũ (không dùng nữa) để không mất dữ liệu
       mode: ['tanKm', 'coDinh'].includes(fd.get('vcMode')) ? fd.get('vcMode') : 'tanKm',   // tanDoan chỉ còn khi hồ sơ cũ chưa chọn lại
-      donGiaKm: readInputNumber(fd.get('vcKm')), coDinh: readInputNumber(fd.get('vcCoDinh')),   // theo Cài đặt → Hiển thị số (kiểu quốc tế: 180,000 = 180000)
+      donGiaKm: readTienVc(fd.get('vcKm')), coDinh: readTienVc(fd.get('vcCoDinh')),   // theo Cài đặt → Hiển thị số (kiểu quốc tế: 180,000 = 180000)
       tuNgay: trim(fd.get('vcTu'))
     }
   };
@@ -176,8 +179,8 @@ function saveHd(form, nhap) {
   const fd = new FormData(form), g = k => trim(fd.get(k)), e = [];
   let cuoc = null;
   if (fd.get('rieng')) {
-    cuoc = {mode: ['tanKm', 'coDinh'].includes(fd.get('vcMode')) ? fd.get('vcMode') : 'tanKm', coDinh: readInputNumber(g('vcCoDinh')), donGiaKm: readInputNumber(g('vcKm')), tuNgay: g('vcTu')};
-    if (cuoc.coDinh === 'x' || cuoc.donGiaKm === 'x') e.push('đơn giá vận chuyển phải là số');
+    cuoc = {mode: ['tanKm', 'coDinh'].includes(fd.get('vcMode')) ? fd.get('vcMode') : 'tanKm', coDinh: readTienVc(g('vcCoDinh')), donGiaKm: readTienVc(g('vcKm')), tuNgay: g('vcTu')};
+    if (cuoc.coDinh === 'x' || cuoc.donGiaKm === 'x') e.push('đơn giá vận chuyển phải là số' + goiYTien());
     if (cuoc.tuNgay && !parseVN(cuoc.tuNgay)) e.push('ngày vận chuyển phải đúng dd/mm/yyyy');
     if (cuoc.mode === 'coDinh' && !(cuoc.coDinh > 0)) e.push('chưa nhập đơn giá cố định');
     if (cuoc.mode === 'tanKm' && !(cuoc.donGiaKm > 0)) e.push('chưa nhập đơn giá tấn/km');
@@ -244,9 +247,9 @@ function saveVc(form, nhap) {
   const f = curForest(); if (!f) return;
   const info = Object.assign({}, f.info, readVc(form));
   const vc = info.vanChuyen, e = [];
-  if (vc.donGiaKm === 'x') e.push('Đơn giá vận chuyển (đ/tấn/km) không phải là số');
+  if (vc.donGiaKm === 'x') e.push('Đơn giá vận chuyển (đ/tấn/km) không phải là số' + goiYTien());
   else if (typeof vc.donGiaKm === 'number' && vc.donGiaKm <= 0) e.push('Đơn giá vận chuyển (đ/tấn/km) phải là số dương');
-  if (vc.coDinh === 'x') e.push('Đơn giá vận chuyển cố định không phải là số');
+  if (vc.coDinh === 'x') e.push('Đơn giá vận chuyển cố định không phải là số' + goiYTien());
   else if (typeof vc.coDinh === 'number' && vc.coDinh <= 0) e.push('Đơn giá vận chuyển cố định phải là số dương');
   if (vc.tuNgay && !parseVN(vc.tuNgay)) e.push('ngày vận chuyển phải đúng dd/mm/yyyy');
   if (e.length) { formMsg(form, chuaLuu(nhap) + e.join('; ')); return; }

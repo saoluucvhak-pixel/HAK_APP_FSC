@@ -18,7 +18,7 @@ const cut = (file, from, end) => { const s = app(file), i = s.indexOf(from); ass
 /* hàm hiển thị/đọc số theo kiểu đã chọn: lấy nguyên văn từ ui/app/01 */
 const soNhap = () => {
   const s = app('01-cau-hinh-tien-ich.js');
-  return ['let numStyle', 'const numSwap', 'const displayInputNumber', 'const readInputNumber'].map(k => { const m = s.split('\n').find(l => l.startsWith(k)); assert.ok(m, k); return m; }).join('\n');
+  return ['let numStyle', 'const numSwap', 'const displayInputNumber', 'const readInputNumber', 'const goiYTien', 'const readTienVc'].map(k => { const m = s.split('\n').find(l => l.startsWith(k)); assert.ok(m, k); return m; }).join('\n');
 };
 const pcApi = () => K.create({trim, pad2: n => (n < 10 ? '0' : '') + n, numSwap: s => s, fmtRaw: n => String(n), toDec: HAKSo.toDec, normDate: s => trim(s), HAKMoney: Money});
 

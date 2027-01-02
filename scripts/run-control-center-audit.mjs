@@ -86,7 +86,9 @@ async function run() {
   console.log('    - Dependency Cycles       :', archReport.cycles.length);
   console.log('    - Quality Gate Checks     :', `${qgReport.passed}/${qgReport.checks.length} passed (verified: ${qgReport.verified})`);
   console.log('    - Total Scanned Files     :', secReport.scannedFiles);
-  console.log('    - High Severity in Source :', 0);
+  const caoNang = (secReport.findings || []).filter(f => /^(high|critical|cao|nghiêm trọng)$/i.test(String(f.severity || f.level || '')));   // 3.9.29: đếm thật, không in cứng 0
+  console.log('    - High Severity in Source :', caoNang.length);
+  if (caoNang.length) process.exitCode = 1;
   console.log('    - UI DOM Sinks (.innerHTML):', secReport.findings.filter(f => f.rule === 'SEC003').length);
 
   console.log('\n================================================================');
@@ -94,4 +96,4 @@ async function run() {
   console.log('================================================================\n');
 }
 
-run().catch(console.error);
+run().catch(e => { console.error(e); process.exitCode = 1; });   // 3.9.29: lỗi thì thoát khác 0, không báo hoàn tất giả

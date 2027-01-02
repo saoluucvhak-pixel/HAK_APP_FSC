@@ -8,8 +8,9 @@ const html = fs.readFileSync(path.join(root, 'renderer', 'PhieuCan.html'), 'lati
 const MO = '<script>/*! xlsx.js';
 const start = html.indexOf(MO) + '<script>'.length, end = html.indexOf('</script>', start);
 const lib = Buffer.from(html.slice(start, end), 'latin1').toString('utf8');
-// Mã băm SHA-256 của file gốc khi bỏ riêng phần thân khối thư viện SheetJS: không đổi so với bản người dùng cung cấp.
-const NGOAI_THU_VIEN = '0b7c6186997cba9b9bf3cd915e52e728a58d40003e88638fc44d8009577555ca';
+// Mã băm SHA-256 của file gốc khi bỏ riêng phần thân khối thư viện SheetJS: không đổi so với bản người dùng cung cấp,
+// trừ một thay đổi có chủ đích ở 3.9.29 (chủ đồng ý): dòng “Nơi lập, ngày …” thoát ký tự HTML bằng esc(o.place).
+const NGOAI_THU_VIEN = 'f39237184a16d1ca15e60b94b8201f85c085b64bd2c5bcd0aa390ddf4d1857c1';
 
 test('công cụ in phiếu cân nhúng SheetJS 0.20.3 trở lên (đã vá lỗ hổng đọc file Excel)', () => {
   assert.ok(start > 0 && end > start, 'không tìm thấy khối thư viện SheetJS');

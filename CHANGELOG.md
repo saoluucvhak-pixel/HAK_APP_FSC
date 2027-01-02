@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.9.29 — Sửa 10 lỗi nhỏ còn mở của đợt rà mã 01/01/2027
+- Tọa độ: ô Vĩ độ, Kinh độ điểm tâm đọc số có đúng 3 chữ số thập phân (ví dụ 15.123) đúng là 15,123 độ. Trước đây bị hiểu là 15123 (dấu chấm nhóm nghìn) nên không lưu được thông tin rừng. Nút điền điểm tâm từ ranh giới luôn ghi 6 chữ số thập phân.
+- Cước vận chuyển: ở kiểu số Việt Nam, gõ “180,000” vào ô đơn giá tấn/km hoặc cố định thì báo không hợp lệ kèm gợi ý gõ 180000 hoặc 180.000. Trước đây đọc lặng lẽ thành 180 đ/tấn. Cách gõ khác và kiểu số quốc tế không đổi.
+- Bảng kê 02/TNDN: thành tiền tự tính (khi phiếu không ghi thành tiền) dùng đúng phép tính của công cụ in phiếu cân, không còn lệch 1.000 đ ở phiếu có tích khối lượng × đơn giá sát mốc nghìn đồng.
+- In phiếu cân có ghi chú chi tiết: ghi chú chứa ký tự $ (như “$&”) in đúng nguyên văn, không làm hỏng dòng Ghi chú.
+- Công cụ in phiếu cân (PhieuCan.html): ô “Nơi lập” thoát ký tự HTML khi in. Đây là thay đổi duy nhất trong file gốc; mã băm kiểm thử của file cập nhật có chủ đích.
+- Ranh giới lô: đường ranh đi qua cùng một điểm hai lần (tự chạm tại đỉnh), có đỉnh chạm cạnh khác hoặc hai cạnh liền nhau quay ngược chồng lên nhau bị báo lỗi, không xuất GeoJSON không hợp lệ. Lô lõm vẫn hợp lệ.
+- Hộp xác nhận “Phục hồi đặc biệt” xuống dòng đúng, không còn hiện chữ \n.
+- Phát hành: chạy tay chỉ tạo bản phát hành từ nhánh main; job phát hành kiểm commit đã nằm trên main trước khi đăng bộ cài.
+- Công cụ QA Google thật: tiêu chí G6 dò cả access token, refresh token và client secret dạng GOCSPX trong log, không chỉ client secret đã biết.
+- Kiểm toán Control Center: đếm số lỗi nặng thật từ báo cáo bảo mật (trước in cứng 0), có lỗi nặng hoặc lỗi chạy thì thoát khác 0.
+- Kiểm thử mới tests/sua-3929.test.js và hai ca mới ở tests/phieucan-ghi-chu.test.js. Dữ liệu đã lưu, biểu mẫu BM-01..BM-20 không đổi.
+
 ## 3.9.28 — Thanh menu trên cùng hiện đủ mọi mục
 - Sửa lỗi 3.9.27: cửa sổ khoảng 1300 px (nhất là bảng màu Luxe) thì thanh menu trên cùng không đủ chỗ: “Định mức” bị nút Tối che một nửa, “Cài đặt” bị đẩy ra ngoài khung (menu cuộn ngang nhưng thanh cuộn bị ẩn), nút Tìm tràn mép phải.
 - Thanh trên cùng tự đo lại khi đổi cỡ cửa sổ, bảng màu, chế độ Sáng/Tối hoặc chữ trên menu thay đổi. Đủ chỗ thì giữ như cũ. Thiếu chỗ thì bỏ biểu tượng trước mục menu, nút Tối, Sao lưu, Tìm chỉ còn biểu tượng (di chuột vẫn hiện tên); ô chọn nhanh bảng màu giữ nguyên. Vẫn thiếu thì menu xuống hàng riêng dưới logo.

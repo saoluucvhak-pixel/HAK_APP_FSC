@@ -76,10 +76,16 @@ function taoBaoCao() {
 
 const hoi = (rl, cau) => new Promise(res => rl.question(cau, a => res(a)));
 const tepToken = dir => { try { return fs.readdirSync(dir, {recursive: true}).map(String).filter(n => /google|token/i.test(n) && !/qa-google-report/.test(n)); } catch (_) { return []; } };
-const quetLog = (dir, bimat) => {   // tìm bí mật trong mọi file văn bản nhỏ của hồ sơ QA (log, nhật ký)
+/* G6: tìm bí mật trong mọi file văn bản nhỏ của hồ sơ QA (log, nhật ký, báo cáo): client secret, và (3.9.29) cả access token ya29.…,
+ * refresh token 1//… và client secret dạng GOCSPX-… dù không biết trước giá trị. Bỏ qua kho token của app (tên có google/token:
+ * nơi app cất token đã mã hóa) khi dò theo mẫu, vẫn dò client secret ở mọi file. */
+const TOKEN_RE = /\b(ya29\.[\w-]{10,}|1\/\/[\w-]{20,}|GOCSPX-[\w-]{6,})/;
+const quetLog = (dir, bimat) => {
   const co = [];
   const duyet = d => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); let st; try { st = fs.statSync(f); } catch (_) { continue; }
-    if (st.isDirectory()) duyet(f); else if (st.size < 8e6 && !/\.(sqlite|bin|haklic)(-wal|-shm)?$/i.test(n)) { let t; try { t = fs.readFileSync(f, 'utf8'); } catch (_) { continue; } if (bimat.some(b => b && t.includes(b))) co.push(path.relative(dir, f)); } } };
+    if (st.isDirectory()) duyet(f); else if (st.size < 8e6 && !/\.(sqlite|bin|haklic)(-wal|-shm)?$/i.test(n)) { let t; try { t = fs.readFileSync(f, 'utf8'); } catch (_) { continue; }
+      const khoToken = /google|token/i.test(n) && !/qa-google-report/.test(n);
+      if (bimat.some(b => b && t.includes(b)) || (!khoToken && TOKEN_RE.test(t))) co.push(path.relative(dir, f)); } } };
   duyet(dir); return co;
 };
 
@@ -159,7 +165,7 @@ async function chayThat(cfg, o, {out, err}) {
     if (app) await app.close().catch(() => {});
   }
   // G6 quét bí mật trong hồ sơ QA (sau khi app đóng)
-  try { const co = quetLog(dir, bimat); bc.ghi('G6', co.length === 0, co.length ? 'Phát hiện bí mật trong: ' + co.join(', ') : 'Không thấy client secret trong file văn bản của hồ sơ QA; token không được script in ra.'); }
+  try { const co = quetLog(dir, bimat); bc.ghi('G6', co.length === 0, co.length ? 'Phát hiện bí mật trong: ' + co.join(', ') : 'Không thấy client secret hay access/refresh token trong file văn bản của hồ sơ QA.'); }
   catch (e) { bc.ghi('G6', false, redact(e.message, bimat)); }
   const bao = {dinhDang: 'hak-qa-google-report-v1', luc: new Date().toISOString(), tai_khoan_qa: cheEmail(cfg.account), ket: bc.ket};
   fs.writeFileSync(path.join(dir, 'qa-google-report.json'), JSON.stringify(bao, null, 1) + '\n');

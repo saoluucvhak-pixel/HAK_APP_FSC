@@ -80,17 +80,33 @@
     return {lat0, lng0, k, xy: p => [R_M * rad(p.lng - lng0) * k, R_M * rad(p.lat - lat0)], nguoc: (x, y) => ({lat: lat0 + y / R_M * 180 / Math.PI, lng: lng0 + x / (R_M * k) * 180 / Math.PI})};
   }
   function dienTichM2Ky(xy) { let s = 0; for (let i = 0; i < xy.length; i++) { const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length]; s += x1 * y2 - x2 * y1; } return s / 2; }
-  /* hai đoạn AB và CD cắt nhau thực sự (không tính chung đầu mút) */
-  function catNhau(a, b, c, d) {
-    const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  /* hướng của bộ ba điểm (xy mét): 1 / -1, 0 khi gần như thẳng hàng (sai số theo độ dài cạnh, tránh nhiễu dấu phẩy động) */
+  function huong(p, q, r) {
+    const v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]) * Math.hypot(r[0] - p[0], r[1] - p[1]);
+    return Math.abs(v) <= 1e-9 * Math.max(1, L) ? 0 : Math.sign(v);
   }
+  /* r (đã biết thẳng hàng với pq) nằm trên đoạn pq */
+  const trenDoan = (p, q, r) => Math.min(p[0], q[0]) - 1e-9 <= r[0] && r[0] <= Math.max(p[0], q[0]) + 1e-9 && Math.min(p[1], q[1]) - 1e-9 <= r[1] && r[1] <= Math.max(p[1], q[1]) + 1e-9;
+  /* hai đoạn AB và CD có điểm chung (cắt, chạm hoặc chồng lên nhau); dùng cho hai cạnh KHÔNG kề nhau */
+  function catNhau(a, b, c, d) {
+    const o1 = huong(a, b, c), o2 = huong(a, b, d), o3 = huong(c, d, a), o4 = huong(c, d, b);
+    if (o1 * o2 < 0 && o3 * o4 < 0) return true;
+    return (o1 === 0 && trenDoan(a, b, c)) || (o2 === 0 && trenDoan(a, b, d)) || (o3 === 0 && trenDoan(c, d, a)) || (o4 === 0 && trenDoan(c, d, b));
+  }
+  /* hai cạnh kề nhau AB, BC quay ngược chồng lên nhau (C nằm trên AB hoặc A nằm trên BC) */
+  const quayNguoc = (a, b, c) => huong(a, b, c) === 0 && (trenDoan(a, b, c) || trenDoan(b, c, a));
+  /* 3.9.29: tự chạm tại một đỉnh (đỉnh không kề nhau trùng nhau), cạnh chạm / chồng cạnh khác, hoặc hai cạnh kề quay ngược
+   * đều là đa giác không hợp lệ (trước chỉ bắt cắt nhau thực sự nên GeoJSON xuất ra có thể không hợp lệ) */
   function tuCat(diem) {
-    if (diem.length < 4) return false;
+    if (diem.length < 3) return false;
     const P = chieu(diem), xy = diem.map(P.xy), n = xy.length;
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      if (j === i + 1 || (i === 0 && j === n - 1)) continue;   // hai cạnh kề nhau
-      if (catNhau(xy[i], xy[(i + 1) % n], xy[j], xy[(j + 1) % n])) return true;
+    for (let i = 0; i < n; i++) {
+      if (n > 3 && quayNguoc(xy[i], xy[(i + 1) % n], xy[(i + 2) % n])) return true;
+      for (let j = i + 1; j < n; j++) {
+        if (j === i + 1 || (i === 0 && j === n - 1)) continue;   // hai cạnh kề nhau
+        if (catNhau(xy[i], xy[(i + 1) % n], xy[j], xy[(j + 1) % n])) return true;
+      }
     }
     return false;
   }
@@ -105,7 +121,8 @@
     const khac = new Set(r.diem.map(p => p.lat + ',' + p.lng)).size;
     if (r.diem.length < 3 || khac < 3) { r.loi.push('ranh giới cần ít nhất 3 điểm khác nhau (đang có ' + khac + '); nếu chỉ có một điểm, nhập vào ô Vĩ độ, Kinh độ điểm tâm'); return r; }
     const P = chieu(r.diem);
-    if (tuCat(r.diem)) r.loi.push('các cạnh ranh giới cắt nhau: sắp lại thứ tự điểm cho đi lần lượt theo chu vi lô');
+    if (khac < r.diem.length) r.loi.push('ranh giới đi qua cùng một điểm hai lần (lô tự chạm tại một đỉnh): bỏ điểm lặp hoặc tách thành hai lô');
+    else if (tuCat(r.diem)) r.loi.push('các cạnh ranh giới cắt nhau: sắp lại thứ tự điểm cho đi lần lượt theo chu vi lô');
     else if (Math.abs(dienTichM2Ky(r.diem.map(P.xy))) < 1) r.loi.push('các điểm ranh giới nằm trên một đường thẳng, không tạo thành lô');
     return r;
   }
