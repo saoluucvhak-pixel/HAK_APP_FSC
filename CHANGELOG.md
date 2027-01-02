@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.9.28 — Thanh menu trên cùng hiện đủ mọi mục
+- Sửa lỗi 3.9.27: cửa sổ khoảng 1300 px (nhất là bảng màu Luxe) thì thanh menu trên cùng không đủ chỗ: “Định mức” bị nút Tối che một nửa, “Cài đặt” bị đẩy ra ngoài khung (menu cuộn ngang nhưng thanh cuộn bị ẩn), nút Tìm tràn mép phải.
+- Thanh trên cùng tự đo lại khi đổi cỡ cửa sổ, bảng màu, chế độ Sáng/Tối hoặc chữ trên menu thay đổi. Đủ chỗ thì giữ như cũ. Thiếu chỗ thì bỏ biểu tượng trước mục menu, ẩn ô chọn nhanh bảng màu (vẫn chọn được ở Cài đặt → Giao diện), nút Tối, Sao lưu, Tìm chỉ còn biểu tượng (di chuột vẫn hiện tên). Vẫn thiếu thì menu xuống hàng riêng dưới logo.
+- Kiểm thử đầu-cuối mới e2e-menu-tren: bảng màu Luxe, Kính Sương, Classic, sáng và tối, bề rộng 1366 đến 800 px: đủ mục, không mục nào bị che, cắt hay chồng nhau, bấm chuột thật vào Định mức và Cài đặt mở đúng màn.
+- Dữ liệu đã lưu, biểu mẫu BM-01..BM-20 và các bản in không đổi.
+
 ## 3.9.27 — Lưu an toàn khi dữ liệu trên máy vừa đổi từ nơi khác; sửa Dọn dẹp hồ sơ
 - Lưu không còn đè mất thay đổi mới hơn: trước đây, khi dữ liệu trên máy đã được ghi từ nơi khác (cửa sổ khác, khôi phục, xóa hồ sơ...), lần lưu kế tiếp chuyển sang lưu toàn bộ bằng bản chụp cũ và có thể đưa hồ sơ của người khác về bản cũ. Nay lưu toàn bộ cũng kiểm phiên bản dữ liệu; lệch thì không ghi.
 - Khi đó phần mềm đọc lại bản trên máy và đối chiếu từng chủ rừng, từng lô, từng danh mục: chỉ bên nào đổi thì lấy bên đó, rồi lưu phần của bạn không trùng. Mục cả hai bên cùng sửa thì giữ bản trên máy; bản của bạn được cất lại (lô rừng để ở bản nháp “Chưa lưu”), xem và khôi phục ở Tổng quan → “Thay đổi chưa ghi vì trùng” (Dùng bản của tôi / Bỏ). Không tự thử lại bằng dữ liệu cũ; đổi thư mục dữ liệu thì không ghi bản đang sửa vào cơ sở dữ liệu mới.

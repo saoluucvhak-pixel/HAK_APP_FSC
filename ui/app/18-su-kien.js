@@ -552,7 +552,8 @@ setSkin(savedSkin);
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('hskt.theme', t); } catch (e) {}
-  ['themeBtn', 'themeBtn2'].forEach(id => { const b = document.getElementById(id); if (b) b.textContent = id === 'themeBtn' ? (t === 'dark' ? '☀ Sáng' : '🌙 Tối') : (t === 'dark' ? 'Chế độ sáng' : 'Chế độ tối'); });
+  const nut = document.getElementById('themeBtn'); if (nut) nut.innerHTML = t === 'dark' ? '☀ <span class="hbChu">Sáng</span>' : '🌙 <span class="hbChu">Tối</span>';   // chữ trong span: thanh trên chật thì ẩn chữ, giữ biểu tượng (37-thanh-tren-cung.js)
+  const nut2 = document.getElementById('themeBtn2'); if (nut2) nut2.textContent = t === 'dark' ? 'Chế độ sáng' : 'Chế độ tối';
 }
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('hskt.theme'); } catch (e) {}
